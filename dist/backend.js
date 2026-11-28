@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.62.0';
+const VERSION = '1.62.1';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -488,7 +488,7 @@ function replyTo(userId, msg) {
 // showing a refine as running after it had finished. The last few of these
 // are kept for each account, so a panel that comes back to the front can ask
 // for any it missed, with run_check.
-const RUN_ENDS = new Set(['refine_result', 'refined', 'refine_stopped', 'snip_result', 'try_result', 'confirm_refine', 'refine_all_done']);
+const RUN_ENDS = new Set(['refine_result', 'refined', 'refine_stopped', 'snip_result', 'try_result', 'swap_result', 'confirm_refine', 'refine_all_done']);
 const ENDED_KEPT = 10;
 const ENDED_MS = 60 * 60 * 1000;
 const endedBy = new Map();
@@ -6751,7 +6751,7 @@ async function fillerCut(text, userId) {
             fillerTold.set(userKey(userId), told);
             replyTo(userId, { type: 'swap_trouble', why: why });
         }
-        return none;
+        return Object.assign({}, none, { failed: why });
     };
     if (!String(text).trim())
         return none;
@@ -6947,14 +6947,16 @@ async function swapIn(text, chatId, userId, hold, whole = true) {
     // too little around it for the Decision model to judge.
     let cuts = 0;
     let cutSaid = [];
+    let failed;
     if (fillerOn && whole) {
         const f = await fillerCut(text, userId);
         text = f.text;
         cuts = f.cuts;
         cutSaid = f.said;
+        failed = f.failed;
     }
     if (!swapOn || !swapList.length)
-        return { text: text, swapped: cutSaid, picks: made, cuts: cuts };
+        return { text: text, swapped: cutSaid, picks: made, cuts: cuts, failed: failed };
     const all = await readSwapPicks(userId);
     const chat = String(chatId);
     const pick = (rule, found) => {
@@ -7001,7 +7003,7 @@ async function swapIn(text, chatId, userId, hold, whole = true) {
     }
     if (!hold)
         keepPicks(chat, userId, made, all);
-    return { text: done.text, swapped: cutSaid.concat(done.swapped).slice(0, 40), picks: made, cuts: cuts };
+    return { text: done.text, swapped: cutSaid.concat(done.swapped).slice(0, 40), picks: made, cuts: cuts, failed: failed };
 }
 // New picks kept for a chat and saved to the account.
 function keepPicks(chatId, userId, made, all) {
@@ -7074,7 +7076,11 @@ async function swapMessage(chatId, messageId, userId) {
         return { ok: false, why: 'the message has no text', same: true };
     const hold = swapAsk || fillerAsk;
     const sw = await swapIn(split.body, chatId, userId, hold);
-    const nothing = { ok: false, why: 'there was nothing to swap or cut', same: true };
+    // A Cut filler call that failed is said in the result each time, for a
+    // run by hand. The warning sent for a new reply is given only once.
+    const nothing = sw.failed && !sw.swapped.length
+        ? { ok: false, why: 'Cut filler could not ask the Decision model: ' + sw.failed }
+        : { ok: false, why: 'there was nothing to swap or cut', same: true };
     if (!sw.swapped.length)
         return nothing;
     const next = split.head + sw.text + split.tail;
@@ -7366,21 +7372,46 @@ function hasDecisions() {
 // Foley say the same.
 const PERSONAL_INSTALL = /user-scoped|cannot access this user context|Extension owner is not set/i;
 const PERSONAL_WORDS = 'Auto Refine is installed as Personal, so Lumiverse lets only the account that installed it use it. Ask whoever runs Lumiverse to install it as Operator, under Extensions, so every account can use it';
-// Credits and rate limits, said the same way as in Auto Foley. "Quota"
-// alone is a rate limit: Google answers "You exceeded your current quota"
-// for its requests per minute and per day, whatever is in the account.
+// The number Google gives for the limit on requests. It can list a limit on
+// tokens first, so the one whose metric names requests is used.
+function requestsLimit(raw) {
+    const pairs = /metric:\s*([^\s,]+)\s*,\s*limit:\s*(\d+)/gi;
+    let first = '';
+    for (let m = pairs.exec(raw); m; m = pairs.exec(raw)) {
+        if (/request/i.test(m[1]))
+            return m[2];
+        if (!first)
+            first = m[2];
+    }
+    if (first)
+        return first;
+    const one = /\blimit:\s*(\d+)/i.exec(raw);
+    return one ? one[1] : '';
+}
+// Credits and rate limits, said the same way as in Auto Foley.
+// "Quota" alone is a rate limit: Google answers "You exceeded your current
+// quota" for its requests per minute and per day, whatever is in the
+// account, and names the limit or links its page on rate limits. OpenAI
+// answers an account with no money in the same words and names no limit.
+// Google's own answer is always read as a limit. OpenRouter's free limit
+// per day says to add credits, and is a limit.
 // Returns '' when the error is neither.
 function limitTrouble(raw, who) {
-    if (/\bcredits?\b|insufficient[_ ](?:balance|funds|quota)|payment required|\b402\b|balance (?:is )?too low/i.test(raw))
+    const perDay = /per[ _-]?(?:model[ _]?per[ _]?)?day|daily/i.test(raw);
+    const perMinute = /per[ _-]?minute/i.test(raw);
+    const namesLimit = perDay || perMinute || /rate-limits|metric|\blimit:|generativelanguage/i.test(raw);
+    const credits = /\bcredits?\b|insufficient[_ ](?:balance|funds|quota)|payment required|\b402\b|balance (?:is )?too low/i.test(raw);
+    const quota = /exceeded your current quota/i.test(raw) && !/google|gemini/i.test(raw);
+    if (!namesLimit && (credits || quota))
         return who + ' says your account is out of credits';
-    if (!/\b429\b|rate.?limit|too many requests|quota|resource.?exhausted/i.test(raw))
+    if (!/\b429\b|rate.?limit|too many requests|quota|resource.?exhausted/i.test(raw) && !perDay)
         return '';
     const notMoney = '. This is not about the money in your account';
-    const m = /\blimit:\s*(\d+)/i.exec(raw);
-    const n = m ? m[1] + ' ' : '';
-    if (/per[ _]?(?:model[ _]?per[ _]?)?day|daily/i.test(raw))
+    const count = requestsLimit(raw);
+    const n = count ? count + ' ' : '';
+    if (perDay)
         return who + ' reached its limit of ' + n + 'requests a day for your account' + notMoney + (/google|gemini/i.test(raw) ? '. Google\u2019s resets at midnight Pacific time' : '');
-    if (/per[ _]?minute/i.test(raw))
+    if (perMinute)
         return who + ' reached its limit of ' + n + 'requests a minute for your account' + notMoney + '. Try again in a minute';
     if (/concurren/i.test(raw))
         return who + ' was asked for more at the same time than your plan allows. Try again in a moment';

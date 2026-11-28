@@ -8161,6 +8161,18 @@ console.log("\nswaps by hand");
     ok("with word swaps and Cut filler off, the buttons are hidden", out.hidden, JSON.stringify(out));
     ok("and the menu does not offer them", out.keys.indexOf("cuts") < 0 && out.keys.indexOf("cutsmine") < 0, out.keys.join(","));
   });
+  // Word swaps on with only a row that has no word to find counts as off,
+  // since there is nothing to swap.
+  await inTab(browser, { saved: { widgetOn: true, enabled: true, refineSide: "both", swapOn: true, fillerOn: false, swaps: [{ find: "", put: "shiver", same: true }] } }, async (page) => {
+    const hidden = await page.evaluate(async () => {
+      history.pushState({}, "", "/chat/c1");
+      for (const f of window.__handlers.CHAT_CHANGED || []) f({ chatId: "c1" });
+      await new Promise((r) => setTimeout(r, 400));
+      const b = document.querySelector("#drawer [data-arf-cuts]");
+      return !b || !!b.closest("[hidden]");
+    });
+    ok("with only a swap that has no word to find, the buttons are hidden", hidden);
+  });
 }
 
 console.log("\nopening a fold");

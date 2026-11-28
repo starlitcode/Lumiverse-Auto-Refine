@@ -6,6 +6,21 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.62.1
+
+_2026-11-28_
+
+### Fixed
+
+- **An account with no money is said as out of credits.** The second model's provider can answer an empty account with the words Google uses for a rate limit, "You exceeded your current quota", with no limit named. The Log said it was a limit and "not about the money in your account". It now says the account is out of credits.
+- **A free limit per day is said as a limit.** A provider's free limit per day that says to add credits was said as the account being out of credits. It now says the limit for the day was reached.
+- **The limit given is the one on requests.** When Google lists a limit on tokens before the one on requests, the Log gave the number for tokens as the number of requests.
+- **A failed Cut filler call is said on a run by hand.** When the Decision model could not be asked, **Word swaps and Cut filler on the latest reply** said there was nothing to swap or cut, from the second press on. It now says why Cut filler could not ask, each time.
+- **Swaps by hand finish in a tab that was in the background.** On a phone, a tab in the background could miss the answer, and the panel then said the refine never came back. The answer is now kept, so the panel picks it up when it comes back to the front.
+- **The buttons for swaps by hand stay hidden with nothing to swap.** A word swap row with no word to find made them show, and pressing one said both were switched off.
+
+---
+
 ## 1.62.0
 
 _2026-11-28_

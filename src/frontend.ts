@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.62.0";
+const VERSION = "1.62.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -18526,8 +18526,10 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
 
   // Word swaps or Cut filler, either of which can run on a message by hand.
+  // A swap counts only with a word to find in it, as the backend reads them.
   function cutsOn(): boolean {
-    return (!!cfg.swapOn && Array.isArray(cfg.swaps) && cfg.swaps.length > 0) || !!cfg.fillerOn;
+    const usable = Array.isArray(cfg.swaps) && cfg.swaps.some((r: any) => r && String(r.find == null ? "" : r.find).trim());
+    return (!!cfg.swapOn && usable) || !!cfg.fillerOn;
   }
   // Why the swaps by hand cannot run now, or "" when they can. The prompt
   // does not matter to them, since they write nothing of a model's own.

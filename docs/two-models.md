@@ -53,8 +53,8 @@ In each of these, every reply is refined, the same as with one model.
 
 When a call to the second model fails, the Log says why, and the reply is refined as with one model:
 
-- An account with no credits says it is out of credits.
-- A rate limit says it is a limit, and that it is not about the money in your account. Google answers a limit with "You exceeded your current quota".
+- An account with no credits says it is out of credits. Some providers, such as OpenAI, answer an empty account with "You exceeded your current quota" and no limit named. That is read as out of credits too.
+- A rate limit says it is a limit, and that it is not about the money in your account. Google answers a limit with "You exceeded your current quota", and names the limit. A limit per day that says to add credits, such as OpenRouter's free one, is a limit.
 - When the provider names the limit, the Log gives its number and whether it is per minute or per day. Google's daily limit resets at midnight Pacific time.
 
 ## What the second model checks
