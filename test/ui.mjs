@@ -8096,6 +8096,73 @@ console.log("\nyour own messages are held up by their own prompt");
   }
 }
 
+console.log("\nswaps by hand");
+{
+  // Word swaps and Cut filler on a message by hand, with no refine: a button
+  // in each group while either is on, and the same in the floating button's
+  // menu. Nothing to change says so, and a write that went through does not.
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    await inTab(browser, { viewport, touch, saved: { widgetOn: true, enabled: true, refineSide: "both", swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }] } }, async (page) => {
+      const out = await page.evaluate(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        history.pushState({}, "", "/chat/c1");
+        for (const f of window.__handlers.CHAT_CHANGED || []) f({ chatId: "c1" });
+        await wait(400);
+        const reply = document.querySelector("#drawer [data-arf-cuts]");
+        const mine = document.querySelector("#drawer [data-arf-cuts-mine]");
+        const box = (b) => (b ? b.getBoundingClientRect() : null);
+        const shown = { reply: !!reply && !reply.closest("[hidden]"), mine: !!mine && !mine.closest("[hidden]"), h: box(reply) && box(reply).height, right: box(reply) && box(reply).right, w: document.documentElement.clientWidth };
+        window.__sent.length = 0;
+        window.__toasts = [];
+        reply.click();
+        await wait(100);
+        const sent = window.__sent.filter((m) => m && m.type === "swap_now");
+        const refines = window.__sent.filter((m) => m && m.type === "refine_now").length;
+        window.__fromBackend({ type: "swap_result", requestId: sent[0] && sent[0].requestId, chatId: "c1", messageId: "m2", ok: false, same: true, why: "there was nothing to swap or cut" });
+        await wait(150);
+        const nothing = (window.__toasts || []).slice();
+        window.__toasts = [];
+        mine.click();
+        await wait(100);
+        const sentMine = window.__sent.filter((m) => m && m.type === "swap_now" && m.mine === true).length;
+        const last = window.__sent.filter((m) => m && m.type === "swap_now").pop();
+        window.__fromBackend({ type: "swap_result", requestId: last && last.requestId, chatId: "c1", messageId: "m1", ok: true });
+        await wait(150);
+        const quiet = (window.__toasts || []).slice();
+        window.__menuPick = "cuts";
+        window.__sent.length = 0;
+        document.querySelector("#float .arf-float").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        await wait(200);
+        const keys = ((window.__menu || {}).items || []).map((i) => i.key);
+        const fromMenu = window.__sent.filter((m) => m && m.type === "swap_now" && !m.mine).length;
+        return { shown, sent: sent.length, mineFlag: sent[0] && sent[0].mine, refines, nothing, sentMine, quiet, keys, fromMenu };
+      });
+      ok(label + ": both buttons show while word swaps are on", out.shown.reply && out.shown.mine, JSON.stringify(out.shown));
+      ok(label + ": the button fits, and is at least 32 pixels high", out.shown.h >= 32 && out.shown.right <= out.shown.w, JSON.stringify(out.shown));
+      ok(label + ": the reply button asks for swaps on the latest reply, with no refine", out.sent === 1 && out.mineFlag === false && out.refines === 0, JSON.stringify(out));
+      ok(label + ": nothing to change says so", out.nothing.some((t) => /nothing to swap or cut/.test(t)), JSON.stringify(out.nothing));
+      ok(label + ": the button for your messages asks for your latest message", out.sentMine === 1, JSON.stringify(out));
+      ok(label + ": a write that went through sends no notice", !out.quiet.length, JSON.stringify(out.quiet));
+      ok(label + ": the menu offers both, and picking one asks for it", out.keys.indexOf("cuts") >= 0 && out.keys.indexOf("cutsmine") >= 0 && out.fromMenu === 1, JSON.stringify(out));
+    });
+  }
+  // With both off, neither the buttons nor the menu entries are there.
+  await inTab(browser, { saved: { widgetOn: true, enabled: true, refineSide: "both", swapOn: false, fillerOn: false } }, async (page) => {
+    const out = await page.evaluate(async () => {
+      history.pushState({}, "", "/chat/c1");
+      for (const f of window.__handlers.CHAT_CHANGED || []) f({ chatId: "c1" });
+      await new Promise((r) => setTimeout(r, 400));
+      const b = document.querySelector("#drawer [data-arf-cuts]");
+      window.__menuPick = null;
+      document.querySelector("#float .arf-float").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 200));
+      return { hidden: !b || !!b.closest("[hidden]"), keys: ((window.__menu || {}).items || []).map((i) => i.key) };
+    });
+    ok("with word swaps and Cut filler off, the buttons are hidden", out.hidden, JSON.stringify(out));
+    ok("and the menu does not offer them", out.keys.indexOf("cuts") < 0 && out.keys.indexOf("cutsmine") < 0, out.keys.join(","));
+  });
+}
+
 console.log("\nopening a fold");
 {
   // The rows inside are already worked out, so opening one shows them without

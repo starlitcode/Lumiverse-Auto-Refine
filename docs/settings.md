@@ -45,6 +45,7 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 - **Refine the latest reply** refines one reply now. While it runs, the buttons change to **Stop this refine**.
 - **Refine every reply here** goes through the chat you are in, oldest first, one model call each. It asks before it starts.
 - **Refine the part I selected** shows while part of a reply is selected.
+- **Word swaps and Cut filler on the latest reply** shows while [Word swaps](swaps.md) or [Cut filler](filler.md) is on. It makes them on the latest reply, with no refine. See [By hand](swaps.md#by-hand).
 - **Refine every new reply automatically** is the automatic pass. It is off by default.
   - It leaves an impersonation alone. An impersonation writes your side, as a draft in your input box or as a message of yours, and is not a reply.
 
@@ -53,6 +54,7 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 - **Refine my latest message** refines the last message you sent in this chat, with the prompt for your messages.
 - **Refine all my messages here** goes through every message you sent in this chat, oldest first, one model call each. It asks before it starts. Replies are left alone.
 - **Refine what I am typing** shows when **Refining the draft in your input box** is switched on.
+- **Word swaps and Cut filler on my latest message** shows while Word swaps or Cut filler is on. It makes them on the last message you sent, with no refine.
 
 Below them:
 

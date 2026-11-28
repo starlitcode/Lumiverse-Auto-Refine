@@ -162,7 +162,8 @@ Word swaps are the last step before a reply is saved. See [What happens to a new
 - **A refine that wrote nothing.** A reply that was not refined, such as one a check turned away, still gets its swaps, as their own write.
 - **Rerolls from Auto Retry.** A reroll is a new reply, so it gets its swaps. A reply that Auto Retry is about to retry is left alone, since it is being replaced.
 - **With Auto Foley.** With Auto Foley's **Autoplay new replies** or **Prepare replies ahead** on, a reply is spoken after its swaps. Auto Foley waits for the reply to stop changing before it directs it.
-- **Your own messages** only get swaps when **What to refine**, on the Setup tab, includes them, and only from a refine you start.
+- **Your own messages** only get swaps when **What to refine**, on the Setup tab, includes them, and only from a refine or a button you press.
+- **By hand.** See [By hand](#by-hand), below.
 
 Swaps are not made:
 
@@ -170,6 +171,18 @@ Swaps are not made:
 - On the greeting, unless **Refine the greeting** is on.
 - While a refine is waiting for you to say yes. The rewrite you are asked about already has its swaps. A name picked for it is only kept for the chat once you accept it.
 - After **Take it out**, which takes out exactly what you selected and nothing else.
+
+## By hand
+
+Word swaps and [Cut filler](filler.md) can be made on a message with no refine.
+
+- On the Auto Refine tab, press **Word swaps and Cut filler on the latest reply**, or **Word swaps and Cut filler on my latest message**.
+- Or hold the floating button, or right click it, and pick the same from its menu.
+- The buttons show while Word swaps or Cut filler is on. **What to refine**, on the Setup tab, says which of the two show.
+- No model is asked for a rewrite. Only Cut filler asks its Decision connection about each sentence.
+- **Ask before swapping** and **Ask before cutting** still ask first.
+- One **Put it back** undoes them, the same as after a new reply.
+- If there is nothing to swap or cut, a notice says so.
 
 ## What it leaves alone
 

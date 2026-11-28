@@ -8527,6 +8527,21 @@ export function setup(ctx, overrides) {
             stop || "Goes through this chat oldest first, one model call per reply. It asks first.";
         every.addEventListener("click", () => askSweep());
         replies.appendChild(every);
+        // Word swaps and Cut filler on their own, with no refine. Shown while
+        // either is on.
+        const cutsStop = whyNoCuts();
+        const cutButton = (label, attr, mine, title) => {
+            const b = button(label, false);
+            b.setAttribute(attr, "1");
+            b.disabled = !!cutsStop;
+            b.style.opacity = b.disabled ? "0.5" : "1";
+            b.style.cursor = b.disabled ? "not-allowed" : "pointer";
+            b.title = cutsStop || title;
+            b.addEventListener("click", () => swapOne(null, mine));
+            b.className += " arf-wide";
+            return hangsOff(b, () => cutsOn(), "word swaps or Cut filler");
+        };
+        replies.appendChild(cutButton("Word swaps and Cut filler on the latest reply", "data-arf-cuts", false, "Makes your word swaps and asks Cut filler about the latest reply, with no refine."));
         // The same two for your own messages, in a group of their own under the
         // ones for replies, so each way of refining a reply has one for your
         // messages in the same place.
@@ -8548,6 +8563,7 @@ export function setup(ctx, overrides) {
             stopMine || "Goes through your messages in this chat oldest first, one model call each. It asks first.";
         mineAll.addEventListener("click", () => askSweep(true));
         mine.appendChild(mineAll);
+        mine.appendChild(cutButton("Word swaps and Cut filler on my latest message", "data-arf-cuts-mine", true, "Makes your word swaps and asks Cut filler about your latest message, with no refine."));
         // A selection can be in a reply or in one of your messages, so this one
         // sits with whichever group is there, after the two that are always there.
         (refinesReplies() ? replies : mine).appendChild(part);
@@ -16521,6 +16537,10 @@ export function setup(ctx, overrides) {
                 doing.push({ key: "mine", label: "Refine my latest message" });
             if (refinesMine())
                 doing.push({ key: "allmine", label: "Refine all my messages in this chat" });
+            if (cutsOn() && refinesReplies())
+                doing.push({ key: "cuts", label: "Word swaps and Cut filler on the latest reply" });
+            if (cutsOn() && refinesMine())
+                doing.push({ key: "cutsmine", label: "Word swaps and Cut filler on my latest message" });
         }
         const back = newestBack();
         if (back)
@@ -16603,6 +16623,10 @@ export function setup(ctx, overrides) {
             refineMineNow();
         else if (picked === "allmine")
             askSweep(true);
+        else if (picked === "cuts")
+            swapOne(null);
+        else if (picked === "cutsmine")
+            swapOne(null, true);
         else if (picked === "undo") {
             const back = newestBack();
             if (back && back.kind === "draft")
@@ -18027,6 +18051,43 @@ export function setup(ctx, overrides) {
     function refineMineNow() {
         refineOne(null, true);
     }
+    // Word swaps or Cut filler, either of which can run on a message by hand.
+    function cutsOn() {
+        return (!!cfg.swapOn && Array.isArray(cfg.swaps) && cfg.swaps.length > 0) || !!cfg.fillerOn;
+    }
+    // Why the swaps by hand cannot run now, or "" when they can. The prompt
+    // does not matter to them, since they write nothing of a model's own.
+    function whyNoCuts() {
+        if (!cfg.enabled)
+            return "Auto Refine is switched off.";
+        if (outsideAnyChat())
+            return "No chat is open. Open one and this comes back.";
+        if (lastChatId == null)
+            return "Waiting to be told which chat you are in.";
+        if (chatIsOff(lastChatId))
+            return "Auto Refine is switched off in this chat.";
+        if (!cutsOn())
+            return "Word swaps and Cut filler are both switched off.";
+        return "";
+    }
+    // Word swaps and Cut filler on one message, with no refine. No id means
+    // the latest reply, or with mine set your latest message, which the backend
+    // finds.
+    function swapOne(messageId, mine = false) {
+        if (busy) {
+            toast("A refine is already running. Stop it first, or wait for it to finish.", true, "warning");
+            return;
+        }
+        const why = whyNoCuts();
+        if (why) {
+            toast(why, true, "warning");
+            log("left", "no word swaps or Cut filler: " + why.toLowerCase().replace(/\.$/, ""));
+            return;
+        }
+        markBusy(true);
+        paint();
+        send({ type: "swap_now", requestId: newId(), chatId: lastChatId, messageId: messageId, mine: mine });
+    }
     // Both, because neither covers the other. A drag ends with pointerup and never
     // fires selectionchange on some builds; selecting with shift and the arrow keys
     // fires selectionchange and no pointer event at all.
@@ -18974,6 +19035,22 @@ export function setup(ctx, overrides) {
                             lastRun = { ms: lastRunMs, ok: false, why: why };
                             log(msg.same ? "left" : "problem", msg.same ? "left a reply as it was: " + why : "could not refine: " + why);
                             toast(msg.same ? "Left as it was: " + why : "Not refined: " + why, true, msg.same ? "info" : "warning");
+                        }
+                        paint();
+                        return;
+                    }
+                    if (msg.type === "swap_result") {
+                        markBusy(false);
+                        // A write that went through shows in the chat, and a cut by Cut
+                        // filler brings up its card, so only the other endings are said.
+                        if (msg.ok)
+                            log("refine", "made word swaps and Cut filler on request", true);
+                        else if (msg.waiting)
+                            log("refine", "word swaps and Cut filler are waiting for your yes");
+                        else {
+                            const why = String(msg.why || "no reason given");
+                            log(msg.same ? "left" : "problem", "word swaps and Cut filler by hand: " + why);
+                            toast((msg.same ? "Left as it was: " : "Nothing changed: ") + why, true, msg.same ? "info" : "warning");
                         }
                         paint();
                         return;

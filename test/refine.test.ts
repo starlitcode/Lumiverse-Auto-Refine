@@ -9171,6 +9171,46 @@ describe("word swaps", () => {
     return h;
   };
 
+  // By hand: the swaps on any message, with no refine, even while the
+  // automatic pass refines replies.
+  test("by hand, the swaps run on the message named with no refine, and on the latest one with no id", async () => {
+    const swaps = [{ find: "jolt", put: "shiver", same: true }];
+    const chat = swapChat("A jolt woke the gate.").concat([
+      { id: "m3", role: "user", content: "i wait" },
+      { id: "m4", role: "assistant", content: "A jolt ran through her." },
+    ]);
+    const h = await armed(["Refined."], { refineOn: true, swapOn: true, swaps }, chat);
+    await h.front({ type: "swap_now", requestId: "s1", chatId: "c1", messageId: "m2" });
+    await wait(60);
+    expect(h.body("m2")).toBe("A shiver woke the gate.");
+    expect(h.body("m4")).toBe("A jolt ran through her.");
+    expect(h.asked.length).toBe(0);
+    const first = h.sent.find((m: any) => m.type === "swap_result" && m.requestId === "s1");
+    expect(first.ok).toBe(true);
+    expect(first.messageId).toBe("m2");
+    await h.front({ type: "swap_now", requestId: "s2", chatId: "c1" });
+    await wait(60);
+    expect(h.body("m4")).toBe("A shiver ran through her.");
+    expect(h.asked.length).toBe(0);
+  });
+
+  test("by hand, a message with nothing to swap says so, and swaps that are off say so", async () => {
+    const h = await armed([], swapsOn([{ find: "jolt", put: "shiver", same: true }]), swapChat("The road was dark."));
+    await h.front({ type: "swap_now", requestId: "s1", chatId: "c1" });
+    await wait(60);
+    const none = h.sent.find((m: any) => m.type === "swap_result" && m.requestId === "s1");
+    expect(none.ok).toBe(false);
+    expect(none.same).toBe(true);
+    expect(none.why).toBe("there was nothing to swap or cut");
+    const off = await armed([], { refineOn: false, swapOn: false }, swapChat("A jolt."));
+    await off.front({ type: "swap_now", requestId: "s2", chatId: "c1" });
+    await wait(60);
+    const said = off.sent.find((m: any) => m.type === "swap_result" && m.requestId === "s2");
+    expect(said.ok).toBe(false);
+    expect(said.why).toBe("word swaps and Cut filler are both switched off");
+    expect(off.body("m2")).toBe("A jolt.");
+  });
+
   test("whole words only: jolt is swapped and jolted is left alone", async () => {
     const h = await run("A jolt ran through her, and she jolted awake.", [{ find: "jolt", put: "shiver", same: true }]);
     expect(h.body("m2")).toBe("A shiver ran through her, and she jolted awake.");
