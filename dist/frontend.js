@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.62.0";
+const VERSION = "1.62.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -18052,8 +18052,10 @@ export function setup(ctx, overrides) {
         refineOne(null, true);
     }
     // Word swaps or Cut filler, either of which can run on a message by hand.
+    // A swap counts only with a word to find in it, as the backend reads them.
     function cutsOn() {
-        return (!!cfg.swapOn && Array.isArray(cfg.swaps) && cfg.swaps.length > 0) || !!cfg.fillerOn;
+        const usable = Array.isArray(cfg.swaps) && cfg.swaps.some((r) => r && String(r.find == null ? "" : r.find).trim());
+        return (!!cfg.swapOn && usable) || !!cfg.fillerOn;
     }
     // Why the swaps by hand cannot run now, or "" when they can. The prompt
     // does not matter to them, since they write nothing of a model's own.

@@ -1098,13 +1098,19 @@ describe("two models: the second model reads the reply first", () => {
       [google("generate_requests_per_model_per_minute"), 429, /limit of 100 requests a minute/],
       [google("generate_content_paid_tier_requests"), 429, /in a minute or a day/],
       ['{"error":"Insufficient credits"}', 402, /out of credits/],
+      // An account with no money, in a limit's words and with no limit named.
+      ['{"error":"You exceeded your current quota, please check your plan and billing details."}', 429, /out of credits/],
+      // A free limit per day that says to add credits is a limit.
+      ['{"error":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day"}', 429, /requests a day/],
+      // A limit on tokens listed before the one on requests.
+      ['{"error":"You exceeded your current quota. https://ai.google.dev/gemini-api/docs/rate-limits * Quota exceeded for metric: generativelanguage.googleapis.com/input_token_count_per_minute, limit: 250000, model: lantern-9 * Quota exceeded for metric: generativelanguage.googleapis.com/generate_requests_per_minute, limit: 15, model: lantern-9"}', 429, /limit of 15 requests a minute/],
     ] as [string, number, RegExp][]) {
       const h = await two({}, { jev: () => ({ status, body }) });
       await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
       await wait(50);
       expect(said(h)[0].failed).toBe(true);
       expect(said(h)[0].why).toMatch(want);
-      if (status === 429) expect(said(h)[0].why).not.toMatch(/credits/);
+      if (status === 429 && !String(want).includes("credits")) expect(said(h)[0].why).not.toMatch(/out of credits/);
     }
   });
 
@@ -9209,6 +9215,23 @@ describe("word swaps", () => {
     expect(said.ok).toBe(false);
     expect(said.why).toBe("word swaps and Cut filler are both switched off");
     expect(off.body("m2")).toBe("A jolt.");
+  });
+
+  test("by hand, a Cut filler call that failed says so each time, and the result is kept for a tab that was asleep", async () => {
+    const limit = () => ({ status: 429, body: '{"error":"Rate limit exceeded: too many requests per minute"}' });
+    const h = await armed([], { refineOn: false, fillerOn: true }, swapChat("Wren set the lamp down. Her breath caught. The wick took."), { jev: limit });
+    for (const id of ["s1", "s2"]) {
+      await h.front({ type: "swap_now", requestId: id, chatId: "c1" });
+      await wait(80);
+      const got = h.sent.find((m: any) => m.type === "swap_result" && m.requestId === id);
+      expect(got.ok).toBe(false);
+      expect(got.same).toBeFalsy();
+      expect(got.why).toContain("Cut filler could not ask the Decision model");
+    }
+    await h.front({ type: "run_check", requestId: "k" });
+    await wait(20);
+    const check = h.sent.find((m: any) => m.type === "run_check" && m.requestId === "k");
+    expect(check.ended.some((e: any) => e.msg.type === "swap_result" && e.msg.requestId === "s2")).toBe(true);
   });
 
   test("whole words only: jolt is swapped and jolted is left alone", async () => {
