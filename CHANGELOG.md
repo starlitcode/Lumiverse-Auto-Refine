@@ -12,6 +12,7 @@ _2026-11-28_
 
 ### Added
 
+- **Word swaps and Cut filler by hand.** **Word swaps and Cut filler on the latest reply** and **Word swaps and Cut filler on my latest message** make them on a message with no refine. They are on the Auto Refine tab and in the floating button's menu, while Word swaps or Cut filler is on. A notice says when there is nothing to swap or cut. See [By hand](docs/swaps.md#by-hand).
 - **Cut filler says when its Decision connection cannot be asked.** While Cut filler is on, a line under its **Which Decision connection** says what is wrong, such as no Decision connection set up or the one picked being gone, and that Cut filler cuts nothing until then.
 
 ### Fixed

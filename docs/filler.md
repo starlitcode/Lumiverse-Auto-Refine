@@ -161,7 +161,8 @@ Cut filler runs after the refine and before the word swaps. See [What happens to
 - **A refine of a whole reply.** The cuts are made on the rewrite, in the same write.
 - Not on **a refine of part of a reply**, since a part has too little around it to judge.
 - Not on the greeting, unless **Refine the greeting** is on.
-- **Your own messages** only when **What to refine**, on the Setup tab, includes them, and only from a refine you start.
+- **Your own messages** only when **What to refine**, on the Setup tab, includes them, and only from a refine or a button you press.
+- **By hand**, with **Word swaps and Cut filler on the latest reply** or **on my latest message**. See [By hand](swaps.md#by-hand).
 - Not with Auto Refine off, or switched off in the chat.
 
 Cut filler goes first, then your [Word swaps](swaps.md), in the same write. One **Put it back** undoes both.

@@ -7092,10 +7092,13 @@ const HELD_PICKS_MAX = 50;
 const heldWrites = new Map<string, { kind: 'refine' | 'swap'; swapped: string[] }>();
 
 // The swaps on a whole message, saved as their own write, for a reply no
-// refine wrote. Only the body: the thinking at either end is left as it is.
+// refine wrote, or for any message when asked for by hand. Only the body:
+// the thinking at either end is left as it is. Each reason nothing was
+// written is said, for the by-hand button.
 async function swapMessage(chatId: string, messageId: any, userId?: string): Promise<RefineOutcome> {
-  if (!cutsWanted()) return { ok: false, why: '' };
-  if (!masterOn || chatsOff.has(String(chatId))) return { ok: false, why: '' };
+  if (!cutsWanted()) return { ok: false, why: 'word swaps and Cut filler are both switched off' };
+  if (!masterOn) return { ok: false, why: 'Auto Refine is switched off' };
+  if (chatsOff.has(String(chatId))) return { ok: false, why: 'Auto Refine is switched off in this chat' };
   let msgs: any[] = [];
   try {
     msgs = await spindle.chat.getMessages(chatId);
@@ -7105,20 +7108,22 @@ async function swapMessage(chatId: string, messageId: any, userId?: string): Pro
     replyTo(userId, { type: 'swap_trouble', why: why });
     return { ok: false, why: 'the chat could not be read' };
   }
-  if (!Array.isArray(msgs) || !msgs.length) return { ok: false, why: '' };
+  if (!Array.isArray(msgs) || !msgs.length) return { ok: false, why: 'the chat came back empty' };
   const greetingId = greetingIdOf(msgs);
   const m = msgs.find((x: any) => x && x.id === messageId) || null;
-  if (!m) return { ok: false, why: '' };
-  if (m.id === greetingId && !refineGreeting) return { ok: false, why: '' };
-  if (m.role === 'assistant' ? !repliesOn : m.role === 'user' ? !mineOn : true) return { ok: false, why: '' };
+  if (!m) return { ok: false, why: 'that message is not in this chat any more' };
+  if (m.id === greetingId && !refineGreeting) return { ok: false, why: 'the greeting is left as it is, as set in Refine the greeting' };
+  if (m.role === 'assistant' ? !repliesOn : m.role === 'user' ? !mineOn : true)
+    return { ok: false, why: 'What to refine leaves this message out' };
   const original = String(m.content == null ? '' : m.content);
   const split = splitThinking(original);
-  if (!split.body.trim()) return { ok: false, why: '' };
+  if (!split.body.trim()) return { ok: false, why: 'the message has no text', same: true };
   const hold = swapAsk || fillerAsk;
   const sw = await swapIn(split.body, chatId, userId, hold);
-  if (!sw.swapped.length) return { ok: false, why: '' };
+  const nothing = { ok: false, why: 'there was nothing to swap or cut', same: true };
+  if (!sw.swapped.length) return nothing;
   const next = split.head + sw.text + split.tail;
-  if (next === original) return { ok: false, why: '' };
+  if (next === original) return nothing;
   const swapsMade = sw.swapped.length > sw.cuts;
   if ((swapAsk && swapsMade) || (fillerAsk && sw.cuts > 0)) {
     const k = key(chatId, m.id);
@@ -8214,7 +8219,7 @@ try {
 // The messages that do work with the account's settings. Each runs in its
 // account's turn. The rest, such as saving settings or Stop, never wait.
 const WORK = new Set([
-  'reroll_added', 'retry_off', 'refine_now', 'refine_all', 'refine_selection', 'snip_selection', 'try_refine',
+  'reroll_added', 'retry_off', 'refine_now', 'swap_now', 'refine_all', 'refine_selection', 'snip_selection', 'try_refine',
   'preview_prompt', 'apply_refine', 'undo_refine', 'jev_test', 'list_undoable', 'forget_undo',
 ]);
 spindle.onFrontendMessage((payload: any, userId?: string) =>
@@ -8256,6 +8261,7 @@ async function chatIsTheirs(chatId: string, userId?: string): Promise<string> {
 // answered with when the chat is not the sender's.
 const NAMES_A_CHAT: Record<string, string> = {
   refine_now: 'refine_result',
+  swap_now: 'swap_result',
   refine_all: 'refine_all_done',
   refine_selection: 'refine_result',
   apply_refine: 'refine_result',
@@ -8282,7 +8288,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
       say('warn', 'a ' + payload.type + ' was not used: ' + notTheirs);
       const answer = NAMES_A_CHAT[String(payload.type)];
       const why = notTheirs;
-      if (answer === 'refine_result' || answer === 'refine_all_done') replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
+      if (answer === 'refine_result' || answer === 'swap_result' || answer === 'refine_all_done') replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
       if (answer === 'refine_all_done')
         replyTo(userId, { type: answer, requestId: payload.requestId, chatId: payload.chatId, saved: 0, skipped: 0, stopped: false, why: why });
       else if (answer)
@@ -8674,6 +8680,36 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
         same: !!done.same,
         stood: !!done.stood,
         notes: done.notes || '',
+      });
+      return;
+    }
+
+    // Word swaps and Cut filler on one message, by hand, with no refine.
+    // No id means the latest reply, or with mine set your latest message.
+    if (payload.type === 'swap_now') {
+      replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
+      const mine = payload.mine === true;
+      const id = payload.messageId == null || payload.messageId === ''
+        ? await latestReplyId(payload.chatId, mine ? 'user' : 'assistant')
+        : payload.messageId;
+      let done: RefineOutcome;
+      if (id == null) done = { ok: false, why: mine ? 'you have no message in this chat yet' : 'this chat has no reply yet' };
+      else
+        try {
+          done = await swapMessage(payload.chatId, id, userId);
+        } catch (e: any) {
+          done = { ok: false, why: 'something went wrong: ' + ((e && e.message) || String(e)) };
+          say('warn', 'word swaps by hand threw: ' + ((e && e.message) || String(e)));
+        }
+      replyTo(userId, {
+        type: 'swap_result',
+        requestId: payload.requestId,
+        chatId: payload.chatId,
+        messageId: id == null ? null : id,
+        ok: done.ok,
+        why: done.why,
+        same: !!done.same,
+        waiting: done.why === WHY_WAITING_YES,
       });
       return;
     }
