@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.62.1';
+const VERSION = '1.62.2';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -933,11 +933,11 @@ function makePatterns(raw, cap, flags = 'gi') {
         if (list.length >= cap)
             break;
         if (src.length > 400) {
-            bad.push(src.slice(0, 40) + ' (too long)');
+            bad.push(src + ' (too long)');
             continue;
         }
         if (repeatsARepeat(src)) {
-            bad.push(src.slice(0, 40) + ' (a repeat inside a repeat, which can stop Auto Refine for a second on each message)');
+            bad.push(src + ' (a repeat inside a repeat, which can stop Auto Refine for a second on each message)');
             continue;
         }
         let re;
@@ -945,14 +945,14 @@ function makePatterns(raw, cap, flags = 'gi') {
             re = readPattern(src, flags);
         }
         catch (e) {
-            bad.push(src.slice(0, 40) + ' (' + ((e && e.message) || 'not a pattern') + ')');
+            bad.push(src + ' (' + ((e && e.message) || 'not a pattern') + ')');
             continue;
         }
         try {
             re.lastIndex = 0;
             const hit = re.exec('');
             if (hit && hit[0] === '') {
-                bad.push(src.slice(0, 40) + ' (matches nothing, so it would match everywhere)');
+                bad.push(src + ' (matches nothing, so it would match everywhere)');
                 continue;
             }
         }
@@ -7420,8 +7420,7 @@ function limitTrouble(raw, who) {
     return who + ' is busy (too many requests). Try again in a moment';
 }
 function decisionTrouble(e) {
-    // Long enough to hold the limit Google names, which comes after its links.
-    const raw = String((e && e.message) || e || '').slice(0, 700);
+    const raw = String((e && e.message) || e || '');
     if (PERSONAL_INSTALL.test(raw))
         return PERSONAL_WORDS;
     if (/permission/i.test(raw) && /decision/i.test(raw))
@@ -7438,8 +7437,8 @@ function decisionTrouble(e) {
         return 'the call to the second model was stopped';
     const limit = limitTrouble(raw, 'the second model\'s provider');
     if (limit)
-        return limit + '. It said: ' + raw.slice(0, 300);
-    return 'the second model could not be asked: ' + (raw.slice(0, 300) || 'no answer');
+        return limit + '. It said: ' + raw;
+    return 'the second model could not be asked: ' + (raw || 'no answer');
 }
 // One ask of the second model, through the Decision connection picked.
 // Answers with what it said, or with why it could not be asked.

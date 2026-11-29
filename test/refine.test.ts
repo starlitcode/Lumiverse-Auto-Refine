@@ -1088,6 +1088,14 @@ describe("two models: the second model reads the reply first", () => {
     expect(said(h)[0].why).toMatch(/^the second model could not be asked: Provider answered 401/);
   });
 
+  test("a long provider error is said in full, to its last word", async () => {
+    const long = "The relay sent a long notice. ".repeat(20) + "Its last words are here.";
+    const h = await two({}, { jev: () => ({ status: 500, body: JSON.stringify({ error: long }) }) });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(50);
+    expect(said(h)[0].why).toContain("Its last words are here.");
+  });
+
   // A rate limit is never called being out of credits, and Google's daily
   // limit is said with its number and when it resets.
   test("a limit or an empty account is said in plain words", async () => {

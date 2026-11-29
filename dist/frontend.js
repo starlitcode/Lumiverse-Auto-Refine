@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.62.1";
+const VERSION = "1.62.2";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -4729,7 +4729,7 @@ export function setup(ctx, overrides) {
     }
     const DROPS_MAX = 20;
     function countDrop(why) {
-        const full = String(why || "no reason given").slice(0, 600);
+        const full = String(why || "no reason given");
         const k = full.slice(0, 80);
         drops.set(k, { n: ((drops.get(k) || { n: 0 }).n || 0) + 1, why: full });
         while (drops.size > DROPS_MAX)
@@ -18484,7 +18484,7 @@ export function setup(ctx, overrides) {
                                 hasKey: !!(c && c.hasKey),
                             })),
                             state: ["ok", "old", "refused", "failed"].indexOf(String(msg.state)) >= 0 ? String(msg.state) : "failed",
-                            why: String(msg.why || "").slice(0, 300),
+                            why: String(msg.why || ""),
                         };
                         const same = JSON.stringify(next) === JSON.stringify(decisions);
                         const was = rowsShowing();

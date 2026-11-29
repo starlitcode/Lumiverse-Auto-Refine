@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.62.1';
+const VERSION = '1.62.2';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -977,25 +977,25 @@ function makePatterns(raw: any, cap: number, flags = 'gi'): { list: RegExp[]; ba
     if (!src) continue;
     if (list.length >= cap) break;
     if (src.length > 400) {
-      bad.push(src.slice(0, 40) + ' (too long)');
+      bad.push(src + ' (too long)');
       continue;
     }
     if (repeatsARepeat(src)) {
-      bad.push(src.slice(0, 40) + ' (a repeat inside a repeat, which can stop Auto Refine for a second on each message)');
+      bad.push(src + ' (a repeat inside a repeat, which can stop Auto Refine for a second on each message)');
       continue;
     }
     let re: RegExp;
     try {
       re = readPattern(src, flags);
     } catch (e: any) {
-      bad.push(src.slice(0, 40) + ' (' + ((e && e.message) || 'not a pattern') + ')');
+      bad.push(src + ' (' + ((e && e.message) || 'not a pattern') + ')');
       continue;
     }
     try {
       re.lastIndex = 0;
       const hit = re.exec('');
       if (hit && hit[0] === '') {
-        bad.push(src.slice(0, 40) + ' (matches nothing, so it would match everywhere)');
+        bad.push(src + ' (matches nothing, so it would match everywhere)');
         continue;
       }
     } catch (_) {}
@@ -7478,8 +7478,7 @@ function limitTrouble(raw: string, who: string): string {
 }
 
 function decisionTrouble(e: any): string {
-  // Long enough to hold the limit Google names, which comes after its links.
-  const raw = String((e && e.message) || e || '').slice(0, 700);
+  const raw = String((e && e.message) || e || '');
   if (PERSONAL_INSTALL.test(raw)) return PERSONAL_WORDS;
   if (/permission/i.test(raw) && /decision/i.test(raw))
     return 'the Decision models permission is refused. Grant it to Auto Refine in Lumiverse, under Extensions';
@@ -7491,8 +7490,8 @@ function decisionTrouble(e: any): string {
   if (/timed out/i.test(raw)) return 'the second model did not answer within 30 seconds';
   if (/cancel/i.test(raw)) return 'the call to the second model was stopped';
   const limit = limitTrouble(raw, 'the second model\'s provider');
-  if (limit) return limit + '. It said: ' + raw.slice(0, 300);
-  return 'the second model could not be asked: ' + (raw.slice(0, 300) || 'no answer');
+  if (limit) return limit + '. It said: ' + raw;
+  return 'the second model could not be asked: ' + (raw || 'no answer');
 }
 
 // One ask of the second model, through the Decision connection picked.
