@@ -7670,6 +7670,85 @@ console.log("\nthe preview says which prompt it used");
   });
 }
 
+console.log("\nthe card says what changed the text, and whose message it was");
+{
+  // Each kind of write, as the backend sends it, with the title, the labels
+  // and the notification it should bring. Swaps alone bring no card.
+  const cases = [
+    { name: "a refine of a reply", what: { kind: "refine", mine: false, words: 0, cuts: 0 },
+      title: "Reply refined", parts: "Prompt", toast: "Reply refined." },
+    { name: "a refine of your message with swaps and cuts", what: { kind: "refine", mine: true, words: 2, cuts: 1 },
+      title: "Your message refined", parts: "Prompt,Word swaps,Cut filler", toast: "Your message refined, with word swaps and Cut filler." },
+    { name: "Cut filler alone on a reply", kind: "swap", what: { kind: "swap", mine: false, words: 0, cuts: 2 },
+      title: "Filler cut from a reply", parts: "Cut filler", toast: "Filler cut from a reply." },
+    { name: "Cut filler and swaps on your message", kind: "swap", what: { kind: "swap", mine: true, words: 1, cuts: 1 },
+      title: "Filler cut from your message", parts: "Word swaps,Cut filler", toast: "Filler cut from your message, with word swaps." },
+    { name: "a snip", kind: "snip", what: { kind: "snip", mine: false, words: 0, cuts: 0 },
+      title: "Taken out of a reply", parts: "Take it out", toast: "" },
+  ];
+  for (const size of [
+    { label: "phone", viewport: { width: 380, height: 760 }, touch: true },
+    { label: "laptop", viewport: { width: 1280, height: 800 }, touch: false },
+  ]) {
+    for (const c of cases) {
+      await inTab(browser, { viewport: size.viewport, touch: size.touch, saved: { toast: true } }, async (page) => {
+        await page.evaluate((c) => {
+          window.__toasts = [];
+          window.__fromBackend({
+            type: "refined", chatId: "c1", messageId: "m2", canUndo: true, kind: c.kind || "refine",
+            before: "The rain came down hard on the tin roof all night.",
+            after: "The rain hit the tin roof all night.",
+            swapped: [], what: c.what,
+          });
+        }, c);
+        await settle(page);
+        const got = await page.evaluate(() => {
+          const pop = document.querySelector("[data-arf-pop]");
+          const parts = pop && pop.querySelector("[data-arf-parts]");
+          const row = document.querySelector("[data-arf-last] .arf-lab");
+          const r = pop ? pop.getBoundingClientRect() : null;
+          const pills = parts ? Array.from(parts.children).map((n) => n.getBoundingClientRect()) : [];
+          return {
+            title: pop ? pop.querySelector(".arf-h").textContent : "",
+            parts: parts ? parts.getAttribute("data-arf-parts") : "",
+            row: row ? row.textContent : "",
+            toasts: (window.__toasts || []).join(" | "),
+            inside: !!r && pills.every((p) => p.left >= r.left - 0.5 && p.right <= r.right + 0.5),
+            wide: document.documentElement.scrollWidth <= window.innerWidth,
+          };
+        });
+        const say = size.label + ", " + c.name;
+        ok(say + ": the card's title says what happened", got.title === c.title, got.title);
+        ok(say + ": its labels name each part that ran", got.parts === c.parts, got.parts);
+        ok(say + ": the tab's list says the same", got.row === c.title, got.row);
+        if (c.toast) ok(say + ": the notification says the same", got.toasts.indexOf(c.toast) >= 0, got.toasts);
+        ok(say + ": the labels stay inside the card, with no sideways scroll", got.inside && got.wide, JSON.stringify(got));
+      });
+    }
+  }
+  // Word swaps alone come with every reply, so they bring no card and no
+  // notification. The tab's list still has them.
+  await inTab(browser, { saved: { toast: true } }, async (page) => {
+    await page.evaluate(() => {
+      window.__toasts = [];
+      window.__fromBackend({
+        type: "refined", chatId: "c1", messageId: "m2", canUndo: true, kind: "swap",
+        before: "She grinned at him.", after: "She smiled at him.",
+        swapped: ['"grinned" to "smiled"'], what: { kind: "swap", mine: false, words: 1, cuts: 0 },
+      });
+    });
+    await settle(page);
+    const got = await page.evaluate(() => ({
+      pop: !!document.querySelector("[data-arf-pop]"),
+      toasts: (window.__toasts || []).join(" | "),
+      row: (document.querySelector("[data-arf-last] .arf-lab") || {}).textContent || "",
+    }));
+    ok("word swaps alone bring no card", !got.pop);
+    ok("and no notification", !/swapped/i.test(got.toasts), got.toasts);
+    ok("and the tab's list names them", got.row === "Words swapped in a reply", got.row);
+  });
+}
+
 console.log("\nthe refine card fades in and glows once");
 {
   // The card saying a refine happened fades in and slides up a little, with

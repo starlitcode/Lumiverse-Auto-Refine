@@ -332,8 +332,12 @@ The same rules are used in Auto Retry and Auto Foley.
 **When a refine finishes** chooses how you are told.
 
 - **Show the before and after on screen** puts a card on the page with the before, the after, and a button to put it back. It is on by default.
+  - The card's title says what happened and to whose message, such as **Reply refined**, **Your message refined** or **Filler cut from a reply**.
+  - Under the title, a label names each part that changed the text: **Prompt**, **Word swaps**, **Cut filler**, or **Take it out**.
+  - The same title and labels show on the tab, in the list of refines you can put back.
+  - Word swaps on their own bring no card, since they come with most replies. They are in the tab's list.
 - **Read them side by side** or **Read them together** switches every before-and-after on screen between two columns and one text with the changes colored. The next card opens the way you left it. On a narrow screen, the columns stack.
-- **Lumiverse notification when a refine finishes** sends a short Lumiverse notification when a reply is refined, and one when a run through the whole chat ends. It is off by default. It does not change **Show the before and after on screen**. Turn on both to get the card and the notification, or turn off the card to get only the notification. With both on, the card can cover the notification. That depends on where Lumiverse shows notifications, which is **Toast position** in Lumiverse's own settings, under **Notifications**. Messages about a problem, such as a refine that could not run, show either way.
+- **Lumiverse notification when a refine finishes** sends a short Lumiverse notification when a refine or Cut filler finishes, and one when a run through the whole chat ends. It says the same as the card's title, and names the other parts that ran, such as **Reply refined, with word swaps and Cut filler.** It is off by default. It does not change **Show the before and after on screen**. Turn on both to get the card and the notification, or turn off the card to get only the notification. With both on, the card can cover the notification. That depends on where Lumiverse shows notifications, which is **Toast position** in Lumiverse's own settings, under **Notifications**. Messages about a problem, such as a refine that could not run, show either way.
 - The sound is off by default. With no file chosen, it is a short built-in sound.
 
 **Ways to reach it** are four optional ways in, all off by default.
