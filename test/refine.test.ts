@@ -789,6 +789,21 @@ describe("a reply Auto Retry is going to retry", () => {
     expect(h.asked.length).toBe(1);
   });
 
+  // In a group chat the next member's reply starts as a new message while a
+  // retry waits. Auto Retry calls the retry off, and the reply left for it is
+  // still in the chat.
+  test("the next member's reply starting keeps the left reply for when the retry is off", async () => {
+    const h = await armed(["She stepped through and the cold hit her."]);
+    await h.front({ type: "retry_pending", chatId: "c1" });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(60);
+    h.started({ chatId: "c1", generationId: "g2", targetMessageId: "m3", characterId: "bram" });
+    await h.front({ type: "retry_off", chatId: "c1" });
+    await wait(80);
+    expect(h.asked.length).toBe(1);
+    expect(h.body("m2")).toBe("She stepped through and the cold hit her.");
+  });
+
   test("a reroll Auto Retry adds is refined", async () => {
     const h = await armed(["She stepped through and the cold hit her."]);
     await h.front({ type: "retry_pending", chatId: "c1" });

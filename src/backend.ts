@@ -8378,10 +8378,15 @@ try {
     try {
       if (p && p.chatId) {
         generating.set(String(p.chatId), p.targetMessageId == null ? '' : String(p.targetMessageId));
-        // The retry's own reply, or the reader's: either way the reply that was
-        // held for a retry is being replaced now.
+        // A reply started, so any retry Auto Retry had set is under way or
+        // called off.
         retrying.delete(String(p.chatId));
-        leftForRetry.delete(String(p.chatId));
+        // The reply left for the retry is forgotten when this start writes it
+        // again. A new reply after it, such as the next member's in a group
+        // chat, leaves it, so it is still refined when Auto Retry says the
+        // retry is off.
+        const left = leftForRetry.get(String(p.chatId));
+        if (left && replacing(p.chatId, left.messageId)) leftForRetry.delete(String(p.chatId));
       }
     } catch (_) {}
   });
