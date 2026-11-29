@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.62.2';
+const VERSION = '1.63.0';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -181,6 +181,12 @@ function verdictFor(chatId) {
 // after all if Auto Retry calls the retry off.
 const leftForRetry = new Map();
 const LEFT_MAX = 200;
+function readWrote(one) {
+    if (!one || (one.kind !== 'refine' && one.kind !== 'snip' && one.kind !== 'swap'))
+        return undefined;
+    const count = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Math.floor(Number(n)) : 0);
+    return { kind: one.kind, mine: one.mine === true, words: count(one.words), cuts: count(one.cuts) };
+}
 const before = new Map();
 const BEFORE_MAX = 30;
 // The file the list is kept in, with Keep them through an update on.
@@ -293,6 +299,7 @@ async function readPutBack(userId, on = keepPutBack) {
             messageId: one.messageId,
             after: String(one.after == null ? '' : one.after),
             kind: one.kind === 'swap' ? 'swap' : undefined,
+            what: readWrote(one.what),
         }, BEFORE_MAX);
     }
     return true;
@@ -5996,7 +6003,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick) {
     // part that was rewritten.
     // Held back while a yes may be asked for, and kept below if none is.
     const sw = await swapIn(back.text, chatId, userId, confirmBeforeSave || swapAsk || fillerAsk, !pickAt);
-    const askFirst = confirmBeforeSave || (swapAsk && sw.swapped.length > sw.cuts) || (fillerAsk && sw.cuts > 0);
+    const askFirst = confirmBeforeSave || (swapAsk && sw.words > 0) || (fillerAsk && sw.cuts > 0);
     const whole = (pickAt
         ? split.head + split.body.slice(0, pickAt.start) + sw.text + split.body.slice(pickAt.end)
         : split.head + sw.text) + split.tail;
@@ -6023,6 +6030,9 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick) {
             // The word swaps in the rewrite, so the question can say it has them.
             swapped: sw.swapped.slice(0, 40),
             cuts: sw.cuts,
+            words: sw.words,
+            // Whose message it is, for the question's title.
+            mine: m.role === 'user',
         });
         return { ok: false, why: WHY_WAITING_YES, notes: notes };
     }
@@ -6941,6 +6951,21 @@ async function forgetSwapPicks(userId, chatId) {
 // the account. New ones are kept for the chat and saved, unless hold is set:
 // then they are handed back, to be kept with keepPicks once the write goes
 // ahead, such as after a yes to Ask before saving.
+// What a write's list holds: Cut filler's cuts, the word swaps, and the
+// notes on what a cap left as it was, which are neither. The notes end the
+// same way for both caps.
+function wroteCounts(list) {
+    let words = 0;
+    let cuts = 0;
+    for (const one of Array.isArray(list) ? list : []) {
+        const s = String(one);
+        if (/ as filler, \d+% sure$/.test(s))
+            cuts++;
+        else if (!/, so that no more than \d+% of the reply is taken out$/.test(s))
+            words++;
+    }
+    return { words: words, cuts: cuts };
+}
 async function swapIn(text, chatId, userId, hold, whole = true) {
     const made = {};
     // Cut filler goes first, on a whole reply only, since a part of one has
@@ -6956,7 +6981,7 @@ async function swapIn(text, chatId, userId, hold, whole = true) {
         failed = f.failed;
     }
     if (!swapOn || !swapList.length)
-        return { text: text, swapped: cutSaid, picks: made, cuts: cuts, failed: failed };
+        return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, failed: failed };
     const all = await readSwapPicks(userId);
     const chat = String(chatId);
     const pick = (rule, found) => {
@@ -7003,7 +7028,11 @@ async function swapIn(text, chatId, userId, hold, whole = true) {
     }
     if (!hold)
         keepPicks(chat, userId, made, all);
-    return { text: done.text, swapped: cutSaid.concat(done.swapped).slice(0, 40), picks: made, cuts: cuts, failed: failed };
+    // The list is kept to 40 lines. While there are swaps, Cut filler leaves
+    // room for at least one, so the list still shows the write holds swaps.
+    const words = wroteCounts(done.swapped).words;
+    const swapped = cutSaid.slice(0, words ? 39 : 40).concat(done.swapped).slice(0, 40);
+    return { text: done.text, swapped: swapped, picks: made, cuts: cuts, words: words, failed: failed };
 }
 // New picks kept for a chat and saved to the account.
 function keepPicks(chatId, userId, made, all) {
@@ -7086,7 +7115,7 @@ async function swapMessage(chatId, messageId, userId) {
     const next = split.head + sw.text + split.tail;
     if (next === original)
         return nothing;
-    const swapsMade = sw.swapped.length > sw.cuts;
+    const swapsMade = sw.words > 0;
     if ((swapAsk && swapsMade) || (fillerAsk && sw.cuts > 0)) {
         const k = key(chatId, m.id);
         heldPicks.delete(k);
@@ -7105,6 +7134,8 @@ async function swapMessage(chatId, messageId, userId) {
             swapped: sw.swapped.slice(0, 40),
             // How many of those are Cut filler, so the question names what it holds.
             cuts: sw.cuts,
+            words: sw.words,
+            mine: m.role === 'user',
         });
         return { ok: false, why: WHY_WAITING_YES };
     }
@@ -7184,12 +7215,21 @@ function onFreshHidden(original, next, fresh) {
 // What Put it back returns a message to, written down before a write. A swap
 // on a message whose last write was ours, and that still holds it, keeps the
 // text from before that write, so one Put it back undoes both.
-function keepBefore(k, chatId, messageId, original, next, userId, kind, addedAt) {
+function keepBefore(k, chatId, messageId, original, next, userId, kind, addedAt, what) {
     const earlier = before.get(k);
     const stacks = kind === 'swap' && !!earlier && earlier.after === original && earlier.user === userKey(userId);
     const from = stacks && earlier ? earlier.text : original;
+    // Swaps kept on top of a refine are put back with it, so the card shows
+    // the refine and the swaps together.
+    const onRefine = stacks && !!earlier && earlier.kind !== 'swap';
     if (keepOriginal) {
         const kept = { text: from, at: Date.now(), user: userKey(userId), chatId: chatId, messageId: messageId, after: next };
+        if (what) {
+            const had = onRefine && earlier && earlier.what ? earlier.what : null;
+            kept.what = onRefine
+                ? { kind: 'refine', mine: what.mine, words: what.words + (had ? had.words : 0), cuts: what.cuts + (had ? had.cuts : 0) }
+                : what;
+        }
         if (stacks && earlier && typeof earlier.swipeAt === 'number')
             kept.swipeAt = earlier.swipeAt;
         if (addedAt >= 0)
@@ -7201,7 +7241,7 @@ function keepBefore(k, chatId, messageId, original, next, userId, kind, addedAt)
         if (keepPutBack)
             savePutBack(userId);
     }
-    return { from: from, stacks: stacks };
+    return { from: from, stacks: stacks, onRefine: onRefine };
 }
 async function saveRefined(chatId, m, original, next, userId, 
 // What the write was. A snip takes text out with no model call, so the panel
@@ -7276,7 +7316,16 @@ swapped) {
         }
         // Written down after the shape of the write is settled, so the way back
         // knows which kind it is undoing.
-        const { from, stacks } = keepBefore(k, chatId, m.id, original, next, userId, kind, addedAt);
+        const counts = wroteCounts(swapped);
+        const made = {
+            kind: kind === 'snip' || kind === 'swap' ? kind : 'refine',
+            mine: m.role === 'user',
+            words: counts.words,
+            cuts: counts.cuts,
+        };
+        const { from, stacks, onRefine } = keepBefore(k, chatId, m.id, original, next, userId, kind, addedAt, made);
+        const keptNow = before.get(k);
+        const what = (keptNow && keptNow.after === next && keptNow.what) || (onRefine ? { ...made, kind: 'refine' } : made);
         await spindle.chat.updateMessage(chatId, m.id, patch);
         // The mark follows the write when the reply was refined before it, so
         // the reply still reads as holding its refine.
@@ -7295,6 +7344,9 @@ swapped) {
             canUndo: keepOriginal,
             kind: kind === 'snip' || kind === 'swap' ? kind : 'refine',
             swapped: swapped && swapped.length ? swapped.slice(0, 40) : [],
+            // What made the write and whose message it was, for the card's title
+            // and labels.
+            what: what,
             // Whether this went in beside the reply rather than over it. The panel
             // cannot work that out for itself: it depends on the setting and on
             // whether this build gives the message a swipe list at all, and only the
@@ -8839,6 +8891,7 @@ async function onPanel(payload, userId) {
                         after: v.after,
                         at: v.at,
                         held: splitThinking(v.text).head,
+                        what: v.what,
                     }))
                     : [],
             });

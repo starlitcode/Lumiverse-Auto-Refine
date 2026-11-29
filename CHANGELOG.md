@@ -6,6 +6,25 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.63.0
+
+_2026-11-29_
+
+### Added
+
+- **The before and after card says what changed the text.** Its title says what happened and to whose message, such as **Reply refined**, **Your message refined** or **Filler cut from a reply**. Under the title, a label names each part that ran: **Prompt**, **Word swaps**, **Cut filler**, or **Take it out**. The question before a save, and the tab's list of refines you can put back, show the same labels.
+
+### Changed
+
+- **The Lumiverse notification says which one finished.** With **Lumiverse notification when a refine finishes** on, it says the same as the card's title and names the other parts that ran, such as "Reply refined, with word swaps and Cut filler." It said "Reply refined." for every refine, your own messages too. It is now also sent when Cut filler takes text out of a reply with no refine.
+- **The Log says when it was your own message.** It said "a reply" for your own messages too.
+
+### Fixed
+
+- **A note from Cut filler is not taken for a word swap.** When **Most of a reply it may take out (%)** left sentences in, its note was counted as a word swap. With **Ask before swapping** on, a reply with filler cuts and no swaps was held for a yes on word swaps that were not there, and the Log said words were swapped.
+
+---
+
 ## 1.62.2
 
 _2026-11-29_

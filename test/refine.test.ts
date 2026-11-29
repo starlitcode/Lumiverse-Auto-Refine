@@ -9649,6 +9649,16 @@ describe("Cut filler", () => {
     expect(why).toMatch(/no default Decision connection/);
   });
 
+  // The note on what the limit left in sits in the same list as the swaps,
+  // and is neither a swap nor a cut.
+  test("the note on what the limit left in is not counted as a word swap", async () => {
+    const h = await run({ fillerCutMax: 20, swapOn: true, swapAsk: true, swaps: [{ find: "zebra", put: "horse" }] });
+    expect(h.sent.filter((x: any) => x.type === "confirm_refine").length).toBe(0);
+    expect(h.body("m2")).toBe("Bram lit the stove in the cold kitchen. The kettle ticked as it warmed on the iron ring. A long moment passed.");
+    const said = h.sent.find((x: any) => x.type === "refined");
+    expect(said.what).toEqual({ kind: "swap", mine: false, words: 0, cuts: 1 });
+  });
+
   test("Ask before cutting holds the cuts for a yes, and names them", async () => {
     const h = await run({ fillerCutMax: 100, fillerAsk: true });
     expect(h.body("m2")).toBe(REPLY);
