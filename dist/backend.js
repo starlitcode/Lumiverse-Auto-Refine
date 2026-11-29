@@ -99,10 +99,23 @@ let keepOriginal = true;
 let keepPutBack = false;
 let confirmBeforeSave = false;
 let chatsOff = new Set();
-// Chats with a generation in flight. A reply is not refined while the next one
-// is already being written: the rewrite would land under the reader mid-scene,
-// and on some builds the save races the new message.
-const generating = new Set();
+// Chats with a generation in flight, each with the message it writes: a new
+// message for a new reply, or the reply it replaces for a swipe or a
+// regenerate. Empty when the build does not say, which counts as replacing
+// any reply.
+//
+// A reply is not refined while it is being replaced: the rewrite would be
+// of writing on its way out. A new reply after it is another matter. In a
+// group chat, @mentioning several members writes one reply after another,
+// each starting as the one before it ends, and each of those is refined.
+const generating = new Map();
+function replacing(chatId, messageId) {
+    const k = String(chatId);
+    if (!generating.has(k))
+        return false;
+    const target = generating.get(k) || '';
+    return !target || messageId == null || target === String(messageId);
+}
 // Chats where Auto Retry has set a retry of the reply, and when. Auto Retry
 // says so in the page, the panel hands it here, and the reply is left alone,
 // since it is about to be replaced. Cleared when the retry's reply starts,
@@ -3982,6 +3995,20 @@ function speakerOf(m) {
         return '';
     return name;
 }
+// The card that wrote a reply, as Lumiverse records it on the message. In a
+// group chat this is the member who spoke, whatever name the reply shows.
+function speakerIdOf(m) {
+    const id = m && m.extra && m.extra.character_id;
+    return id == null ? '' : String(id);
+}
+// The names a card can post under: its own, and the alternate name Lumiverse
+// shows in its place when one is set.
+function cardNames(card) {
+    const alt = card && card.extensions && card.extensions.alternate_character_name;
+    return [card && card.name, alt]
+        .map((x) => String(x == null ? '' : x).trim().toLowerCase())
+        .filter((x) => x);
+}
 // How many other cards a group chat is searched through for the one that wrote
 // a reply. Each is a host call, and a group larger than this is rare.
 const GROUP_CARDS_MAX = 16;
@@ -3992,7 +4019,10 @@ const GROUP_CARDS_MAX = 16;
 // speaker is the name the reply was posted under. In a group chat the reply can
 // come from any card in it, so the card whose name matches is the one sent.
 // Where none matches, or there is no name, it is the chat's own card.
-async function gatherCard(chatId, userId, speaker) {
+async function gatherCard(chatId, userId, speaker, 
+// The card id on the reply, read before the name. Empty for your own
+// messages and for a reply that has none.
+speakerId) {
     const empty = { text: '', name: '', id: '' };
     try {
         if (!spindle.chats || typeof spindle.chats.get !== 'function')
@@ -4004,15 +4034,32 @@ async function gatherCard(chatId, userId, speaker) {
             return empty;
         if (!spindle.characters || typeof spindle.characters.get !== 'function')
             return empty;
-        let card = await spindle.characters.get(cardId, userId);
+        let card = null;
+        let id = String(cardId);
+        // The member who wrote the reply, by the id on it, when that is not the
+        // chat's own card.
+        const by = String(speakerId || '');
+        if (by && by !== id) {
+            try {
+                card = await spindle.characters.get(by, userId);
+            }
+            catch (_) {
+                // A card that cannot be read, such as one deleted since, falls back
+                // to the name below.
+                card = null;
+            }
+            if (card)
+                id = by;
+        }
+        if (!card)
+            card = await spindle.characters.get(cardId, userId);
         if (!card)
             return empty;
-        let id = String(cardId);
         const want = String(speaker || '').trim().toLowerCase();
         const others = chat && chat.metadata && Array.isArray(chat.metadata.character_ids)
             ? chat.metadata.character_ids.map((x) => String(x)).filter((x) => x && x !== id)
             : [];
-        if (want && String(card.name || '').trim().toLowerCase() !== want && others.length) {
+        if (want && id === String(cardId) && cardNames(card).indexOf(want) < 0 && others.length) {
             for (const other of others.slice(0, GROUP_CARDS_MAX)) {
                 let found = null;
                 try {
@@ -4023,7 +4070,7 @@ async function gatherCard(chatId, userId, speaker) {
                     // still there to fall back on.
                     found = null;
                 }
-                if (found && String(found.name || '').trim().toLowerCase() === want) {
+                if (found && cardNames(found).indexOf(want) >= 0) {
                     card = found;
                     id = other;
                     break;
@@ -4036,7 +4083,10 @@ async function gatherCard(chatId, userId, speaker) {
             if (v)
                 lines.push(pair[1] + ': ' + v);
         }
-        return { text: lines.join('\n\n'), name: String(card.name || '').trim(), id: id };
+        // The name the reply shows, when it is one of this card's, so the prompt
+        // calls the speaker what the chat calls them.
+        const shown = want && cardNames(card).indexOf(want) >= 0 ? String(speaker).trim() : String(card.name || '').trim();
+        return { text: lines.join('\n\n'), name: shown, id: id };
     }
     catch (_) {
         // No permission, no such chat, or the host said no. The refine goes ahead
@@ -4466,7 +4516,16 @@ function gatherWorn(msgs, upTo, name, canon) {
     }
     if (replies.length < wornLeast)
         return '';
-    const worn = overusedIn(replies, { least: wornLeast, names: name ? [name] : [] });
+    // The speaker's name, and in a group chat every other name a reply was
+    // posted under. A phrase such as "turned to Bram" repeats because Bram is
+    // in the scene.
+    const names = new Set(name ? [name] : []);
+    for (let i = 0; i < until; i++) {
+        const posted = msgs[i] && msgs[i].role !== 'user' ? speakerOf(msgs[i]) : '';
+        if (posted)
+            names.add(posted);
+    }
+    const worn = overusedIn(replies, { least: wornLeast, names: Array.from(names) });
     // The card and the lorebook, read the same way the phrases are. A place, an
     // institution or a thing the story is about repeats because the story is about
     // it, and telling somebody their own setting is a habit is telling them to stop
@@ -5091,14 +5150,26 @@ canWait) {
 // With the switch on there is no greeting to leave out, so this answers null.
 function greetingIdOf(msgs) {
     if (refineGreeting)
-        return null;
+        return new Set();
     return firstGreetingIdOf(msgs);
 }
 // The greeting whatever the switch says, for the automatic pass, which never
 // refines it. A greeting swiped or regenerated still arrives as a finished
 // reply, and only a press of a button may change it.
+//
+// Every greeting: the first message, and each one Lumiverse marks as a
+// greeting. A group chat adds a greeting in the middle of the chat for each
+// member who joins after it starts.
 function firstGreetingIdOf(msgs) {
-    return msgs && msgs.length && msgs[0] && msgs[0].role === 'assistant' ? msgs[0].id : null;
+    const ids = new Set();
+    if (!Array.isArray(msgs))
+        return ids;
+    if (msgs[0] && msgs[0].role === 'assistant')
+        ids.add(msgs[0].id);
+    for (const m of msgs)
+        if (m && m.role === 'assistant' && m.extra && m.extra.greeting === true)
+            ids.add(m.id);
+    return ids;
 }
 // The last thing the character said, which is what "the latest reply" means,
 // or with role 'user' the last message of yours. The greeting is skipped
@@ -5109,7 +5180,7 @@ function latestReply(msgs, greetingId, role = 'assistant') {
         const m = msgs[i];
         if (!m || m.role !== role)
             continue;
-        if (greetingId != null && m.id === greetingId)
+        if (greetingId.has(m.id))
             continue;
         if (!String(m.content == null ? '' : m.content).trim())
             continue;
@@ -5329,7 +5400,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick) {
     // to it (see callOff).
     run.messageId = String(m.id);
     run.mine = m.role === 'user';
-    if (m.id === greetingId)
+    if (greetingId.has(m.id))
         return { ok: false, why: 'the greeting is written by a person, so it is not refined. To refine it, turn on Refine the greeting on the Limits tab' };
     if (m.role !== 'assistant' && m.role !== 'user')
         return { ok: false, why: 'only replies and your own messages can be refined' };
@@ -5342,7 +5413,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick) {
     // your own message is already you asking for exactly this.
     if (m.role === 'user' && !byHand)
         return { ok: false, why: 'your own messages are only refined when you ask for one' };
-    if (!byHand && m.id === firstGreetingIdOf(msgs))
+    if (!byHand && firstGreetingIdOf(msgs).has(m.id))
         return { ok: false, why: 'the greeting is only refined when you ask for it, never by the automatic pass' };
     // What to refine holds for a refine asked for by hand too. The panel hides
     // the buttons for the side that is off, and this is the same rule for any
@@ -5425,7 +5496,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick) {
     for (const one of chain)
         for (const b of one.blocks)
             willSend.push(b);
-    const card = await gatherCard(chatId, userId, isUser ? '' : speakerOf(m));
+    const card = await gatherCard(chatId, userId, isUser ? '' : speakerOf(m), isUser ? '' : speakerIdOf(m));
     const at = msgs.findIndex((x) => x && x.id === m.id);
     // Read out here rather than inside the object, because the worn phrases are
     // checked against it and one field of an object cannot read another.
@@ -5586,8 +5657,8 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick) {
     // round trips of them, and the swipe that makes this pointless usually lands
     // during those rather than before them. This is the last point before any
     // money is spent.
-    if (!byHand && generating.has(String(chatId)))
-        return { ok: false, stood: true, why: 'another reply is being written in this chat, so this one was left' };
+    if (!byHand && replacing(chatId, m.id))
+        return { ok: false, stood: true, why: 'this reply is being written again, so it was left' };
     if (!byHand && retryPending(chatId))
         return { ok: false, stood: true, why: 'Auto Retry is going to retry this reply, so it was left' };
     let verdict = { ok: false, text: '', why: 'nothing was tried' };
@@ -5654,15 +5725,15 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick) {
             // but on its own that is the whole chain paid for before anybody finds out:
             // a swipe during the second of six passes buys four more calls that were
             // never going to be saved.
-            if (step + 1 < chain.length && (generating.has(String(chatId)) || (!byHand && retryPending(chatId)))) {
-                say('info', 'another reply started, so the chain stopped after pass ' + (step + 1));
+            if (step + 1 < chain.length && (replacing(chatId, m.id) || (!byHand && retryPending(chatId)))) {
+                say('info', 'the reply started again, or Auto Retry set a retry of it, so the chain stopped after pass ' + (step + 1));
                 return {
                     ok: false,
                     out: {
                         ok: false,
                         stood: true,
                         notes: notes,
-                        why: 'another reply started while the rewrite was being written, so the chain stopped after pass ' +
+                        why: 'the reply started again while the rewrite was being written, or Auto Retry set a retry of it, so the chain stopped after pass ' +
                             (step + 1) +
                             ' of ' +
                             chain.length,
@@ -5971,12 +6042,12 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick) {
     // or the reader can press regenerate. Either way the rewrite in hand is a
     // rewrite of writing that is being replaced, and saving it would land under
     // whatever is arriving.
-    if (generating.has(String(chatId)))
+    if (replacing(chatId, m.id))
         return {
             ok: false,
             stood: true,
             notes: notes,
-            why: 'another reply started while the rewrite was being written, so it was not saved',
+            why: 'the reply started again while the rewrite was being written, so it was not saved',
         };
     if (!byHand && retryPending(chatId))
         return {
@@ -6110,7 +6181,7 @@ async function snipMessage(chatId, messageId, picked, ahead, userId) {
     // message, and one of them editing what the other will not touch is
     // not something anybody could predict. Lumiverse's own edit is still there
     // for a greeting somebody does want to change.
-    if (m.id === greetingId)
+    if (greetingId.has(m.id))
         return { ok: false, why: 'the greeting is written by a person, so it is not edited from here. To allow it, turn on Refine the greeting on the Limits tab' };
     if (m.role !== 'assistant' && m.role !== 'user')
         return { ok: false, why: 'only replies and your own messages can be edited from here' };
@@ -7095,7 +7166,7 @@ async function swapMessage(chatId, messageId, userId) {
     const m = msgs.find((x) => x && x.id === messageId) || null;
     if (!m)
         return { ok: false, why: 'that message is not in this chat any more' };
-    if (m.id === greetingId && !refineGreeting)
+    if (greetingId.has(m.id) && !refineGreeting)
         return { ok: false, why: 'the greeting is left as it is, as set in Refine the greeting' };
     if (m.role === 'assistant' ? !repliesOn : m.role === 'user' ? !mineOn : true)
         return { ok: false, why: 'What to refine leaves this message out' };
@@ -7152,7 +7223,7 @@ async function swapAfter(done, chatId, messageId, userId) {
         return;
     if (!cutsWanted() || messageId == null)
         return;
-    if (generating.has(String(chatId)) || retryPending(chatId))
+    if (replacing(chatId, messageId) || retryPending(chatId))
         return;
     try {
         await swapMessage(chatId, messageId, userId);
@@ -8193,7 +8264,7 @@ try {
     spindle.on('GENERATION_STARTED', (p) => {
         try {
             if (p && p.chatId) {
-                generating.add(String(p.chatId));
+                generating.set(String(p.chatId), p.targetMessageId == null ? '' : String(p.targetMessageId));
                 // The retry's own reply, or the reader's: either way the reply that was
                 // held for a retry is being replaced now.
                 retrying.delete(String(p.chatId));
@@ -8643,7 +8714,7 @@ async function onPanel(payload, userId) {
             const role = payload.mine === true ? 'user' : 'assistant';
             const todo = (Array.isArray(msgs) ? msgs : []).filter((x) => x &&
                 x.role === role &&
-                x.id !== greetingId &&
+                !greetingId.has(x.id) &&
                 String(x.content == null ? '' : x.content).trim());
             let saved = 0;
             let skipped = 0;
@@ -9035,7 +9106,7 @@ async function onPanel(payload, userId) {
                             real = true;
                             previewMsg = m;
                         }
-                        const card = await gatherCard(payload.chatId, userId, m && m.role !== 'user' ? speakerOf(m) : '');
+                        const card = await gatherCard(payload.chatId, userId, m && m.role !== 'user' ? speakerOf(m) : '', m && m.role !== 'user' ? speakerIdOf(m) : '');
                         const at = m ? msgs.findIndex((x) => x && x.id === m.id) : -1;
                         const youName = nameSpeakers
                             ? await gatherPersonaName(payload.chatId, card.id, userId)

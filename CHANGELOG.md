@@ -22,6 +22,10 @@ _2026-11-29_
 ### Fixed
 
 - **A note from Cut filler is not taken for a word swap.** When **Most of a reply it may take out (%)** left sentences in, its note was counted as a word swap. With **Ask before swapping** on, a reply with filler cuts and no swaps was held for a yes on word swaps that were not there, and the Log said words were swapped.
+- **Every reply in a group chat is refined when several members answer.** When you @mention several members, Lumiverse writes one reply after another, and each one starts as the one before it ends. Each reply but the last was left unrefined, with "another reply is being written in this chat". Now only a swipe or a regenerate of the same reply stops its refine.
+- **A member with an alternate name gets their own card.** In a group chat, a reply posted under a card's alternate name matched no card, so the chat's first card was sent for it. The card is now found by the card id Lumiverse saves on each reply, and by the alternate name when there is no id.
+- **A greeting in the middle of a group chat is left alone.** A member who joins after the chat starts adds a greeting of their own. With **Refine the greeting** off, it was refined like a reply, by the buttons and by **Refine every reply here**.
+- **Other members' names are not called worn phrases.** In a group chat, `{{overused}}` could list a phrase such as "turned to Bram" because Bram is in the scene. It now leaves out the name of every character a reply in the chat was posted under.
 
 ---
 

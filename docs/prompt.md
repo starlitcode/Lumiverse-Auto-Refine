@@ -269,7 +269,12 @@ Seven settings on the **Context** tab. Four of them set a size, and every one of
 - **Name each lorebook entry** is on by default. Each entry in `{{lore}}` starts with its name, as in `The old mill: Nobody has worked it since the flood.`, so the model knows what the entry is about. Turn it off if your entries already say what they are about.
 - **Most tokens of the reply's thinking** is a size limit on `{{reply_thinking}}`. The default is 3,000. Longer thinking is cut to its end, which is where the model settled what to write. 0 sends all of it. The Log says how much was sent, and how much there was when it was cut. It costs nothing while no block uses `{{reply_thinking}}`.
 
-**In a group chat**, each reply is named after the character who wrote it. The card sent in `{{description}}` is that character's card too, found by name among the cards in the chat. Where no card matches the name, the chat's own card is sent.
+**In a group chat**, each reply is named after the character who wrote it. The card sent in `{{description}}` is that character's card too.
+
+- The card is found by the card id Lumiverse saves on each reply. A card with an alternate name is found this way too.
+- A reply with no card id on it is matched by name among the cards in the chat, using each card's name and its alternate name. Where no card matches, the chat's own card is sent.
+- `{{scenario}}` is filled by Lumiverse with the speaker's own scenario. A scenario set for the whole group in Lumiverse is used in the chat's own prompt, but Lumiverse does not give it to extensions.
+- `{{overused}}` leaves out phrases that hold the name of any character in the chat, such as "turned to Bram".
 
 ### Leaving things out of the run-up
 

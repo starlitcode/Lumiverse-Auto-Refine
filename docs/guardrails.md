@@ -8,6 +8,8 @@ Every check below leaves the reply exactly as it was, and writes a line in the p
 
 The opening message is written by a person, so it is not refined. The automatic pass skips it, the buttons skip it, and asking for it by name is refused.
 
+In a group chat, each member who joins after the chat starts adds a greeting of their own, in the middle of the chat. Each of these is a greeting too.
+
 **Refine the greeting**, on the Limits tab, changes this. It is off by default.
 
 - On, the greeting can be refined like any reply, by a button, by a selection, or by **Refine every reply here**. A selection can also be taken out of it.
@@ -303,6 +305,12 @@ A refine reads the reply, sends it to a model, and writes the answer back. That 
 - **Thinking moved out of the reply does not count as a change.** If only the thinking at the start or end of the reply was moved, for example into the Reasoning box, the refine is saved. It is saved without the thinking that was moved out.
 - **Another extension rewriting its own hidden block does not count either.** Some extensions rewrite their block in a reply right after the reply ends. If only that block changed, the refine is saved, with the block as the extension left it. See [Another extension's blocks](prompt.md#another-extensions-blocks).
 - If the reply cannot be read again at all, the refine goes ahead. A failed read does not mean anything changed.
+
+## A reply written again while it is being refined
+
+When a swipe or a regenerate writes the same reply again, the refine of it stops, and nothing is saved.
+
+A new reply after it does not stop it. In a group chat, @mentioning several members writes one reply after another. Each one starts as the one before it ends. Each reply is refined, and saved.
 
 ## A reply stopped or deleted while it is being refined
 
