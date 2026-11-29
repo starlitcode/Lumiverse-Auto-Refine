@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.62.2
+
+_2026-11-29_
+
+### Fixed
+
+- **Errors are shown in full.** When the second model could not be asked, what its provider said was cut off after 300 characters. The reason a rewrite was not saved was cut off after 600, and the reason the Decision connections could not be listed after 300. The whole message is shown now.
+- **A pattern that cannot be used is quoted in full.** The note under a box of patterns quoted only the first 40 characters of a pattern it could not use.
+
+---
+
 ## 1.62.1
 
 _2026-11-28_

@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.62.1";
+const VERSION = "1.62.2";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -4925,7 +4925,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   const DROPS_MAX = 20;
   function countDrop(why: string) {
-    const full = String(why || "no reason given").slice(0, 600);
+    const full = String(why || "no reason given");
     const k = full.slice(0, 80);
     drops.set(k, { n: ((drops.get(k) || { n: 0 }).n || 0) + 1, why: full });
     while (drops.size > DROPS_MAX) drops.delete(drops.keys().next().value as string);
@@ -18899,7 +18899,7 @@ export function setup(ctx: Ctx, overrides?: any) {
                 hasKey: !!(c && c.hasKey),
               })),
               state: ["ok", "old", "refused", "failed"].indexOf(String(msg.state)) >= 0 ? String(msg.state) : "failed",
-              why: String(msg.why || "").slice(0, 300),
+              why: String(msg.why || ""),
             };
             const same = JSON.stringify(next) === JSON.stringify(decisions);
             const was = rowsShowing();
