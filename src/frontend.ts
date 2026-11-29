@@ -2927,7 +2927,7 @@ const LIMIT_FIELDS: Field[] = [
     key: "refineGreeting",
     label: "Refine the greeting",
     type: "bool",
-    hint: "Off by default. On, a button or Refine every reply here can refine the first message of a chat. The automatic pass never does.",
+    hint: "Off by default. On, a button or Refine every reply here can refine a greeting, such as the first message of a chat. The automatic pass never does.",
   },
   {
     key: "asSwipe",

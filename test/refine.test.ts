@@ -2522,6 +2522,19 @@ describe("what the model is told about the scene", () => {
     expect(reads).not.toContain("ch2");
   });
 
+  // Lumiverse posts a reply under the card's alternate name when it has one,
+  // and records the card's id on the message either way.
+  test("a reply under another name is read by the card id on it", async () => {
+    const msgs = groupChat();
+    (msgs[2] as any).name = "The Keeper";
+    (msgs[2] as any).extra = { character_id: "ch2" };
+    const h = await armed(["Oriel lifted the lamp and counted the boats again."], {}, msgs, { group: true });
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(said(h)).toContain("A lamp keeper on the far bank");
+    expect(said(h)).not.toContain("A ferry pilot who has crossed the same water");
+  });
+
   test("a name that matches no card keeps the chat's own card", async () => {
     const msgs = groupChat();
     (msgs[2] as any).name = "Somebody Else";
@@ -5804,6 +5817,23 @@ describe("going through every reply in a chat", () => {
     expect(h.body("m1")).toBe("i walk through it");
   });
 
+  // A member who joins a group chat after it starts adds a greeting in the
+  // middle of the chat, marked as a greeting.
+  test("a greeting in the middle of a group chat is left alone too", async () => {
+    const msgs = longChat();
+    msgs.push({ id: "m5", role: "assistant", content: "Oriel waved from the far bank.", extra: { greeting: true } } as any);
+    const h = await armed(["<REFINED>The cold met her as she stepped through the gate.</REFINED>"], {}, msgs);
+    await h.front({ type: "refine_all", requestId: "a5", chatId: "c1" });
+    await wait(120);
+    expect(h.writes.map((w: any) => w.id).sort()).toEqual(["m2", "m4"]);
+    expect(h.body("m5")).toBe("Oriel waved from the far bank.");
+    await h.front({ type: "refine_now", requestId: "r5", chatId: "c1", messageId: "m5" });
+    await wait(60);
+    const done = h.sent.find((m: any) => m.type === "refine_result" && m.requestId === "r5");
+    expect(done.ok).toBe(false);
+    expect(done.why).toMatch(/Refine the greeting/);
+  });
+
   // The same two actions for your own messages, with the prompt for them.
   test("with mine set, every message of yours is refined and no reply is", async () => {
     const h = await armed(["<REFINED>I keep walking.</REFINED>"], { userBlocks: PROMPT }, longChat());
@@ -5971,7 +6001,34 @@ describe("standing down instead of refining", () => {
     await wait(60);
     expect(h.asked.length).toBe(0);
     expect(h.body("m2")).toBe("She stepped through and, suddenly, the cold just hit her.");
-    expect(h.stood().join(" ")).toMatch(/another reply is being written/i);
+    expect(h.stood().join(" ")).toMatch(/this reply is being written again/i);
+  });
+
+  // In a group chat, @mentioning several members writes one reply after
+  // another. The next member's reply is a new message, so the one before it
+  // is still refined, and saved.
+  test("the next reply starting as a new message leaves the refine to go on", async () => {
+    let h: any = null;
+    h = host(chat(), ["She stepped through and the cold hit her."], {
+      whileReading: () => h.started({ chatId: "c1", targetMessageId: "m3", characterId: "bram" }),
+    });
+    await h.front({ type: "set_settings", settings: { ...RULES } });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(80);
+    expect(h.asked.length).toBe(1);
+    expect(h.body("m2")).toBe("She stepped through and the cold hit her.");
+  });
+
+  test("a swipe of the same reply still stands the pass down", async () => {
+    let h: any = null;
+    h = host(chat(), ["She stepped through and the cold hit her."], {
+      whileReading: () => h.started({ chatId: "c1", targetMessageId: "m2" }),
+    });
+    await h.front({ type: "set_settings", settings: { ...RULES } });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(60);
+    expect(h.asked.length).toBe(0);
+    expect(h.body("m2")).toBe("She stepped through and, suddenly, the cold just hit her.");
   });
 
   // The same race the other way round: the call is already out when the next
@@ -5988,7 +6045,7 @@ describe("standing down instead of refining", () => {
     await wait(60);
     expect(h.asked.length).toBe(1);
     expect(h.body("m2")).toBe("She stepped through and, suddenly, the cold just hit her.");
-    expect(h.stood().join(" ")).toMatch(/started while the rewrite was being written/i);
+    expect(h.stood().join(" ")).toMatch(/started again while the rewrite was being written/i);
   });
 
   test("every way out of the pass answers the panel", async () => {
@@ -7100,6 +7157,28 @@ describe("phrases this chat has worn out", () => {
     await wait(60);
     expect(h.asked.length).toBe(1);
     expect(wornSent(h)).toContain("shiver ran down her spine");
+  });
+
+  // In a group chat, a phrase holding another member's name repeats because
+  // that member is in the scene.
+  test("in a group chat, a phrase with another member's name is not called worn", async () => {
+    const msgs = chatWith([
+      "She turned to Bram and set the lamp on the sill.",
+      "The wind dropped. She turned to Bram again.",
+      "The cold came back, and she turned to Bram once more.",
+      "She waited for the wind to drop.",
+    ]);
+    (msgs[2] as any).name = "Wren";
+    (msgs[4] as any).name = "Bram";
+    const h = await armed(
+      ["<REFINED>She waited for the wind to drop at last.</REFINED>"],
+      { blocks: PROMPT.concat([WORN_BLOCK]), wornOn: true, wornLeast: 3 },
+      msgs,
+    );
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "a3" });
+    await wait(60);
+    expect(h.asked.length).toBe(1);
+    expect(wornSent(h)).not.toMatch(/bram/i);
   });
 
   // The preview leaves out a block that comes out empty, so it says why Worn
