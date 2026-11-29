@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/refine-banner.png" width="100%" alt="Auto Refine: a woman writes at a desk on a balcony at night, by the light of a lantern. Crumpled pages lie beside her, and clean pages float up into the starry sky.">
+  <img src="docs/refine-banner.png" width="100%" alt="Auto Refine: in a greenhouse full of plants and bookshelves, a woman writes at a desk with a fountain pen. Scribbled pages and crumpled paper lie on one side of her, a neat stack of clean pages on the other, and more pages float up into the air.">
 </p>
 
 # Auto Refine
