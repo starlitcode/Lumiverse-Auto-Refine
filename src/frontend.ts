@@ -8838,11 +8838,19 @@ export function setup(ctx: Ctx, overrides?: any) {
   } | null = null;
   // What the question is about, in its own words.
   const pendingIsSwap = (one: { kind?: string } | null) => !!one && one.kind === "swap";
-  const pendingHasSwaps = (one: { words?: number; cuts?: number } | null) => !!one && (Number(one.words) > 0 || Number(one.cuts) > 0);
+  // How many word swaps a write holds. A backend from before it said so
+  // sends only the list, so the count is worked out from it.
+  const swapCount = (one: { words?: number; cuts?: number; swapped?: string[] } | null): number => {
+    if (!one) return 0;
+    if (typeof one.words === "number") return Math.max(0, one.words);
+    const cuts = Number(one.cuts) > 0 ? Number(one.cuts) : 0;
+    return Math.max(0, (Array.isArray(one.swapped) ? one.swapped.length : 0) - cuts);
+  };
+  const pendingHasSwaps = (one: { words?: number; cuts?: number; swapped?: string[] } | null) => !!one && (swapCount(one) > 0 || Number(one.cuts) > 0);
   // Word swaps, filler cuts, or both, named for the question.
-  const swapWhat = (one: { words?: number; cuts?: number } | null): string => {
+  const swapWhat = (one: { words?: number; cuts?: number; swapped?: string[] } | null): string => {
     const cuts = one && Number(one.cuts) > 0 ? Number(one.cuts) : 0;
-    const words = one && Number(one.words) > 0 ? Number(one.words) : 0;
+    const words = swapCount(one);
     if (!cuts) return "word swaps";
     return words ? "word swaps and filler cuts" : "filler cuts";
   };
@@ -8851,7 +8859,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     wroteParts({
       kind: one.kind === "swap" ? "swap" : "refine",
       mine: !!one.mine,
-      words: Number(one.words) || 0,
+      words: swapCount(one),
       cuts: Number(one.cuts) || 0,
     });
 
@@ -19708,7 +19716,7 @@ export function setup(ctx: Ctx, overrides?: any) {
               kind: msg.kind === "swap" ? "swap" : "refine",
               swapped: Array.isArray(msg.swapped) ? msg.swapped.map((x: any) => String(x)) : [],
               cuts: Number(msg.cuts) > 0 ? Number(msg.cuts) : 0,
-              words: Number(msg.words) > 0 ? Number(msg.words) : 0,
+              words: swapCount(msg),
               mine: msg.mine === true,
             };
                   setBadge("1");
@@ -19882,7 +19890,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       parts: wroteParts({
         kind: pendingIsSwap(msg) ? "swap" : "refine",
         mine: msg.mine === true,
-        words: Number(msg.words) || 0,
+        words: swapCount(msg),
         cuts: Number(msg.cuts) || 0,
       }),
       before: String(msg.before || ""),
