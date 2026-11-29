@@ -55,7 +55,8 @@ Lumiverse asks the model how likely each question is to be true, from 0 to 1. Au
 These are not sent:
 
 - a sentence with dialogue in it, while **Leave dialogue alone** is on
-- a sentence with code, a link or a tag in it
+- a sentence with code, a link or a tag in it, or with text that matches one of your **Patterns of your own to hide**
+- the end of a sentence with a quotation mark in it, since cutting it could leave a quote open
 - your card, your own messages, the rest of the chat, lore and settings
 
 See [Privacy](privacy.md#cut-filler) for who receives it.
