@@ -9738,6 +9738,39 @@ describe("Cut filler", () => {
     expect(said.what).toEqual({ kind: "swap", mine: false, words: 0, cuts: 1 });
   });
 
+  // With Leave dialogue alone off, a sentence with dialogue is asked about,
+  // but its end never is, since the end could take the closing quote.
+  test("an end with a closing quote in it is never cut", async () => {
+    const reply = '"We row now," Pell said. Juno lit the stove in the cold galley.';
+    const endsOnly = (_u: string, init: any) => {
+      const answers: Record<string, any> = {};
+      for (const id of Object.keys(JSON.parse(init.body).questions)) answers[id] = { type: "noul", noul: id[0] === "e" ? 0.99 : 0.1 };
+      return { status: 200, body: JSON.stringify({ answers }) };
+    };
+    const h = await run({ fillerTalk: false, fillerCutMax: 100 }, reply, endsOnly);
+    expect(h.body("m2")).toBe(reply);
+  });
+
+  // Japanese ends a sentence with its own full stop and no space, and marks
+  // dialogue with corner brackets.
+  test("Japanese sentences are found, and dialogue in corner brackets is left alone", async () => {
+    const reply = "\u300c\u884c\u3053\u3046\u300d\u3068\u5f7c\u306f\u8a00\u3063\u305f\u3002\u9577\u3044\u6642\u9593\u304c\u904e\u304e\u305f\u3002\u706f\u308a\u304c\u6d88\u3048\u305f\u3002";
+    const h = await run({ fillerCutMax: 100 }, reply, allSure());
+    expect(askedAbout(h).length).toBe(2);
+    expect(h.body("m2").startsWith("\u300c\u884c\u3053\u3046\u300d\u3068\u5f7c\u306f\u8a00\u3063\u305f\u3002")).toBe(true);
+  });
+
+  test("an end inside its own markup is cut with the markup", async () => {
+    const endsOnly = (_u: string, init: any) => {
+      const answers: Record<string, any> = {};
+      for (const id of Object.keys(JSON.parse(init.body).questions)) answers[id] = { type: "noul", noul: id[0] === "e" ? 0.99 : 0.1 };
+      return { status: 200, body: JSON.stringify({ answers }) };
+    };
+    const reply = "Juno lit the stove in the galley, **her pulse racing**. Pell watched the door from the bench.";
+    const h = await run({ fillerCutMax: 100 }, reply, endsOnly);
+    expect(h.body("m2")).toBe("Juno lit the stove in the galley. Pell watched the door from the bench.");
+  });
+
   test("Ask before cutting holds the cuts for a yes, and names them", async () => {
     const h = await run({ fillerCutMax: 100, fillerAsk: true });
     expect(h.body("m2")).toBe(REPLY);
@@ -9930,6 +9963,65 @@ describe("word swaps that take out a sentence or its end", () => {
     expect(h.body("m2")).toBe("*Tamsin coiled the rope.*");
     h = await run("*Her pulse skipped a beat. Tamsin coiled the rope.*", whole("pulse skipped a beat"));
     expect(h.body("m2")).toBe("*Tamsin coiled the rope.*");
+  });
+
+  // Words taken out where a sentence starts behind an opening mark: the
+  // comma after them goes, and the next word gets a capital.
+  test("words taken out after an opening mark leave the sentence start clean", async () => {
+    const gone = [{ find: "suddenly", put: "", same: true }];
+    let h = await run("*Suddenly, the hatch swung open.*", gone);
+    expect(h.body("m2")).toBe("*The hatch swung open.*");
+    h = await run('"Honestly, we row now," Juno said.', [{ find: "honestly", put: "", same: true }]);
+    expect(h.body("m2")).toBe('"We row now," Juno said.');
+    h = await run("\u201cHonestly, we row now,\u201d Juno said.", [{ find: "honestly", put: "", same: true }]);
+    expect(h.body("m2")).toBe("\u201cWe row now,\u201d Juno said.");
+    h = await run("- Suddenly, Pell left the pier.", gone);
+    expect(h.body("m2")).toBe("- Pell left the pier.");
+    h = await run("Juno waited. *Suddenly, the hatch swung open.*", gone);
+    expect(h.body("m2")).toBe("Juno waited. *The hatch swung open.*");
+  });
+
+  test("an end inside its own markup takes the markup with it", async () => {
+    let h = await run("Juno waited by the rail, **her pulse racing**.", end("pulse racing"));
+    expect(h.body("m2")).toBe("Juno waited by the rail.");
+    // The markup closes after the period, so the period is kept.
+    h = await run("Juno waited by the rail, *her pulse racing.* Pell turned.", end("pulse racing"));
+    expect(h.body("m2")).toBe("Juno waited by the rail. Pell turned.");
+    // Words alone in their own markup take it with them.
+    h = await run("Juno waited, **her pulse racing**, by the rail.", [{ find: "her pulse racing", put: "", same: true }]);
+    expect(h.body("m2")).toBe("Juno waited, by the rail.");
+  });
+
+  test("a sentence with curly single quotes counts as dialogue", async () => {
+    const reply = "Juno coiled the line. \u2018Her pulse skipped,\u2019 Pell read aloud.";
+    const h = await run(reply, whole("pulse skipped"));
+    expect(h.body("m2")).toBe(reply);
+  });
+
+  test("the number of a numbered line is not a sentence of its own", async () => {
+    const h = await run("1. Juno lit the lamp.\n2. Her pulse quickened.\n3. The wick took.", whole("pulse quickened"));
+    expect(h.body("m2")).toBe("1. Juno lit the lamp.\n3. The wick took.");
+  });
+
+  test("a find in a script written without spaces is matched", async () => {
+    const h = await run("\u5f7c\u306f\u5fae\u7b11\u3093\u3060\u3002", [{ find: "\u5fae\u7b11\u3093\u3060", put: "\u7b11\u3063\u305f", same: true }]);
+    expect(h.body("m2")).toBe("\u5f7c\u306f\u7b11\u3063\u305f\u3002");
+  });
+
+  test("an end rule that can only take the words does not count against the limit", async () => {
+    const h = await run("Juno stood, knuckles white, and let go of the line.", end("knuckles white"), { swapCutMax: 1 });
+    expect(h.body("m2")).toBe("Juno stood, and let go of the line.");
+  });
+
+  test("text that matches one of your patterns to hide is not swapped", async () => {
+    const swaps = [{ find: "tired", put: "spent", same: true }];
+    const h = await run("[Stamina: tired] Juno was tired of the rope.", swaps, { protectOn: true, shieldAdd: "\\[Stamina: [^\\]]*\\]" });
+    expect(h.body("m2")).toBe("[Stamina: tired] Juno was spent of the rope.");
+  });
+
+  test("a no-break space between sentences is taken with the sentence", async () => {
+    const h = await run("Juno coiled the rope.\u00a0Her pulse skipped a beat.\u00a0She looked at the water.", whole("pulse skipped a beat"));
+    expect(h.body("m2")).toBe("Juno coiled the rope.\u00a0She looked at the water.");
   });
 
   test("a sentence with dialogue in it is never taken whole: its end goes, or it stays", async () => {

@@ -6290,6 +6290,11 @@ function swapKey(t) {
         .toLowerCase();
 }
 const SWAP_WORDISH = /[\p{L}\p{M}\p{N}_]/u;
+// Scripts written without spaces between words. A find in one of them needs
+// no gap around it, and next to a find in another script one of their
+// letters counts as a gap.
+const NO_SPACE_SCRIPT = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}';
+const NO_SPACE_CHAR = new RegExp('[' + NO_SPACE_SCRIPT + ']', 'u');
 // A pattern for one word or phrase. A space matches any run of spaces or a
 // line break, and a quote or an apostrophe matches its curly forms. Each end
 // that is a letter or a number must sit at the edge of a word, so swapping
@@ -6307,8 +6312,9 @@ function swapPattern(find) {
             src += ch.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
     }
     const chars = Array.from(find);
-    const head = SWAP_WORDISH.test(chars[0]) ? '(^|[^\\p{L}\\p{M}\\p{N}_])' : '()';
-    const tail = SWAP_WORDISH.test(chars[chars.length - 1]) ? '(?![\\p{L}\\p{M}\\p{N}_])' : '';
+    const wordish = (c) => SWAP_WORDISH.test(c) && !NO_SPACE_CHAR.test(c);
+    const head = wordish(chars[0]) ? '(^|[^\\p{L}\\p{M}\\p{N}_]|[' + NO_SPACE_SCRIPT + '])' : '()';
+    const tail = wordish(chars[chars.length - 1]) ? '(?=$|[^\\p{L}\\p{M}\\p{N}_]|[' + NO_SPACE_SCRIPT + '])' : '';
     try {
         return new RegExp(head + '(' + src + ')' + tail, 'giu');
     }
@@ -6354,15 +6360,34 @@ const SW_TOKENS_MAX = 0xf8ff - 0xe100 + 1;
 function tidyGone(text) {
     let out = text;
     for (let guard = 0; guard < 500; guard++) {
-        const m = /[ \t]*([\uE002\uE003])[ \t]*/.exec(out);
+        const m = /[ \t\u00a0]*([\uE002\uE003])[ \t\u00a0]*/.exec(out);
         if (!m)
             break;
         const startsCap = m[1] === SW_GONE_CAP;
-        const hadSpace = /[ \t]/.test(m[0]);
+        const hadSpace = /[ \t\u00a0]/.test(m[0]);
         let left = out.slice(0, m.index);
         let right = out.slice(m.index + m[0].length);
+        // Markup that held only the words taken out goes with them, such as the
+        // ** of "**his pulse racing**". Punctuation inside it stays.
+        const wrap = /[*_]+$/.exec(left);
+        if (wrap) {
+            const shut = /^([.,;:!?\u2026]*)([*_]+)/.exec(right);
+            if (shut && shut[2] === wrap[0]) {
+                left = left.slice(0, wrap.index).replace(/[ \t\u00a0]+$/, '');
+                right = shut[1] + right.slice(shut[0].length);
+            }
+        }
         const lineStart = !left || /\n$/.test(left);
-        const sentenceStart = lineStart || /[.!?\u2026]["'\u201d\u2019)*_]*$/.test(left);
+        // What comes before the gap once any marks that open a stretch are set
+        // aside, such as the * of an action, an opening quote, or a list marker
+        // at the start of a line. A sentence start behind them is still one.
+        const opened = /(^|[\s([{])["'\u201c\u2018\u00ab\u300c\u300e*_(\[]+$/.exec(left);
+        const behind = opened ? left.slice(0, opened.index + opened[1].length).replace(/[ \t\u00a0]+$/, '') : left;
+        const listed = /(^|\n)[ \t]*(?:[-+*\u2022]|\d{1,3}[.)])$/.test(left);
+        const sentenceStart = lineStart ||
+            listed ||
+            (!!opened && (!behind || /\n$/.test(behind))) ||
+            /[.!?\u2026\u3002\uff01\uff1f]["'\u201d\u2019)*_]*$/.test(behind);
         if (sentenceStart && /^[,;:]/.test(right))
             right = right.replace(/^[,;:][ \t]*/, '');
         else if (/[,;:]$/.test(left) && /^[.!?\u2026]/.test(right))
@@ -6389,9 +6414,10 @@ function tidyGone(text) {
     }
     return out;
 }
-// Parts of a reply no swap reaches: another extension's blocks, code, links,
-// tags, entities, tables and dividers. The words between two tags are still
-// swapped; the tags themselves are not.
+// Parts of a reply no swap reaches: another extension's blocks, the
+// reader's own Patterns of your own to hide while Hide markup from the model
+// is on, code, links, tags, entities, tables and dividers. The words
+// between two tags are still swapped; the tags themselves are not.
 // full is set when the reply has more such parts than there are stand-ins,
 // and then no swap is made in it at all, since a part left showing could be
 // swapped.
@@ -6399,7 +6425,7 @@ function swapMask(text) {
     const parts = [];
     let out = text;
     let full = false;
-    for (const rule of OTHERS_BLOCKS.concat(GUARDED)) {
+    for (const rule of OTHERS_BLOCKS.concat(protectOn ? shieldAdd : [], GUARDED)) {
         out = out.replace(rule, (hit) => {
             if (parts.length >= SW_TOKENS_MAX) {
                 full = true;
@@ -6432,25 +6458,49 @@ function swapUnmask(text, parts) {
 // counts. Spaces and line breaks are left out of it.
 const inkOf = (t) => String(t).replace(/\s+/g, '').length;
 // Whether a place in the text is inside quotation marks, read from the start
-// of its line. A straight quote opens and closes, and the curly and angled
-// ones each open or close. A line is where most dialogue starts and ends.
+// of its line. A straight quote opens and closes, and the curly, angled and
+// corner ones each open or close. A curly single quote opens, and its closing
+// one closes only where no letter follows it, since inside a word it is an
+// apostrophe. A line is where most dialogue starts and ends.
 function inTalk(text, at) {
     const from = text.lastIndexOf('\n', at - 1) + 1;
+    const line = Array.from(text.slice(from, at));
     let open = false;
-    for (const ch of text.slice(from, at)) {
+    let single = false;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
         if (ch === '"')
             open = !open;
-        else if (ch === '\u201c' || ch === '\u00ab')
+        else if (ch === '\u201c' || ch === '\u00ab' || ch === '\u300c' || ch === '\u300e')
             open = true;
-        else if (ch === '\u201d' || ch === '\u00bb')
+        else if (ch === '\u201d' || ch === '\u00bb' || ch === '\u300d' || ch === '\u300f')
             open = false;
+        else if (ch === '\u2018')
+            single = true;
+        else if (ch === '\u2019' && single && !/\p{L}/u.test(line[i + 1] || ''))
+            single = false;
     }
-    return open;
+    return open || single;
 }
-const TALK_MARKS = /["\u201c\u201d\u00ab\u00bb]/;
+// The marks that show a sentence holds dialogue. The closing curly single
+// quote is left out, since it is also an apostrophe.
+const TALK_MARKS = /["\u201c\u201d\u00ab\u00bb\u2018\u300c\u300d\u300e\u300f]/;
+// Whether a stretch holds a quotation mark: any mark of dialogue, or a
+// single quote that is not an apostrophe inside a word. An end of a sentence
+// with one in it is never cut, since it could take a closing quote and leave
+// the dialogue open.
+const ANY_QUOTE = {
+    test(t) {
+        if (TALK_MARKS.test(t))
+            return true;
+        return /(?:^|[^\p{L}])['\u2019]|['\u2019](?:$|[^\p{L}])/u.test(t);
+    },
+};
 // A sentence ends at a run of . ! ? or an ellipsis, with any closing
 // quotes, brackets or markup after it, before a space or the end of the line.
-const SENTENCE_END = /[.!?\u2026]+["'\u201d\u2019\u00bb*_)\]]*(?=\s|$)/gu;
+// The full stops and marks of Chinese and Japanese end one with no space
+// after them.
+const SENTENCE_END = /[.!?\u2026]+["'\u201d\u2019\u00bb*_)\]]*(?=\s|$)|[\u3002\uff01\uff1f]+[\u300d\u300f\uff09"'\u201d\u2019*_)\]]*/gu;
 // A title before a name, and a short form such as "e.g.". The period after
 // one of them does not end the sentence, so "Dr. Vance" stays whole.
 const NOT_AN_END = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Mx|Dr|Prof|St|Sgt|Capt|Lt|Col|Gen|Rev|Fr|e\.g|i\.e)\.$/u;
@@ -6463,6 +6513,9 @@ const SPEECH_WORD = /\b(?:say|says|said|ask|asks|asked|repl(?:y|ies|ied)|answer(
 // words with a word for speaking in them.
 function endsSentence(line, m) {
     if (m[0] === '.' && NOT_AN_END.test(line.slice(0, m.index + 1)))
+        return false;
+    // The number at the start of a numbered line, such as "2. ".
+    if (m[0] === '.' && /^\s*\d{1,3}$/.test(line.slice(0, m.index)))
         return false;
     if (!/[.!?\u2026]["'\u201d\u2019\u00bb]/u.test(m[0]))
         return true;
@@ -6538,17 +6591,43 @@ function sentenceEnd(text, s, found) {
     if (cut < 0)
         return null;
     // The spaces in front of a comma or a dash go with it.
-    while (cut > 0 && /[ \t]/.test(head[cut - 1]))
+    while (cut > 0 && /[ \t\u00a0]/.test(head[cut - 1]))
         cut--;
     if ((head.slice(0, cut).match(/[\p{L}\p{N}]+/gu) || []).length < 2)
         return null;
-    return { start: s.start + cut, end: found.end };
+    // Markup that opens inside the end, such as the ** of ", **his pulse
+    // racing**", closes with it, so its closing marks go too. Closing marks
+    // after the period, as in ", *his pulse racing.*", go with the end, and
+    // the period is kept. Anything else and the end stays, since taking it
+    // would leave one mark without the other.
+    let end = found.end;
+    const open = [];
+    for (const run of head.slice(cut).match(/\*+|_+/g) || []) {
+        if (open.length && open[open.length - 1] === run)
+            open.pop();
+        else
+            open.push(run);
+    }
+    if (open.length) {
+        const closers = open.slice().reverse().join('');
+        const after = text.slice(found.end);
+        if (!after.startsWith(closers)) {
+            const stop = /^[.!?\u2026]+/.exec(after);
+            if (!stop || after.slice(stop[0].length, stop[0].length + closers.length) !== closers)
+                return null;
+            return { start: s.start + cut, end: found.end + stop[0].length + closers.length, keep: stop[0] };
+        }
+        end = found.end + closers.length;
+    }
+    return { start: s.start + cut, end: end };
 }
 // Takes a stretch out of the text and tidies the spaces it leaves. A
 // stretch at the start of a line, or just after markup that opens one, takes
 // the spaces after it, and any other takes the spaces before it. A line left with nothing on it goes, and so
 // does a third blank line in a row.
-function cutOut(text, start, end) {
+// keep is put back where the stretch was, such as the period of an end
+// that took the markup closing after it.
+function cutOut(text, start, end, keep = '') {
     const lineStart = text.lastIndexOf('\n', start - 1) + 1;
     let a = start;
     let b = end;
@@ -6556,12 +6635,12 @@ function cutOut(text, start, end) {
     // Markup that opens a stretch, such as the * of an action, counts as the
     // start of the line.
     if (!/\S/.test(before) || /(^|\s)[*_]+$/.test(before))
-        while (b < text.length && /[ \t]/.test(text[b]))
+        while (b < text.length && /[ \t\u00a0]/.test(text[b]))
             b++;
     else
-        while (a > lineStart && /[ \t]/.test(text[a - 1]))
+        while (a > lineStart && /[ \t\u00a0]/.test(text[a - 1]))
             a--;
-    let out = text.slice(0, a) + text.slice(b);
+    let out = text.slice(0, a) + keep + text.slice(b);
     let lineEnd = out.indexOf('\n', lineStart);
     if (lineEnd < 0)
         lineEnd = out.length;
@@ -6625,15 +6704,17 @@ function swapWords(text, rules, pick, cutMax = 100) {
                 if (rule.noTalk && inTalk(out, found.start))
                     continue;
                 const s = sentenceAt(out, found.start);
-                const clean = (r) => {
+                // A whole sentence with dialogue in it stays. An end with any quote
+                // mark in it stays too, since it could hold the closing quote.
+                const clean = (r, marks) => {
                     const t = out.slice(r.start, r.end);
-                    return !TALK_MARKS.test(t) && t.indexOf(SW_OPEN) < 0;
+                    return !marks.test(t) && t.indexOf(SW_OPEN) < 0;
                 };
                 const whole = rule.cut === 'sentence' ? wholeSentence(out, s) : null;
                 const tail = sentenceEnd(out, s, found);
-                if (whole && clean(whole))
+                if (whole && clean(whole, TALK_MARKS))
                     cuts.push({ ...whole, words: false });
-                else if (tail && clean(tail))
+                else if (tail && clean(tail, ANY_QUOTE))
                     cuts.push({ ...tail, words: false });
                 else if (rule.cut === 'end')
                     cuts.push({ ...found, words: true });
@@ -6647,6 +6728,10 @@ function swapWords(text, rules, pick, cutMax = 100) {
     for (const c of cuts) {
         const last = joined[joined.length - 1];
         if (last && c.start < last.end) {
+            // A stretch that puts its period back is not joined with another, so
+            // the period lands where it belongs.
+            if (c.keep || last.keep)
+                continue;
             if (!c.words || !last.words) {
                 last.end = Math.max(last.end, c.end);
                 last.words = false;
@@ -6655,9 +6740,11 @@ function swapWords(text, rules, pick, cutMax = 100) {
         }
         joined.push({ ...c });
     }
+    // Only sentences and their ends count against the limit. The words alone,
+    // where an end could not be found, are taken the same as any other swap.
     const taken = [];
     for (const c of joined) {
-        const cost = inkOf(out.slice(c.start, c.end));
+        const cost = c.words ? 0 : inkOf(out.slice(c.start, c.end));
         if (spent + cost > budget) {
             held++;
             continue;
@@ -6672,7 +6759,7 @@ function swapWords(text, rules, pick, cutMax = 100) {
         if (c.words)
             out = out.slice(0, c.start) + (capOf(out.slice(c.start, c.end)) ? SW_GONE_CAP : SW_GONE) + out.slice(c.end);
         else
-            out = cutOut(out, c.start, c.end);
+            out = cutOut(out, c.start, c.end, c.keep);
     }
     const finds = [];
     for (const rule of rules) {
@@ -6787,7 +6874,12 @@ function fillerEndOf(text, s) {
     if (!last)
         return null;
     const word = { start: s.start + last.index, end: s.start + last.index + last[0].length };
-    return sentenceEnd(text, s, word);
+    const end = sentenceEnd(text, s, word);
+    // An end with a quote mark in it could take the closing quote of the
+    // dialogue and leave it open, so it is not asked about.
+    if (end && ANY_QUOTE.test(text.slice(end.start, end.end)))
+        return null;
+    return end;
 }
 // The reasons Cut filler could not ask that each account was already warned of.
 const fillerTold = new Map();
@@ -6888,7 +6980,7 @@ async function fillerCut(text, userId) {
     for (const a of asked) {
         const tp = a.tail ? pctOf(a.tail.id) : null;
         if (a.tail && tp != null && tp >= fillerEndOver) {
-            scored.push({ start: a.tail.start, end: a.tail.end, pct: tp, tail: true });
+            scored.push({ start: a.tail.start, end: a.tail.end, pct: tp, tail: true, keep: a.tail.keep });
             continue;
         }
         const pct = pctOf(a.id);
@@ -6940,7 +7032,7 @@ async function fillerCut(text, userId) {
         said.push(keptIn(true) + (held + heldEnds === 1 ? ' was' : ' were') + ' left in, so that no more than ' + fillerCutMax + '% of the reply is taken out');
     let out = out0;
     for (const c of taken.slice().reverse())
-        out = cutOut(out, c.start, c.end);
+        out = cutOut(out, c.start, c.end, c.keep);
     const done = swapUnmask(out, masked.parts);
     if (!/[\p{L}\p{N}]/u.test(done.replace(/<[^>]*>/g, '')))
         return none;
@@ -7133,7 +7225,9 @@ function keepPicks(chatId, userId, made, all) {
     saveSwapPicks(userId);
 }
 // Picks made for a rewrite waiting on Ask before saving, by message, kept
-// once the yes comes. A no, or a newer rewrite of the same message, drops them.
+// once the yes comes. A no sends nothing here, so they wait until a newer
+// rewrite of the same message replaces them, or the oldest are dropped past
+// HELD_PICKS_MAX. Either way they are never kept without a yes.
 const heldPicks = new Map();
 const HELD_PICKS_MAX = 50;
 // What a write waiting for a yes is, by message, so the yes saves it as the

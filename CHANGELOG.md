@@ -26,6 +26,15 @@ _2026-11-29_
 - **A member with an alternate name gets their own card.** In a group chat, a reply posted under a card's alternate name matched no card, so the chat's first card was sent for it. The card is now found by the card id Lumiverse saves on each reply, and by the alternate name when there is no id.
 - **A greeting in the middle of a group chat is left alone.** A member who joins after the chat starts adds a greeting of their own. With **Refine the greeting** off, it was refined like a reply, by the buttons and by **Refine every reply here**.
 - **Other members' names are not called worn phrases.** In a group chat, `{{overused}}` could list a phrase such as "turned to Bram" because Bram is in the scene. It now leaves out the name of every character a reply in the chat was posted under.
+- **Words taken out after an opening mark leave a clean start.** A swap that took out the first words of an action, a quote or a list item, such as "Suddenly," in `*Suddenly, the door opened.*`, left the comma and a small letter behind. The comma now goes and the next word gets a capital, the same as at the start of a line.
+- **An end inside its own markup takes the markup with it.** Cutting the end of `He waited, **his pulse racing**.` left `He waited**.` The closing marks now go with the end. Where they come after the period, the period is kept.
+- **An end of a sentence is never cut through a quote.** With **Leave dialogue alone** off, Cut filler could cut the end of `"We go now," he said.` and leave the quote open. An end with a quotation mark in it is no longer asked about or cut.
+- **Curly single quotes count as dialogue.** A sentence in ‘curly single quotes’ was not seen as dialogue, so a whole-sentence cut could take it out.
+- **A numbered line keeps its number.** The `2.` at the start of a numbered line was read as a sentence of its own. A cut of the sentence after it left an empty `2.` behind, and Cut filler asked about the number.
+- **Chinese and Japanese text is read.** A word swap in a language written without spaces never matched. Cut filler read a whole line as one sentence, since 。 did not end one, and corner brackets were not seen as dialogue.
+- **An end rule that can only take the words is not held back by the limit.** When **The end of the sentence** could not find an end, it took the found words alone, the same as **Only the words**. Those words were still counted against **Most of a reply a cut may take out (%)**, so they could be left in.
+- **A no-break space between sentences goes with the sentence.** A cut sentence left two spaces in a row.
+- **Your own patterns to hide are left alone by swaps and Cut filler.** Text matching **Patterns of your own to hide** was kept from the refine model, but word swaps could still change it, and Cut filler could cut it.
 
 ---
 

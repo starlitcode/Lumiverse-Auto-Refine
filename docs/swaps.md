@@ -189,6 +189,7 @@ Word swaps and [Cut filler](filler.md) can be made on a message with no refine.
 - The reply's thinking, in any format Auto Refine recognizes, while **Keep the reply's own reasoning out of the refine** is on. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
 - Code, links, tags, HTML entities, tables and divider lines. The words between two tags are still swapped. The tags themselves are not.
 - Another extension's blocks inside a reply.
+- Text that matches one of your **Patterns of your own to hide**, while **Hide markup from the model** is on.
 
 ## Asking first
 
@@ -214,10 +215,14 @@ Word swaps and [Cut filler](filler.md) can be made on a message with no refine.
 Word swaps and [Cut filler](filler.md) find sentences the same way.
 
 - A sentence ends at a period, a question mark, an exclamation mark or an ellipsis, before a space or the end of a line. Closing quotation marks, brackets and markup after it belong to it.
+- In Chinese and Japanese, a sentence ends at 。, ！ or ？, with no space needed after it.
 - A line break always ends a sentence.
 - A period after a title or a short form does not end a sentence. These are Mr., Mrs., Ms., Mx., Dr., Prof., St., Sgt., Capt., Lt., Col., Gen., Rev., Fr., e.g. and i.e.
+- The number at the start of a numbered line, such as `2.`, does not end a sentence. It belongs to the sentence after it.
 - A speech tag after a quote belongs to the quote's sentence. A tag starts with a small letter, or has up to four words with a word for speaking in them, such as "Tamsin asked."
 - A new sentence after a quote is a sentence of its own.
+
+Dialogue is found by its quotation marks: straight and curly double quotes, curly single quotes, angled quotes, and the corner brackets 「」 and 『』. A curly closing single quote inside a word, as in "didn’t", is read as an apostrophe.
 
 For example, `"Is the rope dry?" asked Tamsin.` is one sentence. It holds dialogue, so a cut of the whole sentence leaves it. In `"Is the rope dry?" Tamsin coiled it on the post.`, "Tamsin coiled it on the post." is a sentence of its own.
 
