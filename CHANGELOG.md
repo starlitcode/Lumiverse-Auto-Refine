@@ -13,7 +13,7 @@ _2026-11-30_
 ### Fixed
 
 - **Fixed again: a refine that finished while you were away shows its card.** Version 1.56.6 made the panel catch up when you come back to the tab. It missed two cases, so a reply could be refined with no card, and the panel kept showing the refine as running:
-  - When the time to give up ran out while you were away, the panel gave up before it asked your server what had finished. It now asks first, and takes the result.
+  - When the time to give up ran out while you were away, the panel gave up before it asked your server what had finished. It now asks first whenever the time runs out, and takes the result.
   - Some apps that show Lumiverse inside them never say that the page went away or came back, so the panel never asked. It now also asks every 20 seconds while a refine runs, and when its window gets the focus back or you first touch the page.
   See [When you are away](docs/settings.md#when-you-are-away).
 - **A notification that comes while you are away waits for you.** Lumiverse takes a notification down after a few seconds. One that came while Lumiverse was in the background, while your screen was off, or while another window had the focus was gone before you came back. It now waits, and shows when you come back. At most five wait.
