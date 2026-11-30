@@ -227,7 +227,7 @@ A phone pauses Lumiverse while it is in the background or the screen is off. A r
 - While a refine runs, the panel asks your server about it every 20 seconds.
 - It asks again as soon as you come back to the page.
 - It takes any result it missed, and shows its card.
-- A refine whose time ran out while you were away is asked about first. It is only given up on when your server has nothing for it, or does not answer within 5 seconds. A notice then asks you to check the reply.
+- A refine whose time has run out is asked about first. It is only given up on when your server has nothing for it, or does not answer within 5 seconds.
 - Coming back counts when the page shows again, when its window gets the focus, or at your first tap or key on the page. Some apps that show Lumiverse inside them never say that the page went away.
 
 Lumiverse takes a notification down after a few seconds, whether or not you saw it. A notification that comes while Lumiverse is in the background, while your screen is off, or while another window has the focus, waits. It shows when you come back. At most five wait, since Lumiverse shows no more than five in ten seconds from one extension.

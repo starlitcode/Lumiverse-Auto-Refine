@@ -5567,7 +5567,9 @@ console.log("\na refine the backend says is still working is not given up on");
       ok(label + ": three minutes in, with the backend still working, the panel still waits", kept.busy && !/never came back/.test(kept.toasts), JSON.stringify(kept));
       // Then the backend goes quiet.
       await ahead(120);
-      await page.waitForTimeout(1200);
+      // Past its time, the panel asks the backend once more and gives up when
+      // nothing answers within 5 seconds.
+      await page.waitForTimeout(5600);
       const gone = await state();
       ok(label + ": once the backend goes quiet, the panel gives up as before", !gone.busy && /never came back/.test(gone.toasts), JSON.stringify(gone));
     });
@@ -5659,7 +5661,9 @@ console.log("\nthe time left is for the call that is running");
       }));
       ok(label + ": the panel does not give up on a call still inside its wait", still.busy && !/never came back/.test(still.toasts), JSON.stringify(still));
       await ahead(70);
-      await page.waitForTimeout(600);
+      // Past its time, the panel asks the backend once more and gives up when
+      // nothing answers within 5 seconds.
+      await page.waitForTimeout(5600);
       const gone = await page.evaluate(() => ({
         busy: /Refining/.test(document.querySelector("#drawer").textContent),
         toasts: (window.__toasts || []).join(" | "),
@@ -5711,7 +5715,9 @@ console.log("\na pass on its own model setup has that setup's wait");
       }));
       ok(label + ": past the Model tab's wait, the panel still waits for the pass", still.busy && !/never came back/.test(still.toasts), JSON.stringify(still));
       await ahead(200);
-      await page.waitForTimeout(600);
+      // Past its time, the panel asks the backend once more and gives up when
+      // nothing answers within 5 seconds.
+      await page.waitForTimeout(5600);
       const gone = await page.evaluate(() => ({
         busy: /Refining/.test(document.querySelector("#drawer").textContent),
         toasts: (window.__toasts || []).join(" | "),

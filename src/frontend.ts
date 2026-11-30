@@ -5214,10 +5214,8 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   let deadman: any = null;
   // The run checks. See tickLive.
-  const PAUSED_MS = 5000;
   const STEADY_CHECK_MS = 20000;
   const CHECK_WAIT_MS = 5000;
-  let lastTick = 0;
   let checkAskedAt = 0;
   let deadAsked = false;
   // Lumiverse gives the second model 30 seconds. This is that and a little
@@ -5351,7 +5349,6 @@ export function setup(ctx: Ctx, overrides?: any) {
       awayInRun = typeof document !== "undefined" && document.visibilityState === "hidden";
       deadAsked = false;
       checkAskedAt = 0;
-      lastTick = 0;
       streamed = 0;
       onBackup = false;
       // What is on screen belongs to the refine that is running. What the Log
@@ -5546,14 +5543,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   // somebody was typing in.
   function tickLive() {
     const now = Date.now();
-    // A tick that comes long after the last one means the page was paused,
-    // even when nothing said it went into the background.
-    if (lastTick && now - lastTick > PAUSED_MS && busy) awayInRun = true;
-    lastTick = now;
     if (pastDeadline()) {
-      // A run the page was away for is asked about first. Only when that
+      // The backend is asked about the run first, since the page may have
+      // been paused and missed the message that ended it. Only when that
       // finds nothing, or goes unanswered, is it given up on.
-      if (awayInRun && !deadAsked) {
+      if (!deadAsked) {
         deadAsked = true;
         checkRun();
       }
@@ -5561,8 +5555,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       return;
     }
     // The message that ends a run can go missing on the way, with or without
-    // the page going into the background. So a run is checked on now and then
-    // while it lasts, and anything that ended it is taken.
+    // the page saying it went into the background. So a run is checked on now
+    // and then while it lasts, and anything that ended it is taken. After a
+    // pause this comes due on the first tick, since the clock kept going.
     if (busy && now - Math.max(runStartedAt, checkAskedAt) > STEADY_CHECK_MS) checkRun();
     if (busy && awayInRun && !lookingAway() && now - checkAskedAt > CHECK_WAIT_MS) checkRun();
     try {
