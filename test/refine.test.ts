@@ -7461,6 +7461,41 @@ describe("a chain of passes", () => {
     expect(got.ended.some((e: any) => e.msg.type === "refine_result" && e.msg.requestId === "r")).toBe(true);
   });
 
+  // The panel checks on a run now and then, and must not take a message twice.
+  test("each message that ends a run carries its own mark, the same one run_check holds", async () => {
+    const h = await armed(["<REFINED>She stepped through and the cold hit her at once.</REFINED>", "<REFINED>She went through and the cold met her.</REFINED>"], {}, reply(body));
+    await h.front({ type: "refine_now", requestId: "r1", chatId: "c1", messageId: "m2" });
+    await wait(80);
+    await h.front({ type: "refine_now", requestId: "r2", chatId: "c1", messageId: "m2" });
+    await wait(80);
+    await h.front({ type: "run_check", requestId: "k" });
+    await wait(20);
+    const one = h.sent.find((m: any) => m.type === "refine_result" && m.requestId === "r1");
+    const two = h.sent.find((m: any) => m.type === "refine_result" && m.requestId === "r2");
+    expect(typeof one.endMark).toBe("string");
+    expect(one.endMark).not.toBe(two.endMark);
+    const got = h.sent.find((m: any) => m.type === "run_check" && m.requestId === "k");
+    const kept = got.ended.find((e: any) => e.msg.requestId === "r1");
+    expect(kept.msg.endMark).toBe(one.endMark);
+  });
+
+  // The automatic pass leaving a reply alone also ends the run the panel
+  // shows, so it is kept for a panel that missed it.
+  test("a reply the automatic pass left alone is kept for run_check", async () => {
+    const h = await armed(["She stepped through and the cold hit her."]);
+    await h.front({ type: "retry_judging", chatId: "c1" });
+    const ending = h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(40);
+    await h.front({ type: "retry_pending", chatId: "c1" });
+    await h.front({ type: "retry_judged", chatId: "c1" });
+    await ending;
+    await wait(60);
+    await h.front({ type: "run_check", requestId: "k" });
+    await wait(20);
+    const got = h.sent.find((m: any) => m.type === "run_check" && m.requestId === "k");
+    expect(got.ended.some((e: any) => e.msg.type === "refine_stood_down")).toBe(true);
+  });
+
   test("one pass is still one call, with the setting off", async () => {
     const h = await armed(["<REFINED>She stepped through and the cold hit her at once.</REFINED>"], { passMode: "one", passes: two }, reply(body));
     await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2" });

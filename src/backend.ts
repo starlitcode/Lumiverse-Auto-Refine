@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.63.0';
+const VERSION = '1.63.1';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -518,11 +518,20 @@ function replyTo(userId: string | undefined, msg: any) {
 // showing a refine as running after it had finished. The last few of these
 // are kept for each account, so a panel that comes back to the front can ask
 // for any it missed, with run_check.
-const RUN_ENDS = new Set(['refine_result', 'refined', 'refine_stopped', 'snip_result', 'try_result', 'swap_result', 'confirm_refine', 'refine_all_done']);
+const RUN_ENDS = new Set([
+  'refine_result', 'refined', 'refine_stopped', 'snip_result', 'try_result', 'swap_result', 'confirm_refine', 'refine_all_done',
+  'refine_skipped', 'refine_stood_down',
+]);
 const ENDED_KEPT = 10;
 const ENDED_MS = 60 * 60 * 1000;
 const endedBy = new Map<string, Array<{ at: number; msg: any }>>();
+// Each kept message carries a mark of its own, so the panel can tell one it
+// already took from one it missed. The start of the mark is new each time the
+// backend starts, so a count that starts again never matches an old mark.
+const ENDED_BOOT = Math.random().toString(36).slice(2, 8);
+let endedCount = 0;
 function keepEnded(userId: string | undefined, msg: any) {
+  if (msg && typeof msg === 'object' && !msg.endMark) msg.endMark = ENDED_BOOT + '-' + ++endedCount;
   const k = String(userId == null ? '' : userId);
   const list = (endedBy.get(k) || []).filter((e) => Date.now() - e.at < ENDED_MS);
   list.push({ at: Date.now(), msg: msg });

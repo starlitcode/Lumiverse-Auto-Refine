@@ -178,8 +178,7 @@ Not sure what to pick? [What to use](recommended.md) has settings that work well
   - The wait is for each call to the model. A refine that asks again, after a failed check or after the provider turned the call away, has the whole wait again. The status line then shows the time left as "left on this try". The clock beside it is the whole refine.
   - **Fit the wait to the model**, under it, is on by default. It gives a model on your own computer or network, or one that thinks more, longer to answer. See [How long it waits](#how-long-it-waits).
   - You can end a refine yourself at any time: **Stop this refine** is always there.
-  - The time counts while the tab is in the background too. On a phone, a refine that ran out while you were away ends as soon as you come back to the tab.
-  - A result sent while the tab was asleep can be lost on the way. When you come back to the tab, the panel asks your server whether the refine is still running, and takes any result it missed. If nothing is running and nothing came back, the refine ends at once, and a notice asks you to check the reply.
+  - The time counts while Lumiverse is in the background too. A refine that finished or ran out while you were away is caught up when you come back. See [When you are away](#when-you-are-away).
 - **Input price, per million tokens** and **Output price, per million tokens** are your provider's prices.
   - Input is what you send. Output is what the model writes back.
   - Both start at 0, which hides all costs.
@@ -220,6 +219,18 @@ Not sure what to pick? [What to use](recommended.md) has settings that work well
 - At 0, it still waits the full hour. With the switch off, the wait is used as it is.
 
 The same rules are used in Auto Retry and Auto Foley.
+
+### When you are away
+
+A phone pauses Lumiverse while it is in the background or the screen is off. A result sent to the panel then can be lost on the way, and the card would never show.
+
+- While a refine runs, the panel asks your server about it every 20 seconds.
+- It asks again as soon as you come back to the page.
+- It takes any result it missed, and shows its card.
+- A refine whose time ran out while you were away is asked about first. It is only given up on when your server has nothing for it, or does not answer within 5 seconds. A notice then asks you to check the reply.
+- Coming back counts when the page shows again, when its window gets the focus, or at your first tap or key on the page. Some apps that show Lumiverse inside them never say that the page went away.
+
+Lumiverse takes a notification down after a few seconds, whether or not you saw it. A notification that comes while Lumiverse is in the background, while your screen is off, or while another window has the focus, waits. It shows when you come back. At most five wait, since Lumiverse shows no more than five in ten seconds from one extension.
 
 ## Limits
 
@@ -337,7 +348,7 @@ The same rules are used in Auto Retry and Auto Foley.
   - The same title and labels show on the tab, in the list of refines you can put back.
   - Word swaps on their own bring no card, since they come with most replies. They are in the tab's list.
 - **Read them side by side** or **Read them together** switches every before-and-after on screen between two columns and one text with the changes colored. The next card opens the way you left it. On a narrow screen, the columns stack.
-- **Lumiverse notification when a refine finishes** sends a short Lumiverse notification when a refine or Cut filler finishes, and one when a run through the whole chat ends. It says the same as the card's title, and names the other parts that ran, such as **Reply refined, with word swaps and Cut filler.** It is off by default. It does not change **Show the before and after on screen**. Turn on both to get the card and the notification, or turn off the card to get only the notification. With both on, the card can cover the notification. That depends on where Lumiverse shows notifications, which is **Toast position** in Lumiverse's own settings, under **Notifications**. Messages about a problem, such as a refine that could not run, show either way.
+- **Lumiverse notification when a refine finishes** sends a short Lumiverse notification when a refine or Cut filler finishes, and one when a run through the whole chat ends. It says the same as the card's title, and names the other parts that ran, such as **Reply refined, with word swaps and Cut filler.** It is off by default. It does not change **Show the before and after on screen**. Turn on both to get the card and the notification, or turn off the card to get only the notification. With both on, the card can cover the notification. That depends on where Lumiverse shows notifications, which is **Toast position** in Lumiverse's own settings, under **Notifications**. Messages about a problem, such as a refine that could not run, show either way. A notification that comes while you are away waits until you are back. See [When you are away](#when-you-are-away).
 - The sound is off by default. With no file chosen, it is a short built-in sound.
 
 **Ways to reach it** are four optional ways in, all off by default.
