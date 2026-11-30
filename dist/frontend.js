@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.63.0";
+const VERSION = "1.63.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -3250,6 +3250,10 @@ export function setup(ctx, overrides) {
     let paintOwed = false;
     let leaveGen = 0;
     const disposers = [];
+    // Notifications that came while nobody was looking, at most five, since
+    // Lumiverse shows no more than that in ten seconds from one extension.
+    const HELD_NOTES = 5;
+    const heldNotes = [];
     // Set once this copy has been shut down. An update made while the page stays
     // open can leave a button of this copy on the page after that.
     let tornDown = false;
@@ -4004,10 +4008,7 @@ export function setup(ctx, overrides) {
                     awayInRun = true;
                 return;
             }
-            if (pastDeadline())
-                giveUpWaiting();
-            else if (busy && awayInRun)
-                checkRun();
+            cameBack();
             if (!hiddenAt || Date.now() - hiddenAt < STALE_AFTER_MS || saveTimer)
                 return;
             hiddenAt = 0;
@@ -4033,6 +4034,45 @@ export function setup(ctx, overrides) {
         }
     }
     catch (_) { }
+    // Not every browser says when the page comes back. An app that shows
+    // Lumiverse inside itself can leave the page marked visible the whole time.
+    // So the window getting the focus back, the page being shown again, and the
+    // first touch or key on it all count as coming back too.
+    try {
+        if (typeof window !== "undefined" && window.addEventListener) {
+            const back = () => {
+                try {
+                    cameBack();
+                }
+                catch (_) { }
+            };
+            const backOn = ["focus", "pageshow"];
+            for (const t of backOn)
+                window.addEventListener(t, back);
+            document.addEventListener("pointerdown", back, true);
+            document.addEventListener("keydown", back, true);
+            disposers.push(() => {
+                try {
+                    for (const t of backOn)
+                        window.removeEventListener(t, back);
+                    document.removeEventListener("pointerdown", back, true);
+                    document.removeEventListener("keydown", back, true);
+                }
+                catch (_) { }
+            });
+        }
+    }
+    catch (_) { }
+    // Back on the page. A run still showing is asked about before anything else,
+    // even one past its time: a refine that finished while the page was away is
+    // taken, not given up on. Notifications that came meanwhile are shown.
+    function cameBack() {
+        if (lookingAway())
+            return;
+        if (busy && awayInRun)
+            checkRun();
+        showHeldNotes();
+    }
     let chatsOff = [];
     try {
         if (typeof localStorage !== "undefined") {
@@ -4978,6 +5018,13 @@ export function setup(ctx, overrides) {
     }
     disposers.push(clearSweepWatch);
     let deadman = null;
+    // The run checks. See tickLive.
+    const PAUSED_MS = 5000;
+    const STEADY_CHECK_MS = 20000;
+    const CHECK_WAIT_MS = 5000;
+    let lastTick = 0;
+    let checkAskedAt = 0;
+    let deadAsked = false;
     // Lumiverse gives the second model 30 seconds. This is that and a little
     // over, so the panel never gives up on a reading still in time.
     const JUDGE_ROOM_MS = 35000;
@@ -5102,6 +5149,9 @@ export function setup(ctx, overrides) {
             callWait = null;
             waitWhySaid = "";
             awayInRun = typeof document !== "undefined" && document.visibilityState === "hidden";
+            deadAsked = false;
+            checkAskedAt = 0;
+            lastTick = 0;
             streamed = 0;
             onBackup = false;
             // What is on screen belongs to the refine that is running. What the Log
@@ -5305,10 +5355,30 @@ export function setup(ctx, overrides) {
     // second would close an open select and take the cursor out of whatever box
     // somebody was typing in.
     function tickLive() {
+        const now = Date.now();
+        // A tick that comes long after the last one means the page was paused,
+        // even when nothing said it went into the background.
+        if (lastTick && now - lastTick > PAUSED_MS && busy)
+            awayInRun = true;
+        lastTick = now;
         if (pastDeadline()) {
-            giveUpWaiting();
+            // A run the page was away for is asked about first. Only when that
+            // finds nothing, or goes unanswered, is it given up on.
+            if (awayInRun && !deadAsked) {
+                deadAsked = true;
+                checkRun();
+            }
+            if (!runCheck || now - checkAskedAt > CHECK_WAIT_MS)
+                giveUpWaiting();
             return;
         }
+        // The message that ends a run can go missing on the way, with or without
+        // the page going into the background. So a run is checked on now and then
+        // while it lasts, and anything that ended it is taken.
+        if (busy && now - Math.max(runStartedAt, checkAskedAt) > STEADY_CHECK_MS)
+            checkRun();
+        if (busy && awayInRun && !lookingAway() && now - checkAskedAt > CHECK_WAIT_MS)
+            checkRun();
         try {
             if (liveEls) {
                 const now = liveNow();
@@ -5462,7 +5532,35 @@ export function setup(ctx, overrides) {
         const words = String(text == null ? "" : text).trim();
         if (!words)
             return;
-        send({ type: "notify", kind: kind || (force ? "info" : "success"), text: words });
+        const one = { kind: kind || (force ? "info" : "success"), text: words };
+        // Lumiverse takes a notification down after a few seconds, whether or not
+        // anybody saw it. One that comes while the page is in the background, or
+        // while another window has the focus, waits until the page is back.
+        if (lookingAway()) {
+            heldNotes.push(one);
+            while (heldNotes.length > HELD_NOTES)
+                heldNotes.shift();
+            return;
+        }
+        send({ type: "notify", kind: one.kind, text: one.text });
+    }
+    function lookingAway() {
+        try {
+            if (typeof document === "undefined")
+                return false;
+            if (document.visibilityState === "hidden")
+                return true;
+            return typeof document.hasFocus === "function" && !document.hasFocus();
+        }
+        catch (_) {
+            return false;
+        }
+    }
+    function showHeldNotes() {
+        if (!heldNotes.length || lookingAway())
+            return;
+        for (const one of heldNotes.splice(0))
+            send({ type: "notify", kind: one.kind, text: one.text });
     }
     // ---- one stylesheet, not a style attribute per element ----
     // Kept in one place so the coarse-pointer rule is a second rule rather than a
@@ -18390,9 +18488,10 @@ export function setup(ctx, overrides) {
     // whether anything is still running, and for the messages that ended a run
     // lately.
     function checkRun() {
-        if (!busy || runCheck)
+        if (!busy || (runCheck && Date.now() - checkAskedAt < CHECK_WAIT_MS))
             return;
         runCheck = newId();
+        checkAskedAt = Date.now();
         send({ type: "run_check", requestId: runCheck });
     }
     function caughtUp(msg) {
@@ -18410,7 +18509,9 @@ export function setup(ctx, overrides) {
                 break;
             if (!e || !e.msg || Number(msg.now) - Number(e.at) > since)
                 continue;
-            log("refine", "took a message that came while this tab was in the background");
+            if (e.msg.endMark && endsTaken.indexOf(String(e.msg.endMark)) >= 0)
+                continue;
+            log("refine", "took a message that did not reach the panel when it was sent");
             try {
                 if (takeMessage)
                     takeMessage(e.msg);
@@ -18420,13 +18521,29 @@ export function setup(ctx, overrides) {
         // Nothing is running and nothing ended it: it is not coming back.
         if (busy && !msg.running)
             giveUpWaiting();
+        // Still running: the backend is there, which counts as hearing from it.
+        else if (busy) {
+            awayInRun = awayInRun && lookingAway();
+            armDeadman(0, false, true);
+        }
     }
+    // The marks of the messages that ended a run, so one taken when it came is
+    // not taken again from a run check.
+    const endsTaken = [];
     try {
         if (ctx && typeof ctx.onBackendMessage === "function") {
             const off = ctx.onBackendMessage((takeMessage = (msg) => {
                 try {
                     if (!msg)
                         return;
+                    if (msg.endMark) {
+                        const mark = String(msg.endMark);
+                        if (endsTaken.indexOf(mark) >= 0)
+                            return;
+                        endsTaken.push(mark);
+                        if (endsTaken.length > 50)
+                            endsTaken.shift();
+                    }
                     if (msg.type === "run_check") {
                         caughtUp(msg);
                         return;

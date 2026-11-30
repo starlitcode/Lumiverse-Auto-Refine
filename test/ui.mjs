@@ -4432,15 +4432,29 @@ console.log("\nwhen the tab sleeps past the time to give up");
       const realNow = Date.now;
       Date.now = () => realNow() + 2000 * 1000;
     });
+    // It asks the backend first. Here nothing answers, so it gives up a few
+    // seconds later.
     await new Promise((r) => setTimeout(r, 1000));
+    const asked = await page.evaluate(() => ({
+      asked: window.__sent.some((m) => m.type === "run_check"),
+      spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent),
+    }));
+    ok("past the limit, it asks the backend before giving up", asked.asked && asked.spinning);
+    await new Promise((r) => setTimeout(r, 5500));
     const said = await page.evaluate(() => ({
       spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent),
       toasts: (window.__toasts || []).join(" | "),
       body: document.querySelector("#drawer .arf-body").textContent,
     }));
-    ok("it stops once the clock is past the limit", !said.spinning, said.body.slice(0, 200));
-    ok("and says the tab was in the background", /in the background/.test(said.toasts), said.toasts);
-    ok("without claiming nothing changed", !/Nothing was changed/.test(said.toasts), said.toasts);
+    ok("it stops when that goes unanswered", !said.spinning, said.body.slice(0, 200));
+    ok("its notice waits while the page is hidden", !said.toasts, said.toasts);
+    const shown = await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { get: () => "visible", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      return (window.__toasts || []).join(" | ");
+    });
+    ok("and shows when the page is back, saying the tab was in the background", /in the background/.test(shown), shown);
+    ok("without claiming nothing changed", !/Nothing was changed/.test(shown), shown);
   });
 }
 
@@ -4516,6 +4530,108 @@ console.log("\nback from the background, a refine that finished there is caught 
       return { spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent) };
     });
     ok("a refine still running keeps showing as running", got.spinning);
+  });
+
+  // The time to give up ran out while the page was away. The refine finished
+  // there, and is taken rather than given up on.
+  await inTab(browser, {}, async (page) => {
+    const id = await run(page);
+    const got = await page.evaluate(async (id) => {
+      const realNow = Date.now;
+      Date.now = () => realNow() + 2000 * 1000;
+      window.__show();
+      await new Promise((r) => setTimeout(r, 900));
+      const ask = window.__sent.filter((m) => m.type === "run_check").pop();
+      if (!ask) return { asked: false, spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent), toasts: (window.__toasts || []).join(" | ") };
+      window.__fromBackend({ type: "run_check", requestId: ask.requestId, running: false, now: Date.now(), ended: [{ at: Date.now() - 500, msg: { type: "refine_result", requestId: id, ok: false, why: "the model said no", endMark: "t-1" } }] });
+      await new Promise((r) => setTimeout(r, 300));
+      return { asked: true, spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent), toasts: (window.__toasts || []).join(" | "), log: document.querySelector("#drawer .arf-body").textContent };
+    }, id);
+    ok("past its time, coming back still asks what finished", got.asked, got.toasts);
+    ok("and takes the result instead of giving up", !got.spinning && !/did not come back|never came back/.test(got.toasts), got.toasts);
+  });
+
+  // Nothing says the page went away or came back, as in an app that shows
+  // Lumiverse inside itself. A result lost on the way is still taken, from a
+  // check made now and then while the refine runs.
+  await inTab(browser, {}, async (page) => {
+    await goTab(page, "Log");
+    await page.evaluate(() => {
+      const id = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
+      window.__fromBackend({ type: "active_chat", requestId: id, chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
+    });
+    await settle(page);
+    const got = await page.evaluate(async () => {
+      Array.from(document.querySelectorAll("#drawer button"))
+        .find((b) => /Refine the latest reply/.test(b.textContent))
+        .click();
+      const id = window.__sent.filter((m) => m.type === "refine_now").pop().requestId;
+      window.__fromBackend({ type: "refine_ack", requestId: id });
+      window.__fromBackend({ type: "refine_progress", stage: "thinking" });
+      const realNow = Date.now;
+      Date.now = () => realNow() + 25 * 1000;
+      await new Promise((r) => setTimeout(r, 900));
+      const ask = window.__sent.filter((m) => m.type === "run_check").pop();
+      if (!ask) return { asked: false, spinning: true };
+      window.__fromBackend({ type: "run_check", requestId: ask.requestId, running: false, now: Date.now(), ended: [{ at: Date.now() - 500, msg: { type: "refine_result", requestId: id, ok: false, why: "the model said no", endMark: "t-2" } }] });
+      await new Promise((r) => setTimeout(r, 300));
+      return { asked: true, spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent) };
+    });
+    ok("with no word from the page, a running refine is checked on", got.asked);
+    ok("and a result that went missing is taken", got.asked && !got.spinning);
+  });
+
+  // A message taken when it came is not taken again from a check.
+  await inTab(browser, {}, async (page) => {
+    const id = await run(page);
+    const got = await page.evaluate(async (id) => {
+      window.__show();
+      const ask = window.__sent.filter((m) => m.type === "run_check").pop();
+      const done = { type: "refine_result", requestId: id, ok: false, why: "the model said no", endMark: "t-3" };
+      window.__fromBackend(done);
+      const lines = () => (document.querySelector("#drawer .arf-body").textContent.match(/did not reach the panel/g) || []).length;
+      // A new run, then the old check's answer holding the message already taken.
+      Array.from(document.querySelectorAll("#drawer button"))
+        .find((b) => /Refine the latest reply/.test(b.textContent))
+        .click();
+      if (ask) window.__fromBackend({ type: "run_check", requestId: ask.requestId, running: true, now: Date.now(), ended: [{ at: Date.now(), msg: done }] });
+      await new Promise((r) => setTimeout(r, 300));
+      return { lines: lines(), spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent) };
+    }, id);
+    ok("a result already taken is not taken a second time", got.lines === 0 && got.spinning, JSON.stringify(got));
+  });
+}
+
+console.log("\na notification that comes while the page is away waits for it");
+{
+  await inTab(browser, {}, async (page) => {
+    await goTab(page, "Log");
+    await page.evaluate(() => {
+      const id = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
+      window.__fromBackend({ type: "active_chat", requestId: id, chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
+    });
+    await settle(page);
+    const got = await page.evaluate(async () => {
+      Array.from(document.querySelectorAll("#drawer button"))
+        .find((b) => /Refine the latest reply/.test(b.textContent))
+        .click();
+      const id = window.__sent.filter((m) => m.type === "refine_now").pop().requestId;
+      window.__fromBackend({ type: "refine_ack", requestId: id });
+      let state = "hidden";
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.__toasts = [];
+      window.__fromBackend({ type: "refine_stopped", requestId: id, stopped: true });
+      window.__fromBackend({ type: "refine_result", requestId: id, ok: false, why: "the model said no" });
+      await new Promise((r) => setTimeout(r, 200));
+      const hidden = (window.__toasts || []).length;
+      state = "visible";
+      document.dispatchEvent(new Event("visibilitychange"));
+      await new Promise((r) => setTimeout(r, 100));
+      return { hidden: hidden, shown: (window.__toasts || []).join(" | ") };
+    });
+    ok("none is sent while the page is hidden", got.hidden === 0, String(got.hidden));
+    ok("and it is sent when the page is back", got.shown.length > 0, got.shown || "nothing");
   });
 }
 
