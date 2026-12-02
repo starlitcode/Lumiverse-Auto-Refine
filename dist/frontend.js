@@ -118,7 +118,7 @@ const PARTS = [
     },
     {
         id: "limits",
-        label: "Checks and protection",
+        label: "Guardrails and protection",
         what: "What it refuses to save, what it hides from the model, and what it asks before writing.",
         keys: [
             "maxGrowthPct",
@@ -984,7 +984,7 @@ const MACROS = [
     },
     {
         tag: "{{edits_format}}",
-        what: "Only while Answer with edits is on, on the Checks tab. Puts in the text in How the model is told to write " +
+        what: "Only while Answer with edits is on, on the Guardrails tab. Puts in the text in How the model is told to write " +
             "its edits, where you can read and change it. A block with this in it is left out while the switch is off. " +
             "While it is sent, a block that asks for <REFINED> tags is left out.",
         ours: true,
@@ -1000,7 +1000,7 @@ const MACROS = [
     {
         tag: "{{protect_notes}}",
         what: "Only when protection is on and it found something. Puts in the text in What the model is " +
-            "told about the stand-ins, on the Checks tab, where you can read and change it. The stand-ins " +
+            "told about the stand-ins, on the Guardrails tab, where you can read and change it. The stand-ins " +
             "are this extension's own, and nothing in your chat could describe them.",
         ours: true,
     },
@@ -1332,7 +1332,7 @@ const THINKS_ANSWER = {
 };
 // The request for edits, sent in place of Hand It In while Answer with edits
 // is on. The words are the reader's, in How the model is told to write its
-// edits on the Checks tab, so this block is the macro in a tag. While the
+// edits on the Guardrails tab, so this block is the macro in a tag. While the
 // switch is off the backend leaves it out, and while it is sent the backend
 // leaves out Hand It In, so the model is never asked for both.
 const HOW_TO_EDIT = {
@@ -2540,7 +2540,7 @@ const SAMPLER_FIELDS = [
         hint: "The same idea as the two above, under the name local models use. 1 is off. Raising it can fight your own rules.",
     },
 ];
-// The note about the stand-ins, on the Checks tab. Named here rather than
+// The note about the stand-ins, on the Guardrails tab. Named here rather than
 // written inside its card, so the line about a moved default can be checked
 // against its label.
 const PROTECT_NOTE_FIELD = {
@@ -2552,7 +2552,7 @@ const PROTECT_NOTE_FIELD = {
     hint: "Goes in {{protect_notes}} when something was hidden. Name the stand-in shape, [[AR1]], so the model keeps each one.",
 };
 // How the model is told to write its edits, under Answer with edits on the
-// Checks tab.
+// Guardrails tab.
 const EDITS_FORMAT_FIELD = {
     key: "editsFormat",
     label: "How the model is told to write its edits",
@@ -2609,7 +2609,7 @@ const JUDGE_FIELDS = [
         label: "Also check for worn-out phrases",
         type: "bool",
         needs: { key: "judgeMode", is: "two" },
-        hint: "Asks the second model whether the reply uses a phrase this chat has worn out. Needs Find phrases this chat has worn out, on the Checks tab.",
+        hint: "Asks the second model whether the reply uses a phrase this chat has worn out. Needs Find phrases this chat has worn out, on the Guardrails tab.",
     },
     {
         key: "judgeWornCheck",
@@ -2734,7 +2734,7 @@ const COST_FIELDS = [
         hint: "Your provider's output price per million tokens, for the text the model writes. Type the number, or paste the whole line.",
     },
 ];
-// The rows under Cut filler from each reply, on the Checks tab.
+// The rows under Cut filler from each reply, on the Guardrails tab.
 // Cut filler asks through the same Decision connection as two models, so
 // this row is the same setting as the one on the Model tab. It sits under
 // Cut filler's switch, so Cut filler shows its connection with one model too.
@@ -6285,6 +6285,9 @@ export function setup(ctx, overrides) {
         // Lumiverse's UI Scale above 100%, which zooms the page and leaves the
         // screen's width as it was.
         "@container (max-width: 320px){.arf-tabs{gap:1px}.arf-tabs .arf-tab{padding-left:1px;padding-right:1px}}" +
+        // Narrower still, such as a small phone at UI Scale 125%, the labels
+        // themselves no longer fit, so their text is a little smaller there.
+        "@container (max-width: 285px){.arf-tabs .arf-tab{font-size:11px}}" +
         "@media (hover: hover){.arf-tab:hover{color:var(--lumiverse-text,rgba(255,255,255,.9));" +
         "background:var(--lumiverse-primary-010,rgba(147,112,219,.1))}}" +
         // Filled, and the text at full strength. Two marks rather than one, because
@@ -7837,7 +7840,7 @@ export function setup(ctx, overrides) {
         { id: "prompt", label: "Prompt" },
         { id: "context", label: "Context" },
         { id: "model", label: "Model" },
-        { id: "limits", label: "Checks" },
+        { id: "limits", label: "Guardrails" },
         { id: "log", label: "Log" },
         { id: "setup", label: "Setup" },
     ];
@@ -9195,7 +9198,7 @@ export function setup(ctx, overrides) {
         // way.
         const kept = note((cfg.keepPutBack
             ? "This list is kept through a reload and an update."
-            : "This list is kept through a reload. An update or a restart clears it. To keep it then too, turn on Keep them through an update on the Checks tab.") +
+            : "This list is kept through a reload. An update or a restart clears it. To keep it then too, turn on Keep them through an update on the Guardrails tab.") +
             (cfg.asSwipe ? " The original reply also stays one swipe back in the chat." : ""));
         kept.setAttribute("data-arf-reloadnote", "1");
         wrap.appendChild(kept);
