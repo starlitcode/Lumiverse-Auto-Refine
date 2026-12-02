@@ -8624,7 +8624,7 @@ try {
 // account's turn. The rest, such as saving settings or Stop, never wait.
 const WORK = new Set([
   'reroll_added', 'retry_off', 'refine_now', 'swap_now', 'refine_all', 'refine_selection', 'snip_selection', 'try_refine',
-  'preview_prompt', 'apply_refine', 'undo_refine', 'jev_test', 'list_undoable', 'forget_undo',
+  'preview_prompt', 'apply_refine', 'undo_refine', 'undo_part', 'jev_test', 'list_undoable', 'forget_undo',
 ]);
 spindle.onFrontendMessage((payload: any, userId?: string) =>
   payload && WORK.has(String(payload.type))
@@ -8670,6 +8670,7 @@ const NAMES_A_CHAT: Record<string, string> = {
   refine_selection: 'refine_result',
   apply_refine: 'refine_result',
   undo_refine: 'undo_result',
+  undo_part: 'undo_part_result',
   snip_selection: 'snip_result',
   preview_prompt: 'prompt_preview',
   message_roles: 'message_roles',
@@ -9374,6 +9375,63 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
       return;
     }
 
+    // One change of a refine put back, keeping the rest. The panel works out
+    // the text from the before and after it shows: the refine with that one
+    // change undone. It sends the after it worked from, so a card that is out
+    // of date writes nothing.
+    //
+    // The kept text from before the refine stays as it was, so Put it back
+    // still brings back the whole reply. What the refine left becomes the new
+    // text, so the card, and the check that the message still holds the
+    // refine, follow it.
+    if (payload.type === 'undo_part') {
+      const k = key(payload.chatId, payload.messageId);
+      const found = before.get(k);
+      const kept = found && found.user === userKey(userId) ? found : undefined;
+      const about = { chatId: payload.chatId, messageId: payload.messageId };
+      const answer = (ok: boolean, why: string, more: any = {}) =>
+        replyTo(userId, { type: 'undo_part_result', requestId: payload.requestId, ...about, ok: ok, why: why, ...more });
+      if (!kept) return answer(false, 'nothing was kept for that message', { gone: true });
+      const text = typeof payload.text === 'string' ? payload.text : '';
+      if (!text.trim()) return answer(false, 'there was no text to write');
+      if (String(payload.expect == null ? '' : payload.expect) !== kept.after)
+        return answer(false, 'the card was out of date, so nothing was changed. Open the tab again and press it once more');
+      try {
+        const msgs = await spindle.chat.getMessages(payload.chatId);
+        const m = Array.isArray(msgs) ? msgs.find((x: any) => x && x.id === payload.messageId) : null;
+        if (!m) {
+          dropKept(k, userId);
+          refined.delete(String(payload.messageId));
+          return answer(false, 'that message is gone', { gone: true });
+        }
+        // The same test Put it back makes: the message still holds what the
+        // refine left. A reply swiped, regenerated or edited since is left as
+        // it is.
+        const holds = String(m.content == null ? '' : m.content);
+        if (holds !== kept.after) {
+          dropKept(k, userId);
+          refined.delete(String(payload.messageId));
+          return answer(false, 'that message has changed since the refine, so it was left as it is', { gone: true });
+        }
+        remember(ourWrites, k, text, OURS_MAX);
+        const patch: any = { content: text };
+        const swipes = Array.isArray(m.swipes) ? m.swipes.slice() : null;
+        const idx = typeof m.swipe_id === 'number' ? m.swipe_id : 0;
+        if (swipes && idx >= 0 && idx < swipes.length) {
+          swipes[idx] = text;
+          patch.swipes = swipes;
+          patch.swipe_id = idx;
+        }
+        await spindle.chat.updateMessage(payload.chatId, m.id, patch);
+        kept.after = text;
+        if (kept.kind !== 'swap' || refined.has(String(m.id))) remember(refined, String(m.id), markOf(text), REFINED_MAX);
+        if (keepPutBack) savePutBack(userId);
+        return answer(true, '', { after: text });
+      } catch (e: any) {
+        return answer(false, 'the change could not be put back: ' + ((e && e.message) || 'Lumiverse gave no reason'));
+      }
+    }
+
     // What the request actually looks like, without sending it anywhere. Built
     // by the same function a real refine uses, so it cannot drift into being a
     // pretty description of something else. No model is called and nothing is
@@ -9736,6 +9794,8 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
             ? 'prompt_preview'
             : payload && payload.type === 'undo_refine'
               ? 'undo_result'
+              : payload && payload.type === 'undo_part'
+                ? 'undo_part_result'
               : payload && payload.type === 'active_chat'
                 ? 'active_chat'
                 : payload && payload.type === 'refine_all'

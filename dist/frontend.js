@@ -5997,6 +5997,12 @@ export function setup(ctx, overrides) {
         "border:1px solid var(--lumiverse-border,rgba(147,112,219,.12));" +
         "background:var(--lumiverse-fill,rgba(0,0,0,.15))}" +
         ".arf-well.arf-dim{color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
+        // One change of a refine, with its Put this back beside it. The words
+        // wrap inside the box, so a long change never pushes the button off the
+        // side on a phone.
+        ".arf-change{display:flex;align-items:center;gap:8px}" +
+        ".arf-change-text{flex:1;min-width:0;padding:6px 8px;white-space:normal;overflow-wrap:anywhere}" +
+        ".arf-change .arf-btn{flex:none}" +
         // What changed, marked on the words rather than left for the reader to
         // find by comparing two paragraphs. Taken out is struck through in the
         // theme's danger color, put in is the success color, and anything the
@@ -9491,6 +9497,112 @@ export function setup(ctx, overrides) {
         wrap.appendChild(row);
         return wrap;
     }
+    function changesOf(one) {
+        const held = String(one.held || "");
+        const head = held.trim() && one.before.indexOf(held) === 0 && one.after.indexOf(held) === 0 ? held : "";
+        const a = words(one.before.slice(head.length));
+        const b = words(one.after.slice(head.length));
+        if (a.length + b.length > DIFF_MAX)
+            return null;
+        const parts = diffWords(a, b);
+        const hunkOf = [];
+        const list = [];
+        let open = false;
+        for (const p of parts) {
+            if (p.how === 0 && p.text.trim()) {
+                open = false;
+                hunkOf.push(-1);
+                continue;
+            }
+            // A run of spaces alone between two changes does not part them.
+            if (p.how === 0) {
+                hunkOf.push(open ? list.length - 1 : -1);
+                continue;
+            }
+            if (!open) {
+                list.push({ cut: "", add: "" });
+                open = true;
+            }
+            const h = list.length - 1;
+            hunkOf.push(h);
+            if (p.how === -1)
+                list[h].cut += p.text;
+            else
+                list[h].add += p.text;
+        }
+        const texts = list.map((_, h) => head +
+            parts
+                .map((p, i) => (p.how === 0 ? p.text : hunkOf[i] === h ? (p.how === -1 ? p.text : "") : p.how === 1 ? p.text : ""))
+                .join(""));
+        return { list: list, texts: texts };
+    }
+    // The longest change shown in full in the list. A longer one is cut short
+    // with "...", and Read it in full shows it.
+    const CHANGE_SHOWN = 160;
+    const CHANGES_SHOWN = 40;
+    const clip = (t) => {
+        const one = t.replace(/\s+/g, " ").trim();
+        return one.length > CHANGE_SHOWN ? one.slice(0, CHANGE_SHOWN).trim() + "..." : one;
+    };
+    // A change put back and not yet answered, by message, so a second press
+    // waits for the first.
+    const partAsked = new Map();
+    // The fold under a before and after with each change and a Put this back
+    // beside it. Null with fewer than two changes, where it would be the same
+    // as Put it back.
+    function changeFold(one) {
+        const found = changesOf(one);
+        if (!found || found.list.length < 2)
+            return null;
+        const f = fold("Put back one change at a time", (body) => {
+            body.appendChild(note("Each change can go back on its own. The rest of the refine stays."));
+            const shown = Math.min(found.list.length, CHANGES_SHOWN);
+            for (let h = 0; h < shown; h++) {
+                const c = found.list[h];
+                const row = el("div", "arf-change");
+                row.setAttribute("data-arf-change", String(h));
+                const well = el("div", "arf-well arf-change-text");
+                const cut = forReading(c.cut).trim() ? forReading(c.cut) : c.cut;
+                const add = forReading(c.add).trim() ? forReading(c.add) : c.add;
+                if (cut.trim())
+                    well.appendChild(el("span", "arf-cut", clip(cut)));
+                if (cut.trim() && add.trim())
+                    well.appendChild(el("span", "", " "));
+                if (add.trim())
+                    well.appendChild(el("span", "arf-add", clip(add)));
+                if (!cut.trim() && !add.trim())
+                    well.appendChild(el("span", "arf-note", "A change to the spacing."));
+                row.appendChild(well);
+                const back = button("Put this back", false);
+                back.className = "arf-btn arf-mini2";
+                back.setAttribute("data-arf-change-back", String(h));
+                back.setAttribute("aria-label", "Put this change back: " + clip(cut || add));
+                back.addEventListener("click", () => askUndoPart(one, found.texts[h]));
+                row.appendChild(back);
+                body.appendChild(row);
+            }
+            if (found.list.length > shown)
+                body.appendChild(note("The first " + shown + " of " + found.list.length + " changes are listed."));
+        });
+        f.setAttribute("data-arf-changes", String(found.list.length));
+        return f;
+    }
+    function askUndoPart(one, text) {
+        const k = undoKey(one.chatId, one.messageId);
+        const waiting = partAsked.get(k);
+        // A press while the one before is still on its way waits for it, since
+        // it was worked out from the text that is about to change.
+        if (waiting && Date.now() - waiting.at < 20000)
+            return;
+        // Every change put back is the whole message as it was.
+        if (text === one.before) {
+            askUndo(one.chatId, one.messageId);
+            return;
+        }
+        const id = newId();
+        partAsked.set(k, { chatId: one.chatId, messageId: one.messageId, at: Date.now() });
+        send({ type: "undo_part", requestId: id, chatId: one.chatId, messageId: one.messageId, expect: one.after, text: text });
+    }
     function buildUndoRow(one) {
         const box = el("div", "arf-col");
         // What made it and whose message it was, the same as on the card.
@@ -9502,6 +9614,9 @@ export function setup(ctx, overrides) {
         }
         box.appendChild(changedHead("What changed"));
         box.appendChild(diffWell(one.before, one.after, one.held));
+        const parts = changeFold(one);
+        if (parts)
+            box.appendChild(parts);
         const row = el("div", "arf-row");
         const back = button("Put it back", false);
         back.setAttribute("data-arf-undo", "back");
@@ -10090,8 +10205,9 @@ export function setup(ctx, overrides) {
         toast(armSays, true, ASK_NOTE[spec.variant]);
         armedFor.set(key, setTimeout(() => armedFor.delete(key), ARM_MS));
     }
-    function showPop(one) {
+    function showPop(one, quiet) {
         showCard({
+            quiet: quiet,
             key: undoKey(one.chatId, one.messageId),
             title: wroteTitle(one.what),
             parts: wroteParts(one.what),
@@ -10099,6 +10215,7 @@ export function setup(ctx, overrides) {
             after: one.after,
             held: one.held,
             back: () => askUndo(one.chatId, one.messageId),
+            undo: one,
         });
     }
     // The labels for the parts that changed the text, in a row that wraps, or
@@ -10197,6 +10314,9 @@ export function setup(ctx, overrides) {
             const body = el("div", "arf-pop-body");
             body.appendChild(changedHead("What changed"));
             body.appendChild(diffWell(spec.before, spec.after, spec.held));
+            const one = spec.undo ? changeFold(spec.undo) : null;
+            if (one)
+                body.appendChild(one);
             // This card lands on top of the one that was showing the model's working,
             // which is a second of reading for something worth more than that. Said
             // rather than left to be missed twice.
@@ -10231,7 +10351,7 @@ export function setup(ctx, overrides) {
             // The glow, again for each refine that lands on a card already up.
             // Reading the layout between taking the class off and putting it back is
             // what makes the browser start it over.
-            if (!noMotion()) {
+            if (!noMotion() && !spec.quiet) {
                 box.classList.remove("arf-glow");
                 void box.offsetWidth;
                 box.classList.add("arf-glow");
@@ -19710,6 +19830,40 @@ export function setup(ctx, overrides) {
                         });
                         if (undoHere().length)
                             setBadge(String(undoHere().length));
+                        paint();
+                        return;
+                    }
+                    if (msg.type === "undo_part_result") {
+                        const about = msg.messageId != null ? { chatId: msg.chatId, messageId: msg.messageId } : null;
+                        if (!about)
+                            return;
+                        const k = undoKey(about.chatId, about.messageId);
+                        partAsked.delete(k);
+                        const one = undoable.get(k);
+                        if (msg.ok && one && typeof msg.after === "string") {
+                            one.after = msg.after;
+                            log("answer", "put one change back and kept the rest of the refine", true);
+                            // The card on the page is filled in again where it is.
+                            if (popKey === k) {
+                                popKey = "";
+                                showPop(one, true);
+                            }
+                            paint();
+                            return;
+                        }
+                        const why = String(msg.why || "no reason given");
+                        log("problem", "could not put that change back: " + why);
+                        if (msg.gone) {
+                            leaveThen(onTab('[data-arf-undo-row="' + k + '"]'));
+                            undoable.delete(k);
+                            if (popKey === k)
+                                dropPop();
+                            if (!undoHere().length)
+                                setBadge(null);
+                            toast("That reply has moved on, so there is nothing to put back.", true, "warning");
+                        }
+                        else
+                            toast("That change was not put back: " + why, true, "warning");
                         paint();
                         return;
                     }

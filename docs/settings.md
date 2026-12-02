@@ -60,6 +60,7 @@ Below them:
 
 - **An instruction for this refine** is a fold with a box. What you type there goes with the next refine you start with a button, then the box empties. See [An instruction for one refine](prompt.md#an-instruction-for-one-refine).
 - **Refines you can put back** lists the last 5 refines in this chat, each with **Put it back** and **Dismiss**. The tab shows a badge with the count.
+  - **Put back one change at a time** is a fold under the before and after of a refine with two changes or more. See [One change at a time](guardrails.md#one-change-at-a-time).
   - Each refine also has **Expand**. It opens the before, the after and what changed in a large window. Press **Close**, press Escape, or tap outside it to close it.
   - Every before and after shows the words as they read in the chat. Markup tags, such as a color tag, are left out of it. **Read it in full** shows the text exactly as written.
   - The thinking at the start of a reply is left out of every before and after, and out of the short preview of an older refine, since it was not sent to the model and did not change. A line above the marked text says so. **Read it in full** shows it.
@@ -350,7 +351,7 @@ Lumiverse takes a notification down after a few seconds, whether or not you saw 
 
 **When a refine finishes** chooses how you are told.
 
-- **Show the before and after on screen** puts a card on the page with the before, the after, and a button to put it back. It is on by default.
+- **Show the before and after on screen** puts a card on the page with the before, the after, and a button to put it back. It is on by default. The card also has **Put back one change at a time**, the same as the tab.
   - The card's title says what happened and to whose message, such as **Reply refined**, **Your message refined** or **Filler cut from a reply**.
   - Under the title, a label names each part that changed the text: **Prompt**, **Word swaps**, **Cut filler**, or **Take it out**.
   - The same title and labels show on the tab, in the list of refines you can put back.
