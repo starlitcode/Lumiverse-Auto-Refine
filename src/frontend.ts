@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.63.1";
+const VERSION = "1.64.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -69,6 +69,8 @@ type DecisionConnection = { id: string; name: string; provider: string; model: s
 const STORE_KEY = "lv-auto-refine:settings:v1";
 // The most word swaps kept, the same number the backend reads.
 const SWAPS_MAX = 100;
+// How many swaps there are before the list gets a search box.
+const SWAP_SEARCH_FROM = 6;
 // cut is what goes when there is nothing to put instead: the words, the end
 // of the sentence, or the whole sentence. noTalk leaves dialogue alone.
 type Swap = { find: string; put: string; same: boolean; cut: "words" | "end" | "sentence"; noTalk: boolean };
@@ -3479,6 +3481,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Lumiverse shows no more than that in ten seconds from one extension.
   const HELD_NOTES = 5;
   const heldNotes: Array<{ kind: string; text: string }> = [];
+  // Which word swaps are open, and what the swap search holds. Kept while
+  // the panel is drawn again, and not saved: a fold is how the list is being
+  // looked at, not a setting.
+  const swapsOpen = new Set<any>();
+  let swapSearch = "";
   // Set once this copy has been shut down. An update made while the page stays
   // open can leave a button of this copy on the page after that.
   let tornDown = false;
@@ -6641,6 +6648,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Fixed at the width the two carets share, so the name beside it does not
     // shift when one turns.
     ".arf-blockfold{font-size:12px;padding:2px 4px;min-width:16px;text-align:center;flex:0 0 auto}" +
+    ".arf-swaphead{display:flex;align-items:center;gap:6px;width:100%;min-height:32px;padding:2px 0;background:none;border:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}" +
+    "@media (hover:hover){.arf-swaphead:hover{background:var(--lumiverse-fill-subtle,rgba(255,255,255,.04))}}" +
+    ".arf-swapsum{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
     // A block's name and role on a built-in prompt, as text where a box would be.
     ".arf-blockname,.arf-blockrole{min-width:0;overflow-wrap:anywhere;color:var(--lumiverse-text,rgba(255,255,255,.9));" +
     "font:13px/1.5 var(--lumiverse-font-family,system-ui)}" +
@@ -12547,6 +12557,47 @@ export function setup(ctx: Ctx, overrides?: any) {
     const list = el("div", "arf-col");
     under.appendChild(list);
     const swaps = (): Swap[] => (Array.isArray(cfg.swaps) ? cfg.swaps : []);
+    // A long list of swaps is a long page to scroll. So each swap folds to
+    // one line, what it finds and what it puts, and a search box above the
+    // list shows only the swaps that hold what is typed.
+    const findBox = document.createElement("input");
+    findBox.type = "search";
+    findBox.className = "arf-field";
+    findBox.placeholder = "Search your swaps";
+    findBox.setAttribute("aria-label", "Search your swaps");
+    findBox.setAttribute("data-arf-swap-search", "1");
+    findBox.value = swapSearch;
+    const counted = el("div", "arf-note");
+    counted.setAttribute("data-arf-swap-count", "1");
+    const searchRow = el("div", "arf-col");
+    searchRow.appendChild(findBox);
+    searchRow.appendChild(counted);
+    const swapText = (one: Swap) => (String(one.find || "") + "\n" + String(one.put || "")).toLowerCase();
+    const filterSwaps = () => {
+      const all = swaps();
+      // In the page only once the list is long enough to need it.
+      const wanted = all.length >= SWAP_SEARCH_FROM;
+      if (wanted && !searchRow.parentNode) under.insertBefore(searchRow, list);
+      else if (!wanted && searchRow.parentNode) searchRow.remove();
+      const q = wanted ? findBox.value.trim().toLowerCase() : "";
+      let shown = 0;
+      for (const row of Array.from(list.children) as HTMLElement[]) {
+        const one: Swap | undefined = (row as any)._arfSwap;
+        if (!one) continue;
+        const hit = !q || swapText(one).indexOf(q) >= 0;
+        row.hidden = !hit;
+        if (hit) shown++;
+      }
+      counted.textContent = q
+        ? shown === 0
+          ? "No swap holds that."
+          : shown + " of " + all.length + " swaps."
+        : all.length + (all.length === 1 ? " swap." : " swaps.");
+    };
+    findBox.addEventListener("input", () => {
+      swapSearch = findBox.value;
+      filterSwaps();
+    });
     const add = button("Add a swap", false);
     add.setAttribute("data-arf-swap-add", "1");
     const sayFull = () => {
@@ -12570,6 +12621,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         ta.addEventListener("input", () => {
           one[part] = ta.value;
           save(false);
+          const repaint = (box as any)._arfSwapHead;
+          if (repaint) repaint();
           // What to take out shows only while there is nothing to put instead.
           if (part === "put") reveal();
         });
@@ -12704,22 +12757,75 @@ export function setup(ctx: Ctx, overrides?: any) {
           () => {
             foldAway(box, () => {
               cfg.swaps = swaps().filter((x) => x !== one);
+              swapsOpen.delete(one);
               box.remove();
               persist(true);
               sayFull();
+              filterSwaps();
             });
           },
         );
       });
       end.appendChild(drop);
       box.appendChild(end);
+      // Everything above goes under a line that opens and closes it.
+      const rest = el("div", "arf-col");
+      while (box.firstChild) rest.appendChild(box.firstChild);
+      const head = document.createElement("button");
+      head.type = "button";
+      head.className = "arf-swaphead";
+      head.setAttribute("data-arf-swap-head", "1");
+      const caret = el("span", "arf-blockfold", "");
+      const sum = el("span", "arf-swapsum", "");
+      head.appendChild(caret);
+      head.appendChild(sum);
+      const paintHead = () => {
+        const open = swapsOpen.has(one);
+        caret.textContent = open ? CARET_OPEN : CARET_SHUT;
+        head.setAttribute("aria-expanded", open ? "true" : "false");
+        const lines = (t: any) => String(t || "").split("\n").map((l) => l.trim()).filter(Boolean);
+        const finds = lines(one.find);
+        const puts = lines(one.put);
+        const first = finds[0] || "(nothing to find yet)";
+        const more = finds.length > 1 ? " and " + (finds.length - 1) + " more" : "";
+        sum.textContent = first + more + " \u2192 " + (puts.length ? puts.join(", ") : "taken out");
+        head.title = sum.textContent;
+      };
+      paintHead();
+      (box as any)._arfSwapHead = paintHead;
+      rest.hidden = !swapsOpen.has(one);
+      head.addEventListener("click", () => {
+        const open = !swapsOpen.has(one);
+        if (open) swapsOpen.add(one);
+        else swapsOpen.delete(one);
+        paintHead();
+        if (open) {
+          const wasHidden = rest.hidden;
+          rest.hidden = false;
+          unfold(rest, wasHidden);
+        } else if (!rest.hidden) {
+          foldAway(rest, () => {
+            if (!swapsOpen.has(one)) rest.hidden = true;
+          });
+        }
+      });
+      box.appendChild(head);
+      box.appendChild(rest);
+      (box as any)._arfSwap = one;
       return box;
     };
     for (const one of swaps()) list.appendChild(rowFor(one));
+    filterSwaps();
     add.addEventListener("click", () => {
       if (swaps().length >= SWAPS_MAX) return;
       const one: Swap = { find: "", put: "", same: true, cut: "words", noTalk: false };
       cfg.swaps = swaps().concat([one]);
+      // A new swap starts open, and the search is cleared so it can be seen.
+      swapsOpen.add(one);
+      if (findBox.value) {
+        findBox.value = "";
+        swapSearch = "";
+      }
       const box = rowFor(one);
       box.hidden = true;
       list.appendChild(box);
@@ -12727,6 +12833,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       unfold(box, true);
       persist(true);
       sayFull();
+      filterSwaps();
       // The new Find box gets the cursor with a mouse only. On a touch
       // screen a box with the cursor in it opens the keyboard, which nobody
       // asked for by adding a swap.

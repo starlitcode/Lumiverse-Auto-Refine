@@ -25,6 +25,12 @@
 9. To see each reply's swaps before they are saved, turn on **Ask before swapping**, under **Swap words in each reply**.
 10. The swaps are used on the next reply. The Log says what was swapped.
 
+### A long list
+
+- Each swap folds to one line, such as `gaze → look, glance`. Press the line to open the swap, and again to close it.
+- A new swap starts open.
+- With 6 swaps or more, a search box shows above the list, with a count. Type part of a word to show only the swaps that hold it, in **Find** or **Put instead**.
+
 ## What it sends
 
 Nothing. A swap is made on your server, in the reply, with no model call.

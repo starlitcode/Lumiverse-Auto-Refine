@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.63.1';
+const VERSION = '1.64.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -632,6 +632,9 @@ interface Scene {
   context: string;
   lore: string;
   memory: string;
+  // The worn phrases listed in {{overused}}, every form of each, so a
+  // rewrite that brings one in can be refused.
+  wornForms?: string[];
   name: string;
   chatId?: string;
   characterId?: string;
@@ -1801,9 +1804,64 @@ function wordsOf(text: string, skip: Set<string>): string[] {
 }
 
 interface Worn {
+  // The form written most often.
   phrase: string;
+  // Other forms of the same habit, most often first, such as "his jaw
+  // tightens" beside "her jaw tightened".
+  forms: string[];
   count: number;
   replies: number;
+}
+
+// What a word is counted as, so the forms of one habit count together.
+// Pronouns that do the same job are one word: "his jaw tightened" and "her
+// jaw tightened" are the same habit with a different person in it. Simple
+// endings come off, so "tightened", "tightens" and "tightening" are one word.
+// This is only a key for counting. The words shown are the ones written.
+const PRON_KEYS: Record<string, string> = {
+  he: '@who', she: '@who', they: '@who',
+  him: '@whose', his: '@whose', her: '@whose', hers: '@whose', them: '@whose', their: '@whose', theirs: '@whose',
+  himself: '@self', herself: '@self', themselves: '@self', themself: '@self',
+};
+function wordKey(w: string): string {
+  if (PRON_KEYS[w]) return PRON_KEYS[w];
+  let k = w;
+  if (k.length > 3) {
+    if (k.length > 5 && k.endsWith('ing')) k = k.slice(0, -3);
+    else if (k.endsWith('ied') || k.endsWith('ies')) k = k.slice(0, -3) + 'y';
+    else if (k.endsWith('ed')) k = k.slice(0, -2);
+    else if (k.endsWith('es')) k = k.slice(0, -2);
+    else if (k.endsWith('s') && !/(?:ss|us|is)$/.test(k)) k = k.slice(0, -1);
+  }
+  // The same last step for every word, ending or not, so "fall", "falls"
+  // and "falling" meet, and "smile", "smiles" and "smiled" do too.
+  if (k.length > 2 && k.endsWith('e')) k = k.slice(0, -1);
+  if (k.length > 2 && k[k.length - 1] === k[k.length - 2] && !/[aeiou]/.test(k[k.length - 1])) k = k.slice(0, -1);
+  return k;
+}
+
+// A text's narration as counting keys, spaced at both ends, so a phrase's
+// keys can be looked for with indexOf.
+function keyLine(text: string): string {
+  return ' ' + wordsOf(narrationOf(markupOut(text)), new Set<string>()).map(wordKey).join(' ') + ' ';
+}
+
+// The worn phrases a rewrite has that the reply it came from did not, in any
+// of their forms. A rewrite that trades one habit for another the chat
+// already leans on has not made the reply better.
+function wornBroughtIn(orig: string, text: string, forms: string[]): string[] {
+  if (!forms || !forms.length) return [];
+  const was = keyLine(orig);
+  const now = keyLine(text);
+  const out: string[] = [];
+  const seenKeys = new Set<string>();
+  for (const f of forms) {
+    const k = ' ' + f.split(' ').map(wordKey).join(' ') + ' ';
+    if (seenKeys.has(k)) continue;
+    seenKeys.add(k);
+    if (now.indexOf(k) >= 0 && was.indexOf(k) < 0) out.push(f);
+  }
+  return out;
 }
 
 // The phrases worn out across these replies, longest first.
@@ -1822,48 +1880,58 @@ function overusedIn(
   for (const name of (opts && opts.names) || [])
     for (const w of String(name || '').toLowerCase().split(/\s+/)) if (w) skip.add(w);
 
-  // phrase -> which replies it turned up in, and how often in total.
-  const seen = new Map<string, { times: number; where: Set<number> }>();
+  // The counting key of a phrase -> which replies it turned up in, how often
+  // in total, and how often each written form came up.
+  const seen = new Map<string, { times: number; where: Set<number>; forms: Map<string, number> }>();
   for (let r = 0; r < replies.length; r++) {
     const words = wordsOf(narrationOf(markupOut(replies[r])), skip);
+    const keys = words.map(wordKey);
     for (let n = PHRASE_MIN; n <= PHRASE_MAX; n++) {
       for (let i = 0; i + n <= words.length; i++) {
         const run = words.slice(i, i + n);
         // Grammar rather than a habit.
         if (run.every((w) => PLAIN.has(w))) continue;
-        const phrase = run.join(' ');
-        let hit = seen.get(phrase);
+        const key = keys.slice(i, i + n).join(' ');
+        let hit = seen.get(key);
         if (!hit) {
-          hit = { times: 0, where: new Set<number>() };
-          seen.set(phrase, hit);
+          hit = { times: 0, where: new Set<number>(), forms: new Map<string, number>() };
+          seen.set(key, hit);
         }
         hit.times++;
         hit.where.add(r);
+        const form = run.join(' ');
+        hit.forms.set(form, (hit.forms.get(form) || 0) + 1);
       }
     }
   }
 
-  const worn: Worn[] = [];
-  seen.forEach((hit, phrase) => {
-    if (hit.where.size >= least) worn.push({ phrase: phrase, count: hit.times, replies: hit.where.size });
+  // Kept by the key while the longest are picked, so a shorter run of the
+  // same habit in another form is still found inside a longer one.
+  const worn: Array<Worn & { key: string }> = [];
+  seen.forEach((hit, key) => {
+    if (hit.where.size < least) return;
+    const forms = Array.from(hit.forms.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map((f) => f[0]);
+    worn.push({ key: key, phrase: forms[0], forms: forms.slice(1), count: hit.times, replies: hit.where.size });
   });
 
   // Longest first, because a long phrase is the finding and the short runs
   // inside it are the same habit counted again.
   worn.sort((a, b) =>
-    b.phrase.length - a.phrase.length || b.replies - a.replies || a.phrase.localeCompare(b.phrase),
+    b.key.length - a.key.length || b.replies - a.replies || a.key.localeCompare(b.key),
   );
-  const kept: Worn[] = [];
+  const kept: Array<Worn & { key: string }> = [];
   for (const one of worn) {
     // Inside something already reported, and appearing no more often than it
     // does: the same habit, said once already.
     const alreadyCovered = kept.some(
-      (had) => had.phrase.indexOf(one.phrase) >= 0 && had.replies >= one.replies,
+      (had) => (' ' + had.key + ' ').indexOf(' ' + one.key + ' ') >= 0 && had.replies >= one.replies,
     );
     if (!alreadyCovered) kept.push(one);
   }
   kept.sort((a, b) => b.replies - a.replies || b.count - a.count || a.phrase.localeCompare(b.phrase));
-  return kept;
+  return kept.map((one) => ({ phrase: one.phrase, forms: one.forms, count: one.count, replies: one.replies }));
 }
 
 // ---- finding a selection in the text it was rendered from ----
@@ -3441,7 +3509,7 @@ interface RefineOutcome {
 // tag with nothing closing it rather than saved half-written.
 // tags is false for text that was already taken out of its tags, such as the
 // end of a chain of passes.
-function judge(answer: any, original: string, tags: boolean = true): Verdict {
+function judge(answer: any, original: string, tags: boolean = true, worn?: string[]): Verdict {
   const got = unwrapOutput(String(answer == null ? '' : answer));
   if (wrapOutput && got.tagged && !got.text)
     return { ok: false, text: '', why: 'the rewrite was cut off before it finished', notes: got.outside };
@@ -3464,7 +3532,7 @@ function judge(answer: any, original: string, tags: boolean = true): Verdict {
   const extra = guardPreamble ? secondVersion(got.text, original) : null;
   if (extra && !extra.keep)
     return { ok: false, text: '', why: 'the model offered another version instead of writing one', notes: extra.rest };
-  const out = judgeInner(extra ? extra.keep : got.text, original);
+  const out = judgeInner(extra ? extra.keep : got.text, original, worn);
   const said = [got.outside, extra ? extra.rest : ''].filter(Boolean).join('\n\n');
   if (said) out.notes = said;
   // Handed back unchanged with something said outside the tags is the model
@@ -3475,7 +3543,7 @@ function judge(answer: any, original: string, tags: boolean = true): Verdict {
   return out;
 }
 
-function judgeInner(answer: any, original: string): Verdict {
+function judgeInner(answer: any, original: string, worn?: string[]): Verdict {
   const raw = String(answer == null ? '' : answer);
   const text = unwrapQuotes(unfence(stripControlTokens(stripThinkingFrom(raw)))).trim();
   const orig = original.trim();
@@ -3524,6 +3592,17 @@ function judgeInner(answer: any, original: string): Verdict {
         'the rewrite softened the reply, putting ' +
         swapped.slice(0, 3).join(', ') +
         (swapped.length > 3 ? ' and ' + (swapped.length - 3) + ' more' : ''),
+    };
+  // A worn phrase from {{overused}} that the reply did not have. Only while
+  // the list is sent, since the model was told about these phrases.
+  const brought = wornBroughtIn(orig, text, worn || []);
+  if (brought.length)
+    return {
+      ok: false,
+      text: '',
+      why:
+        'the rewrite brought in a phrase this chat already uses too often: ' +
+        brought.slice(0, 3).map((b) => '"' + b + '"').join(', '),
     };
   if (guardStars) {
     const stars = (t: string) => (t.match(/\*/g) || []).length;
@@ -4615,7 +4694,11 @@ function wornEmptyWhy(msgs: any[], upTo: number): 'off' | 'few' | 'none' {
   return n < wornLeast ? 'few' : 'none';
 }
 
+// The forms of the phrases the last gatherWorn listed. Read straight after
+// the call that made them.
+let wornListed: string[] = [];
 function gatherWorn(msgs: any[], upTo: number, name?: string, canon?: string): string {
+  wornListed = [];
   if (!wornOn) return '';
   const replies: string[] = [];
   const until = upTo >= 0 ? upTo : msgs.length;
@@ -4646,7 +4729,7 @@ function gatherWorn(msgs: any[], upTo: number, name?: string, canon?: string): s
     // Anything holding a phrase you have left alone is left alone too. Listing
     // "shiver ran down" and still being told about "a shiver ran down her spine"
     // would mean listing every length of the same habit.
-    if (wornFine.some((fine) => one.phrase.indexOf(fine) >= 0)) continue;
+    if (wornFine.some((fine) => [one.phrase].concat(one.forms).some((f) => f.indexOf(fine) >= 0))) continue;
     // Written down somewhere as part of the story, so it is the story rather
     // than the same words being used twice.
     //
@@ -4655,7 +4738,10 @@ function gatherWorn(msgs: any[], upTo: number, name?: string, canon?: string): s
     // saying "had crossed the same water" is the same thing said twice, and
     // asking for the whole phrase to match would miss every one of those.
     if (known && fromTheStory(one.phrase, known)) continue;
-    lines.push(one.phrase + ' (' + one.replies + ' replies)');
+    // Up to two other forms, so the habit is seen however it is written.
+    const also = one.forms.slice(0, 2);
+    wornListed.push(one.phrase, ...one.forms);
+    lines.push(one.phrase + (also.length ? ', also written as ' + also.join(' or ') : '') + ' (' + one.replies + ' replies)');
     if (lines.length >= WORN_SHOWN) break;
   }
   return lines.join('\n');
@@ -5337,7 +5423,7 @@ async function askAtOnce(
             }
             return;
           }
-          const v = judge(a.content, input);
+          const v = judge(a.content, input, true, scene && scene.wornForms);
           if (v.ok) finish({ error: '', verdict: v });
           else keep(v);
         })
@@ -5622,6 +5708,9 @@ async function refineRun(
     worn: promptWants(OVERUSED_MACRO, isUser, willSend)
       ? gatherWorn(msgs, at, card.name, card.text + '\n' + lore)
       : '',
+    // Straight after gatherWorn, with no wait between, so the list is this
+    // refine's.
+    wornForms: promptWants(OVERUSED_MACRO, isUser, willSend) ? wornListed.slice() : [],
     name: card.name,
     chatId: chatId,
     characterId: card.id,
@@ -6108,7 +6197,7 @@ async function refineRun(
     // markup is not called "too short" for the tokens standing in for it.
     // Judged against what this pass was given rather than against the reply, so
     // a chain is not measured as though every pass started from the original.
-    verdict = ready || judge(answer.content, input);
+    verdict = ready || judge(answer.content, input, true, scene && scene.wornForms);
     // Whatever the model wrote around the tags travels with every answer from
     // here on, refused ones included. A prompt that asked for a report on what
     // was cut wants that report most on the pass that was turned down.

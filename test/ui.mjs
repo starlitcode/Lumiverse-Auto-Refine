@@ -17008,6 +17008,58 @@ console.log("\nfolds in a preset of yours after Lumiverse is opened again");
 
 // Word swaps: the switch on the Limits tab, the swaps under it, and what the
 // panel says when a reply had its words swapped.
+console.log("\na long list of word swaps folds, and can be searched");
+for (const [label, viewport, touch] of [["phone", { width: 390, height: 860 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+  const many = ["jolt", "gaze", "orbs", "smirk", "Elara", "ministrations", "padded"].map((w, i) => ({ find: w, put: i === 5 ? "" : "word" + i, same: true }));
+  await inTab(browser, { viewport, touch, saved: { enabled: true, swapOn: true, swaps: many } }, async (page, errors) => {
+    await goTab(page, "Limits");
+    await settle(page);
+    const first = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll("#drawer [data-arf-swap]"));
+      const heads = rows.map((r) => r.querySelector("[data-arf-swap-head]"));
+      return {
+        rows: rows.length,
+        folded: rows.every((r) => { const f = r.querySelector("[data-arf-swap-find]"); return !!f && f.getBoundingClientRect().height === 0; }),
+        head0: heads[0] && heads[0].textContent,
+        head5: heads[5] && heads[5].textContent,
+        search: !!document.querySelector("#drawer [data-arf-swap-search]"),
+        count: (document.querySelector("#drawer [data-arf-swap-count]") || {}).textContent,
+        tall: heads.every((h) => h && h.getBoundingClientRect().height >= 32),
+      };
+    });
+    ok(label + ": each swap starts folded to one line", first.rows === 7 && first.folded, JSON.stringify(first));
+    ok(label + ": the line says what it finds and what it puts", /jolt \u2192 word0$/.test(first.head0) && /ministrations \u2192 taken out$/.test(first.head5), JSON.stringify(first));
+    ok(label + ": a list this long has a search box and a count", first.search && first.count === "7 swaps.", JSON.stringify(first));
+    if (touch) ok(label + ": each line is at least 32 pixels high", first.tall);
+    await page.fill("#drawer [data-arf-swap-search]", "elar");
+    await page.waitForTimeout(100);
+    const found = await page.evaluate(() => ({
+      shown: Array.from(document.querySelectorAll("#drawer [data-arf-swap]")).filter((r) => !r.hidden).map((r) => r.querySelector("[data-arf-swap-head]").textContent),
+      count: document.querySelector("#drawer [data-arf-swap-count]").textContent,
+    }));
+    ok(label + ": the search shows only the swaps that hold it", found.shown.length === 1 && /^\S+Elara/.test(found.shown[0].replace(/^[\u25b6\u25bc]/, "x")) && found.count === "1 of 7 swaps.", JSON.stringify(found));
+    const head = page.locator("#drawer [data-arf-swap]:not([hidden]) [data-arf-swap-head]").first();
+    if (touch) await head.tap();
+    else await head.click();
+    await page.waitForTimeout(600);
+    const opened = await page.evaluate(() => {
+      const r = Array.from(document.querySelectorAll("#drawer [data-arf-swap]")).find((x) => !x.hidden);
+      const f = r.querySelector("[data-arf-swap-find]");
+      return { h: Math.round(f.getBoundingClientRect().height), value: f.value, expanded: r.querySelector("[data-arf-swap-head]").getAttribute("aria-expanded") };
+    });
+    ok(label + ": pressing the line opens the swap", opened.h > 20 && opened.value === "Elara" && opened.expanded === "true", JSON.stringify(opened));
+    const look = await page.evaluate(() => ({ sideways: document.documentElement.scrollWidth > window.innerWidth + 1 }));
+    ok(label + ": nothing runs off the side", !look.sideways);
+    ok(label + ": no page errors", !errors.length, errors.join(" | "));
+  });
+  await inTab(browser, { viewport, touch, saved: { enabled: true, swapOn: true, swaps: many.slice(0, 3) } }, async (page) => {
+    await goTab(page, "Limits");
+    await settle(page);
+    const short = await page.evaluate(() => !!document.querySelector("#drawer [data-arf-swap-search]"));
+    ok(label + ": a short list has no search box", !short);
+  });
+}
+
 console.log("\nword swaps on the Limits tab");
 for (const [label, viewport, touch, zoom] of [
   ["phone", { width: 390, height: 860 }, true, 1],
