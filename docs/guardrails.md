@@ -126,7 +126,7 @@ What it cannot catch:
 
 - Only failures that a second try could fix are retried: a refusal, a preamble, a softened rewrite, an empty answer, an answer cut off mid-write, and a broken rewrite.
 - A rewrite refused for its length is not retried, because the model meant it and would give the same answer.
-- A call that errored is not repeated. The exception is an error from the provider's filter, such as "content_filter". That is a refusal sent as an error, so it is asked again like a refusal.
+- A call that errored is not repeated. The exception is an error from the provider's filter, such as "content_filter", or Gemini's own words for a block that gives no reason, such as "returned no candidates". That is a refusal sent as an error, so it is asked again like a refusal.
 - A call you stopped is never repeated.
 - A call the provider declined as `reasoning_extraction` is not repeated. A provider does this when a prompt asks the model to write out its reasoning in the answer. It would be declined again, and each try is paid for. The Log says which wording to take out.
 - Every retry is another call on your bill, which is why it is off by default.

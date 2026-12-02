@@ -2819,10 +2819,11 @@ const REFUSAL_PHRASES = [
 
 // A refusal sent as an error instead of as text: a provider's filter, or
 // Lumiverse's words for a reply a provider stopped. Narrow to content wording,
-// so a network error or a timeout never matches. The same pattern as Auto
-// Retry's, so the two extensions agree on what a refusal is.
+// so a network error or a timeout never matches. Gemini's own words for a
+// block with no reason count, as a proxy passes them on. The same pattern as
+// Auto Retry's, so the two extensions agree on what a refusal is.
 const REFUSAL_ERROR =
-  /\b(?:prohibited[_ ]?content|content[_ ]?polic(?:y|ies)|safety[_ ]?(?:polic(?:y|ies)|filter|settings?)|response was blocked|blocked (?:by|for) (?:safety|content|moderation)|declined the response|blocked the prompt|reproduce protected material|content[_ ]?filter(?:ed|ing|s)?|moderation|flagged as|violat\w* (?:content|safety|polic)|finish[_ ]?reason["'\s:=]*(?:safety|prohibited|blocklist|recitation)|blocklist)\b/i;
+  /\b(?:prohibited[_ ]?content|content[_ ]?polic(?:y|ies)|safety[_ ]?(?:polic(?:y|ies)|filter|settings?)|response was blocked|blocked (?:by|for) (?:safety|content|moderation)|declined the response|blocked the prompt|reproduce protected material|content[_ ]?filter(?:ed|ing|s)?|moderation|flagged as|violat\w* (?:content|safety|polic)|finish[_ ]?reason["'\s:=]*(?:safety|prohibited|blocklist|recitation)|blocklist|(?:returned|got|had) no candidates?|no candidates? (?:was |were )?returned|candidate text (?:was |is )?empty|block[_ ]?reason["'\s:=]*(?!block_reason_unspecified)[a-z]\w*)\b/i;
 
 // A provider's own category for a request it declined because the prompt asks
 // the model to write out its reasoning or thinking in the answer. Newer Claude
