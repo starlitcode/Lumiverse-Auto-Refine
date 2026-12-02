@@ -13,6 +13,7 @@ _2026-12-02_
 ### Added
 
 - **A long list of word swaps folds, and can be searched.** Each swap folds to one line that says what it finds and what it puts, such as `gaze → look, glance`. Press the line to open it. With 6 swaps or more, a search box and a count show above the list. A new swap starts open. See [A long list](docs/swaps.md#a-long-list).
+- **More of Gemini's blocks count as refusals.** A proxy can pass on Gemini's own words for a block that gives no reason: "returned no candidates", "candidate text empty", or a `blockReason` other than `BLOCK_REASON_UNSPECIFIED`. A refine stopped this way is now treated as a refusal, the same as a provider's filter, so it can be asked again or sent to the other connection. Auto Retry 5.30.0 reads these the same way.
 - **A rewrite that brings in a worn-out phrase is refused.** While `{{overused}}` is sent, a rewrite that has a phrase from that list, in any of its forms, that the reply did not have is refused, and the Log names the phrase. See [A rewrite that brings in a worn-out phrase](docs/guardrails.md#a-rewrite-that-brings-in-a-worn-out-phrase).
 
 ### Changed
