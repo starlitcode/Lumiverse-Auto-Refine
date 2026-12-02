@@ -47,7 +47,7 @@ The **Macros you can use** card on the Prompt tab lists them. Tap one to copy it
 | `{{reply_thinking}}` | The thinking the model wrote before the reply, when it kept any. Lumiverse's **Reasoning** box is read first, then thinking at the start of the reply. Long thinking is cut to its end at **Most tokens of the reply's thinking**, on the Context tab. A block with this macro is left out when the reply has no thinking. Only filled in for a reply, never for your own message. See [The writer's plan](#the-writers-plan). |
 | `{{whole_reply}}` | The reply with the part being rewritten marked. Only filled in when you refine part of a reply. |
 | `{{instruction}}` | What you typed in **An instruction for this refine**, under the refine buttons. Only filled in on a refine you start with a button. A block with this macro is left out when the box is empty. See [An instruction for one refine](#an-instruction-for-one-refine). |
-| `{{protect_notes}}` | The instruction to leave protection tokens alone. Only when there are some. You can change it on the Limits tab. |
+| `{{protect_notes}}` | The instruction to leave protection tokens alone. Only when there are some. You can change it on the Checks tab. |
 
 **Lumiverse's macros recommended for a refine:** `{{description}}`, `{{personality}}`, `{{scenario}}`, `{{persona}}`, `{{char}}`, `{{charGroupFocused}}` (the character in focus in a group chat), `{{charGroupFocusedDescription}}`, `{{charGroupFocusedPersonality}}` and `{{user}}`.
 
@@ -79,7 +79,7 @@ then a chat with no memories still sends `Keep these in mind.`, which now refers
 - A chat with memory off, or with nothing stored yet, gives nothing, and the block is left out.
 - The block that uses it, **Memories**, starts switched off, because its size is set by your chat memory settings and it is sent on every refine. Switch it on under **Prompt** when you want the refine to know more of the story.
 
-**About `{{protect_notes}}`:** it has its own block, **Protected Formatting**. When protection has hidden something, it becomes the text in **What the model is told about the stand-ins**, on the Limits tab. You can change it there, and **Use the built-in text** puts it back. The built-in text is:
+**About `{{protect_notes}}`:** it has its own block, **Protected Formatting**. When protection has hidden something, it becomes the text in **What the model is told about the stand-ins**, on the Checks tab. You can change it there, and **Use the built-in text** puts it back. The built-in text is:
 
 > Parts of this passage have been replaced with tokens shaped like `[[AR1]]`, `[[AR2]]` and so on. Each stands in for formatting that has to survive the edit exactly as it is. Copy every one into your answer unchanged and in the same place. Do not change, split, translate or remove any of them.
 
@@ -132,7 +132,7 @@ The rewrite comes back between `<REFINED>` and `</REFINED>`, and only what is be
 
 **Asking for the tags is your prompt's job.** The built-in prompts ask in the **Hand It In** block, in plain words you can reword, move or delete. No hidden macro adds the instruction.
 
-**Take the answer from between the tags**, on the Limits tab, is on by default. Off, the whole answer is taken as the rewrite, and the other checks catch a preamble instead.
+**Take the answer from between the tags**, on the Checks tab, is on by default. Off, the whole answer is taken as the rewrite, and the other checks catch a preamble instead.
 
 **Drop an answer with no tags** is folded under it, and is on by default. Off, an answer with no tags is taken whole as the rewrite. Turn it off for a model that never uses the tags.
 
@@ -393,7 +393,7 @@ It adds no extra call, because it reads replies the refine already has. It does 
 
 ## Several passes instead of one
 
-A refine is one model call by default. **How many passes a refine makes**, on the Limits tab, can make it several, each pass given what the one before it wrote. For example, one pass cuts filler and the next fixes rhythm, so no single prompt has to do both.
+A refine is one model call by default. **How many passes a refine makes**, on the Checks tab, can make it several, each pass given what the one before it wrote. For example, one pass cuts filler and the next fixes rhythm, so no single prompt has to do both.
 
 **The passes, in order** takes one preset name per line, top to bottom. It can be one of yours or a built-in prompt. Yours wins when the names match. A pass uses the preset by name, so editing a preset changes every pass that uses it.
 
@@ -409,7 +409,7 @@ This example uses two presets of your own. The names are only examples.
 
 1. On the Prompt tab, write a prompt that only fixes typos, grammar and words used twice in a row. Under **Presets**, type `Quick cleanup` in the name box and press **Save as new**.
 2. Write a second prompt that works on the writing itself: rhythm, word choice and filler. Save it the same way, as `Prose pass`.
-3. On the Limits tab, set **How many passes a refine makes** to **Several passes, one after another**.
+3. On the Checks tab, set **How many passes a refine makes** to **Several passes, one after another**.
 4. In **The passes, in order**, type the two names, one per line:
 
    ```
@@ -429,11 +429,11 @@ The first pass is fast and costs little. The second pass gets a reply with the s
 
 ### A different model for each pass
 
-**Each pass uses its preset's model setup**, on the Limits tab, lets each pass run on its own model. It is off by default.
+**Each pass uses its preset's model setup**, on the Checks tab, lets each pass run on its own model. It is off by default.
 
 1. On the Model tab, save a model setup for each model you want, under **Saved model setups**. For example, one with thinking off for quick fixes, and one with thinking on for prose.
 2. On the Prompt tab, link each of your presets to a setup with **Model setup to load with it**.
-3. On the Limits tab, turn on **Each pass uses its preset's model setup**.
+3. On the Checks tab, turn on **Each pass uses its preset's model setup**.
 
 What happens:
 
@@ -483,7 +483,7 @@ Markup protection is applied once before the first pass and undone after the las
 
 A model asked to improve a paragraph may drop a `<font color>` tag, reflow a code block, or "fix" an image link. None of that is writing.
 
-**Hide markup from the model**, on the Limits tab, is on by default:
+**Hide markup from the model**, on the Checks tab, is on by default:
 
 1. Before the refine, each piece of markup is replaced with a short token like `[[AR1]]`.
 2. The model is told the tokens must come back unchanged.

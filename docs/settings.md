@@ -64,9 +64,9 @@ Below them:
   - Every before and after shows the words as they read in the chat. Markup tags, such as a color tag, are left out of it. **Read it in full** shows the text exactly as written.
   - The thinking at the start of a reply is left out of every before and after, and out of the short preview of an older refine, since it was not sent to the model and did not change. A line above the marked text says so. **Read it in full** shows it.
   - The list comes back after a reload, or when you leave the app and come back. Your server holds it in memory.
-  - An update or a restart of Lumiverse clears it, unless **Keep them through an update** is on, on the Limits tab.
+  - An update or a restart of Lumiverse clears it, unless **Keep them through an update** is on, on the Checks tab.
   - The refined replies stay in your chat either way.
-  - To always keep a way back to the original, turn on **Add the refine as a swipe instead of writing over the reply** on the Limits tab.
+  - To always keep a way back to the original, turn on **Add the refine as a swipe instead of writing over the reply** on the Checks tab.
   - The newest is open.
   - The others are in one fold, **Older refines**. Each is named by its time and its first words.
   - When a sixth refine comes in, the oldest one goes.
@@ -234,7 +234,7 @@ A phone pauses Lumiverse while it is in the background or the screen is off. A r
 
 Lumiverse takes a notification down after a few seconds, whether or not you saw it. A notification that comes while Lumiverse is in the background, while your screen is off, or while another window has the focus, waits. It shows when you come back. At most five wait, since Lumiverse shows no more than five in ten seconds from one extension.
 
-## Limits
+## Checks
 
 **Protecting what is not prose.** See [Protecting what is not prose](prompt.md#protecting-what-is-not-prose).
 
@@ -471,7 +471,7 @@ While the floating button is on screen, its menu holds these extra actions. With
   - Context
   - Model and thinking
   - Samplers
-  - Limits and protection
+  - Checks and protection
   - Alerts and sound
   - Buttons and the widget
   - Where the input box is

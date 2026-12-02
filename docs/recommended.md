@@ -74,7 +74,7 @@ The Log tab shows how long each refine took, so you can compare settings.
 
 - Use **A judge** or **A line judge** as they come, before you add your own rules.
 - Lower the temperature.
-- Turn **Ask before saving a refine** on (Limits tab), to see each rewrite before it is saved.
+- Turn **Ask before saving a refine** on (Checks tab), to see each rewrite before it is saved.
 - Look at [Making your own prompt](rules.md) for how to write rules a model follows.
 
 ## When the rewrite changes nothing
