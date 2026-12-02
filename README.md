@@ -105,8 +105,9 @@ All four change only a line the model could quote as breaking a rule. The two fo
 **Start here**
 
 - [What to use](docs/recommended.md): the prompt, model, thinking and sampler settings to start with
-- [Settings](docs/settings.md): every tab and setting
-- [Ways to reach it](docs/settings.md#setup): the floating button, the chat buttons, and refining a selection
+- [Settings](docs/settings.md): how settings are saved, the buttons above the tabs, and every way to refine
+- A page for each tab: [Prompt](docs/prompt.md#the-prompt-tab), [Context](docs/context.md), [Model](docs/model.md), [Guardrails](docs/guardrails.md#the-guardrails-tab), [Log](docs/log.md) and [Setup](docs/setup.md)
+- [Ways to reach it](docs/setup.md#ways-to-reach-it): the floating button, the chat buttons, and refining a selection
 
 **Going further**
 

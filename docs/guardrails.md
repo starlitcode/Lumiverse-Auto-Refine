@@ -4,6 +4,87 @@ This extension sends your writing to a model and saves what comes back. Most of 
 
 Every check below leaves the reply exactly as it was, and writes a line in the panel saying which check it was. Nothing fails without telling you.
 
+## The Guardrails tab
+
+The **Guardrails** tab holds what a rewrite is checked against before it is saved, what is hidden from the model, and what happens before a refine is written. Its settings are listed here, card by card.
+
+### Protecting what is not prose
+
+See [Protecting what is not prose](prompt.md#protecting-what-is-not-prose).
+
+- **Hide markup from the model** and **Hide plain italic and bold too** keep formatting out of the rewrite.
+- **What the model is told about the stand-ins** is the text `{{protect_notes}}` puts in. You can change it. **Use the built-in text** puts it back.
+- **Keep the reply's own reasoning out of the refine** keeps the model's thinking out.
+- **Extra thinking tag names** is folded under it. Thinking in these tags is already recognized: think, thinking, thought, thoughts, reasoning, reflection, scratchpad and analysis. Only add a name if your model uses a different one. Thinking that is not recognized is rewritten like prose and saved over the reply.
+- **Patterns of your own to hide** is folded under the markup switch.
+
+### Reading the answer
+
+- **Take the answer from between the tags** takes only the rewrite from the model's answer, so a preamble is ignored. See [The answer it asks for](prompt.md#the-answer-it-asks-for).
+- **Drop an answer with no tags** is folded under it. When your prompt asks for the tags and the answer has none, the rewrite is thrown away.
+- **Answer with edits** is off by default. On, the model sends only its changes, as edits, and Auto Refine makes them, so every word it did not quote stays as it was. See [Answering with edits](prompt.md#answering-with-edits).
+  - **How the model is told to write its edits** is under it. It is the text `{{edits_format}}` puts in. **Use the built-in text** puts it back.
+  - A note under it says when your prompt has no block with `{{edits_format}}`. The model is then still asked for the whole passage.
+- **Say how much has come back** shows the answer arriving, so the status line counts characters. It does not change what is saved.
+
+### What it refuses to save
+
+Each check is described further down this page, from [The greeting](#the-greeting) on.
+
+- **Longest a rewrite may get** and **Shortest a rewrite may get** are the two length limits. See [The rewrite is the wrong size](#the-rewrite-is-the-wrong-size).
+- **Refuse an answer that declines the job**, **Refuse an answer that talks about the edit** and **Refuse a rewrite that sanitized the reply** each have a switch. If all three are off, the panel warns you.
+- **Refuse a rewrite that loses \* marks** is off by default. See [The \* marks around actions](#the--marks-around-actions).
+- **Leave a refusal as it is** is on by default. See [A reply that is a refusal](#a-reply-that-is-a-refusal).
+
+### Before it writes
+
+- **Refine something that has been refined before** is off by default.
+  - Off, a reply that still holds its refine is not refined again, by any button or by the automatic pass.
+  - A reply you swiped, regenerated or edited holds different words, so it is refined either way. This is what lets it work alongside [Auto Retry](https://github.com/starlitcode/Lumiverse-Auto-Retry).
+  - One reply announced twice is still only refined once.
+- **Refine the greeting** is off by default. A warning under it says the greeting is written by the card's author. See [The greeting](#the-greeting).
+- **Wait out a provider that will not take the call** waits and tries again, twice by default, when the provider is busy or a local model is loading. See [Waiting out a provider that will not take the call](#waiting-out-a-provider-that-will-not-take-the-call).
+- **Seconds between automatic refines** puts a gap between automatic refines, for a provider that limits calls per minute. A reply that arrives too soon waits, with a countdown, and is then refined. It is 0, no gap, by default. Refines you start yourself never wait.
+- **Ask again when a check fails** retries a refine that failed a check a second try could fix. It is 0 by default. See [Asking again](#asking-again).
+  - **Send a note when it asks again** is off by default. On, an ask made again after a refusal, a softened rewrite or an empty answer ends with a note that says what went wrong. See [A note when it asks again](#a-note-when-it-asks-again).
+- **If it refuses, try another connection** is off by default. When the rewrite is refused, empty or cut off, the connection under **Which other connection** is asked. See [Trying another connection](#trying-another-connection).
+- **Several rewrites at once** writes several rewrites at the same time and keeps the first that passes every check. It is off by default, and each rewrite costs a call. See [Several rewrites at once](#several-rewrites-at-once).
+- **Add the refine as a swipe instead of writing over the reply** is off by default.
+  - On, the rewrite is added as a new swipe, and the original stays one swipe back.
+  - The original stays in the chat, so this way back survives an update and a restart with no other setting.
+  - **Put it back** then removes that swipe. It refuses if you have added another swipe since.
+  - **Your next / swipe button** is under it. You only need it if a Lumiverse update renames the swipe arrows. It works like **Where the input box is**, under **Refining the draft in your input box**. Its **Pick it for me** takes the next / swipe arrow you hold on a reply.
+- **Keep what a refine replaced** keeps the original, so you can put it back. It is on by default. **Keep them through an update** is under it. See [Putting one back](#putting-one-back).
+- **Ask before saving a refine** holds every refine until you decide.
+  - It appears in a **Waiting for you** card at the top of the tab, with **Accept it** and **Turn it down**. The card shows what changed, marked the same way as every before and after.
+  - **Edit it** on the card shows the rewrite in a box, as it will be saved, with any markup in it. Change it there, then press **Accept it** to save your version. **Show what changed** marks your version against the reply. **Use the rewrite as it came** puts the box back to the model's rewrite.
+    - Thinking at the start of the reply is not in the box. It is put back in front when you accept.
+    - Your version is saved as you wrote it. The checks on this page are not run on it.
+    - An empty box is not saved. The card stays, so you can type again or turn it down.
+    - **Put it back** brings back the reply as it was before the refine, the same as for any refine.
+    - The edit is kept only while the page is open.
+  - When the tab is not open, the question also comes up on screen as **Save this refine?**, on the same card a finished refine uses. It comes up even with **Show the before and after on screen** off. Answering either one answers both. Closing it without an answer leaves the question waiting in the tab.
+  - The floating button's menu can answer it too. A tap on the button only opens the tab.
+- **Your own messages** are only refined when you press a button on one. They use their own prompt, under **For your messages** on the Prompt tab.
+
+### Word swaps
+
+See [Word swaps](swaps.md).
+
+- **Swap words in each reply** is off by default. On, each new reply and each refine gets the swaps under it. No model is asked, so it costs nothing.
+  - **Ask before swapping** is under it, and off by default. On, a reply's swaps wait for your yes, the same way **Ask before saving a refine** holds a refine. A refine with swaps in it asks once for both. See [Asking first](swaps.md#asking-first).
+  - **Most of a reply a cut may take out (%)** is under it, 30 by default. It counts swaps that take out a whole sentence or the end of one. See [The limit](swaps.md#the-limit).
+- **Add a swap** adds one. Each swap has **Find**, **Put instead**, **What to take out** (shown while **Put instead** is empty), **Keep the same pick in a chat** and **Leave dialogue alone**. **Delete** asks first.
+
+### Cut filler
+
+See [Cut filler](filler.md).
+
+- **Cut filler from each reply** is off by default. On, each new reply's sentences go to your Decision model in one call, and the ones it is sure are filler are taken out. It costs one Decision call per reply.
+  - Under it: **Ask before cutting**, **Cut when it is at least this sure (%)**, **Leave dialogue alone**, **Most of a reply it may take out (%)**, **What it asks about each sentence**, with **Use the built-in text**, and **Trim the end of a sentence**, on by default.
+  - Under **Trim the end of a sentence**: **Cut an end when it is at least this sure (%)**, 60 by default, and **What it asks about the end of a sentence**, with **Use the built-in text**. See [The settings](filler.md#the-settings).
+  - Under it: **Which Decision connection**, the same setting as on the Model tab. Empty uses your default Decision connection. If it cannot be asked, a line under it says why.
+
 ## The greeting
 
 The opening message is written by a person, so it is not refined. The automatic pass skips it, the buttons skip it, and asking for it by name is refused.
@@ -338,7 +419,7 @@ A refine of your own message is not called off by a stopped reply. It is not abo
 
 It is kept in your server's memory, so it comes back after a reload. An update or a restart of Lumiverse clears it.
 
-**Keep them through an update** is under it, and off by default. On, the list is also saved on your server, for your account only, so it lasts through an update or a restart. Turning it off empties the saved copy.
+**Keep them through an update** is under it, and off by default. On, the list is also saved on your server, for your account only, so it lasts through an update or a restart. Turning it off empties the saved copy. The list in memory stays until the next update or restart.
 
 Your server keeps the last 30 refines at most. It is there to undo a refine you did not like. It keeps no record of your chat.
 

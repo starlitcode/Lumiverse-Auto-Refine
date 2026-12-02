@@ -46,7 +46,7 @@ Auto Refine can build a report for you to paste in. You do not have to use it. I
 4. Press **Read and edit it first**, and take out anything you would rather keep private. Or press **Copy it** to copy it as it is.
 5. Paste it into your report.
 
-What your prompt blocks say is never included. Nothing leaves your device until you paste it. [The Log tab](docs/settings.md#log) explains each part.
+What your prompt blocks say is never included. Nothing leaves your device until you paste it. [The Log tab](docs/log.md) explains each part.
 
 ## The two branches
 
