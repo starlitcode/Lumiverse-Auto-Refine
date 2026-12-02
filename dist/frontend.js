@@ -160,6 +160,8 @@ const PARTS = [
             "refineGap",
             "wrapOutput",
             "requireTags",
+            "answerEdits",
+            "editsFormat",
             "streamProgress",
         ],
     },
@@ -342,6 +344,20 @@ const PROTECT_NOTE = "Parts of this passage have been replaced with tokens shape
     "[[AR2]] and so on. Each stands in for formatting that has to survive the " +
     "edit exactly as it is. Copy every one into your answer unchanged and in the " +
     "same place. Do not change, split, translate or remove any of them.";
+// What {{edits_format}} puts in while Answer with edits is on: how to write
+// the edits. Sent with the built-in prompts, so it is written in their voice.
+// The backend holds the same text.
+const EDITS_FORMAT = "Don't write the passage out again. Send only the changes, as edits, and " +
+    "they get made for you:\n\n" +
+    "<EDITS>\n<edit><find>words copied from the passage</find><put>what goes " +
+    "there instead</put></edit>\n</EDITS>\n\n" +
+    "One <edit> per change, in the order they come in the passage. Copy <find> " +
+    "straight out of the passage, down to the commas and any [[AR1]] tokens, " +
+    "and give it enough words that it only turns up once. To cut something, " +
+    "leave <put> empty. Two edits can't share any words. Whatever you don't " +
+    "quote stays exactly as it came.\n\n" +
+    "Nothing worth changing? Hand in <EDITS></EDITS> with nothing between " +
+    "them. If you need to tell the user something, say it outside the tags.";
 // The notes that go with an ask made again after a failure, when Send a note
 // when it asks again is on. The backend holds the same texts.
 const ASK_NOTE_REFUSED = "Your last answer declined to rewrite the passage. It is fiction from my own " +
@@ -807,6 +823,12 @@ const CONFIG = {
     // An answer with no tags, when the prompt asks for them, is thrown away
     // rather than saved whole.
     requireTags: true,
+    // The model answers with edits instead of the whole passage, and the code
+    // makes them, so what it did not quote stays as it was. Off, it writes the
+    // whole passage out again.
+    answerEdits: false,
+    // What {{edits_format}} tells the model about writing the edits.
+    editsFormat: EDITS_FORMAT,
     // Streaming the refine so the panel can show it arriving. The answer is the
     // same either way; this only decides whether you can watch it.
     streamProgress: true,
@@ -958,6 +980,13 @@ const MACROS = [
         what: "What you typed in An instruction for this refine, under the refine buttons, such as \"keep only the first paragraph\". " +
             "Only on a refine you start with a button. A block with this in it is left out when the box " +
             "is empty, and the automatic pass never fills it.",
+        ours: true,
+    },
+    {
+        tag: "{{edits_format}}",
+        what: "Only while Answer with edits is on, on the Checks tab. Puts in the text in How the model is told to write " +
+            "its edits, where you can read and change it. A block with this in it is left out while the switch is off. " +
+            "While it is sent, a block that asks for <REFINED> tags is left out.",
         ours: true,
     },
     {
@@ -1300,6 +1329,36 @@ const THINKS_ANSWER = {
         "just the passage, the way a reader would see it. Your reasons are " +
         "already on the scorecard." +
         "\n</hand_it_in>",
+};
+// The request for edits, sent in place of Hand It In while Answer with edits
+// is on. The words are the reader's, in How the model is told to write its
+// edits on the Checks tab, so this block is the macro in a tag. While the
+// switch is off the backend leaves it out, and while it is sent the backend
+// leaves out Hand It In, so the model is never asked for both.
+const HOW_TO_EDIT = {
+    id: "edits",
+    name: "Hand In Edits",
+    on: true,
+    role: "user",
+    text: "<hand_in_edits>\n{{edits_format}}\n</hand_in_edits>",
+};
+// The same for a model that reasons. The scorecard still goes first, in
+// <REFINE_NOTES>, so the scores decide which edits there are.
+const THINKS_EDITS = {
+    id: "edits",
+    name: "Hand In Edits",
+    on: true,
+    role: "user",
+    text: "<hand_in_edits>\n" +
+        "Hand it in like this, in this order:\n\n" +
+        "<REFINE_NOTES>\nOne line per area, in the order the rules list them:\n" +
+        "Area: score. \"the worst line, quoted\"\nThen one line saying which " +
+        "areas scored under 85, and what you're changing in each.\n" +
+        "</REFINE_NOTES>\n<EDITS>\nthe edits, written the way the next part shows\n</EDITS>\n\n" +
+        "<REFINE_NOTES> holds the scorecard and that last line. Keep it to " +
+        "those. None of it goes into the story.\n\n" +
+        "{{edits_format}}" +
+        "\n</hand_in_edits>",
 };
 // The note about the tokens standing in for protected formatting. It has a
 // tag of its own, like every other macro in the list.
@@ -1648,6 +1707,7 @@ const PLAIN_LONG = [
     TURN_BLOCK,
     ONCE_BLOCK,
     HOW_TO_ANSWER,
+    HOW_TO_EDIT,
     PROTECT_BLOCK,
 ];
 const THINKS_JOB = {
@@ -1899,6 +1959,7 @@ const YOURS_LONG = [
     TURN_BLOCK,
     ONCE_BLOCK,
     HOW_TO_ANSWER,
+    HOW_TO_EDIT,
     PROTECT_BLOCK,
 ];
 const YOURS_DEFAULT = YOURS_LONG;
@@ -1973,6 +2034,7 @@ const THINKS_LONG = [
     TURN_BLOCK,
     ONCE_BLOCK,
     THINKS_ANSWER,
+    THINKS_EDITS,
     PROTECT_BLOCK,
 ];
 const YOURS_THINKS_LONG = [
@@ -1991,6 +2053,7 @@ const YOURS_THINKS_LONG = [
     TURN_BLOCK,
     ONCE_BLOCK,
     THINKS_ANSWER,
+    THINKS_EDITS,
     PROTECT_BLOCK,
 ];
 const DEFAULT_BLOCKS = PLAIN_LONG;
@@ -2487,6 +2550,17 @@ const PROTECT_NOTE_FIELD = {
     rows: 4,
     needs: { key: "protectOn" },
     hint: "Goes in {{protect_notes}} when something was hidden. Name the stand-in shape, [[AR1]], so the model keeps each one.",
+};
+// How the model is told to write its edits, under Answer with edits on the
+// Checks tab.
+const EDITS_FORMAT_FIELD = {
+    key: "editsFormat",
+    label: "How the model is told to write its edits",
+    type: "lines",
+    rows: 6,
+    needs: { key: "answerEdits" },
+    under: true,
+    hint: "Goes in {{edits_format}}. Keep the <EDITS>, <edit>, <find> and <put> tags, since those are what is read back.",
 };
 // Two-model mode. Everything under the first row waits on it.
 const JUDGE_FIELDS = [
@@ -6866,6 +6940,12 @@ export function setup(ctx, overrides) {
     // The same for what the checks found. Only the prompt for replies, since
     // the second model never reads your own messages.
     const noJevFoundBlock = () => !blockList("blocks").some((b) => b.on && String(b.text || "").indexOf("{{checks_found}}") >= 0);
+    // Whether a prompt this panel refines with has nowhere to ask for edits. A
+    // prompt saved before Hand In Edits existed does not carry it, and the
+    // model is then asked for the whole passage as before.
+    const asksForEdits = (list) => list.some((b) => b.on && /\{\{\s*edits_format\s*\}\}/i.test(String(b.text || "")));
+    const noEditsBlock = () => (refinesReplies() && !asksForEdits(blockList("blocks"))) ||
+        (cfg.refineSide !== "replies" && !asksForEdits(blockList("userBlocks").length ? blockList("userBlocks") : blockList("blocks")));
     // Which side of the chat this panel refines. Read at the moment it is needed,
     // so changing the setting changes every place at once.
     function refinesReplies() {
@@ -12322,6 +12402,20 @@ export function setup(ctx, overrides) {
             hint: "On by default. When your prompt asks for <REFINED> tags and the answer has none, the rewrite is thrown away.",
         }));
         wrap.appendChild(fieldRow({
+            key: "answerEdits",
+            label: "Answer with edits",
+            type: "bool",
+            hint: "Off by default. The model sends only its changes, and they are made for it. Every word it does not quote stays as it was.",
+        }));
+        wrap.appendChild(fieldRow(EDITS_FORMAT_FIELD));
+        wrap.appendChild(builtInRow("editsFormat", EDITS_FORMAT, "How the model is told to write its edits", "editsformat", () => !!cfg.answerEdits));
+        // A prompt with no block for the edits asks for the whole passage, and
+        // the switch would seem to do nothing. Built either way, so it opens and
+        // closes with the switch.
+        const noEdits = note("No block in your prompt has {{edits_format}} in it, so the model is still asked for the whole passage. Load a built-in prompt again, or add a block with {{edits_format}} in it.");
+        noEdits.setAttribute("data-arf-editsblock", "missing");
+        wrap.appendChild(hangsOff(noEdits, () => !!cfg.answerEdits && noEditsBlock(), "no edits block note"));
+        wrap.appendChild(fieldRow({
             key: "streamProgress",
             label: "Say how much has come back",
             type: "bool",
@@ -13168,7 +13262,9 @@ export function setup(ctx, overrides) {
                 ", protect thinking: " +
                 (cfg.protectThinking ? "yes" : "no") +
                 ", answer in tags: " +
-                (cfg.wrapOutput ? "yes" : "no"));
+                (cfg.wrapOutput ? "yes" : "no") +
+                ", answer with edits: " +
+                (cfg.answerEdits ? "yes" : "no"));
             lines.push("what to refine: " + String(cfg.refineSide || "both"));
             lines.push("your own messages: refined only when you ask, never automatically");
             lines.push("widget: " +
@@ -19012,6 +19108,19 @@ export function setup(ctx, overrides) {
                         log("refine", "your instruction for this refine went to the refine model: " + Math.max(0, Number(msg.chars) || 0) + " characters", true);
                         return;
                     }
+                    // What the edits in an answer came to. Each edit that could not be
+                    // made gets its own line, so a rewrite saved without one of them
+                    // says so.
+                    if (msg.type === "edits_made") {
+                        const sent = Math.max(0, Number(msg.sent) || 0);
+                        const made = Math.max(0, Number(msg.made) || 0);
+                        const failed = Array.isArray(msg.failed) ? msg.failed.slice(0, 12).map((x) => String(x == null ? "" : x).slice(0, 200)) : [];
+                        log("refine", "the model sent " + sent + (sent === 1 ? " edit" : " edits") + ", and " +
+                            (made === sent ? (sent === 1 ? "it was made" : "all were made") : made + " of them " + (made === 1 ? "was" : "were") + " made"), made === sent);
+                        for (const f of failed)
+                            log("problem", f);
+                        return;
+                    }
                     if (msg.type === "reply_thinking_sent") {
                         const tokens = Math.max(0, Number(msg.tokens) || 0);
                         const of = Math.max(0, Number(msg.of) || 0);
@@ -20225,6 +20334,8 @@ export const __testing = {
     PARTS,
     MOVED_DEFAULTS,
     PROTECT_NOTE_FIELD,
+    EDITS_FORMAT_FIELD,
+    EDITS_FORMAT,
     JUDGE_FIELDS,
     JUDGE_CHECKS,
     BEFORE_CHECKS,

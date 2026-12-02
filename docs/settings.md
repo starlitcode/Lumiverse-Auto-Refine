@@ -249,6 +249,9 @@ Lumiverse takes a notification down after a few seconds, whether or not you saw 
 
 - **Take the answer from between the tags** takes only the rewrite from the model's answer, so a preamble is ignored. See [The answer it asks for](prompt.md#the-answer-it-asks-for).
 - **Drop an answer with no tags** is folded under it. When your prompt asks for the tags and the answer has none, the rewrite is thrown away.
+- **Answer with edits** is off by default. On, the model sends only its changes, as edits, and Auto Refine makes them, so every word it did not quote stays as it was. See [Answering with edits](prompt.md#answering-with-edits).
+  - **How the model is told to write its edits** is under it. It is the text `{{edits_format}}` puts in. **Use the built-in text** puts it back.
+  - A note under it says when your prompt has no block with `{{edits_format}}`. The model is then still asked for the whole passage.
 - **Say how much has come back** shows the answer arriving, so the status line counts characters. It does not change what is saved.
 
 **What it refuses to save.** See [What it refuses to save](guardrails.md).

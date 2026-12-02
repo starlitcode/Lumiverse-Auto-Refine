@@ -660,7 +660,7 @@ let maxThinkingTokens = 3000;
 // behind a macro meant it could not be reworded, moved, or asked to report what
 // it changed. It is written out in the default prompt instead, where it can be
 // edited like any other line.
-const OURS = ['message', 'history', 'lore', 'memories', 'protect_notes', 'whole_reply', 'overused', 'checks_found', 'reply_thinking', 'instruction'];
+const OURS = ['message', 'history', 'lore', 'memories', 'protect_notes', 'whole_reply', 'overused', 'checks_found', 'reply_thinking', 'instruction', 'edits_format'];
 
 interface Scene {
   character: string;
@@ -791,6 +791,192 @@ function unwrapOutput(answer: string): { text: string; tagged: boolean; outside:
   // An opening tag with nothing closing it: the answer was cut off mid-write.
   if (OUT_OPEN.test(answer)) return { text: '', tagged: true, outside: '' };
   return { text: answer, tagged: false, outside: '' };
+}
+
+// ---- an answer made of edits ----
+// With Answer with edits on, the model is asked for edits instead of the
+// whole passage written out again. Each edit quotes a run of the passage and
+// says what goes there. The code makes the edits, so every character the
+// model did not quote stays exactly as it was. The result is then read as if
+// it had come back between <REFINED> tags, so every check after this one is
+// the same for both kinds of answer.
+let answerEdits = false;
+// The reader's own wording for {{edits_format}}. Null until the panel sends
+// the box, which leaves EDITS_FORMAT in use. Empty sends none.
+let editsFormat: string | null = null;
+// What {{edits_format}} puts in by default. The panel holds the same text and
+// the reader can change it, under editsFormat. Written in the same voice as
+// the built-in prompts, since it is sent with them.
+const EDITS_FORMAT =
+  "Don't write the passage out again. Send only the changes, as edits, and " +
+  "they get made for you:\n\n" +
+  "<EDITS>\n<edit><find>words copied from the passage</find><put>what goes " +
+  "there instead</put></edit>\n</EDITS>\n\n" +
+  "One <edit> per change, in the order they come in the passage. Copy <find> " +
+  "straight out of the passage, down to the commas and any [[AR1]] tokens, " +
+  "and give it enough words that it only turns up once. To cut something, " +
+  "leave <put> empty. Two edits can't share any words. Whatever you don't " +
+  "quote stays exactly as it came.\n\n" +
+  "Nothing worth changing? Hand in <EDITS></EDITS> with nothing between " +
+  "them. If you need to tell the user something, say it outside the tags.";
+const EDITS_MACRO_RE = /\{\{\s*edits_format\s*\}\}/i;
+const EDITS_OPEN = /<\s*EDITS\s*>/i;
+const EDITS_EMPTY = /<\s*EDITS\s*\/\s*>/i;
+const EDITS_CLOSE = /<\s*\/\s*EDITS\s*>/i;
+const EDIT_OPEN_ALL = /<\s*edit\s*>/gi;
+const EDIT_ONE = /<\s*edit\s*>([\s\S]*?)<\s*\/\s*edit\s*>/gi;
+const EDIT_FIND = /<\s*find\s*>([\s\S]*?)<\s*\/\s*find\s*>/i;
+const EDIT_PUT = /<\s*put\s*>([\s\S]*?)<\s*\/\s*put\s*>|<\s*put\s*\/\s*>/i;
+// The most edit lines carried to the Log. A model that sends a hundred broken
+// edits has one problem, and the first few say what it is.
+const EDITS_SAID_MAX = 12;
+
+// What the edits came to, for the Log.
+interface EditsReport {
+  sent: number;
+  made: number;
+  // One plain line for each edit that could not be made.
+  failed: string[];
+}
+
+// A line break straight after an opening tag or straight before a closing
+// one is how a model lays a tag out on its own lines, so one of each is not
+// part of the text.
+function editLayout(s: string): string {
+  return s.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+}
+
+// A run of the passage, short enough to name in one line of the Log.
+function editQuote(s: string): string {
+  const one = s.replace(/\s+/g, ' ').trim();
+  return '"' + (one.length > 60 ? one.slice(0, 57) + '...' : one) + '"';
+}
+
+// Makes the edits in passage. Each edit takes the first place its find
+// appears that no edit before it has taken. A find that is not in the
+// passage, or only where another edit already is, is not made, and says why.
+function makeEdits(
+  passage: string,
+  edits: Array<{ find: string | null; put: string | null }>,
+): { text: string; report: EditsReport } {
+  const taken: Array<{ start: number; end: number; put: string }> = [];
+  const failed: string[] = [];
+  edits.forEach((e, i) => {
+    const n = 'edit ' + (i + 1);
+    if (e.find == null) return failed.push(n + ' had no <find>, so it was not made');
+    if (e.put == null) return failed.push(n + ' had no <put>, so it was not made');
+    if (!e.find) return failed.push(n + ' had nothing in its <find>, so it was not made');
+    let from = 0;
+    let seen = false;
+    while (true) {
+      const at = passage.indexOf(e.find, from);
+      if (at < 0) break;
+      seen = true;
+      const end = at + e.find.length;
+      if (!taken.some((t) => at < t.end && end > t.start)) {
+        taken.push({ start: at, end: end, put: e.put });
+        return;
+      }
+      from = at + 1;
+    }
+    failed.push(
+      seen
+        ? n + ' overlaps another edit, so it was not made: ' + editQuote(e.find)
+        : n + ' looks for words that are not in the passage, so it was not made: ' + editQuote(e.find),
+    );
+  });
+  taken.sort((a, b) => a.start - b.start);
+  let out = '';
+  let at = 0;
+  for (const t of taken) {
+    out += passage.slice(at, t.start) + t.put;
+    at = t.end;
+  }
+  out += passage.slice(at);
+  return { text: out, report: { sent: edits.length, made: taken.length, failed: failed } };
+}
+
+// Reads an answer made of edits and makes them in passage, the text that was
+// sent as {{message}}. Null when the answer holds no <EDITS>, so it is read
+// as an ordinary answer. cut is set when <EDITS> opened and never closed,
+// and why when none of the edits could be made or read.
+function readEdits(
+  answer: string,
+  passage: string,
+): { text: string; outside: string; report: EditsReport; cut?: boolean; why?: string } | null {
+  const raw = stripThinkingFrom(String(answer == null ? '' : answer));
+  const none = { sent: 0, made: 0, failed: [] as string[] };
+  const empty = EDITS_EMPTY.exec(raw);
+  const open = EDITS_OPEN.exec(raw);
+  if (!open && !empty) return null;
+  // <EDITS/> on its own is no edits at all.
+  if (empty && (!open || empty.index < open.index)) {
+    const outside = aroundTags(raw.slice(0, empty.index) + '\n' + raw.slice(empty.index + empty[0].length));
+    return { text: passage, outside: outside, report: none };
+  }
+  const o = open as RegExpExecArray;
+  const after = raw.slice(o.index + o[0].length);
+  const close = EDITS_CLOSE.exec(after);
+  const before = raw.slice(0, o.index);
+  if (!close) return { text: '', outside: aroundTags(before), report: none, cut: true };
+  const body = after.slice(0, close.index);
+  let outside = aroundTags(before + '\n' + after.slice(close.index + close[0].length));
+  if (outside.length > NOTES_MAX) outside = outside.slice(0, NOTES_MAX);
+  const list: Array<{ find: string | null; put: string | null }> = [];
+  for (const m of body.matchAll(EDIT_ONE)) {
+    const f = EDIT_FIND.exec(m[1]);
+    const p = EDIT_PUT.exec(m[1]);
+    list.push({
+      find: f ? editLayout(f[1]) : null,
+      put: p ? editLayout(p[1] == null ? '' : p[1]) : null,
+    });
+  }
+  // An <edit> opened and never closed is one the model did not finish. It
+  // counts as sent, so the Log says it was not made.
+  const opened = (body.match(EDIT_OPEN_ALL) || []).length;
+  const unfinished = Math.max(0, opened - list.length);
+  if (!list.length && !unfinished) {
+    if (body.trim()) return { text: '', outside: outside, report: none, why: 'the model\'s edits could not be read, since there were no <edit> tags between <EDITS> and </EDITS>' };
+    return { text: passage, outside: outside, report: none };
+  }
+  const made = makeEdits(passage, list);
+  for (let i = 0; i < unfinished; i++) {
+    made.report.sent += 1;
+    made.report.failed.push('edit ' + made.report.sent + ' had no closing </edit>, so it was not made');
+  }
+  made.report.failed = made.report.failed.slice(0, EDITS_SAID_MAX);
+  if (!made.report.made)
+    return {
+      text: '',
+      outside: outside,
+      report: made.report,
+      why:
+        (made.report.sent === 1
+          ? 'the model\'s one edit could not be made'
+          : 'none of the model\'s ' + made.report.sent + ' edits could be made') +
+        ', so nothing was changed. The Log says why',
+    };
+  return { text: made.text, outside: outside, report: made.report };
+}
+
+// What the edits in an answer came to, for the Log. Sent for every answer
+// that held edits, so a refine with edits that could not be made says which
+// and why, even when the rest were saved.
+function tellEdits(userId: string | undefined, v: { edits?: EditsReport } | null) {
+  if (!v || !v.edits) return;
+  tell(userId, { type: 'edits_made', sent: v.edits.sent, made: v.edits.made, failed: v.edits.failed.slice() });
+}
+
+// Whether a block that is sent holds {{edits_format}}, in any prompt that can
+// be sent. With Answer with edits on, the answer is then held to <EDITS> tags.
+function promptAsksForEdits(): boolean {
+  if (!answerEdits) return false;
+  const all = activeBlocks(false).concat(
+    activeBlocks(true),
+    manyPasses ? passList.concat(passListYours).flatMap((p) => p.blocks || []) : [],
+  );
+  for (const b of all) if (b && b.on !== false && EDITS_MACRO_RE.test(String(b.text || ''))) return true;
+  return false;
 }
 
 // Your own messages get their own prompt. Refining what a character wrote and
@@ -1679,6 +1865,7 @@ function fillOurs(
     jevFound?: string;
     thinking?: string;
     instruction?: string;
+    edits?: string;
   },
 ): string {
   return String(text).replace(/\u0000ARF:([a-z_]+)\u0000/g, (whole, name) => {
@@ -1694,6 +1881,7 @@ function fillOurs(
     if (id === 'checks_found') return p.jevFound || '';
     if (id === 'reply_thinking') return p.thinking || '';
     if (id === 'instruction') return p.instruction || '';
+    if (id === 'edits_format') return p.edits || '';
     return '';
   });
 }
@@ -2439,8 +2627,12 @@ async function buildPrompt(
     jevFound: scene.jevFound,
     thinking: scene.replyThinking,
     instruction: scene.instruction,
+    // Only while Answer with edits is on. Off, a block holding it is left out.
+    edits: answerEdits ? (editsFormat == null ? EDITS_FORMAT : editsFormat) : '',
   };
-  const out: any[] = [];
+  // Every block that is sent, worked out first, since whether a block asking
+  // for <REFINED> tags goes depends on whether a block asking for edits does.
+  const built: Array<{ b: Block; body: string }> = [];
   for (const b of use && use.length ? use : activeBlocks(isUser)) {
     if (!b || !b.on) continue;
     // A block that carries the reply's thinking is left out whole when there
@@ -2450,6 +2642,8 @@ async function buildPrompt(
     // The same for the reader's instruction. The words around it tell the
     // model how to take it, and with no instruction they are about nothing.
     if (!piece.instruction && /\{\{\s*instruction\s*\}\}/i.test(String(b.text || ''))) continue;
+    // The same for the request for edits, while Answer with edits is off.
+    if (!piece.edits && EDITS_MACRO_RE.test(String(b.text || ''))) continue;
     // Ours are masked, not filled, so the host pass runs over the block's own
     // wording and never over the reply. Filling first would hand the reply's
     // text to the macro resolver, and a message that happens to contain
@@ -2460,6 +2654,16 @@ async function buildPrompt(
     const body = fillOurs(resolved, piece).trim();
     // Empty, or nothing but the tags somebody wrapped a macro in.
     if (!body || isHollow(body)) continue;
+    built.push({ b: b, body: body });
+  }
+  // A block asking for edits that is sent stands in for the block asking for
+  // the whole passage between <REFINED> tags, which is left out, or the
+  // model would be asked for both. A block that is empty once its macros are
+  // filled is not sent, so it stands in for nothing.
+  const forEdits = built.some((x) => EDITS_MACRO_RE.test(String(x.b.text || '')));
+  const out: any[] = [];
+  for (const { b, body } of built) {
+    if (forEdits && !EDITS_MACRO_RE.test(String(b.text || '')) && OUT_ASK.test(String(b.text || ''))) continue;
     if (parts) parts.push({ name: String(b.name || 'a block with no name'), text: body });
     const role = ROLES.indexOf(String(b.role)) >= 0 ? String(b.role) : 'system';
     // Blocks that land next to each other with the same role are joined rather
@@ -3283,7 +3487,7 @@ let passListYours: Pass[] = [];
 // wording, which is what a reader sees and what a rewording would
 // change the meaning of.
 function worthRetrying(why: string): boolean {
-  return /declined to rewrite|wrote about the edit|softened the reply|sent nothing back|cut off before it finished|own format|stuck repeating|came back garbled/i.test(
+  return /declined to rewrite|wrote about the edit|softened the reply|sent nothing back|cut off before it finished|own format|stuck repeating|came back garbled|could (?:not )?be made, so nothing|edits could not be read/i.test(
     String(why || ''),
   );
 }
@@ -3524,6 +3728,9 @@ interface Verdict {
   // reads well, so it is reported as an outcome rather than as a refusal and is
   // not counted among the ones that were turned down.
   same?: boolean;
+  // With Answer with edits on, how many edits came back, how many were made,
+  // and why each of the rest was not.
+  edits?: EditsReport;
 }
 
 // What a refine attempt comes back with. notes rides along whether it worked or
@@ -3554,7 +3761,33 @@ interface RefineOutcome {
 // tag with nothing closing it rather than saved half-written.
 // tags is false for text that was already taken out of its tags, such as the
 // end of a chain of passes.
+// With Answer with edits on, an answer made of edits is turned into the
+// rewrite here, by making the edits in original, which is the text that was
+// sent as {{message}}. What the edits came to rides on the verdict, so the
+// caller can put it on the Log.
 function judge(answer: any, original: string, tags: boolean = true, worn?: string[]): Verdict {
+  const ed = tags && answerEdits ? readEdits(String(answer == null ? '' : answer), original) : null;
+  const out = ed ? judgeEdits(ed, original, worn) : judgeRead(answer, original, tags, worn);
+  if (ed && (ed.report.sent || ed.report.failed.length)) out.edits = ed.report;
+  return out;
+}
+
+// An answer made of edits, read the way an answer between the tags is read.
+function judgeEdits(
+  ed: { text: string; outside: string; cut?: boolean; why?: string },
+  original: string,
+  worn?: string[],
+): Verdict {
+  if (ed.cut) return { ok: false, text: '', why: 'the rewrite was cut off before it finished', notes: ed.outside };
+  if (ed.why) {
+    const no: Verdict = { ok: false, text: '', why: ed.why };
+    if (ed.outside) no.notes = ed.outside;
+    return no;
+  }
+  return judgeTagged({ text: ed.text, outside: ed.outside }, original, worn, true);
+}
+
+function judgeRead(answer: any, original: string, tags: boolean, worn?: string[]): Verdict {
   const got = unwrapOutput(String(answer == null ? '' : answer));
   if (wrapOutput && got.tagged && !got.text)
     return { ok: false, text: '', why: 'the rewrite was cut off before it finished', notes: got.outside };
@@ -3565,19 +3798,38 @@ function judge(answer: any, original: string, tags: boolean = true, worn?: strin
     const bare = unwrapQuotes(unfence(stripControlTokens(stripThinkingFrom(String(answer == null ? '' : answer))))).trim();
     if (bare && bare.length < 600 && looksLikeRefusal(bare)) return { ok: false, text: '', why: 'the model declined to rewrite it' };
   }
-  if (tags && wrapOutput && requireTags && !got.tagged && promptAsksForTags() && String(answer == null ? '' : answer).trim())
-    return {
-      ok: false,
-      text: '',
-      why: 'the model did not put the rewrite between <' + OUT_TAG + '> tags, as the prompt asks',
-    };
+  // With Answer with edits on and a block asking for edits, an answer with
+  // neither kind of tag was asked for edits, so the reason names those.
+  if (tags && wrapOutput && requireTags && !got.tagged && String(answer == null ? '' : answer).trim()) {
+    if (promptAsksForEdits())
+      return {
+        ok: false,
+        text: '',
+        why: 'the model did not put its edits between <EDITS> tags, as the prompt asks',
+      };
+    if (promptAsksForTags())
+      return {
+        ok: false,
+        text: '',
+        why: 'the model did not put the rewrite between <' + OUT_TAG + '> tags, as the prompt asks',
+      };
+  }
+  return judgeTagged(got, original, worn);
+}
+
+// What was taken from between the tags, or made from the edits, judged.
+// exact is set for a rewrite made from edits: it is the passage with the
+// edits made in it, so it is not unwrapped from quotation marks or a code
+// fence, and nothing in it is taken out as thinking. A passage that is
+// itself in quotation marks keeps them.
+function judgeTagged(got: { text: string; outside: string }, original: string, worn?: string[], exact?: boolean): Verdict {
   // An offer of another version after the rewrite is cut off, and the first
   // version is judged on its own. The offer goes with the notes, so it can
   // still be read on the Log tab.
   const extra = guardPreamble ? secondVersion(got.text, original) : null;
   if (extra && !extra.keep)
     return { ok: false, text: '', why: 'the model offered another version instead of writing one', notes: extra.rest };
-  const out = judgeInner(extra ? extra.keep : got.text, original, worn);
+  const out = judgeInner(extra ? extra.keep : got.text, original, worn, exact);
   const said = [got.outside, extra ? extra.rest : ''].filter(Boolean).join('\n\n');
   if (said) out.notes = said;
   // Handed back unchanged with something said outside the tags is the model
@@ -3588,9 +3840,9 @@ function judge(answer: any, original: string, tags: boolean = true, worn?: strin
   return out;
 }
 
-function judgeInner(answer: any, original: string, worn?: string[]): Verdict {
+function judgeInner(answer: any, original: string, worn?: string[], exact?: boolean): Verdict {
   const raw = String(answer == null ? '' : answer);
-  const text = unwrapQuotes(unfence(stripControlTokens(stripThinkingFrom(raw)))).trim();
+  const text = exact ? raw.trim() : unwrapQuotes(unfence(stripControlTokens(stripThinkingFrom(raw)))).trim();
   const orig = original.trim();
 
   if (!text) return { ok: false, text: '', why: 'the model sent nothing back' };
@@ -6266,6 +6518,7 @@ async function refineRun(
     // Judged against what this pass was given rather than against the reply, so
     // a chain is not measured as though every pass started from the original.
     verdict = ready || judge(answer.content, input, true, scene && scene.wornForms);
+    tellEdits(userId, verdict);
     // Whatever the model wrote around the tags travels with every answer from
     // here on, refused ones included. A prompt that asked for a report on what
     // was cut wants that report most on the pass that was turned down.
@@ -8406,6 +8659,8 @@ function applyRules(s: any): void {
   protectInline = !!s.protectInline;
   wrapOutput = s.wrapOutput !== false;
   requireTags = s.requireTags !== false;
+  answerEdits = s.answerEdits === true;
+  editsFormat = typeof s.editsFormat === 'string' ? s.editsFormat.trim().slice(0, 4000) : null;
   streamProgress = s.streamProgress !== false;
 }
 
@@ -9750,6 +10005,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
         return;
       }
       const verdict = judge(answer.content, text);
+      tellEdits(userId, verdict);
       replyTo(userId, {
         type: 'try_result',
         requestId: payload.requestId,

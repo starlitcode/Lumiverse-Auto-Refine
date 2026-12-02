@@ -22,8 +22,12 @@ describe("the prompts that come with it", () => {
   const SCENE = ["character", "persona", "lore", "memory", "history", "turn"];
   const rulesOf = (p: any) =>
     p.blocks.filter((b: any) => SCENE.indexOf(b.id) < 0);
-  const sizeOf = (p: any) =>
-    rulesOf(p).reduce((n: number, b: any) => n + String(b.text).length, 0);
+  // Only one of the two answer blocks is ever sent: Hand It In, or Hand In
+  // Edits while Answer with edits is on. Each size counts the one sent.
+  const sizeOf = (p: any, sent: "answer" | "edits" = "answer") =>
+    rulesOf(p)
+      .filter((b: any) => b.id !== (sent === "answer" ? "edits" : "answer"))
+      .reduce((n: number, b: any) => n + String(b.text).length, 0);
   const named = (n: string) => BUILT_IN_PROMPTS.find((p: any) => p.name === n);
 
   const forReplies = () => BUILT_IN_PROMPTS.filter((p: any) => !p.mine);
@@ -281,7 +285,9 @@ describe("the prompts that come with it", () => {
       ["A line judge that thinks", "A line judge"],
     ];
     for (const [small, big] of pairs)
-      expect(sizeOf(named(small))).toBeLessThan(sizeOf(named(big)));
+      for (const sent of ["answer", "edits"] as const)
+        expect({ small, sent, smaller: sizeOf(named(small), sent) < sizeOf(named(big), sent) })
+          .toEqual({ small, sent, smaller: true });
   });
 
   // The whole reason there is a second set. A prompt for your own turn is about
@@ -397,7 +403,7 @@ describe("the prompts that come with it", () => {
         // for the shape of the answer finds a run of capitals before it finds a
         // word. And an acronym is just the name of the thing.
         const text = String(b.text)
-          .replace(/REFINED|REFINE_NOTES/g, "x")
+          .replace(/REFINED|REFINE_NOTES|EDITS/g, "x")
           .replace(/\b(?:HTML|XML|JSON|URL|URLs)\b/g, "x");
         const hit = PUSHY.find((re) => re.test(text));
         expect({ block: p.name + "/" + b.id, shouts: hit ? String(hit) : "" })
@@ -455,6 +461,17 @@ describe("the macros offered and the macros answered", () => {
     const sentence = words.map((w) => w.slice(1, -1)).join("");
     expect(sentence.length).toBeGreaterThan(40);
     expect(sentence).toBe((__testing as any).PROTECT_NOTE);
+  });
+
+  // The words {{edits_format}} puts in are the panel's too, under How the
+  // model is told to write its edits. Written in double quotes on both
+  // sides, since the text has apostrophes in it.
+  test("the request for edits has the same default on both sides", () => {
+    const at = /const EDITS_FORMAT =\s*([\s\S]*?);\n/.exec(BE);
+    const pieces = (at ? at[1] : "").match(/"(?:[^"\\]|\\.)*"/g) || [];
+    const sentence = pieces.map((w) => JSON.parse(w)).join("");
+    expect(sentence.length).toBeGreaterThan(100);
+    expect(sentence).toBe((__testing as any).EDITS_FORMAT);
   });
 });
 
@@ -579,6 +596,33 @@ describe("every block in a built-in prompt is one the panel can hold", () => {
         wrong.push(p.name + ": the block holds more than the macro in a tag");
       if ((p.blocks as any[])[p.blocks.length - 1] !== b)
         wrong.push(p.name + ": it is not the last block");
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  // Each one asks for edits in a block of its own, Hand In Edits, straight
+  // after Hand It In. The backend sends one of the two: Hand In Edits while
+  // Answer with edits is on, and Hand It In while it is off.
+  test("each one has Hand In Edits straight after Hand It In", () => {
+    const wrong: string[] = [];
+    for (const p of BUILT_IN_PROMPTS as any[]) {
+      const ids = (p.blocks as any[]).map((b) => b.id);
+      const at = ids.indexOf("edits");
+      if (at < 0 || ids[at - 1] !== "answer") {
+        wrong.push(p.name + ": not straight after Hand It In");
+        continue;
+      }
+      const b = p.blocks[at];
+      const t = String(b.text);
+      if (!b.on || !t.includes("{{edits_format}}")) wrong.push(p.name + ": off, or without {{edits_format}}");
+      // Hand It In is left out while a block asking for edits is sent, which
+      // the backend finds by <REFINED> in it. This block must not have that.
+      if (/<\s*REFINED\b/i.test(t)) wrong.push(p.name + ": it asks for <REFINED> too");
+      // The ones that reason still write the scorecard before the edits.
+      if (p.thinking !== "off" && !(t.indexOf("<REFINE_NOTES>") >= 0 && t.indexOf("<REFINE_NOTES>") < t.indexOf("<EDITS>")))
+        wrong.push(p.name + ": no scorecard before the edits");
+      if (p.thinking === "off" && !/^<[a-z_]+>\s*\{\{edits_format\}\}\s*<\/[a-z_]+>$/.test(t.trim()))
+        wrong.push(p.name + ": the block holds more than the macro in a tag");
     }
     expect(wrong).toEqual([]);
   });
