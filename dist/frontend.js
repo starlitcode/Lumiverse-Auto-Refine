@@ -8914,7 +8914,22 @@ export function setup(ctx, overrides) {
         words: swapCount(one),
         cuts: Number(one.cuts) || 0,
     });
+    // The thinking held back at the front of the rewrite, which the box to edit
+    // in leaves out and puts back on Accept it.
+    const pendingHead = (one) => one.held && one.held.trim() && one.after.indexOf(one.held) === 0 ? one.held : "";
+    // The part of the rewrite the reader can edit: everything past that thinking.
+    const pendingBody = (one) => one.after.slice(pendingHead(one).length);
+    // Whether the reader changed the rewrite.
+    const pendingEdited = (one) => typeof one.edited === "string" && one.edited !== pendingBody(one);
+    // What Accept it saves: the rewrite, or the reader's edit of it.
+    const pendingAfter = (one) => pendingEdited(one) ? pendingHead(one) + String(one.edited) : one.after;
     function takePending(yes) {
+        // An edit that took everything out is not saved over the message. The
+        // card stays, so the reader can type again or turn it down.
+        if (yes && pending && pendingEdited(pending) && !String(pending.edited).trim()) {
+            toast("The box is empty, so nothing was saved. Type the text to keep, or use the rewrite as it came.", true, "warning");
+            return;
+        }
         const one = pending;
         pending = null;
         // The Waiting for you card leaves first. Nothing in between paints it
@@ -8933,6 +8948,7 @@ export function setup(ctx, overrides) {
         if (!one)
             return;
         if (yes) {
+            const changed = pendingEdited(one);
             send({
                 type: "apply_refine",
                 requestId: newId(),
@@ -8941,9 +8957,10 @@ export function setup(ctx, overrides) {
                 // What the rewrite was made from, so the save can tell whether the
                 // reply moved while this card was waiting for an answer.
                 before: one.before,
-                after: one.after,
+                // The rewrite as the reader edited it, when they did.
+                after: pendingAfter(one),
             });
-            log("answer", pendingIsSwap(one) ? "accepted " + swapWhat(one) : "accepted a refine", true);
+            log("answer", (pendingIsSwap(one) ? "accepted " + swapWhat(one) : "accepted a refine") + (changed ? ", as you edited it" : ""), true);
         }
         else {
             log("answer", pendingIsSwap(one) ? "turned " + swapWhat(one) + " down" : "turned a refine down");
@@ -8961,10 +8978,50 @@ export function setup(ctx, overrides) {
         const parts = wrotePills(pendingParts(one));
         if (parts)
             wrap.appendChild(parts);
-        // Marked the same way as every other before and after, with the switch
-        // between the two views.
-        wrap.appendChild(changedHead("What changed"));
-        wrap.appendChild(diffWell(one.before, one.after, one.held));
+        // Two views, both built, one shown: what changed, and the box to edit
+        // the rewrite in. Edit it and Show what changed move between them in
+        // place, so the rows below move with the change and nothing is rebuilt.
+        //
+        // What changed is marked the same way as every other before and after,
+        // with the switch between the two views. With an edit, it is marked
+        // against the edit, since that is what Accept it saves.
+        const seen = el("div", "arf-col");
+        seen.setAttribute("data-arf-pending-view", "changed");
+        seen.appendChild(changedHead("What changed"));
+        const well = diffWell(one.before, pendingAfter(one), one.held);
+        seen.appendChild(well);
+        const editedNote = note("You edited the rewrite. Accept it saves your version.");
+        editedNote.setAttribute("data-arf-pending-edited", "1");
+        editedNote.hidden = !pendingEdited(one);
+        seen.appendChild(editedNote);
+        seen.hidden = !!one.editing;
+        wrap.appendChild(seen);
+        const editor = el("div", "arf-col");
+        editor.setAttribute("data-arf-pending-view", "edit");
+        editor.appendChild(note("The rewrite as it will be saved, markup and all. Change it here, then press Accept it."));
+        const box = document.createElement("textarea");
+        box.className = "arf-field";
+        box.rows = 8;
+        box.value = typeof one.edited === "string" ? one.edited : pendingBody(one);
+        box.setAttribute("data-arf-field", "pendingEdit");
+        box.setAttribute("data-arf-pending-edit", "1");
+        box.setAttribute("aria-label", "The rewrite, to edit before you accept it");
+        box.addEventListener("input", () => {
+            one.edited = box.value;
+        });
+        editor.appendChild(box);
+        const back = button("Use the rewrite as it came", false);
+        back.className = "arf-btn arf-mini2";
+        back.setAttribute("data-arf-pending", "reset");
+        back.addEventListener("click", () => {
+            one.edited = undefined;
+            box.value = pendingBody(one);
+        });
+        const backRow = el("div", "arf-row");
+        backRow.appendChild(back);
+        editor.appendChild(backRow);
+        editor.hidden = !one.editing;
+        wrap.appendChild(editor);
         const row = el("div", "arf-row");
         const yes = button("Accept it", true);
         yes.setAttribute("data-arf-pending", "accept");
@@ -8972,10 +9029,45 @@ export function setup(ctx, overrides) {
         const no = button("Turn it down", false);
         no.setAttribute("data-arf-pending", "decline");
         no.addEventListener("click", () => takePending(false));
+        const edit = button(one.editing ? "Show what changed" : "Edit it", false);
+        edit.setAttribute("data-arf-pending", "edit");
+        edit.addEventListener("click", (e) => {
+            const going = one.editing ? editor : seen;
+            const coming = one.editing ? seen : editor;
+            one.editing = !one.editing;
+            if (!one.editing) {
+                // Marked again against what the box holds now.
+                const after = pendingAfter(one);
+                fillDiff(well, one.before, after, one.held || "");
+                diffTexts.set(well, { before: one.before, after: after, held: one.held || "" });
+                clearInk(well);
+                sweepReadable(well);
+                editedNote.hidden = !pendingEdited(one);
+            }
+            else if (typeof one.edited !== "string")
+                box.value = pendingBody(one);
+            edit.textContent = one.editing ? "Show what changed" : "Edit it";
+            edit.setAttribute("data-arf-btn", edit.textContent);
+            foldAway(going, () => {
+                going.hidden = true;
+            });
+            coming.hidden = false;
+            unfold(coming, true);
+            // The cursor goes in the box with a mouse only. On a touch screen it
+            // would open the keyboard, which nobody asked for by pressing Edit it.
+            if (one.editing && fromMouse(e) && lastPointer !== "touch")
+                try {
+                    box.focus({ preventScroll: true });
+                }
+                catch (_) { }
+        });
         const big = button("Read it in full", false);
-        big.addEventListener("click", () => openBig("Both versions", "As it is now\n\n" + one.before + "\n\n---\n\n" + (pendingIsSwap(one) ? "After the " + swapWhat(one) : "After the refine") + "\n\n" + one.after));
+        big.addEventListener("click", () => openBig("Both versions", "As it is now\n\n" + one.before + "\n\n---\n\n" +
+            (pendingEdited(one) ? "Your edit of the rewrite" : pendingIsSwap(one) ? "After the " + swapWhat(one) : "After the refine") +
+            "\n\n" + pendingAfter(one)));
         row.appendChild(yes);
         row.appendChild(no);
+        row.appendChild(edit);
         row.appendChild(big);
         wrap.appendChild(row);
         return wrap;
