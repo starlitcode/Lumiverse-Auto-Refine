@@ -8149,7 +8149,7 @@ console.log("\nthe preview says why the worn-out phrases are left out");
 {
   // A block that comes out empty is left out of the request, so a missing
   // Worn Out block is explained, with the reason the backend gives.
-  const SAID = { off: /is off\. It is on the Context tab/, few: /fewer than 3 replies before this one/, none: /no phrase is in 3 or more of the replies/ };
+  const SAID = { off: /is off\. It is on the Guardrails tab/, few: /fewer than 3 replies before this one/, none: /no phrase is in 3 or more of the replies/ };
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     for (const why of ["off", "few", "none", ""]) {
       await inTab(browser, { viewport, touch }, async (page) => {
