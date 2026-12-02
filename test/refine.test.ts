@@ -10514,3 +10514,82 @@ describe("accepting a rewrite you edited", () => {
     expect(h.body("m2")).toBe(original);
   });
 });
+
+// One change of a refine put back on its own. The panel sends the whole text
+// with that change undone, and the after it worked from.
+describe("putting back one change", () => {
+  const original = "She stepped through and, suddenly, the cold just hit her.";
+  const rewrite = "She stepped through and the cold hit her.";
+  // The rewrite with the cut of ", suddenly," put back and the cut of "just" kept.
+  const partly = "She stepped through and, suddenly, the cold hit her.";
+
+  test("the change goes back, the rest stays, and Put it back still brings back the reply", async () => {
+    const h = await armed(["<REFINED>" + rewrite + "</REFINED>"]);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(60);
+    await h.front({ type: "undo_part", requestId: "p1", chatId: "c1", messageId: "m2", expect: rewrite, text: partly });
+    await wait(40);
+    const done = h.sent.find((m: any) => m.type === "undo_part_result" && m.requestId === "p1");
+    expect(done.ok).toBe(true);
+    expect(done.after).toBe(partly);
+    expect(h.body("m2")).toBe(partly);
+    // The list the panel reads after a reload has the new after.
+    await h.front({ type: "list_undoable", requestId: "l" });
+    await wait(20);
+    const listed = h.sent.find((m: any) => m.type === "undoable_list" && m.requestId === "l").list;
+    expect(listed[0].after).toBe(partly);
+    expect(listed[0].before).toBe(original);
+    await h.front({ type: "undo_refine", requestId: "u", chatId: "c1", messageId: "m2" });
+    await wait(40);
+    expect(h.sent.find((m: any) => m.type === "undo_result" && m.requestId === "u").ok).toBe(true);
+    expect(h.body("m2")).toBe(original);
+  });
+
+  test("a card out of date writes nothing", async () => {
+    const h = await armed(["<REFINED>" + rewrite + "</REFINED>"]);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(60);
+    const writes = h.writes.length;
+    await h.front({ type: "undo_part", requestId: "p1", chatId: "c1", messageId: "m2", expect: "something older", text: partly });
+    await wait(40);
+    const done = h.sent.find((m: any) => m.type === "undo_part_result" && m.requestId === "p1");
+    expect(done.ok).toBe(false);
+    expect(done.gone).toBeFalsy();
+    expect(h.writes.length).toBe(writes);
+    expect(h.body("m2")).toBe(rewrite);
+  });
+
+  test("a message changed since the refine is left as it is", async () => {
+    const h = await armed(["<REFINED>" + rewrite + "</REFINED>"]);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(60);
+    h.edit("m2", "She stepped through. Somebody else wrote this.");
+    const writes = h.writes.length;
+    await h.front({ type: "undo_part", requestId: "p1", chatId: "c1", messageId: "m2", expect: rewrite, text: partly });
+    await wait(40);
+    const done = h.sent.find((m: any) => m.type === "undo_part_result" && m.requestId === "p1");
+    expect(done.ok).toBe(false);
+    expect(done.gone).toBe(true);
+    expect(h.writes.length).toBe(writes);
+    expect(h.body("m2")).toBe("She stepped through. Somebody else wrote this.");
+  });
+
+  test("with the refine added as a swipe, the swipe is written, and Put it back still takes it off", async () => {
+    const msgs = chat() as any[];
+    msgs[2].swipes = [original];
+    msgs[2].swipe_id = 0;
+    const h = await armed(["<REFINED>" + rewrite + "</REFINED>"], { asSwipe: true }, msgs);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(60);
+    await h.front({ type: "undo_part", requestId: "p1", chatId: "c1", messageId: "m2", expect: rewrite, text: partly });
+    await wait(40);
+    let p = h.lastPatch("m2");
+    expect(p.swipes).toEqual([original, partly]);
+    expect(p.swipe_id).toBe(1);
+    await h.front({ type: "undo_refine", requestId: "u", chatId: "c1", messageId: "m2" });
+    await wait(40);
+    p = h.lastPatch("m2");
+    expect(p.swipes).toEqual([original]);
+    expect(h.sent.find((m: any) => m.type === "undo_result" && m.requestId === "u").ok).toBe(true);
+  });
+});

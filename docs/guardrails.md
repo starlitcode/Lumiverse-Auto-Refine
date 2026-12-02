@@ -342,6 +342,26 @@ It is kept in your server's memory, so it comes back after a reload. An update o
 
 Your server keeps the last 30 refines at most. It is there to undo a refine you did not like. It keeps no record of your chat.
 
+### One change at a time
+
+**Put back one change at a time** is a fold under the before and after, on the tab and on the card on the page. It shows when a refine made two changes or more.
+
+1. Open the fold. Each change is listed: the words taken out are struck through, and the words put in are not.
+2. Press **Put this back** beside one change.
+3. That change goes back in your chat. Every other change of the refine stays.
+4. The before and after is drawn again, with one change fewer.
+
+What it sends: nothing to a model. Your server writes the message once, with that one change undone.
+
+An example. A refine turned "Ines shut the door quietly and sat down hard on the bed." into "Ines shut the door and sat down on the bed." The fold lists two changes: "quietly" and "hard". You press **Put this back** beside "hard". The reply now reads "Ines shut the door and sat down hard on the bed."
+
+- **Put it back** still brings back the whole reply as it was before the refine, after any changes you put back one at a time.
+- A change is found word by word, from the text as it is saved, markup included. Words joined by punctuation, such as "rope," and "rope", count as different words, so a change can take in a word next to it.
+- Thinking at the start of a reply is left out of the list, and stays as it is.
+- If the reply was swiped, regenerated or edited since the refine, nothing is written, and the refine leaves the list. This is the same check **Put it back** makes.
+- With **Add the refine as a swipe instead of writing over the reply** on, the change is written into the refine's swipe.
+- A long list shows the first 40 changes.
+
 ---
 
 [Back to the README](../README.md)

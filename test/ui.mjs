@@ -14737,7 +14737,7 @@ for (const [label, viewport, touch] of [
     await page.waitForTimeout(400);
     const read = () =>
       page.evaluate(() => {
-        const tab = [...document.querySelectorAll("button")].find((b) => /^limits$/i.test((b.textContent || "").trim()));
+        const tab = [...document.querySelectorAll("button")].find((b) => /^checks$/i.test((b.textContent || "").trim()));
         if (tab) tab.click();
         const shows = (el) => !!el && !!el.offsetParent;
         const sw = document.querySelector('[data-arf-field="asSwipe"]');
@@ -15646,7 +15646,11 @@ console.log("\nrefines you can put back stay short");
       const got = await page.evaluate(() => {
         const card = document.querySelector("[data-arf-last]");
         if (!card) return null;
-        const heads = Array.from(card.querySelectorAll(".arf-fold .arf-grow")).map((h) => h.textContent.trim());
+        // The folds of older refines. Each refine's own Put back one change
+        // at a time fold is not one of them.
+        const heads = Array.from(card.querySelectorAll(".arf-fold .arf-grow"))
+          .filter((h) => !h.closest("[data-arf-changes]"))
+          .map((h) => h.textContent.trim());
         const wells = Array.from(card.querySelectorAll("[data-arf-diff]")).filter((w) => w.offsetParent !== null).length;
         const r = card.getBoundingClientRect();
         return {
@@ -15671,7 +15675,7 @@ console.log("\nrefines you can put back stay short");
         outer.click();
         await new Promise((r) => setTimeout(r, 300));
         const again = document.querySelector("[data-arf-last]");
-        const heads = Array.from(again.querySelectorAll(".arf-fold")).filter((h) => h.offsetParent !== null);
+        const heads = Array.from(again.querySelectorAll(".arf-fold")).filter((h) => h.offsetParent !== null && !h.closest("[data-arf-changes]"));
         const h = heads[1].getBoundingClientRect();
         return { seen: heads.length, rowTall: Math.round(h.height) };
       });
@@ -18049,6 +18053,77 @@ await inTab(browser, { viewport: { width: 1280, height: 900 } }, async (page, er
   ok("an untouched box saves the rewrite as it came", sent && sent.after === "One three.", JSON.stringify(sent));
   ok("no errors", errors.length === 0, errors.join(" | "));
 });
+
+// A finished refine can be put back one change at a time. The fold under
+// its before and after lists each change with Put this back. Pressing one
+// sends the whole text with that change undone and the rest kept, and the
+// card is drawn again from what the backend wrote.
+console.log("\nputting back one change");
+for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+  await inTab(browser, { viewport, touch, saved: { enabled: true, popup: true } }, async (page, errors) => {
+    await goTab(page, "Log");
+    const before = "<think>the ferry plan</think>Wren tied the rope slowly and checked the knot twice before she spoke.";
+    const after = "<think>the ferry plan</think>Wren tied the rope and checked the knot before she spoke.";
+    await page.evaluate(
+      ([b, a]) => {
+        window.__fromBackend({ type: "refined", chatId: "c1", messageId: "m2", before: b, after: a, canUndo: true, held: "<think>the ferry plan</think>", kind: "refine" });
+      },
+      [before, after],
+    );
+    await new Promise((r) => setTimeout(r, 400));
+    const press = async (sel) => {
+      if (touch) await page.locator(sel).first().tap();
+      else await page.locator(sel).first().click();
+    };
+    // The card on the page has the fold, and so does the tab.
+    const onPage = await page.evaluate(() => ({
+      pop: !!document.querySelector("[data-arf-pop] [data-arf-changes]"),
+      tab: !!document.querySelector("#drawer [data-arf-undo-row] [data-arf-changes]"),
+      count: (document.querySelector("#drawer [data-arf-changes]") || {}).getAttribute?.("data-arf-changes"),
+    }));
+    ok(size + ": the card on the page and the tab both have the fold", onPage.pop && onPage.tab, JSON.stringify(onPage));
+    ok(size + ": it counts two changes", onPage.count === "2", JSON.stringify(onPage));
+    await page.evaluate(() => document.querySelector("[data-arf-pop] .arf-x").click());
+    await new Promise((r) => setTimeout(r, 400));
+    await press("#drawer [data-arf-changes] > .arf-fold");
+    await new Promise((r) => setTimeout(r, 400));
+    const rows = await page.evaluate(() => {
+      const list = Array.from(document.querySelectorAll("#drawer [data-arf-changes] [data-arf-change]"));
+      const drawer = document.querySelector("#drawer").getBoundingClientRect();
+      return {
+        texts: list.map((r) => r.querySelector(".arf-change-text").textContent),
+        inside: list.every((r) => {
+          const b = r.querySelector("button").getBoundingClientRect();
+          return b.right <= drawer.right + 1 && b.left >= drawer.left - 1;
+        }),
+        tall: Math.min(...list.map((r) => r.querySelector("button").getBoundingClientRect().height)),
+        sideways: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+    ok(size + ": each change is listed, without the thinking", rows.texts.length === 2 && /slowly/.test(rows.texts[0]) && /twice/.test(rows.texts[1]) && !/ferry plan/.test(rows.texts.join(" ")), JSON.stringify(rows));
+    ok(size + ": the buttons fit the panel and nothing scrolls sideways", rows.inside && !rows.sideways, JSON.stringify(rows));
+    if (touch) ok(size + ": each Put this back is at least 32 pixels high", rows.tall >= 32, rows.tall);
+    await press('#drawer [data-arf-change-back="1"]');
+    const sent = await page.evaluate(() => window.__sent.filter((m) => m.type === "undo_part").pop());
+    ok(
+      size + ": it sends the text with that one change undone and the rest kept",
+      sent && sent.text === "<think>the ferry plan</think>Wren tied the rope and checked the knot twice before she spoke." && sent.expect === after,
+      JSON.stringify(sent),
+    );
+    await page.evaluate((s) => {
+      window.__fromBackend({ type: "undo_part_result", requestId: s.requestId, chatId: "c1", messageId: "m2", ok: true, after: s.text });
+    }, sent);
+    await new Promise((r) => setTimeout(r, 500));
+    const now = await page.evaluate(() => ({
+      changes: Array.from(document.querySelectorAll("#drawer [data-arf-undo-row] [data-arf-diff]")).map((d) => d.textContent).join(" "),
+      fold: !!document.querySelector("#drawer [data-arf-changes]"),
+      whole: !!document.querySelector('#drawer [data-arf-undo="back"]'),
+    }));
+    ok(size + ": the card is drawn from the new text, with one change left", /twice/.test(now.changes) && !now.fold, JSON.stringify(now));
+    ok(size + ": Put it back is still there", now.whole);
+    ok(size + ": no errors", errors.length === 0, errors.join(" | "));
+  });
+}
 
 await browser.close();
 
