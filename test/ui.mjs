@@ -17841,6 +17841,80 @@ for (const [label, viewport] of [["a short page, in Lumiverse's dialog", { width
   });
 }
 
+// The box for an instruction that goes with one refine started by hand. It
+// is a fold under the refine buttons. Opening it never focuses the box on a
+// phone, the instruction goes with the next refine, and the box empties once
+// that refine is saved or waits for a yes. A refine that failed keeps it.
+console.log("\nan instruction for one refine");
+for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+  await inTab(browser, { viewport, touch }, async (page, errors) => {
+    await goTab(page, "Log");
+    await page.evaluate(() => {
+      const id = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
+      window.__fromBackend({ type: "active_chat", requestId: id, chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
+    });
+    await settle(page);
+    const head = page.locator("#drawer [data-arf-once] > .arf-fold");
+    ok(size + ": the fold is there", (await head.count()) === 1);
+    const tall = await head.evaluate((b) => b.getBoundingClientRect().height);
+    ok(size + ": its heading is at least 32 pixels high", tall >= 32, tall);
+    if (touch) await head.tap();
+    else await head.click();
+    await new Promise((r) => setTimeout(r, 400));
+    const opened = await page.evaluate(() => {
+      const ta = document.querySelector("#drawer [data-arf-instruction]");
+      const r = ta.getBoundingClientRect();
+      const drawer = document.querySelector("#drawer").getBoundingClientRect();
+      return {
+        shown: !!ta.offsetParent,
+        focused: document.activeElement === ta,
+        inside: r.left >= drawer.left - 1 && r.right <= drawer.right + 1,
+        wide: document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+    ok(size + ": opening it shows the box", opened.shown);
+    ok(size + ": opening it does not focus the box", !opened.focused);
+    ok(size + ": the box fits the panel", opened.inside && opened.wide, JSON.stringify(opened));
+    await page.locator("#drawer [data-arf-instruction]").fill("  make it colder ");
+    const sent = await page.evaluate(() => {
+      Array.from(document.querySelectorAll("#drawer button"))
+        .find((b) => /Refine the latest reply/.test(b.textContent))
+        .click();
+      return window.__sent.filter((m) => m.type === "refine_now").pop();
+    });
+    ok(size + ": the refine carries the instruction", sent && sent.instruction === "make it colder", JSON.stringify(sent));
+    // A failed refine keeps it, to press again.
+    await page.evaluate((id) => {
+      window.__fromBackend({ type: "refine_ack", requestId: id });
+      window.__fromBackend({ type: "refine_result", requestId: id, chatId: "c1", messageId: "m2", ok: false, why: "the model timed out" });
+    }, sent.requestId);
+    await settle(page);
+    const kept = await page.evaluate(() => document.querySelector("#drawer [data-arf-instruction]").value);
+    ok(size + ": a refine that failed keeps it", /make it colder/.test(kept), kept);
+    const again = await page.evaluate(() => {
+      Array.from(document.querySelectorAll("#drawer button"))
+        .find((b) => /Refine the latest reply/.test(b.textContent))
+        .click();
+      return window.__sent.filter((m) => m.type === "refine_now").pop();
+    });
+    await page.evaluate((id) => {
+      window.__fromBackend({ type: "refine_ack", requestId: id });
+      window.__fromBackend({ type: "refine_result", requestId: id, chatId: "c1", messageId: "m2", ok: false, why: "waiting for you to say yes", waiting: true });
+    }, again.requestId);
+    await settle(page);
+    const emptied = await page.evaluate(() => document.querySelector("#drawer [data-arf-instruction]").value);
+    ok(size + ": a refine waiting for a yes empties it", emptied === "", emptied);
+    const next = await page.evaluate(() => {
+      Array.from(document.querySelectorAll("#drawer button"))
+        .find((b) => /Refine the latest reply/.test(b.textContent))
+        .click();
+      return window.__sent.filter((m) => m.type === "refine_now").pop();
+    });
+    ok(size + ": the refine after it carries none", !next.instruction, JSON.stringify(next));
+    ok(size + ": no errors", errors.length === 0, errors.join(" | "));
+  });
+}
+
 await browser.close();
 
 console.log("\n" + (ran - failures) + " of " + ran + " checks passed");

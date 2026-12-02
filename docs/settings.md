@@ -58,6 +58,7 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 
 Below them:
 
+- **An instruction for this refine** is a fold with a box. What you type there goes with the next refine you start with a button, then the box empties. See [An instruction for one refine](prompt.md#an-instruction-for-one-refine).
 - **Refines you can put back** lists the last 5 refines in this chat, each with **Put it back** and **Dismiss**. The tab shows a badge with the count.
   - Each refine also has **Expand**. It opens the before, the after and what changed in a large window. Press **Close**, press Escape, or tap outside it to close it.
   - Every before and after shows the words as they read in the chat. Markup tags, such as a color tag, are left out of it. **Read it in full** shows the text exactly as written.
