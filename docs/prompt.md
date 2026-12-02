@@ -4,6 +4,13 @@ A refine is one model call. This page is about what goes into it.
 
 The prompt is the settings. On the **Prompt** tab, it is a list of blocks you can see and edit, in the order they are sent. Nothing else is added in secret, so if a rewrite goes wrong, you can see exactly what the model was told.
 
+## The Prompt tab
+
+- **Your prompt** is the whole request, block by block. You can rename, reorder, switch off, and add blocks, and choose the role each is sent as. **Expand** opens a block in a full-screen editor. See [A block](#a-block).
+- **Fold all** folds every block down to its name, and **Open all** opens them again. See [Folding one shut](#folding-one-shut).
+- **Macros you can use** lists what a block can contain. Press **?** to see what it turns into. See [Macros](#macros).
+- **Presets** save a prompt under a name, and can name a model setup to load with it. Four come built in. See [Presets](#presets).
+
 ## A block
 
 A block has a name, a role, and text.

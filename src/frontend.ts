@@ -974,7 +974,7 @@ const MACROS: Array<{ tag: string; what: string; ours: boolean }> = [
       "one, so a phrase used five times in a single reply is that reply's choice " +
       "and is not here. Dialogue is left out, since a character repeating " +
       "themselves is characterization. Empty unless Find phrases this chat has " +
-      "worn out is on under Checks.",
+      "worn out is on, on the Guardrails tab.",
     ours: true,
   },
   {

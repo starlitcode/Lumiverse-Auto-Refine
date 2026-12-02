@@ -16,7 +16,7 @@ _2026-12-02_
 - **More of Gemini's blocks count as refusals.** A proxy can pass on Gemini's own words for a block that gives no reason: "returned no candidates", "candidate text empty", or a `blockReason` other than `BLOCK_REASON_UNSPECIFIED`. A refine stopped this way is now treated as a refusal, the same as a provider's filter, so it can be asked again or sent to the other connection. Auto Retry 5.30.0 reads these the same way.
 - **A reply left for Auto Retry to continue says continue.** Auto Retry 5.30.0 can continue a reply that was cut off, rather than write it again. Auto Refine leaves that reply alone, as it does for a retry, and the Log now says "Auto Retry is going to continue this reply" instead of "retry". See [A reply Auto Retry is going to retry](docs/guardrails.md#a-reply-auto-retry-is-going-to-retry).
 - **An instruction for one refine.** A fold under the refine buttons, **An instruction for this refine**, has a box. What you type there, such as "keep only the first paragraph", goes with the next refine you start with a button, then the box empties. It reaches the model through a new macro, `{{instruction}}`, and shows in **See what gets sent** and the Log. The automatic pass never sends it. See [An instruction for one refine](docs/prompt.md#an-instruction-for-one-refine).
-- **Edit a rewrite before you accept it.** With **Ask before saving a refine** on, the **Waiting for you** card has **Edit it**. It shows the rewrite in a box. Change it, then press **Accept it** to save your version. **Put it back** still brings back the reply as it was before the refine. See [Checks](docs/settings.md#checks).
+- **Edit a rewrite before you accept it.** With **Ask before saving a refine** on, the **Waiting for you** card has **Edit it**. It shows the rewrite in a box. Change it, then press **Accept it** to save your version. **Put it back** still brings back the reply as it was before the refine. See [The Guardrails tab](docs/guardrails.md#the-guardrails-tab).
 - **Put back one change at a time.** Under the before and after of a refine with two changes or more, on the tab and on the card on the page, **Put back one change at a time** lists each change with **Put this back**. One change goes back, and the rest of the refine stays. **Put it back** still brings back the whole reply. See [One change at a time](docs/guardrails.md#one-change-at-a-time).
 - **Answer with edits.** A switch on the Guardrails tab, under **Reading the answer**, off by default. On, the model sends only its changes, as edits. Each edit quotes some words from the passage and says what goes in their place. Auto Refine makes the edits, so every character the model did not quote stays exactly as it was, and the result goes through every check as before. The Log says how many edits were made, and why any were not. The four built-in prompts have a new block for it, **Hand In Edits**, which is sent in place of **Hand It In** while the switch is on. It uses a new macro, `{{edits_format}}`, which puts in the text in **How the model is told to write its edits**. You can change that text, and **Use the built-in text** puts it back. The Prompt tab tells you the built-in prompts have changed if you loaded one before. See [Answering with edits](docs/prompt.md#answering-with-edits).
 - **A rewrite that brings in a worn-out phrase is refused.** While `{{overused}}` is sent, a rewrite that has a phrase from that list, in any of its forms, that the reply did not have is refused, and the Log names the phrase. See [A rewrite that brings in a worn-out phrase](docs/guardrails.md#a-rewrite-that-brings-in-a-worn-out-phrase).
@@ -26,6 +26,7 @@ _2026-12-02_
 - **The four built-in prompts have a This Time block.** It sends `{{instruction}}`, under the passage. It is left out when the box is empty, so a refine with no instruction is sent as before. The Prompt tab tells you the built-in prompts have changed if you loaded one before. A prompt of your own does not have the block. Load a built-in prompt again, or add a block with `{{instruction}}`, to use an instruction.
 - **The Limits tab is now called Guardrails.** It holds what a rewrite is checked against before it is saved, what is hidden from the model, and what happens before a refine is written. The part of a preset named **Limits and protection** is now **Guardrails and protection**. On a small phone with UI Scale above 100%, the tab labels are a little smaller, so every label fits whole.
 - **Worn-out phrases count every form of one habit.** "his jaw tightened", "her jaw tightens" and "their jaw tightening" now count as one phrase, so a habit written in different forms reaches the line. The list shows the form used most often, then up to two others. See [Phrases this chat has worn out](docs/prompt.md#phrases-this-chat-has-worn-out).
+- **A page on GitHub for each tab.** Each tab in the panel now has its own page, named after the tab: [Prompt](docs/prompt.md#the-prompt-tab), [Context](docs/context.md), [Model](docs/model.md), [Guardrails](docs/guardrails.md#the-guardrails-tab), [Log](docs/log.md) and [Setup](docs/setup.md). [Settings](docs/settings.md) keeps what is not on one tab, with a link to each tab's page.
 
 ### Fixed
 
@@ -43,7 +44,7 @@ _2026-11-30_
 - **Fixed again: a refine that finished while you were away shows its card.** Version 1.56.6 made the panel catch up when you come back to the tab. It missed two cases, so a reply could be refined with no card, and the panel kept showing the refine as running:
   - When the time to give up ran out while you were away, the panel gave up before it asked your server what had finished. It now asks first whenever the time runs out, and takes the result.
   - Some apps that show Lumiverse inside them never say that the page went away or came back, so the panel never asked. It now also asks every 20 seconds while a refine runs, and when its window gets the focus back or you first touch the page.
-  See [When you are away](docs/settings.md#when-you-are-away).
+  See [When you are away](docs/model.md#when-you-are-away).
 - **A notification that comes while you are away waits for you.** Lumiverse takes a notification down after a few seconds. One that came while Lumiverse was in the background, while your screen was off, or while another window had the focus was gone before you came back. It now waits, and shows when you come back. At most five wait.
 - **No false warning for a reply that was left alone.** If the message saying the automatic pass left a reply alone was lost while you were away, the panel warned that the refine did not come back. That message is now kept with the others, so the panel takes it and the Log says why the reply was left.
 
@@ -190,7 +191,7 @@ _2026-11-27_
 
 ### Added
 
-- **Fit the wait to the model.** A new switch under **Give up waiting after (seconds)**, on by default. It gives each call more time for a slow model: five times as long for a model on your own computer or network, and up to three times as long for more thinking. The wait is never more than an hour. The Log says when a call is given longer, and why. The panel's own timers use the same longer wait. See [How long it waits](docs/settings.md#how-long-it-waits).
+- **Fit the wait to the model.** A new switch under **Give up waiting after (seconds)**, on by default. It gives each call more time for a slow model: five times as long for a model on your own computer or network, and up to three times as long for more thinking. The wait is never more than an hour. The Log says when a call is given longer, and why. The panel's own timers use the same longer wait. See [How long it waits](docs/model.md#how-long-it-waits).
 - **Word swaps.** A new card on the Limits tab, off by default. Each swap finds words or phrases in a reply and puts one of your choices in their place, with no model call, so it costs nothing. With several choices, one is picked at random. **Keep the same pick in a chat** gives a name the same choice in every later reply of that chat. An empty choice takes the words out. Swaps are made on each new reply and on every refine, and **Put it back** undoes them. **Ask before swapping**, off by default, holds a reply's swaps as a question until you accept them. See [Word swaps](docs/swaps.md).
 
 ### Changed
@@ -333,7 +334,7 @@ _2026-11-12_
 
 ### Changed
 
-- **Where the input box is moved under the switch it belongs to.** It was a card of its own on the Setup tab, away from **Refining the draft in your input box**. It now sits straight under that switch and shows while the switch is on, the same as **Your next / swipe button** sits under **Add the refine as a swipe instead of writing over the reply**. See [Settings](docs/settings.md).
+- **Where the input box is moved under the switch it belongs to.** It was a card of its own on the Setup tab, away from **Refining the draft in your input box**. It now sits straight under that switch and shows while the switch is on, the same as **Your next / swipe button** sits under **Add the refine as a swipe instead of writing over the reply**. See [Setup](docs/setup.md).
 
 ---
 
@@ -446,7 +447,7 @@ _2026-10-30_
 
 ### Added
 
-- **Pick it for me, for the input box and the next / swipe arrow.** It is under **Where the input box is** and under **Your next / swipe button**. Press it, and the drawer closes. A bar at the top of the page says what to hold. Hold the box or the arrow for half a second, and the drawer opens again on Auto Refine with the new selector in the box. A hold on a phone's input box works too. See [Setup](docs/settings.md#setup).
+- **Pick it for me, for the input box and the next / swipe arrow.** It is under **Where the input box is** and under **Your next / swipe button**. Press it, and the drawer closes. A bar at the top of the page says what to hold. Hold the box or the arrow for half a second, and the drawer opens again on Auto Refine with the new selector in the box. A hold on a phone's input box works too. See [Setup](docs/setup.md).
 
 ### Fixed
 
@@ -552,13 +553,13 @@ _2026-10-25_
 
 ### Fixed
 
-- **The model I am chatting with refined on your default connection.** With **Refine using** on **The model I am chatting with**, a refine named no connection, so Lumiverse sent it to your default connection. That is not always the one you chat with. A refine now uses the connection you chat with. Without the `interceptor` permission, it uses the chat's own connection, or your default one if the chat has none. See [Model](docs/settings.md#model).
+- **The model I am chatting with refined on your default connection.** With **Refine using** on **The model I am chatting with**, a refine named no connection, so Lumiverse sent it to your default connection. That is not always the one you chat with. A refine now uses the connection you chat with. Without the `interceptor` permission, it uses the chat's own connection, or your default one if the chat has none. See [Model](docs/model.md).
 - **The note under a permission put every word after "Without it:" in lowercase.** That included the start of a second sentence. Only the first letter is lowercase now.
 - **Reporting a problem left out most settings.** Its **Your settings** part said it carried every switch and number. It showed about 20 settings, and nothing about the second model. It now names the second model, its host, the model name sent and its line. It also lists every setting you changed, with its default. Text you wrote shows only as its length, and an address or an account shows only as set or empty.
 
 ### Changed
 
-- **Reporting a problem is easier to read.** The time at the top is your own time, with your time zone. The recent lines say they are newest first, and each says which kind of line it is. See [Log](docs/settings.md#log).
+- **Reporting a problem is easier to read.** The time at the top is your own time, with your time zone. The recent lines say they are newest first, and each says which kind of line it is. See [Log](docs/log.md).
 
 ---
 
@@ -568,7 +569,7 @@ _2026-10-24_
 
 ### Added
 
-- **A switch for every kind of line in the Log.** **Show in this list**, on the **Log** tab, had switches for three kinds of line, and every other line was always shown. Every line now has a kind, and each of the eight kinds has a switch: **Refines starting and finishing**, **Replies left alone**, **What the second model decided**, **What the second model sent on**, **The second model reading a rewrite**, **Your answers and put-backs**, **Settings, presets and model setups**, and **Problems and warnings**. All are on by default. See [Log](docs/settings.md#log).
+- **A switch for every kind of line in the Log.** **Show in this list**, on the **Log** tab, had switches for three kinds of line, and every other line was always shown. Every line now has a kind, and each of the eight kinds has a switch: **Refines starting and finishing**, **Replies left alone**, **What the second model decided**, **What the second model sent on**, **The second model reading a rewrite**, **Your answers and put-backs**, **Settings, presets and model setups**, and **Problems and warnings**. All are on by default. See [Log](docs/log.md).
 
 ### Changed
 
@@ -1037,7 +1038,7 @@ _2026-10-09_
 - **More hosts on NanoGPT.** Clef Flash and Decider can now be reached on NanoGPT.
 - **Show me the pop-up.** A button under **Show the before and after on screen**, on the Setup tab. It shows the card with made-up text, so you can see how it looks. Nothing is refined or sent, and its buttons only close it.
 - **Hearts and Stars.** Two more choices for **Pattern behind the panel**.
-- **Your own colors for cut and added words.** **Color of cut words** and **Color of added words**, on the Setup tab. By default they are your theme's danger and success colors. The swatch opens a color editor with a box for a color code, sliders for hue, saturation and lightness, and your theme's own colors to pick from. It works the same on a phone and a laptop. **Use the theme's color** puts the theme's color back. See [Settings](docs/settings.md).
+- **Your own colors for cut and added words.** **Color of cut words** and **Color of added words**, on the Setup tab. By default they are your theme's danger and success colors. The swatch opens a color editor with a box for a color code, sliders for hue, saturation and lightness, and your theme's own colors to pick from. It works the same on a phone and a laptop. **Use the theme's color** puts the theme's color back. See [Setup](docs/setup.md).
 
 ### Changed
 
@@ -1102,7 +1103,7 @@ _2026-10-08_
 
 ### Added
 
-- **A pattern behind the panel.** A new setting, **Pattern behind the panel**, under **Buttons and the widget**, with Diamonds, Stripes and Dots. It is drawn faintly in your theme's color, and the cards turn solid over it. It is None by default. See [Settings](docs/settings.md).
+- **A pattern behind the panel.** A new setting, **Pattern behind the panel**, under **Buttons and the widget**, with Diamonds, Stripes and Dots. It is drawn faintly in your theme's color, and the cards turn solid over it. It is None by default. See [Setup](docs/setup.md).
 
 ### Changed
 
@@ -1121,7 +1122,7 @@ _2026-10-08_
 - **Leave a refusal as it is.** A new switch, on by default. A short reply where the model refused is not refined by the automatic pass, so no call is spent on it. The refine button still works on it. See [A reply that is a refusal](docs/guardrails.md#a-reply-that-is-a-refusal).
 - **Drop an answer with no tags.** A new switch under **Take the answer from between the tags**, on by default. When your prompt asks for `<REFINED>` tags and the answer has none, the model did not follow the format, and the rewrite is thrown away. Before, the whole answer was saved. See [The answer it asks for](docs/prompt.md#the-answer-it-asks-for).
 - **Refuse a rewrite that loses \* marks.** A new check, off by default. On, a rewrite with fewer \* marks than the reply, or with one left unpaired, is thrown away. See [The \* marks around actions](docs/guardrails.md#the--marks-around-actions).
-- **Reduce motion.** A new switch under **Buttons and the widget**, off by default. On, nothing in Auto Refine moves or fades. A device set to reduce motion gets the same. See [Settings](docs/settings.md).
+- **Reduce motion.** A new switch under **Buttons and the widget**, off by default. On, nothing in Auto Refine moves or fades. A device set to reduce motion gets the same. See [Setup](docs/setup.md).
 
 ### Changed
 
@@ -1188,7 +1189,7 @@ _2026-10-03_
 
 ### Fixed
 
-- **Pop-up messages never showed.** Messages such as "Reply refined." or "A refine is already running." were meant to show as a pop-up, and Lumiverse never showed them. They now show as Lumiverse's own notifications: green for success, blue for information, yellow for a problem and red for an error. Each one goes only to the account that caused it. **Show a brief message** turns off the ones that only say a refine worked. A run through the whole chat shows one notification when it ends, not one for each reply. See [Settings](docs/settings.md).
+- **Pop-up messages never showed.** Messages such as "Reply refined." or "A refine is already running." were meant to show as a pop-up, and Lumiverse never showed them. They now show as Lumiverse's own notifications: green for success, blue for information, yellow for a problem and red for an error. Each one goes only to the account that caused it. **Show a brief message** turns off the ones that only say a refine worked. A run through the whole chat shows one notification when it ends, not one for each reply. See [Setup](docs/setup.md).
 - **The floating button could stop showing what it was doing.** After Auto Refine updated while Lumiverse was open, the button could lose its look, while a tap still worked. The button now puts its look back. A button left over from before the update takes itself away when tapped. Holding it does nothing.
 - **Your own messages were held up by the prompt for replies.** Before refining one of your messages or your draft, the panel and the floating button checked that the prompt for replies has `{{message}}`. Your messages are refined with the prompt for your messages. So with only your messages refined, the buttons could be grayed out when that prompt was fine, or look ready when it was missing `{{message}}`. They now check the prompt that will be used.
 
@@ -1288,7 +1289,7 @@ _2026-10-01_
 - **Every way to refine**, a table in the settings docs, lists each thing you can refine, every place its button is, and what setting it needs. See [Every way to refine](docs/settings.md#every-way-to-refine).
 - **Keep the eye still**, on the Setup tab. Every eye this extension draws stays shut at rest, and opens without moving while a refine runs. It is off by default.
 - **Show in this list**, under **What it has been doing** on the Log tab. Untick a kind of line to hide it: what the second model decided, replies left alone, or settings and presets. Hidden lines are still kept for a problem report.
-- **What to refine**, on the Setup tab: replies and your messages, replies only, or your messages only. The side you do not refine is hidden, including its buttons, its menu entries and its prompt. See [Setup](docs/settings.md#setup).
+- **What to refine**, on the Setup tab: replies and your messages, replies only, or your messages only. The side you do not refine is hidden, including its buttons, its menu entries and its prompt. See [Setup](docs/setup.md).
 - **Several rewrites at once**, on the Limits tab, off by default. Each try writes 2 to 5 rewrites at the same time and keeps the first that passes every check. The rest are stopped. Each rewrite costs a call. See [Several rewrites at once](docs/guardrails.md#several-rewrites-at-once).
 - **Rerolls added by Auto Retry are refined.** Auto Retry 5.11.0 can add a reroll itself with **Several tries at once**. Lumiverse does not announce that reroll as a finished reply, so Auto Retry tells Auto Refine, and the automatic pass refines it like any new reply.
 
@@ -2055,7 +2056,7 @@ A prompt you already have is yours and is not touched by any of this. To take th
 - **Dragging the tabs up and down moved them.** The titles shifted by a pixel and the line under the strip looked like it thickened. A strip that scrolls sideways scrolls up and down too unless it is told not to, and the tabs were pulled a pixel down over that line, so the strip was one pixel taller than it could show. Dragging scrolled that pixel and stacked the selected tab's underline onto the line. The line is gone with the redraw above, and the strip is locked to sideways now.
 - **A token count Lumiverse called a guess was reported as a count.** It counts with a real tokenizer where it has one for the model and says so when it has none and fell back to characters over four. That flag was not read, so a guess came back through the panel as an exact figure, and every price on the Model tab is worked out from it. The flag is read now: a guess says roughly, the same as a build with no counter at all.
 - **The `{{overused}}` macro never showed what it puts in.** The macro list described it and left you to run a refine to find out what the shape was. It now shows a line the way `{{protect_notes}}` shows its wording, and [How the prompt is built](docs/prompt.md) has the block as it arrives, counts and all.
-- **Refining part of a reply was documented inside the floating button's paragraph.** It has three ways in and none of them is the floating button, so it has its own paragraph in [Settings](docs/settings.md) now, and the README says it exists.
+- **Refining part of a reply was documented inside the floating button's paragraph.** It has three ways in and none of them is the floating button, so it has its own paragraph in [Settings](docs/setup.md) now, and the README says it exists.
 
 ## 1.7.0
 
