@@ -82,6 +82,10 @@ A model stuck in a loop does not close a quotation mark or an asterisk it opened
 
 [Auto Retry](https://github.com/starlitcode/Lumiverse-Auto-Retry) uses the same checks and the same numbers on a reply.
 
+## A rewrite that brings in a worn-out phrase
+
+While `{{overused}}` is sent, the model was told which phrases this chat already uses too often. A rewrite that has one of them, in any of its forms, that the reply did not have is refused, and the Log names the phrase. See [Phrases this chat has worn out](prompt.md#phrases-this-chat-has-worn-out).
+
 ## The rewrite softened the reply
 
 A softened rewrite is not a refusal, is the right length, and keeps every protected token. It only looks wrong next to the original, so the other checks cannot see it.

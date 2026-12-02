@@ -1540,6 +1540,54 @@ test("the line is the reader's own, not a fixed half", async () => {
     expect(text).toMatch(/cold wind bit/);
   });
 
+  // One habit written with a different person, or a different ending, is
+  // still one habit. Exact word runs alone count each of these once, which
+  // keeps every form under the line.
+  test("{{overused}} counts the forms of one habit together, and shows them", async () => {
+    const worn: Msg[] = [
+      { id: "m0", role: "assistant", content: "Dawn came grey. His jaw tightened at the news from the docks." },
+      { id: "m1", role: "user", content: "i wait" },
+      { id: "m2", role: "assistant", content: "The ledger closed. Her jaw tightens as the clerk reads the sum." },
+      { id: "m3", role: "user", content: "i pay" },
+      { id: "m4", role: "assistant", content: "Bells rang twice, and her jaw tightened. Later, by the door, her jaw tightened again." },
+      { id: "m5", role: "user", content: "i leave" },
+      { id: "m6", role: "assistant", content: "The road was empty all the way to the bridge." },
+    ];
+    const WORN = { id: "worn", name: "Worn", on: true, role: "system", text: "<worn>\n{{overused}}\n</worn>" };
+    const h = await two({ wornOn: true, wornLeast: 3, blocks: FOUND_BLOCKS.concat([WORN]) }, { jev: says([10]) }, worn);
+    await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m6" });
+    await wait(50);
+    const got = h.sent.find((m: any) => m.type === "prompt_preview" && m.requestId === "p");
+    const text = (got.messages || []).map((m: any) => m.content).join("\n");
+    const line = text.split("\n").find((l: string) => /jaw tight.*replies\)$/.test(l)) || text;
+    // The form written most often comes first, then the others.
+    expect(line).toBe("her jaw tightened, also written as her jaw tightens or his jaw tightened (3 replies)");
+  });
+
+  // A rewrite that trades one habit for another the chat already leans on has
+  // not made the reply better.
+  test("a rewrite that brings in a worn phrase, in any form, is refused", async () => {
+    const msgs: Msg[] = [
+      { id: "m0", role: "assistant", content: "The gate stood open and the cold wind bit at her face." },
+      { id: "m1", role: "user", content: "i go on" },
+      { id: "m2", role: "assistant", content: "Rain came down and the cold wind bit at his hands." },
+      { id: "m3", role: "user", content: "i keep going" },
+      { id: "m4", role: "assistant", content: "She went through the gate, and, suddenly, the night just felt colder." },
+    ];
+    const worn = { wornOn: true, wornLeast: 2, blocks: [{ id: "w", name: "Worn", on: true, role: "system", text: "<worn>\n{{overused}}\n</worn>" }, { id: "p", name: "Passage", on: true, role: "user", text: "<passage>\n{{message}}\n</passage>" }] };
+    const bad = await armed(["She went through the gate, and the cold winds bite at their skin."], worn, msgs);
+    await bad.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m4" });
+    await wait(80);
+    const no = bad.sent.find((m: any) => m.type === "refine_result" && m.requestId === "r");
+    expect(no.ok).toBe(false);
+    expect(no.why).toMatch(/brought in a phrase this chat already uses too often: .*cold wind bit at/);
+    // A rewrite without it is saved.
+    const good = await armed(["She went through the gate, and the night felt colder."], worn, msgs);
+    await good.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m4" });
+    await wait(80);
+    expect(good.sent.find((m: any) => m.type === "refine_result" && m.requestId === "r").ok).toBe(true);
+  });
+
   // With several passes, a refine sends each pass's own prompt. The preview
   // builds the first one and names them all, and never shows the Prompt tab's
   // list, which is not sent.

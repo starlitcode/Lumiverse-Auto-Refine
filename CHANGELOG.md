@@ -6,6 +6,21 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.64.0
+
+_2026-12-02_
+
+### Added
+
+- **A long list of word swaps folds, and can be searched.** Each swap folds to one line that says what it finds and what it puts, such as `gaze → look, glance`. Press the line to open it. With 6 swaps or more, a search box and a count show above the list. A new swap starts open. See [A long list](docs/swaps.md#a-long-list).
+- **A rewrite that brings in a worn-out phrase is refused.** While `{{overused}}` is sent, a rewrite that has a phrase from that list, in any of its forms, that the reply did not have is refused, and the Log names the phrase. See [A rewrite that brings in a worn-out phrase](docs/guardrails.md#a-rewrite-that-brings-in-a-worn-out-phrase).
+
+### Changed
+
+- **Worn-out phrases count every form of one habit.** "his jaw tightened", "her jaw tightens" and "their jaw tightening" now count as one phrase, so a habit written in different forms reaches the line. The list shows the form used most often, then up to two others. See [Phrases this chat has worn out](docs/prompt.md#phrases-this-chat-has-worn-out).
+
+---
+
 ## 1.63.1
 
 _2026-11-30_
