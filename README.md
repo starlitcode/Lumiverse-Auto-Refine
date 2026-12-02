@@ -79,6 +79,7 @@ A refine is a second model call on every reply it refines. To spend less:
 - **Refine using** (Model tab): point it at a cheaper model than the one you chat with.
 - **Let it think first** (Model tab): off by default. Rewriting does not need a reasoning model.
 - **How much it is told** (Context tab): less chat history means a cheaper call.
+- **Answer with edits** (Checks tab): off by default. The model sends only its changes instead of the whole reply, so it writes less when it changes little.
 - **Two models** (Model tab): a small second model, through one of your Decision connections, checks each reply first, so only the ones that need it are refined. It can be wrong, so a reply that needs a refine is sometimes left alone. See [It can be wrong](docs/two-models.md#it-can-be-wrong).
 
 **Several rewrites at once** (Checks tab) costs more, because each rewrite it writes is a whole call. It is off by default.

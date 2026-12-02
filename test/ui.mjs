@@ -2289,6 +2289,111 @@ console.log("\na note when it asks again");
   }
 }
 
+console.log("\nanswer with edits");
+{
+  // A switch under Reading the answer on the Checks tab, off by default. On,
+  // the box with the request for edits shows straight under it, with its
+  // built-in text and a way back to it.
+  const vis = (page, sel) =>
+    page.evaluate((sel) => {
+      const n = document.querySelector(sel);
+      return !!n && !n.closest("[hidden]") && n.getClientRects().length > 0;
+    }, sel);
+  const val = (page, key) =>
+    page.evaluate((k) => (document.querySelector('#drawer [data-arf-field="' + k + '"]') || {}).value, key);
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    await inTab(browser, { viewport, touch, saved: { enabled: true } }, async (page) => {
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(String(e)));
+      await goTab(page, "Checks");
+      ok(label + ": the switch is shown, and off", await vis(page, '#drawer [data-arf-row="answerEdits"]') &&
+        !(await page.evaluate(() => document.querySelector('#drawer [data-arf-row="answerEdits"] input[type="checkbox"]').checked)));
+      ok(label + ": the box for the edits is not shown while it is off", !(await vis(page, '#drawer [data-arf-row="editsFormat"]')));
+      await page.evaluate(() => document.querySelector('#drawer [data-arf-row="answerEdits"] input[type="checkbox"]').click());
+      await settle(page);
+      await settle(page);
+      ok(label + ": switched on, the box shows the built-in text", (await vis(page, '#drawer [data-arf-row="editsFormat"]')) && (await val(page, "editsFormat")) === String(__testing.EDITS_FORMAT), String(await val(page, "editsFormat")).slice(0, 60));
+      ok(label + ": with its own button", await vis(page, '#drawer [data-arf-editsformat="builtin"]'));
+      ok(label + ": the box sits straight under the switch", await page.evaluate(() => {
+        const sw = document.querySelector('#drawer [data-arf-row="answerEdits"]');
+        const box = document.querySelector('#drawer [data-arf-row="editsFormat"]');
+        let n = sw.nextElementSibling;
+        while (n && n.hidden) n = n.nextElementSibling;
+        return n === box || (n && n.contains(box));
+      }));
+      ok(label + ": the built-in prompt has a block for the edits, so no warning shows", !(await vis(page, '#drawer [data-arf-editsblock="missing"]')));
+
+      // Typed over, then put back.
+      await page.evaluate(() => {
+        const b = document.querySelector('#drawer [data-arf-field="editsFormat"]');
+        b.value = "Send <EDITS> with an <edit> for each change to the ferry log.";
+        b.dispatchEvent(new Event("input", { bubbles: true }));
+        b.dispatchEvent(new Event("change", { bubbles: true }));
+        b.blur();
+      });
+      await settle(page);
+      await new Promise((r) => setTimeout(r, 600));
+      const typed = await page.evaluate(() => {
+        const raw = localStorage.getItem("lv-auto-refine:settings:v1");
+        return raw ? JSON.parse(raw) : null;
+      });
+      ok(label + ": the switch and the text you type are saved", typed && typed.answerEdits === true && typed.editsFormat === "Send <EDITS> with an <edit> for each change to the ferry log.", JSON.stringify(typed && [typed.answerEdits, typed.editsFormat]));
+      for (let i = 0; i < 2; i++) {
+        await page.evaluate(() => document.querySelector('#drawer [data-arf-editsformat="builtin"]').click());
+        await settle(page);
+        await settle(page);
+      }
+      ok(label + ": Use the built-in text puts it back", (await val(page, "editsFormat")) === String(__testing.EDITS_FORMAT));
+
+      const look = await page.evaluate((touch) => {
+        const out = { sideways: document.documentElement.scrollWidth > window.innerWidth + 1, small: [], over: [] };
+        const drawer = document.querySelector("#drawer").getBoundingClientRect();
+        for (const n of document.querySelectorAll('#drawer [data-arf-row="answerEdits"], #drawer [data-arf-row="editsFormat"], #drawer [data-arf-editsformat="builtin"]')) {
+          const r = n.getBoundingClientRect();
+          if (r.right > drawer.right + 1 || r.left < drawer.left - 1) out.over.push(n.getAttribute("data-arf-row") || "button");
+        }
+        if (touch)
+          for (const n of document.querySelectorAll('#drawer [data-arf-row="editsFormat"] textarea, #drawer [data-arf-editsformat="builtin"]')) {
+            if (n.closest("[hidden]") || !n.getClientRects().length) continue;
+            if (n.offsetHeight < 32) out.small.push((n.getAttribute("data-arf-field") || n.textContent || n.tagName).slice(0, 30) + ":" + n.offsetHeight);
+          }
+        return out;
+      }, touch);
+      ok(label + ": nothing runs off the side", !look.sideways && look.over.length === 0, JSON.stringify(look.over));
+      if (touch) ok(label + ": every control is at least 32 pixels high", look.small.length === 0, JSON.stringify(look.small));
+
+      // Switched off again, the box closes with it.
+      await page.evaluate(() => document.querySelector('#drawer [data-arf-row="answerEdits"] input[type="checkbox"]').click());
+      await settle(page);
+      await new Promise((r) => setTimeout(r, 600));
+      ok(label + ": switched off, the box is not shown", !(await vis(page, '#drawer [data-arf-row="editsFormat"]')));
+
+      // The Log says how many edits were made, and why each other one was not.
+      await page.evaluate(() => {
+        window.__fromBackend({ type: "edits_made", sent: 3, made: 2, failed: ['edit 3 looks for words that are not in the passage, so it was not made: "the brass cleat"'] });
+      });
+      await goTab(page, "Log");
+      await settle(page);
+      const said = await page.evaluate(() => [...document.querySelectorAll("#drawer [data-arf-logline]")].map((n) => n.textContent).join(" | "));
+      ok(label + ": the Log counts the edits", /the model sent 3 edits, and 2 of them were made/.test(said), said.slice(0, 200));
+      ok(label + ": and says why one was not made", /edit 3 looks for words that are not in the passage, so it was not made: "the brass cleat"/.test(said), said.slice(0, 300));
+      ok(label + ": no errors", errors.length === 0, errors.join(" | "));
+    });
+
+    // A prompt saved before Hand In Edits existed has nowhere to ask for
+    // edits, and the switch says so.
+    const old = [
+      { id: "job", name: "The Job", on: true, role: "system", text: "<the_job>\nTighten it.\n</the_job>" },
+      { id: "turn", name: "Passage", on: true, role: "user", text: "<passage>\n{{message}}\n</passage>" },
+    ];
+    await inTab(browser, { viewport, touch, saved: { enabled: true, answerEdits: true, blocks: old, userBlocks: old } }, async (page) => {
+      await goTab(page, "Checks");
+      await settle(page);
+      ok(label + ": a prompt with no block for the edits gets a warning under the switch", await vis(page, '#drawer [data-arf-editsblock="missing"]'));
+    });
+  }
+}
+
 console.log("\ntrying another connection after a refusal");
 {
   // A switch on the Checks tab, off by default. On, its connection picker

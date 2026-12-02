@@ -48,6 +48,7 @@ The **Macros you can use** card on the Prompt tab lists them. Tap one to copy it
 | `{{whole_reply}}` | The reply with the part being rewritten marked. Only filled in when you refine part of a reply. |
 | `{{instruction}}` | What you typed in **An instruction for this refine**, under the refine buttons. Only filled in on a refine you start with a button. A block with this macro is left out when the box is empty. See [An instruction for one refine](#an-instruction-for-one-refine). |
 | `{{protect_notes}}` | The instruction to leave protection tokens alone. Only when there are some. You can change it on the Checks tab. |
+| `{{edits_format}}` | How to write the edits, from **How the model is told to write its edits** on the Checks tab. Only while **Answer with edits** is on. A block with this macro is left out while it is off. See [Answering with edits](#answering-with-edits). |
 
 **Lumiverse's macros recommended for a refine:** `{{description}}`, `{{personality}}`, `{{scenario}}`, `{{persona}}`, `{{char}}`, `{{charGroupFocused}}` (the character in focus in a group chat), `{{charGroupFocusedDescription}}`, `{{charGroupFocusedPersonality}}` and `{{user}}`.
 
@@ -100,7 +101,8 @@ The built-in prompts are ordered from what never changes to what changes every t
 5. **Passage.** Different every time.
 6. **This Time.** Your instruction for one refine. Only sent when you typed one.
 7. **Hand It In.** Below the passage on purpose, and sent as **User**.
-8. **Protected Formatting.** Only sent when something was hidden.
+8. **Hand In Edits.** Sent in place of **Hand It In** while **Answer with edits** is on. See [Answering with edits](#answering-with-edits).
+9. **Protected Formatting.** Only sent when something was hidden.
 
 **Why Hand It In comes last.** A rule about the shape of the answer is followed best when it is the last thing the model reads. Placed at the top, some models forget the tags, and a rewrite without its tags is dropped, which costs you the call.
 
@@ -135,6 +137,113 @@ The rewrite comes back between `<REFINED>` and `</REFINED>`, and only what is be
 **Take the answer from between the tags**, on the Checks tab, is on by default. Off, the whole answer is taken as the rewrite, and the other checks catch a preamble instead.
 
 **Drop an answer with no tags** is folded under it, and is on by default. Off, an answer with no tags is taken whole as the rewrite. Turn it off for a model that never uses the tags.
+
+With **Answer with edits** on, the model sends its changes as edits instead. See [Answering with edits](#answering-with-edits).
+
+## Answering with edits
+
+### In short
+
+- With **Answer with edits** on, the model sends only its changes, instead of writing the whole passage out again.
+- Each edit quotes some words from the passage, and says what goes in their place.
+- Auto Refine makes the edits. Every character the model did not quote stays exactly as it was.
+- It is off by default. It is on the **Checks** tab, under **Reading the answer**.
+
+### The steps
+
+1. Switch on **Answer with edits**.
+2. A refine starts, the same way as always.
+3. The prompt is sent with the **Hand In Edits** block in place of **Hand It In**.
+4. The model answers with `<EDITS>`, and one `<edit>` inside it for each change.
+5. Each edit is made in the passage, in the text that was sent to the model.
+6. The passage with the edits made in it goes through every check in [What it refuses to save](guardrails.md), the same as a whole rewrite.
+7. If it passes, it is saved. The Log says how many edits were made, and why any were not.
+
+### What it sends
+
+The **Hand In Edits** block, sent as **User**, below the passage.
+
+- In the two plain prompts, it is only `{{edits_format}}` in a tag.
+- In the two that think, it first asks for the scorecard in `<REFINE_NOTES>`, then the edits.
+
+`{{edits_format}}` becomes the text in **How the model is told to write its edits**, on the Checks tab. You can change it there, and **Use the built-in text** puts it back. The built-in text is:
+
+```
+Don't write the passage out again. Send only the changes, as edits, and they get made for you:
+
+<EDITS>
+<edit><find>words copied from the passage</find><put>what goes there instead</put></edit>
+</EDITS>
+
+One <edit> per change, in the order they come in the passage. Copy <find> straight out of the passage, down to the commas and any [[AR1]] tokens, and give it enough words that it only turns up once. To cut something, leave <put> empty. Two edits can't share any words. Whatever you don't quote stays exactly as it came.
+
+Nothing worth changing? Hand in <EDITS></EDITS> with nothing between them. If you need to tell the user something, say it outside the tags.
+```
+
+While **Answer with edits** is off, the **Hand In Edits** block is left out, and **Hand It In** is sent as before.
+
+### An example
+
+Odette is chatting with Brannoch, a lighthouse keeper. She switches on **Answer with edits** and keeps the built-in prompt **A judge**.
+
+1. A reply arrives:
+
+   ```
+   Brannoch wiped the lamp glass with his sleeve, which only moved the soot around.  He didn't really look up when the door banged. "Kettle's on the stove if you want it," he said, and went back to the glass.
+   ```
+
+2. The refine model is sent the prompt with **Hand In Edits** at the end, and no **Hand It In**.
+3. It answers:
+
+   ```
+   <EDITS>
+   <edit><find>didn't really look up</find><put>didn't look up</put></edit>
+   <edit><find>when the door slammed</find><put>when the door banged open</put></edit>
+   </EDITS>
+   ```
+
+4. The first edit is made.
+5. The second edit looks for "when the door slammed". The reply says "when the door banged", so that edit is not made.
+6. The result passes every check and is saved:
+
+   ```
+   Brannoch wiped the lamp glass with his sleeve, which only moved the soot around.  He didn't look up when the door banged. "Kettle's on the stove if you want it," he said, and went back to the glass.
+   ```
+
+   The two spaces after "around." are still there, since the model did not quote them.
+7. The Log says "the model sent 2 edits, and 1 of them was made". Under it is the reason for the other one: `edit 2 looks for words that are not in the passage, so it was not made: "when the door slammed"`.
+
+### How the edits are made
+
+- A `<find>` has to match the passage exactly, down to spaces, capitals and punctuation.
+- A `<find>` that is in the passage more than once takes the first place that no edit before it has taken. So two edits with the same `<find>` change the first place and the second.
+- Two edits cannot change the same words. An edit that overlaps one made before it is not made.
+- An empty `<put>`, or `<put/>`, cuts the words.
+- An edit with no `<find>`, an empty `<find>`, no `<put>`, or no closing `</edit>` is not made.
+- A line break straight after `<find>` or `<put>`, or straight before its closing tag, is taken as layout, and is not looked for.
+- Each edit that was not made has its own line on the Log tab, saying why. The other edits are still made.
+- If none of the edits could be made, nothing is saved. This failure can be asked again with **Ask again when a check fails**.
+- `<EDITS>` with no closing `</EDITS>` was cut off. Nothing is saved, the same as for a rewrite that was cut off.
+- `<EDITS></EDITS>` with nothing between them means the passage already read well, so nothing is saved. Words outside the tags are the model saying why. They are on the Log tab, under **What the model said outside the rewrite**.
+- Tokens such as `[[AR1]]`, which stand in for protected markup, are in the text the model was sent, so an edit can quote them. An edit that takes one out is caught the same way as a rewrite that drops one, and nothing is saved.
+- A passage that is all in quotation marks keeps them. With a whole rewrite, quotation marks around the whole answer are taken off. With edits, they are left as they are.
+
+### A prompt of your own
+
+- Put `{{edits_format}}` in a block of its own. That block is only sent while **Answer with edits** is on.
+- While it is sent, every block that asks for `<REFINED>` tags is left out, so the model is never asked for both. Keep the request for `<REFINED>` in a block of its own too, or the rules beside it are left out with it.
+- If **How the model is told to write its edits** is empty, the block with `{{edits_format}}` comes out empty and is not sent. The block that asks for `<REFINED>` is then sent as usual.
+- A prompt you saved before **Hand In Edits** existed does not have it. A note under the switch says so. Load a built-in prompt again, or add a block with `{{edits_format}}`.
+- While a block asks for edits, an answer with neither `<EDITS>` nor `<REFINED>` tags is dropped, with **Drop an answer with no tags** on.
+- An answer with the whole passage between `<REFINED>` tags is still taken as a whole rewrite.
+
+### Limits
+
+- The model has to copy each `<find>` exactly. A model that rewords what it copies sends edits that cannot be made. Try it on a few replies first, and read the Log.
+- With [several passes](#several-passes-instead-of-one), each pass sends its own edits, and they are made in the text that pass was given.
+- With [Several rewrites at once](guardrails.md#several-rewrites-at-once), the edits of each rewrite are made on their own.
+- With part of a reply selected, the edits are made in the part that was sent.
+- **Show me the request** still takes the answer to be as long as the passage. An answer made of edits is usually shorter, so the cost it shows is the most it could be.
 
 ## The scorecard
 

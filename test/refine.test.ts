@@ -10593,3 +10593,223 @@ describe("putting back one change", () => {
     expect(h.sent.find((m: any) => m.type === "undo_result" && m.requestId === "u").ok).toBe(true);
   });
 });
+
+// Answer with edits. The model sends edits, and the code makes them in the
+// text that was sent as {{message}}, so everything it did not quote stays
+// exactly as it was. The result is then checked like any rewrite.
+describe("an answer made of edits", () => {
+  const EDITS_BLOCK = { id: "edits", name: "Edits", on: true, role: "user", text: "<hand_in_edits>\n{{edits_format}}\n</hand_in_edits>" };
+  const PROTECT_ONLY = { id: "protect", name: "Protect", on: true, role: "user", text: "<protected>\n{{protect_notes}}\n</protected>" };
+  const ASK_REFINED = "<how_to_answer>\nPut the rewritten message between <refined> and </refined>.\n</how_to_answer>";
+  const EDITS_PROMPT = PROMPT.map((b: any) => (b.id === "answer" ? { ...b, text: ASK_REFINED } : b)).concat([EDITS_BLOCK, PROTECT_ONLY]);
+  const ON = { answerEdits: true, blocks: EDITS_PROMPT, requireTags: true };
+
+  // Two spaces after a period, a dash made of two hyphens and a line break
+  // between paragraphs: the kind of thing a whole rewrite tidies away.
+  const REPLY =
+    "Pell knotted the line to the second piling, the one crusted with gull feathers and old tar.  " +
+    "She counted the oars twice -- four, then four again -- and still felt short one.\n\n" +
+    "\"Odile wants the skiff back by the low bell,\" she muttered.";
+  const dock = (content = REPLY): Msg[] => [
+    { id: "m0", role: "assistant", content: "The tide is out, and the mud smells of diesel." },
+    { id: "m1", role: "user", content: "i check the boat" },
+    { id: "m2", role: "assistant", content: content },
+  ];
+  const edit = (find: string, put: string) => "<edit><find>" + find + "</find><put>" + put + "</put></edit>";
+  const edits = (...list: string[]) => "<EDITS>\n" + list.join("\n") + "\n</EDITS>";
+  const made = (h: any) => h.sent.filter((m: any) => m.type === "edits_made");
+  const run = async (answers: string[], over: any = {}, msgs = dock(), opts = {}) => {
+    const h = await armed(answers, { ...ON, ...over }, msgs, opts);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(60);
+    return h;
+  };
+
+  test("the edits are made, and every character they did not quote stays the same", async () => {
+    const h = await run([edits(edit("crusted with gull feathers and old tar", "crusted with gull feathers and tar"), edit(" -- and still felt short one", ""))]);
+    expect(h.body("m2")).toBe(
+      "Pell knotted the line to the second piling, the one crusted with gull feathers and tar.  " +
+        "She counted the oars twice -- four, then four again.\n\n" +
+        "\"Odile wants the skiff back by the low bell,\" she muttered.",
+    );
+    expect(made(h)).toEqual([{ type: "edits_made", sent: 2, made: 2, failed: [] }]);
+  });
+
+  test("the prompt carries the request for edits and leaves out the request for the whole passage", async () => {
+    const h = await armed(["x"], ON, dock());
+    await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m2" });
+    await wait(50);
+    const whole = h.sent.find((m) => m.type === "prompt_preview").messages.map((m: any) => m.content).join("\n");
+    expect(whole).toContain("<hand_in_edits>\n" + (__testing as any).EDITS_FORMAT + "\n</hand_in_edits>");
+    expect(whole).not.toContain("<how_to_answer>");
+  });
+
+  test("with the switch off, the block for edits is left out and the request for the whole passage is sent", async () => {
+    const h = await armed(["x"], { ...ON, answerEdits: false }, dock());
+    await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m2" });
+    await wait(50);
+    const whole = h.sent.find((m) => m.type === "prompt_preview").messages.map((m: any) => m.content).join("\n");
+    expect(whole).toContain("<how_to_answer>");
+    expect(whole).not.toContain("hand_in_edits");
+  });
+
+  test("the reader's own wording is sent in place of the built-in text", async () => {
+    const h = await armed(["x"], { ...ON, editsFormat: "List changes as <EDITS> with <edit><find></find><put></put></edit>." }, dock());
+    await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m2" });
+    await wait(50);
+    const whole = h.sent.find((m) => m.type === "prompt_preview").messages.map((m: any) => m.content).join("\n");
+    expect(whole).toContain("List changes as <EDITS>");
+    expect(whole).not.toContain("Send only the changes");
+  });
+
+  test("an empty box sends no request for edits, so the request for the whole passage stays", async () => {
+    const h = await armed(["x"], { ...ON, editsFormat: "" }, dock());
+    await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m2" });
+    await wait(50);
+    const whole = h.sent.find((m) => m.type === "prompt_preview").messages.map((m: any) => m.content).join("\n");
+    expect(whole).toContain("<how_to_answer>");
+    expect(whole).not.toContain("hand_in_edits");
+  });
+
+  test("a find that is in the passage twice takes the first place not already taken", async () => {
+    const msgs = dock("The rope was wet, and the rope was cold, and Pell swore at both.");
+    const one = await run([edits(edit("rope was", "line was"))], {}, msgs);
+    expect(one.body("m2")).toBe("The line was wet, and the rope was cold, and Pell swore at both.");
+    const two = await run([edits(edit("rope was", "line was"), edit("rope was", "cord was"))], {}, dock("The rope was wet, and the rope was cold, and Pell swore at both."));
+    expect(two.body("m2")).toBe("The line was wet, and the cord was cold, and Pell swore at both.");
+  });
+
+  test("a find that is not in the passage is not made, the rest are, and the Log says which", async () => {
+    const h = await run([edits(edit("gull feathers and old tar", "gull feathers and tar"), edit("the third piling", "the last piling"))]);
+    expect(h.body("m2")).toContain("gull feathers and tar.  She");
+    expect(h.body("m2")).toContain("second piling");
+    const said = made(h)[0];
+    expect(said.sent).toBe(2);
+    expect(said.made).toBe(1);
+    expect(said.failed).toEqual(['edit 2 looks for words that are not in the passage, so it was not made: "the third piling"']);
+  });
+
+  test("when none of the edits can be made, nothing is saved", async () => {
+    const h = await run([edits(edit("the third piling", "the last piling"))]);
+    expect(h.body("m2")).toBe(REPLY);
+    expect(h.skipped().some((w: string) => /the model's one edit could not be made, so nothing was changed/.test(w))).toBe(true);
+  });
+
+  test("and with Ask again when a check fails, it is asked again", async () => {
+    const h = await run([edits(edit("the third piling", "the last piling")), edits(edit("old tar", "tar"))], { retryRefine: 1 });
+    expect(h.asked.length).toBe(2);
+    expect(h.body("m2")).toContain("gull feathers and tar.  She");
+  });
+
+  test("<EDITS> with text in it and no <edit> tags is not read as no edits", async () => {
+    const h = await run(["<EDITS>\ncut old from old tar\n</EDITS>"]);
+    expect(h.body("m2")).toBe(REPLY);
+    expect(h.skipped().some((w: string) => /edits could not be read/.test(w))).toBe(true);
+  });
+
+  test("an edit that overlaps one before it is not made", async () => {
+    const h = await run([edits(edit("four, then four again", "four, then five"), edit("then four again --", "then four --"))]);
+    expect(h.body("m2")).toContain("She counted the oars twice -- four, then five -- and still felt short one.");
+    expect(made(h)[0].failed).toEqual(['edit 2 overlaps another edit, so it was not made: "then four again --"']);
+  });
+
+  test("an edit with no <put> is not made, since it could be read as a cut", async () => {
+    const h = await run([edits("<edit><find> -- and still felt short one</find></edit>", edit("old tar", "tar"))]);
+    expect(h.body("m2")).toContain("and still felt short one");
+    expect(h.body("m2")).toContain("feathers and tar.");
+    expect(made(h)[0].failed).toEqual(["edit 1 had no <put>, so it was not made"]);
+  });
+
+  test("a line break around a find or a put is layout, and is not looked for", async () => {
+    const h = await run(["<EDITS>\n<edit>\n<find>\nold tar\n</find>\n<put>\ntar\n</put>\n</edit>\n</EDITS>"]);
+    expect(h.body("m2")).toContain("gull feathers and tar.  She");
+  });
+
+  test("an answer cut off before </EDITS> is not saved", async () => {
+    const h = await run(["<EDITS>\n" + edit("old tar", "tar") + "\n<edit><find>four, then"]);
+    expect(h.body("m2")).toBe(REPLY);
+    expect(h.skipped().some((w: string) => /cut off before it finished/.test(w))).toBe(true);
+  });
+
+  test("no edits at all means the reply already read well", async () => {
+    const h = await run(["<EDITS></EDITS>"]);
+    expect(h.body("m2")).toBe(REPLY);
+    expect(h.skipped().some((w: string) => /already read well/.test(w))).toBe(true);
+  });
+
+  test("and words outside the tags are the model saying why", async () => {
+    const h = await run(["The pacing works and the dialogue sounds like her.\n<EDITS>\n</EDITS>"]);
+    expect(h.body("m2")).toBe(REPLY);
+    expect(h.skipped().some((w: string) => /handed it back unchanged and said why/.test(w))).toBe(true);
+  });
+
+  test("the scorecard in <REFINE_NOTES> stays out of the reply", async () => {
+    const h = await run(["<REFINE_NOTES>\nEchoes: 70. \"four, then four again\"\n</REFINE_NOTES>\n" + edits(edit("four, then four again", "four, twice"))]);
+    expect(h.body("m2")).toContain("She counted the oars twice -- four, twice -- and");
+    expect(h.body("m2")).not.toContain("REFINE_NOTES");
+  });
+
+  test("an answer with neither kind of tag is dropped while the prompt asks for edits", async () => {
+    const h = await run(["Pell knotted the line to the second piling."]);
+    expect(h.body("m2")).toBe(REPLY);
+    expect(h.skipped().some((w: string) => /did not put its edits between <EDITS> tags/.test(w))).toBe(true);
+  });
+
+  test("a whole rewrite between <REFINED> tags is still taken", async () => {
+    const whole = "Pell knotted the line to the second piling, the one crusted with gull feathers. She counted the oars twice, four and four, and still felt short one.\n\n\"Odile wants the skiff back by the low bell,\" she muttered.";
+    const h = await run(["<REFINED>" + whole + "</REFINED>"]);
+    expect(h.body("m2")).toBe(whole);
+  });
+
+  test("an edit can quote a stand-in for protected markup, and the markup comes back", async () => {
+    const msgs = dock('Pell tied <font color="#3a6">the green line</font> to the piling, slowly, and then slowly again.');
+    const h = await armed(["x"], ON, msgs);
+    await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m2" });
+    await wait(50);
+    const whole = h.sent.find((m) => m.type === "prompt_preview").messages.map((m: any) => m.content).join("\n");
+    const sentAs = /Pell tied ([\s\S]*?) to the piling/.exec(whole)![1];
+    expect(sentAs).toContain("[[AR");
+    const back = await run([edits(edit(sentAs + " to the piling, slowly, and then slowly again.", sentAs + " to the piling."))], {}, dock('Pell tied <font color="#3a6">the green line</font> to the piling, slowly, and then slowly again.'));
+    expect(back.body("m2")).toBe('Pell tied <font color="#3a6">the green line</font> to the piling.');
+  });
+
+  test("and an edit that drops a stand-in is refused", async () => {
+    const msgs = dock('Pell tied <font color="#3a6">the green line</font> to the piling, slowly, and then slowly again.');
+    const h = await armed(["x"], ON, msgs);
+    await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m2" });
+    await wait(50);
+    const whole = h.sent.find((m) => m.type === "prompt_preview").messages.map((m: any) => m.content).join("\n");
+    const sentAs = /Pell tied ([\s\S]*?) to the piling/.exec(whole)![1];
+    const back = await run([edits(edit("Pell tied " + sentAs, "Pell tied the line"))], {}, dock('Pell tied <font color="#3a6">the green line</font> to the piling, slowly, and then slowly again.'));
+    expect(back.body("m2")).toBe('Pell tied <font color="#3a6">the green line</font> to the piling, slowly, and then slowly again.');
+    expect(back.skipped().some((w: string) => /formatting it was told to keep/.test(w))).toBe(true);
+  });
+
+  test("a passage in quotation marks keeps them", async () => {
+    const quoted = "\"Low bell, Pell. Not the high one.\"";
+    const h = await run([edits(edit("Not the high one.", "Not high."))], {}, dock(quoted));
+    expect(h.body("m2")).toBe("\"Low bell, Pell. Not high.\"");
+  });
+
+  test("with several rewrites at once, each answer's edits are made", async () => {
+    const good = edits(edit("old tar", "tar"));
+    const h = await run(["I can't help with that.", good], { refineAtOnce: true, refineAtOnceCount: 2 }, dock(), { delays: [5, 20] });
+    expect(h.body("m2")).toContain("gull feathers and tar.  She");
+  });
+
+  test("a draft tried in the panel takes edits too", async () => {
+    const h = await armed([edits(edit("the boat leeks", "the boat leaks"))], { ...ON, userBlocks: EDITS_PROMPT });
+    await h.front({ type: "try_refine", requestId: "t", text: "i check if the boat leeks  again" });
+    await wait(50);
+    const got = h.sent.find((m) => m.type === "try_result");
+    expect(got.ok).toBe(true);
+    expect(got.after).toBe("i check if the boat leaks  again");
+    expect(made(h)[0]).toMatchObject({ sent: 1, made: 1 });
+  });
+
+  test("with the switch off, an answer made of edits is not read as edits", async () => {
+    const h = await run([edits(edit("old tar", "tar"))], { answerEdits: false });
+    expect(h.body("m2")).toBe(REPLY);
+    expect(made(h)).toEqual([]);
+  });
+});

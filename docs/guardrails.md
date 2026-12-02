@@ -125,7 +125,7 @@ What it cannot catch:
 
 **Ask again when a check fails** is 0 by default. A failed check is often a one-off, and the same request can come back fine.
 
-- Only failures that a second try could fix are retried: a refusal, a preamble, a softened rewrite, an empty answer, an answer cut off mid-write, and a broken rewrite.
+- Only failures that a second try could fix are retried: a refusal, a preamble, a softened rewrite, an empty answer, an answer cut off mid-write, a broken rewrite, and an answer made of edits where none could be read or made. See [Answering with edits](prompt.md#answering-with-edits).
 - A rewrite refused for its length is not retried, because the model meant it and would give the same answer.
 - A call that errored is not repeated. The exception is an error from the provider's filter, such as "content_filter", or Gemini's own words for a block that gives no reason, such as "returned no candidates". That is a refusal sent as an error, so it is asked again like a refusal.
 - A call you stopped is never repeated.
