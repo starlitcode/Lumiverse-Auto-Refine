@@ -12003,7 +12003,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (wornWhy) {
       const said =
         wornWhy === "off"
-          ? "The worn-out phrases are left out, because Find phrases this chat has worn out is off. It is on the Context tab."
+          ? "The worn-out phrases are left out, because Find phrases this chat has worn out is off. It is on the Guardrails tab."
           : wornWhy === "few"
             ? "The worn-out phrases are left out, because there are fewer than " + (cfg.wornLeast || 3) + " replies before this one to compare."
             : "The worn-out phrases are left out, because no phrase is in " + (cfg.wornLeast || 3) + " or more of the replies before this one yet.";
