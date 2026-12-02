@@ -31,7 +31,7 @@ These are not about quality. Without them, a refine does not work, or it saves t
 
 **4. The Protected Formatting block, if you hide markup.**
 
-- **Hide markup from the model**, on the **Checks** tab, is on by default. It swaps your formatting for tokens like `[[AR1]]` before the refine.
+- **Hide markup from the model**, on the **Guardrails** tab, is on by default. It swaps your formatting for tokens like `[[AR1]]` before the refine.
 - The **Protected Formatting** block tells the model to keep those tokens.
 - Without that block, the model may drop a token. Then the rewrite is not saved.
 

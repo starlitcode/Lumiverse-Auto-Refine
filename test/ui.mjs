@@ -815,7 +815,7 @@ const THEME_PROBE = ([rootSel, classes]) => {
 };
 
 for (const [label, viewport, touch] of [["phone", { width: 390, height: 844 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
-  for (const tab of ["Setup", "Model", "Prompt", "Context", "Checks"]) {
+  for (const tab of ["Setup", "Model", "Prompt", "Context", "Guardrails"]) {
     await inTab(browser, { css: THEME_SHEET, viewport, touch, saved: { judgeMode: "two" } }, async (page) => {
       await goTab(page, tab);
       await settle(page);
@@ -827,7 +827,7 @@ for (const [label, viewport, touch] of [["phone", { width: 390, height: 844 }, t
   }
 }
 // A theme that changes Lumiverse's input color changes every box here too.
-for (const tab of ["Setup", "Model", "Prompt", "Context", "Checks"]) {
+for (const tab of ["Setup", "Model", "Prompt", "Context", "Guardrails"]) {
   await inTab(browser, { css: ":root{--lumiverse-input-bg:rgb(12,34,56)}", saved: { judgeMode: "two" } }, async (page) => {
     await goTab(page, tab);
     await settle(page);
@@ -1022,7 +1022,7 @@ console.log("\ncolor on somebody else's theme");
   // on a theme that needs no repair proves nothing: there would be nothing left
   // behind to be wrong.
   await inTab(browser, { css: cruel, viewport: { width: 420, height: 900 }, touch: true }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await page.evaluate(() => {
       const q = document.querySelector("#drawer .arf-q");
       q.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
@@ -1323,7 +1323,7 @@ for (const [size, viewport, touch] of [["phone", { width: 360, height: 780 }, tr
           sideways: document.documentElement.scrollWidth > window.innerWidth,
         };
       }, zoom);
-      ok(size + " at " + zoom + ": the tab is called Checks", /\| Checks \|/.test(got.labels), got.labels);
+      ok(size + " at " + zoom + ": the tab is called Guardrails", /\| Guardrails \|/.test(got.labels), got.labels);
       ok(size + " at " + zoom + ": the tabs are on one row, whole and inside the strip", got.rows === 1 && got.cut === 0 && got.outside === 0 && !got.sideways, JSON.stringify(got));
     });
   }
@@ -1419,7 +1419,7 @@ console.log("\nthe tabs");
     ok("and no heavier, so the row cannot shift", strip.onWeight === strip.offWeight, JSON.stringify(strip));
 
     // One tab's worth of cards on screen at a time, which is the whole point.
-    for (const label of ["Prompt", "Context", "Model", "Checks", "Log", "Setup"]) {
+    for (const label of ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"]) {
       await goTab(page, label);
       const cards = await page.evaluate(
         () => document.querySelectorAll("#drawer .arf-body .arf-card").length,
@@ -2205,14 +2205,14 @@ console.log("\na note when it asks again");
     }, sel);
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     await inTab(browser, { viewport, touch, saved: { enabled: true } }, async (page) => {
-      await goTab(page, "Checks");
+      await goTab(page, "Guardrails");
       ok(label + ": with Ask again at 0, the switch is not shown", !(await vis(page, '#drawer [data-arf-row="askNote"]')));
     });
 
     await inTab(browser, { viewport, touch, saved: { enabled: true, retryRefine: 1 } }, async (page) => {
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e)));
-      await goTab(page, "Checks");
+      await goTab(page, "Guardrails");
       ok(label + ": with Ask again above 0, the switch is shown, and off", await vis(page, '#drawer [data-arf-row="askNote"]') &&
         !(await page.evaluate(() => document.querySelector('#drawer [data-arf-row="askNote"] input[type="checkbox"]').checked)));
       ok(label + ": its rows are not shown while it is off", !(await vis(page, '#drawer [data-arf-row="askNoteRole"]')));
@@ -2291,7 +2291,7 @@ console.log("\na note when it asks again");
 
 console.log("\nanswer with edits");
 {
-  // A switch under Reading the answer on the Checks tab, off by default. On,
+  // A switch under Reading the answer on the Guardrails tab, off by default. On,
   // the box with the request for edits shows straight under it, with its
   // built-in text and a way back to it.
   const vis = (page, sel) =>
@@ -2305,7 +2305,7 @@ console.log("\nanswer with edits");
     await inTab(browser, { viewport, touch, saved: { enabled: true } }, async (page) => {
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e)));
-      await goTab(page, "Checks");
+      await goTab(page, "Guardrails");
       ok(label + ": the switch is shown, and off", await vis(page, '#drawer [data-arf-row="answerEdits"]') &&
         !(await page.evaluate(() => document.querySelector('#drawer [data-arf-row="answerEdits"] input[type="checkbox"]').checked)));
       ok(label + ": the box for the edits is not shown while it is off", !(await vis(page, '#drawer [data-arf-row="editsFormat"]')));
@@ -2387,7 +2387,7 @@ console.log("\nanswer with edits");
       { id: "turn", name: "Passage", on: true, role: "user", text: "<passage>\n{{message}}\n</passage>" },
     ];
     await inTab(browser, { viewport, touch, saved: { enabled: true, answerEdits: true, blocks: old, userBlocks: old } }, async (page) => {
-      await goTab(page, "Checks");
+      await goTab(page, "Guardrails");
       await settle(page);
       ok(label + ": a prompt with no block for the edits gets a warning under the switch", await vis(page, '#drawer [data-arf-editsblock="missing"]'));
     });
@@ -2396,7 +2396,7 @@ console.log("\nanswer with edits");
 
 console.log("\ntrying another connection after a refusal");
 {
-  // A switch on the Checks tab, off by default. On, its connection picker
+  // A switch on the Guardrails tab, off by default. On, its connection picker
   // shows straight under it, with the same connections as Refine using.
   const vis = (page, sel) =>
     page.evaluate((sel) => {
@@ -2414,7 +2414,7 @@ console.log("\ntrying another connection after a refusal");
         ] });
       });
       await settle(page);
-      await goTab(page, "Checks");
+      await goTab(page, "Guardrails");
       ok(label + ": the switch is shown, and off", await vis(page, '#drawer [data-arf-row="backupOn"]') &&
         !(await page.evaluate(() => document.querySelector('#drawer [data-arf-row="backupOn"] input[type="checkbox"]').checked)));
       ok(label + ": its connection picker is not shown while it is off", !(await vis(page, '#drawer [data-arf-row="backupConnection"]')));
@@ -2517,7 +2517,7 @@ console.log("\nevery fixed text is a box of its own");
   });
 
   await inTab(browser, {}, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await closed(page);
     ok("the note about the stand-ins shows the built-in text", (await val(page, "protectNote")) === String(__testing.PROTECT_NOTE), await val(page, "protectNote"));
     ok("with its own button", await vis(page, '#drawer [data-arf-protectnote="builtin"]'));
@@ -2843,7 +2843,7 @@ console.log("\nwhat the second model decided");
     ok("with one model there is no card for the second model", (await card(page)) === null);
     // With one model, no model name such as Jev shows anywhere.
     const seen = [];
-    for (const t of ["Prompt", "Context", "Model", "Checks", "Log", "Setup"]) {
+    for (const t of ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"]) {
       await goTab(page, t);
       await closed(page);
       seen.push(
@@ -3470,7 +3470,7 @@ console.log("\nsettings that follow the account");
   ]) {
     await inTab(browser, saved ? { saved: saved } : {}, async (page) => {
       const orphans = [];
-      for (const t of ["Prompt", "Context", "Model", "Checks", "Log", "Setup"]) {
+      for (const t of ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"]) {
         await goTab(page, t);
         const keys = await page.evaluate(() =>
           [...document.querySelectorAll("#drawer [data-arf-row]")]
@@ -4299,7 +4299,7 @@ console.log("\nasking for a refine from the button's menu");
 console.log("\nswitches, not tick boxes");
 {
   await inTab(browser, {}, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const look = await page.evaluate(async () => {
       // Long enough for the slide and the color change to have finished. A
       // computed style read mid-transition is the value it is passing through,
@@ -4409,7 +4409,7 @@ console.log("\nthe mark on a focused box");
 console.log("\nthe checks are yours to switch off");
 {
   await inTab(browser, {}, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const on = await page.evaluate(() =>
       ["guardRefusal", "guardPreamble", "guardSoften", "retryRefine"].map(
         (k) => !!document.querySelector('#drawer [data-arf-field="' + k + '"]'),
@@ -4457,7 +4457,7 @@ console.log("\nthe checks are yours to switch off");
     browser,
     { saved: { guardRefusal: false, guardPreamble: false, guardSoften: false } },
     async (page) => {
-      await goTab(page, "Checks");
+      await goTab(page, "Guardrails");
       const said = await page.evaluate(() => document.querySelector("#drawer .arf-body").textContent);
       ok("switching every one off warns you", /can now be saved over your reply/.test(said));
     },
@@ -4979,7 +4979,7 @@ console.log("\nwhat a switch brings out moves with it, and nothing in a fold is 
       const say = label + (zoom === 1 ? "" : ", zoom " + zoom) + ": ";
       await inTab(browser, { viewport, touch, css: zoom === 1 ? "" : "html{zoom:" + zoom + "}", saved: { enabled: true } }, async (page) => {
         // The warning under Hide markup from the model.
-        await goTab(page, "Checks");
+        await goTab(page, "Guardrails");
         const warnSel = '#drawer [data-arf-hangs="protection off warning"]';
         const off = await run(page, warnSel, '#drawer [data-arf-row="protectOn"] input[type="checkbox"]', 800);
         const firstShown = off ? off.looks.findIndex((l) => l && l.h > 1) : -1;
@@ -5923,7 +5923,7 @@ console.log("\nUse the built-in list, when it is already the built-in list");
 
   // On Checks, under the switch it hangs off.
   await inTab(browser, { css: DRAWER, saved: { enabled: true, asSwipe: true } }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const out = await tryBox(page, "swipeSelector", "data-arf-resetswipe");
     ok("swipe button: pressed on the built-in list, it says so", /already the built-in list\. Nothing changed\./.test(out.already.said), JSON.stringify(out.already).slice(0, 200));
     ok("and changes nothing", out.already.value === out.before.value, JSON.stringify(out).slice(0, 300));
@@ -6732,7 +6732,7 @@ console.log("\nthe bigger editor");
 
     // A box in the panel that does light up when pointed at, so the
     // screenshots above are known to be able to show it.
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await settle(page);
     await page.evaluate(() => {
       const f = Array.from(document.querySelectorAll("#drawer .arf-field")).find((n) => n.getClientRects().length && !n.readOnly && n.type !== "search" && n.tagName !== "SELECT");
@@ -8237,7 +8237,7 @@ console.log("\nlight and dark, after every change");
     await inTab(browser, { css }, async (page) => {
       // Every tab, since a card only added to one of them is a card only one
       // theme check would ever see.
-      for (const label of ["Prompt", "Context", "Model", "Checks", "Log", "Setup"]) {
+      for (const label of ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"]) {
         await goTab(page, label);
         const m = await worstText(page);
         ok(
@@ -8262,7 +8262,7 @@ console.log("\nthe theme engine's own colors, light and dark");
     for (const pattern of ["", "diamonds", "dots"]) {
       const css = ENGINE[mode] + "body{background:var(--lumiverse-bg-deep)}#drawer{background:var(--lumiverse-bg)}";
       await inTab(browser, { css, saved: { enabled: true, panelPattern: pattern } }, async (page) => {
-        for (const label of ["Prompt", "Context", "Model", "Checks", "Log", "Setup"]) {
+        for (const label of ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"]) {
           await goTab(page, label);
           const m = await worstText(page);
           ok(mode + ", " + (pattern || "no pattern") + ": " + label + " is readable", m.ok, "worst " + m.worst.toFixed(2) + " on " + m.where);
@@ -10454,7 +10454,7 @@ console.log("\na description fades and slides in");
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     for (const reduceMotion of [false, true]) {
       await inTab(browser, { viewport, touch, saved: { enabled: true, reduceMotion } }, async (page) => {
-        await goTab(page, "Checks");
+        await goTab(page, "Guardrails");
         await settle(page);
         const q = page.locator("#drawer .arf-q").first();
         await q.scrollIntoViewIfNeeded();
@@ -10480,7 +10480,7 @@ console.log("\na description fades and slides in");
   // motion it does neither. At rest it is 6px from its row either way.
   for (const [zoom, reduceMotion] of [[1, false], [1.25, false], [0.85, false], [1, true]]) {
     await inTab(browser, { css: zoom === 1 ? "" : "body{zoom:" + zoom + "}", viewport: { width: 390, height: 900 }, touch: true, saved: { enabled: true, reduceMotion } }, async (page) => {
-      await goTab(page, "Checks");
+      await goTab(page, "Guardrails");
       await settle(page);
       const got = await page.evaluate(async () => {
         const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -10548,7 +10548,7 @@ console.log("\nteardown");
   // the only thing that can take them away, and an update in the extensions
   // panel is a teardown and a fresh setup in place.
   await inTab(browser, { viewport: { width: 420, height: 900 }, touch: true }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const left = await page.evaluate(async () => {
       const frame = () =>
         new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -10784,7 +10784,7 @@ console.log("\ndescriptions behind a ?");
   // A description under every row makes each one two rows tall whether or not
   // you need the second, and scrolling past the ones you know is the whole cost
   // of finding the one you do not.
-  const TABS = ["Prompt", "Context", "Model", "Checks", "Log", "Setup"];
+  const TABS = ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"];
 
   await inTab(browser, {}, async (page) => {
     let hints = 0;
@@ -10923,7 +10923,7 @@ console.log("\ndescriptions behind a ?");
   }
 
   await inTab(browser, { viewport: { width: 420, height: 900 }, touch: true }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const r = await page.evaluate(async () => {
       const frame = () =>
         new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -10993,7 +10993,7 @@ console.log("\ndescriptions behind a ?");
   // so dismissing one by tapping the panel also flipped whichever tick it
   // landed on.
   await inTab(browser, { viewport: { width: 420, height: 900 }, touch: true }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const r = await page.evaluate(async () => {
       const frame = () =>
         new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -11038,7 +11038,7 @@ console.log("\ndescriptions behind a ?");
     // list it collected first ends up measuring rows that have been thrown away.
     let rows = 0;
     const wrong = [];
-    for (const t of ["Prompt", "Context", "Model", "Checks", "Log", "Setup"]) {
+    for (const t of ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"]) {
       await goTab(page, t);
       const r = await page.evaluate(() => {
         const out = { n: 0, wrong: [] };
@@ -11069,7 +11069,7 @@ console.log("\ndescriptions behind a ?");
   // And the two presses, on one row at a time, looked up again after each one
   // since the press rebuilds the panel underneath it.
   await inTab(browser, { viewport: { width: 420, height: 900 }, touch: true }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const keys = await page.evaluate(() =>
       [...document.querySelectorAll("#drawer [data-arf-row]")]
         .filter((r) => r.querySelector(".arf-q") && r.querySelector('input[type="checkbox"]') && !r.hidden)
@@ -11127,7 +11127,7 @@ console.log("\ndescriptions behind a ?");
   // is what a drag or a scroll is. The guard must not still be sitting there
   // waiting to eat the next real press.
   await inTab(browser, { viewport: { width: 420, height: 900 }, touch: true }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const r = await page.evaluate(async () => {
       const frame = () =>
         new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -11167,17 +11167,19 @@ console.log("\ndescriptions behind a ?");
       };
       const wait = () =>
         new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      say("three in five");
+      say("gets five times as long");
       await wait();
       const body = document.getElementById("drawer").textContent || "";
       const none = /nothing matched/i.test(body);
-      const rows = document.querySelectorAll("#drawer [data-arf-row]").length;
+      const shown = Array.from(document.querySelectorAll("#drawer [data-arf-row]")).filter((r) => !r.closest("[hidden]") && r.getBoundingClientRect().height > 0);
+      const rows = shown.length;
+      window.__rowsShown = shown.map((r) => r.getAttribute("data-arf-row")).slice(0, 30);
       say("");
       await wait();
-      return { none: none, rows: rows };
+      return { none: none, rows: rows, which: window.__rowsShown };
     });
-    ok("a setting is still findable by its description", !hit.none, hit);
-    ok("and the search narrows to it rather than showing everything", hit.rows > 0 && hit.rows < 20, hit);
+    ok("a setting is still findable by its description", !hit.none, JSON.stringify(hit));
+    ok("and the search narrows to it rather than showing everything", hit.rows > 0 && hit.rows < 20, JSON.stringify(hit));
   });
 }
 
@@ -11682,7 +11684,7 @@ console.log("\na built-in prompt cannot be typed into");
   // A box for a list saves a list. It used to save the text of the box, which
   // the backend read as no list at all, so passes typed here never ran.
   await inTab(browser, { saved: { passMode: "many" } }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const sent = await page.evaluate(async () => {
       const area = document.querySelector('#drawer textarea[data-arf-field="passNames"]');
       area.value = "A judge\n\n  A judge that thinks  ";
@@ -11722,7 +11724,7 @@ console.log("\na built-in prompt cannot be typed into");
         }],
       },
       async (page) => {
-        await goTab(page, "Checks");
+        await goTab(page, "Guardrails");
         const out = await page.evaluate(async () => {
           const passesNow = () => {
             const last = window.__sent.filter((m) => m.type === "set_settings").pop();
@@ -11773,7 +11775,7 @@ console.log("\na built-in prompt cannot be typed into");
         presets: seven.map((n) => mine(n, "Tidy this.\n{{message}}")).concat([mine("Bare", "Tidy this.")]),
       },
       async (page) => {
-        await goTab(page, "Checks");
+        await goTab(page, "Guardrails");
         const out = await page.evaluate(async () => {
           const note = () => document.querySelector('#drawer [data-arf-passnote="passNames"]');
           const shown = (n) => !!n && n.style.display !== "none" && n.getBoundingClientRect().height > 0;
@@ -11827,7 +11829,7 @@ console.log("\na built-in prompt cannot be typed into");
         }],
       },
       async (page) => {
-        await goTab(page, "Checks");
+        await goTab(page, "Guardrails");
         const out = await page.evaluate(async () => {
           const area = document.querySelector('#drawer textarea[data-arf-field="passNamesYours"]');
           const note = document.querySelector('#drawer [data-arf-passnote="passNamesYours"]');
@@ -11871,7 +11873,7 @@ console.log("\na built-in prompt cannot be typed into");
   }
 
   await inTab(browser, { saved: { passMode: "many", passNames: "A judge\nMine" } }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const shown = await page.evaluate(() => document.querySelector('#drawer textarea[data-arf-field="passNames"]').value);
     ok("passes already saved as text are read back as a list", shown === "A judge\nMine", JSON.stringify(shown));
   });
@@ -11885,7 +11887,7 @@ console.log("\na built-in prompt cannot be typed into");
       await goTab(page, "Prompt");
       const pick = await page.evaluate(() => document.querySelector('#drawer [data-arf-field="presetPick"]').value);
       ok("a pick saved under an old built-in name follows the rename", pick === "A judge", JSON.stringify(pick));
-      await goTab(page, "Checks");
+      await goTab(page, "Guardrails");
       const passes = await page.evaluate(() => document.querySelector('#drawer textarea[data-arf-field="passNames"]').value);
       ok("and so does a pass named after one, leaving your own names alone",
         passes === "A judge\nMine", JSON.stringify(passes));
@@ -12290,7 +12292,7 @@ console.log("\npick it for me in the drawer");
   // that is not English.
   await inTab(browser, { viewport: { width: 1280, height: 800 }, saved: { asSwipe: true } }, async (page, errors) => {
     // The swipe switch and the box under it are on Checks.
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await page.evaluate(() => {
       const box = document.createElement("div");
       box.setAttribute("data-component", "SwipeControls");
@@ -12725,7 +12727,7 @@ console.log("\nno switch rebuilds the panel to show its children");
   // Every row is built either way and hidden, so flipping any switch can only
   // change how many rows are showing, never how many exist. That is what this
   // measures, across every switch on every tab.
-  const TABS = ["Prompt", "Context", "Model", "Checks", "Log", "Setup"];
+  const TABS = ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"];
   await inTab(browser, {}, async (page) => {
     const bad = [];
     let flipped = 0;
@@ -13766,7 +13768,7 @@ console.log("\nswitching on a setting with nowhere to put its answer");
     { id: "turn", name: "The turn", on: true, role: "user", text: "<turn_to_refine>\n{{message}}\n</turn_to_refine>" },
   ];
   await inTab(browser, { saved: { blocks: noWorn, wornOn: false } }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const said = await page.evaluate(async () => {
       const box = document.querySelector('#drawer [data-arf-field="wornOn"]');
       if (!box) return { noRow: true };
@@ -13775,7 +13777,7 @@ console.log("\nswitching on a setting with nowhere to put its answer");
       await new Promise((r) => setTimeout(r, 320));
       return { text: (window.__toasts || []).join(" | ") };
     });
-    ok("the row is on the Checks tab", !said.noRow, JSON.stringify(said));
+    ok("the row is on the Guardrails tab", !said.noRow, JSON.stringify(said));
     ok("and switching it on says there is nowhere to put them",
       !said.noRow && /nowhere to put the worn phrases/i.test(said.text), (said.text || "").slice(-220));
   });
@@ -13787,7 +13789,7 @@ console.log("\nswitching on a setting with nowhere to put its answer");
     { id: "turn", name: "The turn", on: true, role: "user", text: "<turn_to_refine>\n{{message}}\n</turn_to_refine>" },
   ];
   await inTab(browser, { saved: { blocks: withWorn, wornOn: false } }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const quiet = await page.evaluate(async () => {
       const box = document.querySelector('#drawer [data-arf-field="wornOn"]');
       window.__toasts = [];
@@ -14415,7 +14417,7 @@ console.log("\nthe rows that only appear when switched on, at both sizes");
     ["a desktop", { width: 1440, height: 900 }, false],
   ]) {
     await inTab(browser, { saved: ON, viewport, touch }, async (page) => {
-      await goTab(page, "Checks");
+      await goTab(page, "Guardrails");
       const out = await page.evaluate(() => {
         const drawer = document.getElementById("drawer");
         const rows = ["passMode", "passNames", "passNamesYours", "passOwnModel", "wornOn", "wornBack", "wornLeast", "wornFine"];
@@ -14842,7 +14844,7 @@ for (const [label, viewport, touch] of [
     await page.waitForTimeout(400);
     const read = () =>
       page.evaluate(() => {
-        const tab = [...document.querySelectorAll("button")].find((b) => /^checks$/i.test((b.textContent || "").trim()));
+        const tab = [...document.querySelectorAll("button")].find((b) => /^guardrails$/i.test((b.textContent || "").trim()));
         if (tab) tab.click();
         const shows = (el) => !!el && !!el.offsetParent;
         const sw = document.querySelector('[data-arf-field="asSwipe"]');
@@ -15178,7 +15180,7 @@ console.log("\nonly the switch flips the switch");
 // name the control for a screen reader; they just do not answer a press.
 await inTab(browser, { saved: { enabled: true } }, async (page) => {
   await page.evaluate(() => (window.__handlers["CHAT_CHANGED"] || []).forEach((f) => f({ chatId: "c1" })));
-  await goTab(page, "Checks");
+  await goTab(page, "Guardrails");
   const out = await page.evaluate(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const box = document.querySelector('#drawer [data-arf-field="asSwipe"]');
@@ -15865,7 +15867,7 @@ for (const size of [
   { name: "laptop", viewport: { width: 1280, height: 860 }, touch: false },
 ]) {
   const errors = await inTab(browser, { viewport: size.viewport, touch: size.touch }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await settle(page);
     const look = () =>
       page.evaluate(() => {
@@ -15888,7 +15890,7 @@ for (const size of [
         };
       });
     const before = await look();
-    ok(size.name + ": Refine the greeting is on the Checks tab, and off", before.has && !before.on, JSON.stringify(before));
+    ok(size.name + ": Refine the greeting is on the Guardrails tab, and off", before.has && !before.on, JSON.stringify(before));
     ok(size.name + ": with no warning while it is off", !before.shown, JSON.stringify(before));
     // The warning opens the way every row under a switch does: its space opens
     // over several frames while it fades and slides in.
@@ -15962,7 +15964,7 @@ console.log("\nthe list comes back after a reload");
       const forgot = await page.evaluate(() => window.__sent.filter((m) => m.type === "forget_undo").pop());
       ok(label + ": Dismiss tells the backend, so it does not come back", !!forgot && forgot.items.length === 1 && forgot.items[0].messageId === "m4", JSON.stringify(forgot));
 
-      await goTab(page, "Checks");
+      await goTab(page, "Guardrails");
       await settle(page);
       const row = await page.evaluate(() => {
         const r = document.querySelector('#drawer [data-arf-row="keepPutBack"]');
@@ -16381,7 +16383,7 @@ console.log("\nevery tab on a phone and under a mouse");
   const SAVED = { inputRefine: true, judgeMode: "two", refineAtOnce: true, widgetOn: true };
   await inTab(browser, { viewport: { width: 375, height: 812 }, touch: true, saved: SAVED }, async (page) => {
     await page.evaluate(() => (window.__handlers.CHAT_CHANGED || []).forEach((f) => f({ chatId: "c1" })));
-    for (const tab of ["Prompt", "Context", "Model", "Checks", "Log", "Setup"]) {
+    for (const tab of ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"]) {
       await goTab(page, tab);
       await page.waitForTimeout(200);
       const got = await page.evaluate(() => {
@@ -16403,7 +16405,7 @@ console.log("\nevery tab on a phone and under a mouse");
     }
   });
   await inTab(browser, { viewport: { width: 1280, height: 900 }, saved: SAVED }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     const look = (sel) => page.evaluate((sel) => { const n = document.querySelector(sel); const cs = getComputedStyle(n); return [cs.backgroundColor, cs.borderColor, cs.boxShadow, cs.filter].join("|"); }, sel);
     // The first list on the tab that is drawn. A list under a switch that is
     // off is on the card and hidden, and a pointer cannot reach it.
@@ -16676,7 +16678,7 @@ console.log("\nhow many at once shows under its switch");
   // screen straight under it, not in a fold somewhere else on the card.
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     await inTab(browser, { viewport, touch, saved: { enabled: true } }, async (page) => {
-      await goTab(page, "Checks");
+      await goTab(page, "Guardrails");
       const shown = () =>
         page.evaluate(() => {
           const row = document.querySelector('#drawer [data-arf-row="refineAtOnceCount"]');
@@ -17144,13 +17146,13 @@ console.log("\nfolds in a preset of yours after Lumiverse is opened again");
   }
 }
 
-// Word swaps: the switch on the Checks tab, the swaps under it, and what the
+// Word swaps: the switch on the Guardrails tab, the swaps under it, and what the
 // panel says when a reply had its words swapped.
 console.log("\na long list of word swaps folds, and can be searched");
 for (const [label, viewport, touch] of [["phone", { width: 390, height: 860 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
   const many = ["jolt", "gaze", "orbs", "smirk", "Elara", "ministrations", "padded"].map((w, i) => ({ find: w, put: i === 5 ? "" : "word" + i, same: true }));
   await inTab(browser, { viewport, touch, saved: { enabled: true, swapOn: true, swaps: many } }, async (page, errors) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await settle(page);
     const first = await page.evaluate(() => {
       const rows = Array.from(document.querySelectorAll("#drawer [data-arf-swap]"));
@@ -17191,14 +17193,14 @@ for (const [label, viewport, touch] of [["phone", { width: 390, height: 860 }, t
     ok(label + ": no page errors", !errors.length, errors.join(" | "));
   });
   await inTab(browser, { viewport, touch, saved: { enabled: true, swapOn: true, swaps: many.slice(0, 3) } }, async (page) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await settle(page);
     const short = await page.evaluate(() => !!document.querySelector("#drawer [data-arf-swap-search]"));
     ok(label + ": a short list has no search box", !short);
   });
 }
 
-console.log("\nword swaps on the Checks tab");
+console.log("\nword swaps on the Guardrails tab");
 for (const [label, viewport, touch, zoom] of [
   ["phone", { width: 390, height: 860 }, true, 1],
   ["laptop", { width: 1280, height: 900 }, false, 1],
@@ -17206,7 +17208,7 @@ for (const [label, viewport, touch, zoom] of [
   ["laptop, zoom 0.85", { width: 1280, height: 900 }, false, 0.85],
 ]) {
   await inTab(browser, { viewport, touch, css: zoom === 1 ? "" : "html{zoom:" + zoom + "}", saved: { enabled: true } }, async (page, errors) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await settle(page);
     const shows = () =>
       page.evaluate(() => {
@@ -17214,7 +17216,7 @@ for (const [label, viewport, touch, zoom] of [
         return { has: !!under, open: !!under && !under.hidden && !!under.getClientRects().length };
       });
     const before = await shows();
-    ok(label + ": the Word swaps card is on the Checks tab", before.has && (await onScreen(page, "swapOn")), JSON.stringify(before));
+    ok(label + ": the Word swaps card is on the Guardrails tab", before.has && (await onScreen(page, "swapOn")), JSON.stringify(before));
     ok(label + ": the swaps are hidden while the switch is off", !before.open, JSON.stringify(before));
     // The switch, then its space opening over several frames.
     const heights = await page.evaluate(async () => {
@@ -17421,7 +17423,7 @@ for (const [label, viewport, touch, zoom] of [
     await page.evaluate(() => { const c = document.querySelector(".arf-pop [data-arf-pop-close], .arf-pop .arf-x"); if (c) c.click(); });
     await page.waitForTimeout(400);
     // Ask before swapping: under the switch, and the swaps wait as a question.
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await settle(page);
     ok(label + ": Ask before swapping shows under the switch while it is on", await onScreen(page, "swapAsk"), "");
     await page.evaluate(() => document.querySelector('#drawer [data-arf-field="swapAsk"]').click());
@@ -17500,7 +17502,7 @@ for (const [label, viewport, touch, zoom] of [
 // make the "?" find the outer row, and the description would open above that
 // whole block, far from the button. So every "?" on every tab finds a row
 // that holds no other "?".
-console.log("\nCut filler on the Checks tab");
+console.log("\nCut filler on the Guardrails tab");
 for (const [label, viewport, touch, zoom] of [
   ["phone", { width: 390, height: 860 }, true, 1],
   ["laptop", { width: 1280, height: 900 }, false, 1],
@@ -17508,7 +17510,7 @@ for (const [label, viewport, touch, zoom] of [
   ["laptop, zoom 0.85", { width: 1280, height: 900 }, false, 0.85],
 ]) {
   await inTab(browser, { viewport, touch, css: zoom === 1 ? "" : "html{zoom:" + zoom + "}", saved: { enabled: true } }, async (page, errors) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await settle(page);
     const rows = ["judgeConnection", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndCheck"];
     const seen = async () => {
@@ -17516,7 +17518,7 @@ for (const [label, viewport, touch, zoom] of [
       for (const k of rows) out[k] = await onScreen(page, k);
       return out;
     };
-    ok(label + ": the Cut filler card is on the Checks tab, with its switch", !!(await page.$("#drawer [data-arf-filler]")) && (await onScreen(page, "fillerOn")));
+    ok(label + ": the Cut filler card is on the Guardrails tab, with its switch", !!(await page.$("#drawer [data-arf-filler]")) && (await onScreen(page, "fillerOn")));
     const off = await seen();
     ok(label + ": its settings are hidden while the switch is off", Object.values(off).every((v) => !v), JSON.stringify(off));
     // The switch opens them over several frames.
@@ -17626,7 +17628,7 @@ for (const [label, viewport, touch, zoom] of [
 console.log("\nCut filler says when its Decision connection cannot be asked");
 for (const [label, viewport, touch] of [["phone", { width: 390, height: 860 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
   await inTab(browser, { viewport, touch, saved: { enabled: true, fillerOn: true, judgeConnection: "dc-9" } }, async (page, errors) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await settle(page);
     // The account's Decision connections, as the backend lists them. Made up,
     // and without the one picked.
@@ -17695,7 +17697,7 @@ await inTab(browser, { saved: { enabled: true } }, async (page, errors) => {
   const told = await page.evaluate(() => (window.__toasts || []).slice());
   ok("a failed read says so once, in plain words",
     told.filter((t) => t === "Your settings could not be read from your account. They are kept in this browser only for now.").length === 1, JSON.stringify(told));
-  await goTab(page, "Checks");
+  await goTab(page, "Guardrails");
   await flip();
   const held = await lastSave();
   ok("a change is kept in this browser and not written to the account", !!held && held.keep === true, JSON.stringify(held));
@@ -17960,7 +17962,7 @@ console.log("\nanything taken off the panel leaves smoothly");
 console.log("\na delete is asked as danger");
 for (const [label, viewport] of [["a short page, in Lumiverse's dialog", { width: 1280, height: 3000 }], ["a page that scrolls, on the button", { width: 390, height: 700 }]]) {
   await inTab(browser, { viewport, saved: { enabled: true, swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }] } }, async (page, errors) => {
-    await goTab(page, "Checks");
+    await goTab(page, "Guardrails");
     await settle(page);
     const out = await page.evaluate(async () => {
       window.__confirms = [];

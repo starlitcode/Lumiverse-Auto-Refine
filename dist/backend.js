@@ -5780,7 +5780,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     run.messageId = String(m.id);
     run.mine = m.role === 'user';
     if (greetingId.has(m.id))
-        return { ok: false, why: 'the greeting is written by a person, so it is not refined. To refine it, turn on Refine the greeting on the Checks tab' };
+        return { ok: false, why: 'the greeting is written by a person, so it is not refined. To refine it, turn on Refine the greeting on the Guardrails tab' };
     if (m.role !== 'assistant' && m.role !== 'user')
         return { ok: false, why: 'only replies and your own messages can be refined' };
     // Never on the automatic pass. That pass fires off a reply arriving, and
@@ -6579,7 +6579,7 @@ async function snipMessage(chatId, messageId, picked, ahead, userId) {
     // not something anybody could predict. Lumiverse's own edit is still there
     // for a greeting somebody does want to change.
     if (greetingId.has(m.id))
-        return { ok: false, why: 'the greeting is written by a person, so it is not edited from here. To allow it, turn on Refine the greeting on the Checks tab' };
+        return { ok: false, why: 'the greeting is written by a person, so it is not edited from here. To allow it, turn on Refine the greeting on the Guardrails tab' };
     if (m.role !== 'assistant' && m.role !== 'user')
         return { ok: false, why: 'only replies and your own messages can be edited from here' };
     const ordinal = ordinalOf(ahead, picked);

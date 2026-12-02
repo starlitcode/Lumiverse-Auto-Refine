@@ -10,11 +10,11 @@
 - **Leave dialogue alone** keeps a swap away from words inside quotation marks.
 - **Most of a reply a cut may take out** stops sentence cuts from taking out too much. A reply is never emptied.
 - **Ask before swapping**, off by default, holds a reply's swaps until you say yes.
-- They are off by default. Turn them on in the **Word swaps** card on the **Checks** tab.
+- They are off by default. Turn them on in the **Word swaps** card on the **Guardrails** tab.
 
 ## Steps
 
-1. Open the **Checks** tab and find the **Word swaps** card.
+1. Open the **Guardrails** tab and find the **Word swaps** card.
 2. Switch on **Swap words in each reply**.
 3. Press **Add a swap**.
 4. Under **Find**, type a word or a phrase. Put several on their own lines to swap them all with the same choices.

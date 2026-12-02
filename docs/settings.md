@@ -65,9 +65,9 @@ Below them:
   - Every before and after shows the words as they read in the chat. Markup tags, such as a color tag, are left out of it. **Read it in full** shows the text exactly as written.
   - The thinking at the start of a reply is left out of every before and after, and out of the short preview of an older refine, since it was not sent to the model and did not change. A line above the marked text says so. **Read it in full** shows it.
   - The list comes back after a reload, or when you leave the app and come back. Your server holds it in memory.
-  - An update or a restart of Lumiverse clears it, unless **Keep them through an update** is on, on the Checks tab.
+  - An update or a restart of Lumiverse clears it, unless **Keep them through an update** is on, on the Guardrails tab.
   - The refined replies stay in your chat either way.
-  - To always keep a way back to the original, turn on **Add the refine as a swipe instead of writing over the reply** on the Checks tab.
+  - To always keep a way back to the original, turn on **Add the refine as a swipe instead of writing over the reply** on the Guardrails tab.
   - The newest is open.
   - The others are in one fold, **Older refines**. Each is named by its time and its first words.
   - When a sixth refine comes in, the oldest one goes.
@@ -481,7 +481,7 @@ While the floating button is on screen, its menu holds these extra actions. With
   - Context
   - Model and thinking
   - Samplers
-  - Checks and protection
+  - Guardrails and protection
   - Alerts and sound
   - Buttons and the widget
   - Where the input box is
