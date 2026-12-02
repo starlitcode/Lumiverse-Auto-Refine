@@ -131,12 +131,25 @@ function replacing(chatId: any, messageId: any): boolean {
 // closed mid-retry does not hold the chat for good. Several tries at once can
 // run for minutes with no reply starting in the chat, so the hold is long.
 const retrying = new Map<string, number>();
+// Chats in retrying where Auto Retry is going to continue the reply, which it
+// can do for a reply that was cut off, rather than write it again. The reply
+// is left alone the same way. Only the words that say why are different.
+const continuing = new Set<string>();
 const RETRY_HOLD_MS = 10 * 60 * 1000;
+// What Auto Retry is going to do to this chat's reply, for the reasons below.
+function retryWord(chatId: any): 'continue' | 'retry' {
+  return continuing.has(String(chatId)) ? 'continue' : 'retry';
+}
+// The reason a reply was left for Auto Retry.
+function whyLeftForRetry(chatId: any): string {
+  return 'Auto Retry is going to ' + retryWord(chatId) + ' this reply, so it was left';
+}
 function retryPending(chatId: any): boolean {
   const at = retrying.get(String(chatId));
   if (at == null) return false;
   if (Date.now() - at < RETRY_HOLD_MS) return true;
   retrying.delete(String(chatId));
+  continuing.delete(String(chatId));
   return false;
 }
 // Chats where Auto Retry is judging the reply being written, and when it said
@@ -5898,7 +5911,7 @@ async function refineRun(
   if (!byHand && replacing(chatId, m.id))
     return { ok: false, stood: true, why: 'this reply is being written again, so it was left' };
   if (!byHand && retryPending(chatId))
-    return { ok: false, stood: true, why: 'Auto Retry is going to retry this reply, so it was left' };
+    return { ok: false, stood: true, why: whyLeftForRetry(chatId) };
 
   let verdict: Verdict = { ok: false, text: '', why: 'nothing was tried' };
   let notes = '';
@@ -5964,7 +5977,7 @@ async function refineRun(
     // a swipe during the second of six passes buys four more calls that were
     // never going to be saved.
     if (step + 1 < chain.length && (replacing(chatId, m.id) || (!byHand && retryPending(chatId)))) {
-      say('info', 'the reply started again, or Auto Retry set a retry of it, so the chain stopped after pass ' + (step + 1));
+      say('info', 'the reply started again, or Auto Retry is going to ' + retryWord(chatId) + ' it, so the chain stopped after pass ' + (step + 1));
       return {
         ok: false,
         out: {
@@ -5972,7 +5985,9 @@ async function refineRun(
           stood: true,
           notes: notes,
           why:
-            'the reply started again while the rewrite was being written, or Auto Retry set a retry of it, so the chain stopped after pass ' +
+            'the reply started again while the rewrite was being written, or Auto Retry is going to ' +
+            retryWord(chatId) +
+            ' it, so the chain stopped after pass ' +
             (step + 1) +
             ' of ' +
             chain.length,
@@ -6283,7 +6298,7 @@ async function refineRun(
       ok: false,
       stood: true,
       notes: notes,
-      why: 'Auto Retry set a retry of this reply while the rewrite was being written, so it was not saved',
+      why: 'Auto Retry decided to ' + retryWord(chatId) + ' this reply while the rewrite was being written, so it was not saved',
     };
 
   const back = unshield(verdict.text, armed.parts);
@@ -8463,7 +8478,7 @@ async function autoPass(p: any, who: any): Promise<void> {
     say('info', 'Auto Retry said it was judging this reply and gave no verdict in time, so the ' + (swapsOnly ? 'word swaps and Cut filler go' : 'refine goes') + ' ahead');
   if (retryPending(p.chatId)) {
     leave();
-    return stand('Auto Retry is going to retry this reply, so it was left', messageId);
+    return stand(whyLeftForRetry(p.chatId), messageId);
   }
   if (swapsOnly) {
     if ((stoppedAt.get(String(p.chatId)) || 0) >= startedAt) return stand(WHY_STOPPED, messageId);
@@ -8532,6 +8547,7 @@ try {
         // A reply started, so any retry Auto Retry had set is under way or
         // called off.
         retrying.delete(String(p.chatId));
+        continuing.delete(String(p.chatId));
         // The reply left for the retry is forgotten when this start writes it
         // again. A new reply after it, such as the next member's in a group
         // chat, leaves it, so it is still refined when Auto Retry says the
@@ -8746,6 +8762,10 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
     if (payload.type === 'retry_pending') {
       if (payload.chatId) {
         retrying.set(String(payload.chatId), Date.now());
+        // Auto Retry 5.30.0 and later says when it is going to continue the
+        // reply rather than write it again.
+        if (payload.continue === true) continuing.add(String(payload.chatId));
+        else continuing.delete(String(payload.chatId));
         heardVerdict(payload.chatId);
       }
       return;
@@ -8769,6 +8789,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
       if (!payload.chatId) return;
       const chatId = String(payload.chatId);
       retrying.delete(chatId);
+      continuing.delete(chatId);
       const left = leftForRetry.get(chatId);
       leftForRetry.delete(chatId);
       if (!left) return;
@@ -8779,6 +8800,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
     if (payload.type === 'reroll_added') {
       if (!payload.chatId || !payload.messageId) return;
       retrying.delete(String(payload.chatId));
+      continuing.delete(String(payload.chatId));
       leftForRetry.delete(String(payload.chatId));
       await autoPass(
         {
