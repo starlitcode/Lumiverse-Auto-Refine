@@ -10281,3 +10281,137 @@ describe("an account copy that could not be read", () => {
     expect(h.body("m2")).toBe("Maeve laughed.");
   });
 });
+
+// An instruction typed in the panel for one refine started by hand. It reaches
+// the model only through {{instruction}}, in a block that is left out when
+// nothing was typed.
+describe("an instruction for one refine", () => {
+  const said = (h: any, at = 0) => (h.asked[at].messages || []).map((m: any) => m.content).join("\n\n");
+  const answer = ["<REFINED>She stepped through. The cold found her at once.</REFINED>"];
+
+  test("the built-in prompt sends it in its own block, under the passage", async () => {
+    const h = await armed(answer, { blocks: DEFAULT_BLOCKS });
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", instruction: "  make it colder  " });
+    await wait(80);
+    const text = said(h);
+    expect(text).toContain("<this_time>");
+    expect(text).toContain("\nmake it colder\n</this_time>");
+    expect(text.indexOf("<passage>")).toBeLessThan(text.indexOf("<this_time>"));
+    expect(text.indexOf("<this_time>")).toBeLessThan(text.indexOf("<hand_it_in>"));
+    const told = h.sent.find((m: any) => m.type === "instruction_sent");
+    expect(told && told.chars).toBe("make it colder".length);
+    const done = h.sent.find((m: any) => m.type === "refine_result" && m.requestId === "r");
+    expect(done.ok).toBe(true);
+  });
+
+  test("with nothing typed, the block is left out, words and all", async () => {
+    const h = await armed(answer, { blocks: DEFAULT_BLOCKS });
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", instruction: "   " });
+    await wait(80);
+    expect(said(h)).not.toContain("<this_time>");
+    expect(said(h)).not.toContain("only on this pass");
+    expect(h.sent.some((m: any) => m.type === "instruction_sent")).toBe(false);
+  });
+
+  test("the automatic pass never sends one", async () => {
+    const h = await armed(answer, { blocks: DEFAULT_BLOCKS });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(80);
+    expect(said(h)).not.toContain("<this_time>");
+  });
+
+  test("a refine of a selection sends it too", async () => {
+    const h = await armed(["<REFINED>the cold found her</REFINED>"], { blocks: DEFAULT_BLOCKS });
+    await h.front({
+      type: "refine_selection",
+      requestId: "s",
+      chatId: "c1",
+      messageId: "m2",
+      picked: "the cold just hit her",
+      ahead: "She stepped through and, suddenly, ",
+      instruction: "fewer words",
+    });
+    await wait(80);
+    expect(said(h)).toContain("\nfewer words\n</this_time>");
+  });
+
+  test("a prompt with no block for it refuses the refine before anything is sent", async () => {
+    const h = await armed(answer);
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", instruction: "shorter" });
+    await wait(80);
+    expect(h.asked.length).toBe(0);
+    const done = h.sent.find((m: any) => m.type === "refine_result" && m.requestId === "r");
+    expect(done.ok).toBe(false);
+    expect(done.why).toContain("{{instruction}}");
+    expect(h.body("m2")).toBe("She stepped through and, suddenly, the cold just hit her.");
+  });
+
+  test("a reply that holds its refine is refined again when an instruction comes with it", async () => {
+    const h = await armed(
+      ["<REFINED>She stepped through and the cold hit her.</REFINED>", "<REFINED>She stepped through. Cold.</REFINED>"],
+      { blocks: DEFAULT_BLOCKS },
+    );
+    await h.front({ type: "refine_now", requestId: "r1", chatId: "c1", messageId: "m2" });
+    await wait(80);
+    await h.front({ type: "refine_now", requestId: "r2", chatId: "c1", messageId: "m2" });
+    await wait(80);
+    expect(h.asked.length).toBe(1);
+    await h.front({ type: "refine_now", requestId: "r3", chatId: "c1", messageId: "m2", instruction: "shorter" });
+    await wait(80);
+    expect(h.asked.length).toBe(2);
+    expect(h.body("m2")).toBe("She stepped through. Cold.");
+  });
+
+  test("a refine held for a yes says so, so the panel can empty the box", async () => {
+    const h = await armed(answer, { blocks: DEFAULT_BLOCKS, confirmBeforeSave: true });
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", instruction: "colder" });
+    await wait(80);
+    const done = h.sent.find((m: any) => m.type === "refine_result" && m.requestId === "r");
+    expect(done.waiting).toBe(true);
+  });
+
+  test("the draft in the input box takes one too", async () => {
+    const mine = [
+      { id: "turn", name: "Passage", on: true, role: "user", text: "<passage>\n{{message}}\n</passage>" },
+      { id: "instruction", name: "This Time", on: true, role: "user", text: "<this_time>\n{{instruction}}\n</this_time>" },
+    ];
+    const h = await armed(["<REFINED>I wait by the gate.</REFINED>"], { userBlocks: mine });
+    await h.front({ type: "try_refine", requestId: "t", text: "i wait by teh gate", instruction: "first person, past tense" });
+    await wait(80);
+    expect(said(h)).toContain("<this_time>\nfirst person, past tense\n</this_time>");
+    expect(h.sent.find((m: any) => m.type === "try_result").ok).toBe(true);
+  });
+
+  test("an instruction longer than the box allows is cut to 2000 characters", async () => {
+    const h = await armed(answer, { blocks: DEFAULT_BLOCKS });
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", instruction: "x".repeat(5000) });
+    await wait(80);
+    const body = /<this_time>[\s\S]*?\n\n(x+)\n<\/this_time>/.exec(said(h));
+    expect(body && body[1].length).toBe(2000);
+  });
+
+  // The example in docs/prompt.md, under An instruction for one refine.
+  test("the example in the docs", async () => {
+    const h = await armed(["<REFINED>Ives held her gaze for a long time. \"Go well, and come back.\"</REFINED>"], { blocks: DEFAULT_BLOCKS }, [
+      { id: "m0", role: "assistant", content: "The dock was empty but for the two of them." },
+      { id: "m1", role: "user", content: "i say goodbye" },
+      { id: "m2", role: "assistant", content: "Ives held her gaze for a long time. \"Go well,\" he said at last. \"And come back.\"" },
+    ]);
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", instruction: "make his goodbye one line" });
+    await wait(80);
+    expect(said(h)).toMatch(/<this_time>[\s\S]*\n\nmake his goodbye one line\n<\/this_time>/);
+    expect(h.sent.find((m: any) => m.type === "instruction_sent").chars).toBe(25);
+    expect(h.sent.find((m: any) => m.type === "refine_result" && m.requestId === "r").ok).toBe(true);
+    await h.front({ type: "refine_now", requestId: "r2", chatId: "c1", messageId: "m1", mine: true });
+    await wait(80);
+    expect(said(h, 1)).not.toContain("<this_time>");
+  });
+
+  test("See what gets sent shows it", async () => {
+    const h = await armed(answer, { blocks: DEFAULT_BLOCKS });
+    await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m2", instruction: "colder" });
+    await wait(80);
+    const got = h.sent.find((m: any) => m.type === "prompt_preview" && m.requestId === "p");
+    expect(JSON.stringify(got)).toContain("colder\\n</this_time>");
+  });
+});

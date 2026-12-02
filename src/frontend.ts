@@ -975,6 +975,14 @@ const MACROS: Array<{ tag: string; what: string; ours: boolean }> = [
     ours: true,
   },
   {
+    tag: "{{instruction}}",
+    what:
+      "What you typed in An instruction for this refine, under the refine buttons, such as \"shorter\". " +
+      "Only on a refine you start with a button. A block with this in it is left out when the box " +
+      "is empty, and the automatic pass never fills it.",
+    ours: true,
+  },
+  {
     tag: "{{whole_reply}}",
     what:
       "Only when you refined part of a reply rather than the whole of it. The " +
@@ -1017,6 +1025,11 @@ const MACROS: Array<{ tag: string; what: string; ours: boolean }> = [
 type Block = { id: string; name: string; on: boolean; role: string; text: string };
 
 const TURN_MACRO = "{{message}}";
+// What the reader typed for one refine started by hand.
+const INSTRUCTION_MACRO = "{{instruction}}";
+// The longest instruction the box takes, the same as the backend's
+// INSTRUCTION_MAX. It is one request for one refine.
+const INSTRUCTION_MAX = 2000;
 // Every kind of Log line, each of which can be hidden, for a Log that is
 // busy with one of them. Every call to log names one. Hidden lines are still
 // kept, so a problem report has them all.
@@ -1234,6 +1247,30 @@ const TURN_BLOCK: Block = {
   on: true,
   role: "user",
   text: "<passage>\n{{message}}\n</passage>",
+};
+
+// The reader's instruction for one refine started by hand, typed in the box
+// under the refine buttons. Under the passage, since a rule read after the
+// passage is followed more closely, and above the answer's shape, which stays
+// last. Sent as the user, like the passage it is about.
+//
+// The words around the macro say how to take it: this once, over the rules,
+// and never over the paragraph about adults or the shape of the answer. With
+// no instruction the whole block is left out, words and all.
+const ONCE_BLOCK: Block = {
+  id: "instruction",
+  name: "This Time",
+  on: true,
+  role: "user",
+  text:
+    "<this_time>\n" +
+    "The user wants one thing done to this passage, and only on this pass. " +
+    "Do it, even if that means touching lines that didn't cost a point. " +
+    "Where it fights a rule above, it wins this time. Two things it can't " +
+    "touch: sex scenes stay between adults, and you still hand it in the " +
+    "way the last block shows.\n\n" +
+    "{{instruction}}\n" +
+    "</this_time>",
 };
 
 // The shape of the answer, drawn out as a template. A model matching a shape it
@@ -1682,6 +1719,7 @@ const PLAIN_LONG: Block[] = [
   AROUND_BLOCK,
   THOUGHT_BLOCK,
   TURN_BLOCK,
+  ONCE_BLOCK,
   HOW_TO_ANSWER,
   PROTECT_BLOCK,
 ];
@@ -1955,6 +1993,7 @@ const YOURS_LONG: Block[] = [
   RECENT_BLOCK,
   AROUND_BLOCK,
   TURN_BLOCK,
+  ONCE_BLOCK,
   HOW_TO_ANSWER,
   PROTECT_BLOCK,
 ];
@@ -2034,6 +2073,7 @@ const THINKS_LONG: Block[] = [
   AROUND_BLOCK,
   THOUGHT_BLOCK,
   TURN_BLOCK,
+  ONCE_BLOCK,
   THINKS_ANSWER,
   PROTECT_BLOCK,
 ];
@@ -2053,6 +2093,7 @@ const YOURS_THINKS_LONG: Block[] = [
   RECENT_BLOCK,
   AROUND_BLOCK,
   TURN_BLOCK,
+  ONCE_BLOCK,
   THINKS_ANSWER,
   PROTECT_BLOCK,
 ];
@@ -6981,6 +7022,22 @@ export function setup(ctx: Ctx, overrides?: any) {
   // The same for the prompt your own messages and your draft are refined
   // with, which is a separate list with its own blocks.
   const noTurnMine = () => !holdsTurn(blockList("userBlocks"));
+  // Whether a prompt sends the instruction typed for one refine.
+  const takesInstruction = (list: Block[]) =>
+    list.some((b) => b.on && String(b.text || "").indexOf(INSTRUCTION_MACRO) >= 0);
+
+  // The instruction typed for the next refine started by hand. Held while the
+  // page is open and never saved, since it is for one refine.
+  let instruction = "";
+  // The request that carried it, so the box is emptied once that refine is
+  // saved or waiting for a yes, and kept when it failed, to press again.
+  let instructionAsk = "";
+  // What goes with a refine asked for now, with its request noted.
+  function instructionFor(requestId: string): string {
+    const t = instruction.trim();
+    instructionAsk = t ? requestId : "";
+    return t;
+  }
 
   // Whether the prompt has anywhere to put the worn phrases. A prompt saved
   // before that block existed does not carry it, so switching the setting on
@@ -8573,6 +8630,44 @@ export function setup(ctx: Ctx, overrides?: any) {
     paintEyes(busy);
   }
 
+  // The box for an instruction that goes with one refine started by hand. A
+  // fold, so it costs one line until it is wanted. Opening it never focuses
+  // the box: on a phone that would open the keyboard.
+  const ONCE_TITLE = "An instruction for this refine";
+  function buildInstruction(): HTMLElement {
+    const f = fold(ONCE_TITLE, (body) => {
+      body.appendChild(note("Sent once, with the next refine you start with a button. Then the box empties."));
+      const ta = document.createElement("textarea");
+      ta.className = "arf-field";
+      ta.rows = 2;
+      ta.maxLength = INSTRUCTION_MAX;
+      ta.value = instruction;
+      ta.placeholder = "Such as: fewer adjectives";
+      ta.setAttribute("data-arf-field", "instruction");
+      ta.setAttribute("data-arf-instruction", "1");
+      ta.setAttribute("aria-label", ONCE_TITLE);
+      ta.addEventListener("input", () => {
+        instruction = ta.value;
+      });
+      body.appendChild(ta);
+      // A prompt with no block to carry it. The backend refuses such a
+      // refine rather than send it without the instruction, so it is said
+      // here before anything is pressed.
+      const replies = refinesReplies() && !takesInstruction(blockList("blocks"));
+      const mine = refinesMine() && !takesInstruction(blockList("userBlocks"));
+      if (replies || mine)
+        body.appendChild(
+          warn(
+            (replies && mine ? "Neither of your prompts has" : replies ? "Your prompt for replies has no" : "Your prompt for your messages has no") +
+              (replies && mine ? " a block with {{instruction}}" : " block with {{instruction}}") +
+              ", so a refine with an instruction is refused. Load a built-in prompt again, or add a block with {{instruction}} in it.",
+          ),
+        );
+    });
+    f.setAttribute("data-arf-once", "1");
+    return f;
+  }
+
   // ---- the control card, which never moves ----
   // Above the tabs, because the switch and the button are what somebody came
   // for. Looking through tabs for the master switch is slower than a single
@@ -8805,6 +8900,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       draft.className += " arf-wide";
       mine.appendChild(hangsOff(draft, "inputRefine"));
     }
+    wrap.appendChild(buildInstruction());
 
     // A row, not a label. Only the box switches the automatic pass. The words
     // and the space beside it do nothing when pressed, so a stray press on the
@@ -11467,6 +11563,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         requestId: id,
         chatId: lastChatId,
         messageId: lastMessageId,
+        // What the next refine by hand would send with it.
+        instruction: instruction.trim(),
       });
       paint();
     });
@@ -16841,7 +16939,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Nothing is saved to the chat: the answer comes back and this puts it in
     // the box. The prompt used is the one for your own writing, since that is
     // what a draft is.
-    send({ type: "try_refine", requestId: id, text: text });
+    send({ type: "try_refine", requestId: id, text: text, instruction: instructionFor(id) });
     // Running, from this moment, rather than from whenever the backend's first
     // progress message happens to land. Everything that shows a refine in
     // flight reads this: the status line, the clock, and the widget, which is
@@ -18747,13 +18845,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     markBusy(true);
     paint();
     log("refine", "refining the part you selected, " + one.text.trim().length + " characters of it");
+    const ask = newId();
     send({
       type: "refine_selection",
-      requestId: newId(),
+      requestId: ask,
       chatId: one.chatId != null ? one.chatId : lastChatId,
       messageId: one.messageId,
       picked: one.text,
       ahead: one.ahead,
+      instruction: instructionFor(ask),
     });
   }
 
@@ -18781,12 +18881,14 @@ export function setup(ctx: Ctx, overrides?: any) {
     retryOf = 0;
     markBusy(true);
     paint();
+    const ask = newId();
     send({
       type: "refine_now",
-      requestId: newId(),
+      requestId: ask,
       chatId: lastChatId,
       messageId: messageId,
       mine: mine,
+      instruction: instructionFor(ask),
     });
   }
 
@@ -19078,6 +19180,10 @@ export function setup(ctx: Ctx, overrides?: any) {
           // What the second model found went into the request. A real request
           // is not shown anywhere, so this line is how somebody can tell it was
           // sent.
+          if (msg.type === "instruction_sent") {
+            log("refine", "your instruction for this refine went to the refine model: " + Math.max(0, Number(msg.chars) || 0) + " characters", true);
+            return;
+          }
           if (msg.type === "reply_thinking_sent") {
             const tokens = Math.max(0, Number(msg.tokens) || 0);
             const of = Math.max(0, Number(msg.of) || 0);
@@ -19706,6 +19812,13 @@ export function setup(ctx: Ctx, overrides?: any) {
           }
           if (msg.type === "refine_result") {
             markBusy(false);
+            // The instruction was used once the refine is saved or waits for
+            // a yes, so the box empties. A refine that failed keeps it, to
+            // press again.
+            if (instructionAsk && msg.requestId === instructionAsk) {
+              if (msg.ok || msg.waiting) instruction = "";
+              instructionAsk = "";
+            }
                   previewBusy = false;
             // A refine you asked for by hand ends here, and its working is
             // finished with it whichever way it went.
@@ -19774,6 +19887,12 @@ export function setup(ctx: Ctx, overrides?: any) {
             markBusy(false);
             if (inputWaiting === msg.requestId) {
               inputWaiting = null;
+              // The box empties once the draft came back rewritten, the same
+              // as for a refine of a message.
+              if (instructionAsk && msg.requestId === instructionAsk) {
+                if (msg.ok) instruction = "";
+                instructionAsk = "";
+              }
               const node = inputNode || composer();
               inputNode = null;
               // The working, kept the same way a reply's is. The backend sends

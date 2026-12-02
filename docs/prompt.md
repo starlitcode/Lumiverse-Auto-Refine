@@ -46,6 +46,7 @@ The **Macros you can use** card on the Prompt tab lists them. Tap one to copy it
 | `{{checks_found}}` | With two models, the checks the second model found in the reply, strongest first, each with its score. They come after a short lead-in that names the second model and says to treat each one as a lead to check. Only filled in when the second model read the reply and picked it out. A block saved with the older `{{jev_found}}` is switched to this one when it is loaded. See [Passing on what the checks found](two-models.md#passing-on-what-the-checks-found). |
 | `{{reply_thinking}}` | The thinking the model wrote before the reply, when it kept any. Lumiverse's **Reasoning** box is read first, then thinking at the start of the reply. Long thinking is cut to its end at **Most tokens of the reply's thinking**, on the Context tab. A block with this macro is left out when the reply has no thinking. Only filled in for a reply, never for your own message. See [The writer's plan](#the-writers-plan). |
 | `{{whole_reply}}` | The reply with the part being rewritten marked. Only filled in when you refine part of a reply. |
+| `{{instruction}}` | What you typed in **An instruction for this refine**, under the refine buttons. Only filled in on a refine you start with a button. A block with this macro is left out when the box is empty. See [An instruction for one refine](#an-instruction-for-one-refine). |
 | `{{protect_notes}}` | The instruction to leave protection tokens alone. Only when there are some. You can change it on the Limits tab. |
 
 **Lumiverse's macros recommended for a refine:** `{{description}}`, `{{personality}}`, `{{scenario}}`, `{{persona}}`, `{{char}}`, `{{charGroupFocused}}` (the character in focus in a group chat), `{{charGroupFocusedDescription}}`, `{{charGroupFocusedPersonality}}` and `{{user}}`.
@@ -97,8 +98,9 @@ The built-in prompts are ordered from what never changes to what changes every t
 3. **Memories.** Lumiverse's memory of the chat. Off by default.
 4. **Earlier Turns.** The recent messages, which change every turn.
 5. **Passage.** Different every time.
-6. **Hand It In.** Below the passage on purpose, and sent as **User**.
-7. **Protected Formatting.** Only sent when something was hidden.
+6. **This Time.** Your instruction for one refine. Only sent when you typed one.
+7. **Hand It In.** Below the passage on purpose, and sent as **User**.
+8. **Protected Formatting.** Only sent when something was hidden.
 
 **Why Hand It In comes last.** A rule about the shape of the answer is followed best when it is the last thing the model reads. Placed at the top, some models forget the tags, and a rewrite without its tags is dropped, which costs you the call.
 
@@ -206,6 +208,53 @@ A model that thinks writes a plan before its reply. The **Writers Plan** block s
 - A reply with no thinking leaves the block out.
 - Long thinking costs more to send. **Most tokens of the reply's thinking**, on the Context tab, sets how much. It is 3,000 tokens by default, and 0 sends all of it. See [How much it is told](#how-much-it-is-told).
 - Some providers decline a request that holds another model's thinking. If a refine is declined with it on, switch it off.
+
+## An instruction for one refine
+
+### In short
+
+- You can type one instruction for the next refine you start with a button, such as "shorter" or "make her colder".
+- It goes to the model in the **This Time** block, through `{{instruction}}`.
+- It is used once. After that refine is saved, or is waiting for your yes, the box empties.
+- The automatic pass never sends it.
+
+### The steps
+
+1. Open **An instruction for this refine**, under the refine buttons above the tabs.
+2. Type your instruction in the box.
+3. Press a refine button: **Refine the latest reply**, **Refine my latest message**, **Refine the part I selected**, **Refine what I am typing**, or the refine button on a message.
+4. The instruction goes with that refine. The Log says it was sent, and how many characters it had.
+5. When the refine is saved, or waits for your yes, the box empties. When the refine fails, the box keeps it, so you can press the button again.
+
+### What it sends
+
+The **This Time** block, under the passage and above **Hand It In**, sent as **User**. In the built-in prompts it says:
+
+> The user wants one thing done to this passage, and only on this pass. Do it, even if that means touching lines that didn't cost a point. Where it fights a rule above, it wins this time. Two things it can't touch: sex scenes stay between adults, and you still hand it in the way the last block shows.
+
+Then your instruction, as you typed it, with spaces at the start and end taken off. The box takes 2,000 characters at most.
+
+With the box empty, the whole block is left out, so the model never sees it.
+
+### An example
+
+Nell is reading a reply in which Captain Ives says goodbye at the dock. She wants his goodbye to be shorter.
+
+1. She opens **An instruction for this refine** and types `make his goodbye one line`.
+2. She presses **Refine the latest reply**.
+3. The model is sent the built-in prompt. Under the passage is the **This Time** block, ending with `make his goodbye one line`.
+4. The Log says: "your instruction for this refine went to the refine model: 25 characters".
+5. The rewrite passes the checks and is saved. The box is now empty.
+6. Her next refine is sent with no **This Time** block.
+
+### Details
+
+- **A prompt with no block for it.** If no block that is switched on has `{{instruction}}` in it, a refine with an instruction is refused before anything is sent, and the box warns you. Load a built-in prompt again, or add a block with `{{instruction}}`. A prompt you saved before this block existed does not have it.
+- **A reply that holds its refine.** With **Refine something that has been refined before** off, a reply that still holds its refine is not refined again. A refine with an instruction is refined again anyway, since you asked for something new.
+- **Two models.** The Decision model does not read the reply first on a refine with an instruction. You asked for the change, so whether the checks find something is not the question.
+- **See what gets sent** shows the **This Time** block with what is in the box now.
+- **The checks still run.** A rewrite made with an instruction is checked like any other. An instruction such as "cut it in half" can make a rewrite shorter than **Shortest a rewrite may get** allows, and then it is not saved.
+- The box is kept only while the page is open. It is not saved to your account and not part of a preset.
 
 ## The prompts built in
 

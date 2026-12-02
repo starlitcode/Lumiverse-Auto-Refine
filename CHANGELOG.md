@@ -14,10 +14,12 @@ _2026-12-02_
 
 - **A long list of word swaps folds, and can be searched.** Each swap folds to one line that says what it finds and what it puts, such as `gaze → look, glance`. Press the line to open it. With 6 swaps or more, a search box and a count show above the list. A new swap starts open. See [A long list](docs/swaps.md#a-long-list).
 - **More of Gemini's blocks count as refusals.** A proxy can pass on Gemini's own words for a block that gives no reason: "returned no candidates", "candidate text empty", or a `blockReason` other than `BLOCK_REASON_UNSPECIFIED`. A refine stopped this way is now treated as a refusal, the same as a provider's filter, so it can be asked again or sent to the other connection. Auto Retry 5.30.0 reads these the same way.
+- **An instruction for one refine.** A fold under the refine buttons, **An instruction for this refine**, has a box. What you type there, such as "shorter", goes with the next refine you start with a button, then the box empties. It reaches the model through a new macro, `{{instruction}}`, and shows in **See what gets sent** and the Log. The automatic pass never sends it. See [An instruction for one refine](docs/prompt.md#an-instruction-for-one-refine).
 - **A rewrite that brings in a worn-out phrase is refused.** While `{{overused}}` is sent, a rewrite that has a phrase from that list, in any of its forms, that the reply did not have is refused, and the Log names the phrase. See [A rewrite that brings in a worn-out phrase](docs/guardrails.md#a-rewrite-that-brings-in-a-worn-out-phrase).
 
 ### Changed
 
+- **The four built-in prompts have a This Time block.** It sends `{{instruction}}`, under the passage. It is left out when the box is empty, so a refine with no instruction is sent as before. The Prompt tab tells you the built-in prompts have changed if you loaded one before. A prompt of your own does not have the block. Load a built-in prompt again, or add a block with `{{instruction}}`, to use an instruction.
 - **Worn-out phrases count every form of one habit.** "his jaw tightened", "her jaw tightens" and "their jaw tightening" now count as one phrase, so a habit written in different forms reaches the line. The list shows the form used most often, then up to two others. See [Phrases this chat has worn out](docs/prompt.md#phrases-this-chat-has-worn-out).
 
 ---

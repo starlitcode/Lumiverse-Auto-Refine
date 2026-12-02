@@ -608,6 +608,28 @@ const OVERUSED_MACRO = '{{overused}}';
 const CHECKS_FOUND_MACRO = '{{checks_found}}';
 // What the model thought before it wrote the reply being refined.
 const REPLY_THINKING_MACRO = '{{reply_thinking}}';
+// What the reader typed for one refine started by hand, such as "shorter".
+const INSTRUCTION_MACRO = '{{instruction}}';
+// The longest instruction taken, in characters. It is one request for one
+// refine, typed into a box, so anything longer is a prompt and belongs in a
+// block.
+const INSTRUCTION_MAX = 2000;
+// The instruction as sent by the panel, trimmed and cut to INSTRUCTION_MAX.
+// Anything that is not text is no instruction.
+function instructionFrom(raw: any): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().slice(0, INSTRUCTION_MAX).trim();
+}
+// Why a refine with an instruction was refused before anything was sent: no
+// block in the prompt it would use carries {{instruction}}, so the
+// instruction would be dropped and the refine paid for without it.
+function whyNoInstructionBlock(isUser?: boolean): string {
+  return (
+    'no block in your ' +
+    (isUser ? 'prompt for your messages' : 'prompt for replies') +
+    ' has {{instruction}} in it, so your instruction could not be sent, and nothing was sent. Load a built-in prompt again, or add a block with {{instruction}} in it'
+  );
+}
 // How much of that thinking goes in, from its end, which is where the model
 // settled what it was going to write. Thinking can run to tens of thousands of
 // characters, and every one of them is paid for on every refine.
@@ -625,7 +647,7 @@ let maxThinkingTokens = 3000;
 // behind a macro meant it could not be reworded, moved, or asked to report what
 // it changed. It is written out in the default prompt instead, where it can be
 // edited like any other line.
-const OURS = ['message', 'history', 'lore', 'memories', 'protect_notes', 'whole_reply', 'overused', 'checks_found', 'reply_thinking'];
+const OURS = ['message', 'history', 'lore', 'memories', 'protect_notes', 'whole_reply', 'overused', 'checks_found', 'reply_thinking', 'instruction'];
 
 interface Scene {
   character: string;
@@ -657,6 +679,9 @@ interface Scene {
   // What the model thought before it wrote the reply, for {{reply_thinking}}.
   // Read only when a block asks for it, and empty for your own messages.
   replyThinking?: string;
+  // The reader's instruction for this one refine, for {{instruction}}. Set
+  // only on a refine started by hand with something typed in the box.
+  instruction?: string;
 }
 const NO_SCENE: Scene = { character: '', context: '', lore: '', memory: '', name: '' };
 
@@ -1640,6 +1665,7 @@ function fillOurs(
     worn?: string;
     jevFound?: string;
     thinking?: string;
+    instruction?: string;
   },
 ): string {
   return String(text).replace(/\u0000ARF:([a-z_]+)\u0000/g, (whole, name) => {
@@ -1654,6 +1680,7 @@ function fillOurs(
     if (id === 'overused') return p.worn || '';
     if (id === 'checks_found') return p.jevFound || '';
     if (id === 'reply_thinking') return p.thinking || '';
+    if (id === 'instruction') return p.instruction || '';
     return '';
   });
 }
@@ -2398,6 +2425,7 @@ async function buildPrompt(
     worn: scene.worn,
     jevFound: scene.jevFound,
     thinking: scene.replyThinking,
+    instruction: scene.instruction,
   };
   const out: any[] = [];
   for (const b of use && use.length ? use : activeBlocks(isUser)) {
@@ -2406,6 +2434,9 @@ async function buildPrompt(
     // is none, words around the macro and all. Those words are about the
     // thinking, and with nothing after them they would only mislead.
     if (!piece.thinking && /\{\{\s*reply_thinking\s*\}\}/i.test(String(b.text || ''))) continue;
+    // The same for the reader's instruction. The words around it tell the
+    // model how to take it, and with no instruction they are about nothing.
+    if (!piece.instruction && /\{\{\s*instruction\s*\}\}/i.test(String(b.text || ''))) continue;
     // Ours are masked, not filled, so the host pass runs over the block's own
     // wording and never over the reply. Filling first would hand the reply's
     // text to the macro resolver, and a message that happens to contain
@@ -5457,6 +5488,9 @@ async function refineMessage(
   // it. text is what the selection read as on screen, ordinal says how many
   // identical runs came before it.
   pick?: { text: string; ordinal?: number },
+  // The reader's instruction for this refine alone, from the box in the
+  // panel. Only a refine started by hand carries one.
+  asked?: string,
 ): Promise<RefineOutcome> {
   const run: LiveRun = {
     stopped: false,
@@ -5472,7 +5506,7 @@ async function refineMessage(
   holdRun(userId, run);
   liveRuns.add(run);
   try {
-    const out = await refineRun(run, chatId, messageId, userId, byHand, pick);
+    const out = await refineRun(run, chatId, messageId, userId, byHand, pick, asked);
     // Called off while it ran. Whatever the call that was cut short said, the
     // reason is the one the refine was called off for, and it is not a
     // failure. A rewrite that was saved before then stays saved.
@@ -5545,8 +5579,11 @@ async function refineRun(
   userId?: string,
   byHand?: boolean,
   pick?: { text: string; ordinal?: number },
+  asked?: string,
 ): Promise<RefineOutcome> {
   if (!masterOn) return { ok: false, why: 'Auto Refine is switched off' };
+  // Only by hand. The automatic pass has nobody typing an instruction for it.
+  const instruction = byHand ? instructionFrom(asked) : '';
   if (chatsOff.has(String(chatId)))
     return { ok: false, why: 'Auto Refine is switched off in this chat' };
   let msgs: any[] = [];
@@ -5637,7 +5674,10 @@ async function refineRun(
   // Pressing the button is held to this as well. Refining the same words twice
   // is a model call that buys a second opinion on a passage nobody changed, and
   // somebody who wants one turns the setting on.
-  if (!refineAgain && refined.get(String(m.id)) === markOf(original))
+  //
+  // An instruction is a request for something new, so a reply refined before
+  // is refined again with one.
+  if (!refineAgain && !instruction && refined.get(String(m.id)) === markOf(original))
     return { ok: false, stood: true, why: 'this reply is still holding the refine it was given' };
 
   // The ceiling above. Only the automatic pass counts against it: pressing the
@@ -5684,6 +5724,10 @@ async function refineRun(
   // gathered for it.
   const willSend: Block[] = [];
   for (const one of chain) for (const b of one.blocks) willSend.push(b);
+  // An instruction no block sends would be dropped, and the refine paid for
+  // without it. Refused before anything is read or spent.
+  if (instruction && !promptWants(INSTRUCTION_MACRO, isUser, willSend))
+    return { ok: false, why: whyNoInstructionBlock(isUser) };
   const card = await gatherCard(chatId, userId, isUser ? '' : speakerOf(m), isUser ? '' : speakerIdOf(m));
   const at = msgs.findIndex((x: any) => x && x.id === m.id);
   // Read out here rather than inside the object, because the worn phrases are
@@ -5715,7 +5759,9 @@ async function refineRun(
     name: card.name,
     chatId: chatId,
     characterId: card.id,
+    instruction: instruction,
   };
+  if (instruction) tell(userId, { type: 'instruction_sent', chatId: chatId, messageId: m.id, chars: instruction.length });
 
   // The model's own working is cut off rather than sent. It is not prose, and a
   // rewrite of it would be invisible in the place people look.
@@ -5746,7 +5792,9 @@ async function refineRun(
   // reply needs one. Never on a selection, which is part of a reply and not what the checks
   // are about, and never on the reader's own message, which is not a reply.
   if (run.stopped) return { ok: false, stood: true, why: 'stopped before anything was asked' };
-  const jevReads = judgeMode === 'two' && (!byHand || (judgeByHand && m.role !== 'user')) && !pick;
+  // Never with an instruction either: the reader asked for a change of their
+  // own, so whether the checks find anything is not the question.
+  const jevReads = judgeMode === 'two' && (!byHand || (judgeByHand && m.role !== 'user')) && !pick && !instruction;
   const jevWorn = jevReads && judgeWorn ? scene.worn || gatherWorn(msgs, at, card.name, card.text + '\n' + lore) : '';
   const jevBefore = jevReads && judgeBefore ? replyBefore(msgs, at) : '';
   if (jevReads) {
@@ -9004,7 +9052,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
         });
         return;
       }
-      const done = await refineMessage(payload.chatId, id, userId, true);
+      const done = await refineMessage(payload.chatId, id, userId, true, undefined, payload.instruction);
       await swapAfter(done, payload.chatId, id, userId);
       replyTo(userId, {
         type: 'refine_result',
@@ -9016,6 +9064,8 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
         same: !!done.same,
         stood: !!done.stood,
         notes: done.notes || '',
+        // Held for a yes, so the panel's instruction box empties.
+        waiting: done.why === WHY_WAITING_YES,
       });
       return;
     }
@@ -9075,10 +9125,17 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
       // apply_refine, and one field meaning two things across two messages is a
       // trap for whoever reads this next.
       const ordinal = ordinalOf(String(payload.ahead == null ? '' : payload.ahead), picked);
-      const done = await refineMessage(payload.chatId, payload.messageId, userId, true, {
-        text: picked,
-        ordinal: ordinal,
-      });
+      const done = await refineMessage(
+        payload.chatId,
+        payload.messageId,
+        userId,
+        true,
+        {
+          text: picked,
+          ordinal: ordinal,
+        },
+        payload.instruction,
+      );
       replyTo(userId, {
         type: 'refine_result',
         requestId: payload.requestId,
@@ -9089,6 +9146,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
         same: !!done.same,
         stood: !!done.stood,
         notes: done.notes || '',
+        waiting: done.why === WHY_WAITING_YES,
       });
       return;
     }
@@ -9357,6 +9415,10 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
         const split = splitThinking(text);
         const armed = shield(split.body);
         if (armed.parts.length) scene = { ...scene, shieldNote: protectNote == null ? SHIELD_NOTE : protectNote };
+        // The instruction in the panel's box, as the next refine by hand
+        // would send it.
+        const typed = instructionFrom(payload.instruction);
+        if (typed) scene = { ...scene, instruction: typed };
         // The reply's thinking, as a refine of it would send it.
         if (real && !isUser && previewMsg)
           scene = {
@@ -9591,7 +9653,14 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
       // One ask, and no retry loop around it, but the run still has to be
       // opened or nothing counts what this one costs.
       startUsed(userId);
-      const answer = await askModel(text, true, NO_SCENE, userId);
+      // The reader's instruction for this refine, the same as for a message.
+      const asked = instructionFrom(payload.instruction);
+      if (asked && !promptWants(INSTRUCTION_MACRO, true)) {
+        replyTo(userId, { type: 'try_result', requestId: payload.requestId, ok: false, why: whyNoInstructionBlock(true) });
+        return;
+      }
+      if (asked) tell(userId, { type: 'instruction_sent', chars: asked.length });
+      const answer = await askModel(text, true, asked ? { ...NO_SCENE, instruction: asked } : NO_SCENE, userId);
       if (answer.error) {
         replyTo(userId, { type: 'try_result', requestId: payload.requestId, ok: false, why: answer.error });
         return;
