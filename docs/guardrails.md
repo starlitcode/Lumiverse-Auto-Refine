@@ -38,6 +38,7 @@ Sometimes the reply itself is the model refusing to write the scene. Rewriting i
 - If Auto Retry calls the retry off, such as when you press **Cancel**, the reply stays, so it is refined after all.
 - A refine you start yourself, with a button or a selection, still runs.
 - This needs Auto Retry 5.20.1 or later. With an older one, a refine stops once the retry's reply starts.
+- Auto Retry 5.30.0 and later can continue a reply that was cut off, rather than write it again. Auto Refine leaves that reply the same way, and the Log says Auto Retry is going to continue it.
 
 ## The \* marks around actions
 

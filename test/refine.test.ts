@@ -754,6 +754,23 @@ describe("a reply Auto Retry is going to retry", () => {
     expect(h.stood().join(" ")).toMatch(/Auto Retry is going to retry this reply/);
   });
 
+  // Auto Retry 5.30.0 can continue a cut-off reply rather than write it
+  // again, and says so. The reply is left the same way, and the reason says
+  // continue.
+  test("a reply Auto Retry is going to continue is left, and the reason says continue", async () => {
+    const h = await armed(["She stepped through and the cold hit her."]);
+    await h.front({ type: "retry_pending", chatId: "c1", continue: true });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(60);
+    expect(h.asked.length).toBe(0);
+    expect(h.stood().join(" ")).toContain("Auto Retry is going to continue this reply, so it was left");
+    // A retry after it, with no continue, says retry again.
+    await h.front({ type: "retry_pending", chatId: "c1", continue: false });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g2" });
+    await wait(60);
+    expect(h.stood().pop()).toContain("Auto Retry is going to retry this reply, so it was left");
+  });
+
   test("and is refined after all when the retry is called off", async () => {
     const h = await armed(["She stepped through and the cold hit her."]);
     await h.front({ type: "retry_pending", chatId: "c1" });

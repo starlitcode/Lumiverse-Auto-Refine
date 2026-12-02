@@ -18687,11 +18687,13 @@ export function setup(ctx, overrides) {
             });
             // Handed over whatever the settings say, since the backend only holds a
             // note of it, and the automatic pass asks its own settings.
+            // A retry can be a continue of a reply that was cut off, which Auto
+            // Retry 5.30.0 and later marks with continue. Handed on as it came.
             const onRetry = (type) => (e) => {
                 try {
                     const d = e && e.detail;
                     if (d && d.chatId)
-                        send({ type: type, chatId: String(d.chatId) });
+                        send({ type: type, chatId: String(d.chatId), continue: d.continue === true });
                 }
                 catch (_) { }
             };
