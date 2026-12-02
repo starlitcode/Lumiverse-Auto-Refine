@@ -5445,6 +5445,11 @@ asked) {
         // failure. A rewrite that was saved before then stays saved.
         if (run.calledOff && !out.ok)
             return { ok: false, stood: true, notes: out.notes, why: run.calledOff };
+        // Stopped with Stop. The reader asked for nothing more to happen to this
+        // message, so it is not a failure, and swapAfter makes no word swaps and
+        // asks Cut filler nothing on the reply as it was.
+        if (run.stopped && !out.ok)
+            return { ...out, ok: false, stood: true };
         return out;
     }
     finally {

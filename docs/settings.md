@@ -179,6 +179,7 @@ Not sure what to pick? [What to use](recommended.md) has settings that work well
   - The wait is for each call to the model. A refine that asks again, after a failed check or after the provider turned the call away, has the whole wait again. The status line then shows the time left as "left on this try". The clock beside it is the whole refine.
   - **Fit the wait to the model**, under it, is on by default. It gives a model on your own computer or network, or one that thinks more, longer to answer. See [How long it waits](#how-long-it-waits).
   - You can end a refine yourself at any time: **Stop this refine** is always there.
+  - A stopped refine leaves the message as it was. No word swaps are made, and Cut filler is not asked.
   - The time counts while Lumiverse is in the background too. A refine that finished or ran out while you were away is caught up when you come back. See [When you are away](#when-you-are-away).
 - **Input price, per million tokens** and **Output price, per million tokens** are your provider's prices.
   - Input is what you send. Output is what the model writes back.
