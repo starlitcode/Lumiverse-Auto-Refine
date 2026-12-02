@@ -10475,3 +10475,25 @@ describe("Stop with Cut filler on", () => {
     expect(done && done.stopped).toBe(true);
   });
 });
+
+// The Waiting for you card can send an edit of the rewrite in place of the
+// rewrite. The edit is saved, and Put it back brings back the reply as it
+// was before the refine.
+describe("accepting a rewrite you edited", () => {
+  test("the edit is saved, and Put it back brings back the reply", async () => {
+    const original = "She stepped through and, suddenly, the cold just hit her.";
+    const h = await armed(["She stepped through and the cold hit her."], { confirmBeforeSave: true });
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2" });
+    await wait(80);
+    const ask = h.sent.find((m) => m.type === "confirm_refine");
+    const edited = "She stepped through. The cold off the river hit her first.";
+    await h.front({ type: "apply_refine", requestId: "a", chatId: "c1", messageId: "m2", before: ask.before, after: edited });
+    await wait(50);
+    expect(h.sent.find((m) => m.type === "refine_result" && m.requestId === "a").ok).toBe(true);
+    expect(h.body("m2")).toBe(edited);
+    await h.front({ type: "undo_refine", requestId: "u", chatId: "c1", messageId: "m2" });
+    await wait(40);
+    expect(h.sent.find((m) => m.type === "undo_result" && m.requestId === "u").ok).toBe(true);
+    expect(h.body("m2")).toBe(original);
+  });
+});

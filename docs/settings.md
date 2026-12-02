@@ -281,6 +281,12 @@ Lumiverse takes a notification down after a few seconds, whether or not you saw 
   - Turning **Keep them through an update** off empties the saved copy. The list in memory stays until the next update or restart.
 - **Ask before saving a refine** holds every refine until you decide.
   - It appears in a **Waiting for you** card at the top of the tab, with **Accept it** and **Turn it down**. The card shows what changed, marked the same way as every before and after.
+  - **Edit it** on the card shows the rewrite in a box, as it will be saved, with any markup in it. Change it there, then press **Accept it** to save your version. **Show what changed** marks your version against the reply. **Use the rewrite as it came** puts the box back to the model's rewrite.
+    - Thinking at the start of the reply is not in the box. It is put back in front when you accept.
+    - Your version is saved as you wrote it. The checks in [What it refuses to save](guardrails.md) are not run on it.
+    - An empty box is not saved. The card stays, so you can type again or turn it down.
+    - **Put it back** brings back the reply as it was before the refine, the same as for any refine.
+    - The edit is kept only while the page is open.
   - When the tab is not open, the question also comes up on screen as **Save this refine?**, on the same card a finished refine uses. It comes up even with **Show the before and after on screen** off. Answering either one answers both. Closing it without an answer leaves the question waiting in the tab.
   - The floating button's menu can answer it too. A tap on the button only opens the tab.
 - **Your own messages** are only refined when you press a button on one. They use their own prompt, under **For your messages** on the Prompt tab.

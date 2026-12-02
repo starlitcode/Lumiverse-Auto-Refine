@@ -17944,6 +17944,112 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
   });
 }
 
+// The Waiting for you card can edit the rewrite before it is accepted. Edit
+// it swaps what changed for a box holding the rewrite, past the thinking
+// that was held back. Accept it saves the box, with the thinking put back in
+// front. Opening the box never focuses it on a phone.
+console.log("\nediting a rewrite before accepting it");
+for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+  await inTab(browser, { viewport, touch }, async (page, errors) => {
+    await goTab(page, "Log");
+    await page.evaluate(() => {
+      window.__fromBackend({
+        type: "confirm_refine",
+        chatId: "c1",
+        messageId: "m2",
+        before: "<think>plan the ferry</think>Wren tied the rope twice and checked the knot again.",
+        after: "<think>plan the ferry</think>Wren tied the rope twice.",
+        held: "<think>plan the ferry</think>",
+        kind: "refine",
+      });
+    });
+    await settle(page);
+    const press = async (sel) => {
+      if (touch) await page.locator(sel).tap();
+      else await page.locator(sel).click();
+    };
+    await press('#drawer [data-arf-pending="edit"]');
+    // A few frames in, the box is on its way: partly faded and not yet at
+    // its full height.
+    const mid = await page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const ed = document.querySelector('#drawer [data-arf-pending-view="edit"]');
+      return { o: Number(getComputedStyle(ed).opacity), folding: ed.hasAttribute("data-arf-folding") };
+    });
+    ok(size + ": the box fades in rather than appearing at once", mid.o < 1 && mid.folding, JSON.stringify(mid));
+    await new Promise((r) => setTimeout(r, 600));
+    const opened = await page.evaluate(() => {
+      const ta = document.querySelector("#drawer [data-arf-pending-edit]");
+      const seen = document.querySelector('#drawer [data-arf-pending-view="changed"]');
+      const r = ta.getBoundingClientRect();
+      const drawer = document.querySelector("#drawer").getBoundingClientRect();
+      return {
+        value: ta.value,
+        shown: !!ta.offsetParent,
+        diffHidden: seen.hidden,
+        focused: document.activeElement === ta,
+        inside: r.left >= drawer.left - 1 && r.right <= drawer.right + 1 && document.documentElement.scrollWidth <= window.innerWidth,
+        label: document.querySelector('#drawer [data-arf-pending="edit"]').textContent,
+      };
+    });
+    ok(size + ": the box holds the rewrite without the held thinking", opened.value === "Wren tied the rope twice.", opened.value);
+    ok(size + ": the box shows in place of what changed", opened.shown && opened.diffHidden, JSON.stringify(opened));
+    ok(size + ": the button now says Show what changed", opened.label === "Show what changed", opened.label);
+    ok(size + ": the box fits the panel", opened.inside, JSON.stringify(opened));
+    if (touch) ok(size + ": the box is not focused on a touch screen", !opened.focused);
+    await page.locator("#drawer [data-arf-pending-edit]").fill("Wren tied the rope once, badly.");
+    await press('#drawer [data-arf-pending="edit"]');
+    await new Promise((r) => setTimeout(r, 600));
+    const back = await page.evaluate(() => ({
+      marked: document.querySelector('#drawer [data-arf-pending-view="changed"] [data-arf-diff]').textContent,
+      note: !document.querySelector("#drawer [data-arf-pending-edited]").hidden,
+    }));
+    ok(size + ": what changed is marked against the edit", /once, badly/.test(back.marked) && back.note, JSON.stringify(back));
+    // An empty box is not saved.
+    await press('#drawer [data-arf-pending="edit"]');
+    await new Promise((r) => setTimeout(r, 400));
+    await page.locator("#drawer [data-arf-pending-edit]").fill("   ");
+    const before = await page.evaluate(() => window.__sent.filter((m) => m.type === "apply_refine").length);
+    await press('#drawer [data-arf-pending="accept"]');
+    await settle(page);
+    const none = await page.evaluate(() => ({
+      sent: window.__sent.filter((m) => m.type === "apply_refine").length,
+      card: !!document.querySelector("#drawer [data-arf-pending-kind]"),
+    }));
+    ok(size + ": an empty box saves nothing and the card stays", none.sent === before && none.card, JSON.stringify(none));
+    await page.locator("#drawer [data-arf-pending-edit]").fill("Wren tied the rope once, badly.");
+    await press('#drawer [data-arf-pending="accept"]');
+    await settle(page);
+    const sent = await page.evaluate(() => window.__sent.filter((m) => m.type === "apply_refine").pop());
+    ok(
+      size + ": Accept it saves the edit, with the thinking in front",
+      sent && sent.after === "<think>plan the ferry</think>Wren tied the rope once, badly." && sent.before.indexOf("checked the knot") > 0,
+      JSON.stringify(sent),
+    );
+    ok(size + ": no errors", errors.length === 0, errors.join(" | "));
+  });
+}
+
+// With a mouse, Edit it puts the cursor in the box, since nothing opens.
+console.log("\nediting a rewrite: the cursor with a mouse");
+await inTab(browser, { viewport: { width: 1280, height: 900 } }, async (page, errors) => {
+  await goTab(page, "Log");
+  await page.evaluate(() => {
+    window.__fromBackend({ type: "confirm_refine", chatId: "c1", messageId: "m2", before: "One two three.", after: "One three.", held: "", kind: "refine" });
+  });
+  await settle(page);
+  await page.mouse.move(0, 0);
+  await page.locator('#drawer [data-arf-pending="edit"]').click();
+  await settle(page);
+  const focused = await page.evaluate(() => document.activeElement === document.querySelector("#drawer [data-arf-pending-edit]"));
+  ok("the box has the cursor", focused);
+  // Accept it with nothing typed saves the rewrite as it came.
+  await page.locator('#drawer [data-arf-pending="accept"]').click();
+  const sent = await page.evaluate(() => window.__sent.filter((m) => m.type === "apply_refine").pop());
+  ok("an untouched box saves the rewrite as it came", sent && sent.after === "One three.", JSON.stringify(sent));
+  ok("no errors", errors.length === 0, errors.join(" | "));
+});
+
 await browser.close();
 
 console.log("\n" + (ran - failures) + " of " + ran + " checks passed");
