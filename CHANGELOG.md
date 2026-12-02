@@ -22,6 +22,10 @@ _2026-12-02_
 - **The four built-in prompts have a This Time block.** It sends `{{instruction}}`, under the passage. It is left out when the box is empty, so a refine with no instruction is sent as before. The Prompt tab tells you the built-in prompts have changed if you loaded one before. A prompt of your own does not have the block. Load a built-in prompt again, or add a block with `{{instruction}}`, to use an instruction.
 - **Worn-out phrases count every form of one habit.** "his jaw tightened", "her jaw tightens" and "their jaw tightening" now count as one phrase, so a habit written in different forms reaches the line. The list shows the form used most often, then up to two others. See [Phrases this chat has worn out](docs/prompt.md#phrases-this-chat-has-worn-out).
 
+### Fixed
+
+- **Stop no longer starts Cut filler.** Pressing **Stop this refine** during a refine you started by hand, or during **Refine every reply here**, still made word swaps on the reply and asked your Decision model about filler, which cost a call after you asked it to stop. Now a stop leaves the reply as it came in, with no word swaps and no Cut filler call.
+
 ---
 
 ## 1.63.1

@@ -10415,3 +10415,63 @@ describe("an instruction for one refine", () => {
     expect(JSON.stringify(got)).toContain("colder\\n</this_time>");
   });
 });
+
+// Stop is a request for nothing more to happen to the message. A refine
+// stopped partway leaves the reply as it came in, with no word swaps made and
+// no Cut filler call, whichever way the refine was started.
+describe("Stop with Cut filler on", () => {
+  const REPLY = "Tamsin closed the shutters against the rain. Her breath caught. The lamp flickered on the sill.";
+  const msgs = (): Msg[] => [
+    { id: "m0", role: "assistant", content: "The inn is half empty tonight." },
+    { id: "m1", role: "user", content: "i sit by the window" },
+    { id: "m2", role: "assistant", content: REPLY },
+    { id: "m3", role: "user", content: "i wait" },
+    { id: "m4", role: "assistant", content: "Tamsin waited. Her pulse quickened. The rain went on." },
+  ];
+  const cuts = (_u: string, init: any) => {
+    const body = JSON.parse(init.body);
+    const answers: Record<string, any> = {};
+    for (const id of Object.keys(body.questions)) answers[id] = { type: "noul", noul: 0.97 };
+    return { status: 200, body: JSON.stringify({ answers }) };
+  };
+  const stopping = (h: () => any) => ({
+    jev: cuts,
+    whileAsking: () => {
+      h().front({ type: "cancel_refine", requestId: "s" });
+    },
+  });
+  const settings = { fillerOn: true, fillerCutMax: 100, swapOn: true, swaps: [{ find: "rain", put: "drizzle", same: true }] };
+
+  test("the automatic pass", async () => {
+    let h: any = null;
+    h = await armed(["<REFINED>Tamsin shut the shutters on the rain.</REFINED>"], settings, msgs(), stopping(() => h));
+    await h.ended({ chatId: "c1", messageId: "m4", generationId: "g1" });
+    await wait(120);
+    expect(h.asked.length).toBe(1);
+    expect(h.jevCalls.length).toBe(0);
+    expect(h.writes.length).toBe(0);
+  });
+
+  test("a refine by hand", async () => {
+    let h: any = null;
+    h = await armed(["<REFINED>Tamsin shut the shutters on the rain.</REFINED>"], settings, msgs(), stopping(() => h));
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2" });
+    await wait(120);
+    expect(h.asked.length).toBe(1);
+    expect(h.jevCalls.length).toBe(0);
+    expect(h.writes.length).toBe(0);
+    expect(h.body("m2")).toBe(REPLY);
+  });
+
+  test("a run through the whole chat", async () => {
+    let h: any = null;
+    h = await armed(["<REFINED>Tamsin shut the shutters on the rain.</REFINED>", "<REFINED>x</REFINED>"], settings, msgs(), stopping(() => h));
+    await h.front({ type: "refine_all", requestId: "w", chatId: "c1" });
+    await wait(200);
+    expect(h.asked.length).toBe(1);
+    expect(h.jevCalls.length).toBe(0);
+    expect(h.writes.length).toBe(0);
+    const done = h.sent.find((m: any) => m.type === "refine_all_done");
+    expect(done && done.stopped).toBe(true);
+  });
+});
