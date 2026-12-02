@@ -5921,7 +5921,7 @@ console.log("\nUse the built-in list, when it is already the built-in list");
     ok("answered yes, the built-in one goes back", out.back.value === out.before.value && !/Nothing changed/.test(out.back.said), JSON.stringify(out.back).slice(0, 200));
   });
 
-  // On Checks, under the switch it hangs off.
+  // On Guardrails, under the switch it hangs off.
   await inTab(browser, { css: DRAWER, saved: { enabled: true, asSwipe: true } }, async (page) => {
     await goTab(page, "Guardrails");
     const out = await tryBox(page, "swipeSelector", "data-arf-resetswipe");
@@ -12291,7 +12291,7 @@ console.log("\npick it for me in the drawer");
   // The next arrow on a laptop, held on the icon inside it, in a language
   // that is not English.
   await inTab(browser, { viewport: { width: 1280, height: 800 }, saved: { asSwipe: true } }, async (page, errors) => {
-    // The swipe switch and the box under it are on Checks.
+    // The swipe switch and the box under it are on Guardrails.
     await goTab(page, "Guardrails");
     await page.evaluate(() => {
       const box = document.createElement("div");
@@ -16926,8 +16926,8 @@ for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, t
           return tops;
         }, [tab, how]);
       const steps = [
-        ["Add the refine as a swipe, switched on", "Checks", { box: "asSwipe" }],
-        ["Add the refine as a swipe, switched off", "Checks", { box: "asSwipe" }],
+        ["Add the refine as a swipe, switched on", "Guardrails", { box: "asSwipe" }],
+        ["Add the refine as a swipe, switched off", "Guardrails", { box: "asSwipe" }],
         ["two models picked", "Model", { value: "two", other: "one" }],
         ["one model picked", "Model", { value: "one", other: "two" }],
         ["Refine set to replies only", "Setup", { value: "replies", other: "mine" }],
@@ -16995,7 +16995,7 @@ for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, t
       const got = await page.evaluate(async (z) => {
         document.documentElement.style.zoom = String(z);
         const tabs = [...document.querySelectorAll("#drawer [role=tab]")];
-        tabs.find((t) => t.textContent.trim().startsWith("Checks")).click();
+        tabs.find((t) => t.textContent.trim().startsWith("Guardrails")).click();
         await new Promise((r) => setTimeout(r, 400));
         const box = document.querySelector('#drawer [data-arf-row="asSwipe"] input[type=checkbox]');
         if (!box) return null;
@@ -17887,7 +17887,7 @@ console.log("\nanything taken off the panel leaves smoothly");
     {
       name: "a word swap deleted",
       saved: { enabled: true, swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }, { find: "Elara", put: "Brindle", same: true }] },
-      tab: "Checks",
+      tab: "Guardrails",
       // Asked first: in Lumiverse's dialog, or by pressing again when the page
       // scrolls. The first press is made here, so the recorded one deletes.
       set: async (page) => page.evaluate(() => { window.__confirmSay = true; }),
