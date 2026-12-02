@@ -10,7 +10,7 @@ The opening message is written by a person, so it is not refined. The automatic 
 
 In a group chat, each member who joins after the chat starts adds a greeting of their own, in the middle of the chat. Each of these is a greeting too.
 
-**Refine the greeting**, on the Limits tab, changes this. It is off by default.
+**Refine the greeting**, on the Checks tab, changes this. It is off by default.
 
 - On, the greeting can be refined like any reply, by a button, by a selection, or by **Refine every reply here**. A selection can also be taken out of it.
 - The automatic pass never refines it, even when the greeting is swiped or regenerated. Only a press of a button changes it.
@@ -160,7 +160,7 @@ What to know:
 
 ## Trying another connection
 
-**If it refuses, try another connection** is off by default. It is on the Limits tab, under the notes.
+**If it refuses, try another connection** is off by default. It is on the Checks tab, under the notes.
 
 In short:
 

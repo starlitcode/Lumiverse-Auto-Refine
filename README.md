@@ -54,7 +54,7 @@ A rewrite is dropped, and your reply is left as it was, when:
 Also:
 
 - The model's own thinking is never sent, so a rewrite cannot change it.
-- The original is kept so you can put it back, even after a reload. An update or a restart of Lumiverse clears it, unless you keep it through one on the Limits tab.
+- The original is kept so you can put it back, even after a reload. An update or a restart of Lumiverse clears it, unless you keep it through one on the Checks tab.
 - Every check says why it fired, in the Log tab.
 
 More in [What it refuses to save](docs/guardrails.md).
@@ -66,7 +66,7 @@ More in [What it refuses to save](docs/guardrails.md).
 | **Prompt** | The request, block by block, the macros, and your presets |
 | **Context** | How much of the chat and lorebook goes in, and a preview of what is sent |
 | **Model** | Which connection refines, thinking, the timeout, samplers, and two models |
-| **Limits** | What it protects, what it refuses to save, and what it does before it writes |
+| **Checks** | What it protects, what it refuses to save, and what it does before it writes |
 | **Log** | What is happening now, what it did, what the last refine cost, and a bug report button |
 | **Setup** | This chat, alerts, the optional buttons, import and export, and resetting |
 
@@ -81,9 +81,9 @@ A refine is a second model call on every reply it refines. To spend less:
 - **How much it is told** (Context tab): less chat history means a cheaper call.
 - **Two models** (Model tab): a small second model, through one of your Decision connections, checks each reply first, so only the ones that need it are refined. It can be wrong, so a reply that needs a refine is sometimes left alone. See [It can be wrong](docs/two-models.md#it-can-be-wrong).
 
-**Several rewrites at once** (Limits tab) costs more, because each rewrite it writes is a whole call. It is off by default.
+**Several rewrites at once** (Checks tab) costs more, because each rewrite it writes is a whole call. It is off by default.
 
-Put your provider's prices on the Model tab to see costs in money instead of tokens. On a free tier or a local model, **Wait out a provider that will not take the call** (Limits tab) waits and tries again when the provider is busy.
+Put your provider's prices on the Model tab to see costs in money instead of tokens. On a free tier or a local model, **Wait out a provider that will not take the call** (Checks tab) waits and tries again when the provider is busy.
 
 ## Your prompt
 

@@ -9,13 +9,13 @@
 - What it asks the model is in a box you can read and change, with **Use the built-in text** to go back.
 - **Leave dialogue alone** is on by default, so a sentence with dialogue in it is not sent or cut.
 - **Most of a reply it may take out** is 30% by default. A reply is never emptied.
-- It is off by default. Turn it on in the **Cut filler** card on the **Limits** tab.
+- It is off by default. Turn it on in the **Cut filler** card on the **Checks** tab.
 
 ## Steps
 
 1. Set up a Decision connection in Lumiverse, under **Decision models** in the Connections panel. A small, fast model is enough.
 2. Make sure Auto Refine has the **Decision models** permission, under Extensions in Lumiverse.
-3. Open the **Limits** tab and find the **Cut filler** card.
+3. Open the **Checks** tab and find the **Cut filler** card.
 4. Switch on **Cut filler from each reply**.
 5. Leave **Cut when it is at least this sure (%)** at 70 to start. A lower number cuts more sentences, and more of them by mistake.
 6. Leave **Cut an end when it is at least this sure (%)** at 60 to start. It is the same kind of number, for the end of a sentence.

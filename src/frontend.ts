@@ -132,7 +132,7 @@ const PARTS: Array<{ id: string; label: string; what: string; keys: string[] }> 
   },
   {
     id: "limits",
-    label: "Limits and protection",
+    label: "Checks and protection",
     what: "What it refuses to save, what it hides from the model, and what it asks before writing.",
     keys: [
       "maxGrowthPct",
@@ -950,7 +950,7 @@ const MACROS: Array<{ tag: string; what: string; ours: boolean }> = [
       "one, so a phrase used five times in a single reply is that reply's choice " +
       "and is not here. Dialogue is left out, since a character repeating " +
       "themselves is characterization. Empty unless Find phrases this chat has " +
-      "worn out is on under Limits.",
+      "worn out is on under Checks.",
     ours: true,
   },
   {
@@ -995,7 +995,7 @@ const MACROS: Array<{ tag: string; what: string; ours: boolean }> = [
     tag: "{{protect_notes}}",
     what:
       "Only when protection is on and it found something. Puts in the text in What the model is " +
-      "told about the stand-ins, on the Limits tab, where you can read and change it. The stand-ins " +
+      "told about the stand-ins, on the Checks tab, where you can read and change it. The stand-ins " +
       "are this extension's own, and nothing in your chat could describe them.",
     ours: true,
   },
@@ -2660,7 +2660,7 @@ type Field = {
   rows?: number;
 };
 
-// The note about the stand-ins, on the Limits tab. Named here rather than
+// The note about the stand-ins, on the Checks tab. Named here rather than
 // written inside its card, so the line about a moved default can be checked
 // against its label.
 const PROTECT_NOTE_FIELD: Field = {
@@ -2719,7 +2719,7 @@ const JUDGE_FIELDS: Field[] = [
     label: "Also check for worn-out phrases",
     type: "bool",
     needs: { key: "judgeMode", is: "two" },
-    hint: "Asks the second model whether the reply uses a phrase this chat has worn out. Needs Find phrases this chat has worn out, on the Limits tab.",
+    hint: "Asks the second model whether the reply uses a phrase this chat has worn out. Needs Find phrases this chat has worn out, on the Checks tab.",
   },
   {
     key: "judgeWornCheck",
@@ -2847,7 +2847,7 @@ const COST_FIELDS: Field[] = [
   },
 ];
 
-// The rows under Cut filler from each reply, on the Limits tab.
+// The rows under Cut filler from each reply, on the Checks tab.
 // Cut filler asks through the same Decision connection as two models, so
 // this row is the same setting as the one on the Model tab. It sits under
 // Cut filler's switch, so Cut filler shows its connection with one model too.
@@ -5987,7 +5987,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     // A browser that can tell by itself that the strip is held does it here,
     // in the same frame as the scroll. arf-stuck is the script's fallback for
     // the rest.
-    ".arf-stick{position:sticky;top:0;z-index:4;container-type:scroll-state}" +
+    // Its width is also a container size, so the tabs can be fitted to the
+    // room the strip has. The first line is for an engine that does not know
+    // scroll-state, which drops the second line whole.
+    ".arf-stick{position:sticky;top:0;z-index:4;container-type:inline-size;container-type:inline-size scroll-state}" +
     ".arf-stick .arf-tabs{-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);" +
     "transition:box-shadow .18s ease}" +
     ".arf-stick.arf-stuck .arf-tabs{" + STRIP_SHADOW + "}" +
@@ -6384,7 +6387,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     "background var(--lumiverse-transition-fast,150ms ease)}" +
     // The smallest phones leave the row a few pixels short of every label, so
     // the space either side of a label shrinks there instead of the label.
-    "@media (max-width: 340px){.arf-tabs{gap:1px}.arf-tab{padding-left:1px;padding-right:1px}}" +
+    // Written as .arf-tabs .arf-tab so it outranks the taller padding a touch
+    // screen gives every tab further down.
+    "@media (max-width: 340px){.arf-tabs{gap:1px}.arf-tabs .arf-tab{padding-left:1px;padding-right:1px}}" +
+    // The same where the strip itself is that narrow, such as a phone with
+    // Lumiverse's UI Scale above 100%, which zooms the page and leaves the
+    // screen's width as it was.
+    "@container (max-width: 320px){.arf-tabs{gap:1px}.arf-tabs .arf-tab{padding-left:1px;padding-right:1px}}" +
     "@media (hover: hover){.arf-tab:hover{color:var(--lumiverse-text,rgba(255,255,255,.9));" +
     "background:var(--lumiverse-primary-010,rgba(147,112,219,.1))}}" +
     // Filled, and the text at full strength. Two marks rather than one, because
@@ -7879,7 +7888,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     { id: "prompt", label: "Prompt" },
     { id: "context", label: "Context" },
     { id: "model", label: "Model" },
-    { id: "limits", label: "Limits" },
+    { id: "limits", label: "Checks" },
     { id: "log", label: "Log" },
     { id: "setup", label: "Setup" },
   ];
@@ -9162,7 +9171,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const kept = note(
       (cfg.keepPutBack
         ? "This list is kept through a reload and an update."
-        : "This list is kept through a reload. An update or a restart clears it. To keep it then too, turn on Keep them through an update on the Limits tab.") +
+        : "This list is kept through a reload. An update or a restart clears it. To keep it then too, turn on Keep them through an update on the Checks tab.") +
         (cfg.asSwipe ? " The original reply also stays one swipe back in the chat." : ""),
     );
     kept.setAttribute("data-arf-reloadnote", "1");
@@ -12342,7 +12351,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     return hangsOff(row, shows, tag);
   }
 
-  // ---- Limits ----
+  // ---- Checks, the tab with the id "limits" ----
   function buildProtectCard(): HTMLElement {
     const wrap = card(
       "Protecting what is not prose",
@@ -13743,7 +13752,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       tryIt.appendChild(note("Made-up text. Nothing is refined or sent."));
       wrap.appendChild(tryIt);
     }
-    // The same field the Limits list holds, so the row and the line about its
+    // The same field the Checks list holds, so the row and the line about its
     // moved default use one label.
     wrap.appendChild(fieldRow(FIELD_BY_KEY.toast));
     wrap.appendChild(
