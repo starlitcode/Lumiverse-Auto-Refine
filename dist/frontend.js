@@ -955,7 +955,7 @@ const MACROS = [
     },
     {
         tag: "{{instruction}}",
-        what: "What you typed in An instruction for this refine, under the refine buttons, such as \"shorter\". " +
+        what: "What you typed in An instruction for this refine, under the refine buttons, such as \"keep only the first paragraph\". " +
             "Only on a refine you start with a button. A block with this in it is left out when the box " +
             "is empty, and the automatic pass never fills it.",
         ours: true,
@@ -8554,7 +8554,7 @@ export function setup(ctx, overrides) {
             ta.rows = 2;
             ta.maxLength = INSTRUCTION_MAX;
             ta.value = instruction;
-            ta.placeholder = "Such as: fewer adjectives";
+            ta.placeholder = "Such as: the guard knows six words of the common tongue";
             ta.setAttribute("data-arf-field", "instruction");
             ta.setAttribute("data-arf-instruction", "1");
             ta.setAttribute("aria-label", ONCE_TITLE);

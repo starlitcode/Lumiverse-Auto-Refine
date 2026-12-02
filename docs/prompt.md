@@ -213,7 +213,7 @@ A model that thinks writes a plan before its reply. The **Writers Plan** block s
 
 ### In short
 
-- You can type one instruction for the next refine you start with a button, such as "shorter" or "make her colder".
+- You can type one instruction for the next refine you start with a button, such as "keep only the first paragraph" or "the guard knows six words of the common tongue".
 - It goes to the model in the **This Time** block, through `{{instruction}}`.
 - It is used once. After that refine is saved, or is waiting for your yes, the box empties.
 - The automatic pass never sends it.
@@ -253,7 +253,7 @@ Nell is reading a reply in which Captain Ives says goodbye at the dock. She want
 - **A reply that holds its refine.** With **Refine something that has been refined before** off, a reply that still holds its refine is not refined again. A refine with an instruction is refined again anyway, since you asked for something new.
 - **Two models.** The Decision model does not read the reply first on a refine with an instruction. You asked for the change, so whether the checks find something is not the question.
 - **See what gets sent** shows the **This Time** block with what is in the box now.
-- **The checks still run.** A rewrite made with an instruction is checked like any other. An instruction such as "cut it in half" can make a rewrite shorter than **Shortest a rewrite may get** allows, and then it is not saved.
+- **The checks still run.** A rewrite made with an instruction is checked like any other. An instruction such as "keep only the first paragraph" can make a rewrite shorter than **Shortest a rewrite may get** allows, and then it is not saved.
 - The box is kept only while the page is open. It is not saved to your account and not part of a preset.
 
 ## The prompts built in
