@@ -17998,6 +17998,15 @@ console.log("\nanything taken off the panel leaves smoothly");
       sel: "#drawer [data-arf-swap]",
       press: "#drawer [data-arf-swap] [data-arf-swap-delete]",
     },
+    {
+      name: "a prompt block deleted",
+      saved: { enabled: true },
+      tab: "Prompt",
+      set: async (page) => page.evaluate(() => { window.__confirmSay = true; }),
+      arm: true,
+      sel: "#drawer [data-arf-block]",
+      press: '#drawer [data-arf-block] button.arf-danger[aria-label^="Delete"]',
+    },
   ];
   const SIZES = [
     ["phone", { width: 390, height: 860 }, true, 1],
@@ -18053,6 +18062,149 @@ console.log("\nanything taken off the panel leaves smoothly");
           })();
         } else out = await record(page, k.sel, k.press);
         judge(k.name + ", " + size, out, still);
+        ok(k.name + ", " + size + ": no errors", errors.length === 0, errors.join(" | "));
+      });
+    }
+  }
+}
+
+console.log("\nanything added on the panel arrives smoothly");
+{
+  // What the reader adds opens its space over several frames, fades in and
+  // slides 4px, and what is under it moves down with it. It never grows or
+  // zooms. With Reduce motion, from the panel or from the device, it is there
+  // in one step.
+  //
+  // Recorded from the press: each frame, the height and opacity of the new
+  // row, its transform, and the distance from its top to the first thing under
+  // it. The new row is the one that matches sel and was not there before. A
+  // list drawn again from nothing is told apart by idAttr, since every node in
+  // it is new.
+  const record = (page, sel, press, idAttr) =>
+    page.evaluate(async ([sel, press, idAttr]) => {
+      const was = new Set(Array.from(document.querySelectorAll(sel)));
+      const wasIds = new Set(idAttr ? Array.from(was).map((n) => n.getAttribute(idAttr)) : []);
+      const fresh = () =>
+        Array.from(document.querySelectorAll(sel)).find((n) => (idAttr ? !wasIds.has(n.getAttribute(idAttr)) : !was.has(n))) || null;
+      const below = (target) => {
+        let n = target;
+        while (n) {
+          let s = n.nextElementSibling;
+          while (s) {
+            if (!s.hidden && s.getClientRects().length && s.getBoundingClientRect().height > 0) return s;
+            s = s.nextElementSibling;
+          }
+          n = n.parentElement;
+          if (!n || n.id === "drawer") return null;
+        }
+        return null;
+      };
+      const frames = [];
+      const read = () => {
+        const target = fresh();
+        const on = !!target && target.isConnected && target.getClientRects().length > 0;
+        const next = on ? below(target) : null;
+        const cs = on ? getComputedStyle(target) : null;
+        frames.push({
+          h: on ? Math.round(target.getBoundingClientRect().height * 10) / 10 : 0,
+          o: on ? Number(cs.opacity) : 0,
+          t: on ? cs.transform : "none",
+          y: on && next ? Math.round((next.getBoundingClientRect().top - target.getBoundingClientRect().top) * 10) / 10 : null,
+        });
+      };
+      const b = document.querySelector(press);
+      if (!b) return { missing: press };
+      b.click();
+      read();
+      for (let i = 0; i < 45; i++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        read();
+      }
+      return { frames, found: !!fresh() };
+    }, [sel, press, idAttr || ""]);
+  // A transform that scales: the first and fourth numbers of the matrix are
+  // not 1.
+  const scales = (t) => {
+    const m = /matrix\(([^)]+)\)/.exec(t || "");
+    if (!m) return false;
+    const v = m[1].split(",").map(Number);
+    return Math.abs(v[0] - 1) > 0.001 || Math.abs(v[3] - 1) > 0.001;
+  };
+  const judge = (label, out, still) => {
+    if (out.missing) return ok(label + ": the button is there", false, out.missing);
+    ok(label + ": the new row is on the panel", out.found, "");
+    const f = out.frames;
+    const end = f[f.length - 1].h;
+    const shown = f.filter((x) => x.h > 0);
+    const between = f.filter((x) => x.h > 1 && x.h < end - 1).length;
+    const faded = f.filter((x) => x.h > 0 && x.o > 0.02 && x.o < 0.98).length;
+    let biggest = 0;
+    for (let i = 1; i < f.length; i++) biggest = Math.max(biggest, f[i].h - f[i - 1].h);
+    if (still) {
+      ok(label + ", Reduce motion: it is there in one step", shown.length > 0 && between <= 1 && faded === 0 && shown[0].h >= end - 1,
+        JSON.stringify(f.slice(0, 6).map((x) => [x.h, x.o])));
+      return;
+    }
+    ok(label + ": it ends at its full height, fully shown", end > 10 && f[f.length - 1].o > 0.98, JSON.stringify(f.slice(-2)));
+    ok(label + ": its space opens over several frames", between >= 3 && biggest <= end * 0.5 + 1,
+      "heights " + f.map((x) => x.h).join(",") + ", biggest step " + biggest);
+    ok(label + ": it starts faded and fades in", shown.length > 0 && shown[0].o < 0.98 && faded >= 3, JSON.stringify(f.map((x) => x.o)));
+    ok(label + ": it slides and never zooms", !f.some((x) => scales(x.t)), JSON.stringify(f.map((x) => x.t).filter((t) => t !== "none").slice(0, 4)));
+    const ys = f.map((x) => x.y).filter((y) => y != null);
+    const moves = [];
+    for (let i = 1; i < ys.length; i++) moves.push(ys[i] - ys[i - 1]);
+    const travel = ys.length ? Math.max(...ys) - ys[0] : 0;
+    const most = moves.length ? Math.max(...moves) : 0;
+    ok(label + ": what is under it moves down with it, a little at a time",
+      ys.length > 0 && travel > 10 && moves.filter((m) => m > 0.5).length >= 3 && most <= travel * 0.5 + 1,
+      "travel " + travel + ", biggest step " + most);
+  };
+  const KINDS = [
+    {
+      name: "Add a block",
+      saved: { enabled: true },
+      tab: "Prompt",
+      sel: "#drawer [data-arf-block]",
+      idAttr: "data-arf-block",
+      press: async (page) => page.evaluate(() => {
+        const b = Array.from(document.querySelectorAll("#drawer button")).find((x) => x.textContent.trim() === "Add a block");
+        if (b) b.setAttribute("data-test-add", "1");
+      }),
+    },
+    {
+      name: "Add a swap",
+      saved: { enabled: true, swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }] },
+      tab: "Guardrails",
+      sel: "#drawer [data-arf-swap]",
+      press: async (page) => page.evaluate(() => {
+        const b = document.querySelector("#drawer [data-arf-swap-add]");
+        if (b) b.setAttribute("data-test-add", "1");
+      }),
+    },
+  ];
+  const SIZES = [
+    ["phone", { width: 390, height: 860 }, true, 1],
+    ["phone, zoom 1.25", { width: 390, height: 860 }, true, 1.25],
+    ["phone, zoom 0.85", { width: 390, height: 860 }, true, 0.85],
+    ["laptop", { width: 1280, height: 900 }, false, 1],
+    ["laptop, zoom 1.25", { width: 1280, height: 900 }, false, 1.25],
+    ["laptop, zoom 0.85", { width: 1280, height: 900 }, false, 0.85],
+    ["phone, Reduce motion on the panel", { width: 390, height: 860 }, true, 1, "panel"],
+    ["laptop, Reduce motion on the device", { width: 1280, height: 900 }, false, 1, "device"],
+  ];
+  for (const k of KINDS) {
+    for (const [size, viewport, touch, zoom, still] of SIZES) {
+      await inTab(browser, { viewport, touch, css: zoom === 1 ? "" : "html{zoom:" + zoom + "}", saved: Object.assign({}, k.saved, still === "panel" ? { reduceMotion: true } : {}) }, async (page, errors) => {
+        if (still === "device") await page.emulateMedia({ reducedMotion: "reduce" });
+        await settle(page);
+        await goTab(page, k.tab);
+        await settle(page);
+        await k.press(page);
+        // In view, so the rows under it are on the screen to be measured.
+        await page.evaluate(() => { const n = document.querySelector("[data-test-add]"); if (n) n.scrollIntoView({ block: "center" }); });
+        await settle(page);
+        const out = await record(page, k.sel, "#drawer [data-test-add]", k.idAttr);
+        judge(k.name + ", " + size, out, !!still);
         ok(k.name + ", " + size + ": no errors", errors.length === 0, errors.join(" | "));
       });
     }

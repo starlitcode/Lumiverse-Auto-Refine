@@ -3383,6 +3383,9 @@ export function setup(ctx, overrides) {
     let leaving = 0;
     let paintOwed = false;
     let leaveGen = 0;
+    // Something the reader just added that the next paint draws for the first
+    // time, found by this selector. That paint opens it with motion, alone.
+    let arriving = null;
     const disposers = [];
     // Notifications that came while nobody was looking, at most five, since
     // Lumiverse shows no more than that in ten seconds from one extension.
@@ -8576,6 +8579,28 @@ export function setup(ctx, overrides) {
             for (const [k, row] of rowsByKey(root))
                 if (from.has(k))
                     row.hidden = !from.get(k);
+        // What the reader just added. Held out of the panel until the settle has
+        // ended, since the settle turns transitions off, and then opened alone, so
+        // nothing else on the panel moves but what is under it. With Reduce motion
+        // it is drawn in its place at once.
+        let coming = null;
+        if (arriving) {
+            try {
+                coming = root.querySelector(arriving);
+            }
+            catch (_) { }
+            arriving = null;
+            if (coming && (noMotion() || coming.hidden))
+                coming = null;
+            if (coming)
+                coming.hidden = true;
+        }
+        const arrive = () => {
+            if (!coming || !coming.isConnected)
+                return;
+            coming.hidden = false;
+            unfold(coming, true);
+        };
         setScheme(root);
         // Before the frame is painted. The tree is already in the page, so asking
         // for a computed color lays it out there and then and the repair lands on
@@ -8616,6 +8641,7 @@ export function setup(ctx, overrides) {
                     // folding away is a transition.
                     if (from)
                         reveal();
+                    arrive();
                 });
             });
         }
@@ -8626,6 +8652,7 @@ export function setup(ctx, overrides) {
             reAnchor(root, held2, held);
             if (from)
                 reveal();
+            arrive();
         }
         if (focusKey) {
             const back = root.querySelector('[data-arf-field="' + focusKey + '"]');
@@ -11268,6 +11295,7 @@ export function setup(ctx, overrides) {
             // as an instruction about it, which is rarely what a new rule is for.
             const turnAt = next.findIndex((b) => String(b.text || "").indexOf(TURN_MACRO) >= 0);
             next.splice(turnAt < 0 ? next.length : turnAt, 0, made);
+            arriving = '[data-arf-block="' + made.id + '"]';
             setBlocks(next);
         });
         const reset = button("Back to the default", false);
