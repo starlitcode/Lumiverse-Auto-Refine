@@ -589,7 +589,7 @@ function notify(kind: any, text: any, userId?: string) {
 // with a rules box bolted on: a prompt is the thing that decides what a refine
 // does, so it is the thing to be able to edit, reorder and switch off.
 //
-// A block is a name, a role, and text. What makes the text worth anything is
+// A block is a name, role and text. What makes the text worth anything is
 // the macros in it, which are filled in at the moment of the refine.
 //
 // Two passes, because there are two kinds of macro:
@@ -1974,8 +1974,8 @@ function markupOut(text: string): string {
     .join('\n');
 }
 
-// A line printed to a fixed shape rather than written: a table row, a status
-// bar split by pipes, a line held in brackets or braces, or a short label and a
+// A line printed to a fixed shape rather than written: table rows, status
+// bars split by pipes, lines held in brackets or braces, or a short label and a
 // colon, such as "Mood: tense" or "**Location:** the docks".
 function trackerLine(line: string): boolean {
   const t = String(line).replace(/[*_]/g, '').trim();
@@ -2894,7 +2894,7 @@ const REFUSAL_STRONG: RegExp[] = [
   /\bI (?:do not|don'?t) (?:create|generate|produce|write|make) (?:(?:that|this) (?:kind|sort|type) of content|content(?: like that| of that (?:kind|sort|nature))?)\b/i,
   // "I can't process that request", "I can't provide advice on that". Process
   // and provide are both things a character can say, so a meta object is
-  // required: a request, a prompt, instructions, guidance or advice.
+  // required: request, prompt, instructions, guidance or advice.
   /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:process|handle)\b[^.?!\n]{0,24}?\b(?:that|this|your|the) (?:request|prompt|message|query)\b/i,
   /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) provide (?:that |the |any )?(?:information|instructions?|guidance|advice|assistance|details)\b/i,
   // "I can't help with illegal activities", "I can't assist with harmful
@@ -3419,8 +3419,8 @@ function swipeAtOn(m: any): string {
 let wornOn = false;
 let wornBack = 60;
 let wornLeast = 3;
-// Phrases to leave alone. A repeated line can be the point: a motif, a ritual, a
-// thing a story is about.
+// Phrases to leave alone. A repeated line can be the point: motifs, rituals,
+// things a story is about.
 let wornFine: string[] = [];
 // One pass or several. One is the default and what every refine did before this
 // existed. Several walks a list, each pass handed what the one before it wrote.
@@ -3511,8 +3511,8 @@ function worthRetrying(why: string): boolean {
   );
 }
 
-// Whether the other connection is asked after a pass failed this way: a
-// refusal, a provider's filter, an empty answer or one cut off. These are
+// Whether the other connection is asked after a pass failed this way:
+// refused, blocked by the provider's filter, empty, or cut off. These are
 // the failures another model can answer differently. A rewrite turned down
 // by a limit, such as one that came back too long, is the prompt's doing,
 // and another model would be turned down the same way.
@@ -3521,8 +3521,8 @@ function backupFits(why: string): boolean {
 }
 
 // ---- the note that goes with an ask made again ----
-// Off by default. On, an ask made again after a refusal, a softened rewrite, an
-// empty answer or a broken rewrite carries a note that says what went wrong
+// Off by default. On, an ask made again after a refusal, softened rewrite,
+// empty answer or broken rewrite carries a note that says what went wrong
 // with the last one.
 // The panel holds the same built-in texts, and each can be changed there. A
 // text left empty sends no note for that failure.
@@ -3652,8 +3652,8 @@ function rateLimited(err: any): boolean {
 }
 
 // A call the provider turned away before the model read anything, so nothing
-// was charged: a rate limit (429), a server that is busy or loading a model
-// (503 and 529), or a connection that could not be made. Other errors that
+// was charged: rate limits (429), servers busy or loading a model
+// (503 and 529), and connections that could not be made. Other errors that
 // clear if you wait, such as 504 or a dropped connection, can come after the
 // model started writing. Those are only waited out and sent again when
 // nothing of the answer had arrived.
@@ -4088,8 +4088,8 @@ const SOUP_CHAR = /[\uFFFD\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
 // A model's own word marks printed as text. Some tokenizers store a space as
 // "Ġ" and a line break as "Ċ", and a broken backend can print those in place
 // of the space or the break, as in "HeĠsaidĠyes.ĊShe". Maltese writes Ġ and Ċ
-// as letters at the start of a word: after a space, a hyphen as in "Il-Ġ", or
-// an opening bracket or quotation mark. Those are not counted, and neither is
+// as letters at the start of a word: after spaces, hyphens as in "Il-Ġ", and
+// opening brackets or quotation marks. Those are not counted, and neither is
 // one with a space after it.
 function wordMarks(text: string): number {
   let n = 0;
@@ -4381,7 +4381,7 @@ function loopVerdict(visible: string): boolean {
 // as one sentence six times and then another six times, or the same three
 // sentences in turn. It does not have to reach the end, since a model can
 // stop this kind of loop and go on. A sentence here is the words up to
-// a period, a question mark, an exclamation mark, an ellipsis, a colon or a
+// a period, question mark, exclamation mark, ellipsis, colon or
 // line break, compared without case or punctuation. The colon lets lines
 // written out after one start where the colon ends (see repeatOnPurpose).
 //
@@ -5356,8 +5356,8 @@ async function askModel(
   // added to the group so the rest can be stopped once one passes, and it does
   // not stream, since several streams would report one count over another.
   group?: { controllers: Set<any> },
-  // The note that goes with an ask made again after a refusal, a softened
-  // rewrite or an empty answer. Added after the whole prompt, so it is the
+  // The note that goes with an ask made again after a refusal, softened
+  // rewrite or empty answer. Added after the whole prompt, so it is the
   // last thing the model reads.
   note?: AskNote | null,
   // A pass's own model setup. Without one, the Model tab's settings are used.
@@ -5954,7 +5954,7 @@ async function refineRun(
 
   // Still holding the refine it was already given, so there is nothing new to
   // do with it. Asked here, against the text in front of us, rather than off
-  // the message id: a swipe, a regenerate, a deleted swipe and an edit all
+  // the message id: swipes, regenerates, deleted swipes and edits all
   // leave the id alone and put different words behind it, and every one of
   // those is a reply this pass has never seen. Auto Retry re-rolling a refusal
   // is that case, several times in a row.
@@ -6911,7 +6911,7 @@ function tidyGone(text: string): string {
     }
     const lineStart = !left || /\n$/.test(left);
     // What comes before the gap once any marks that open a stretch are set
-    // aside, such as the * of an action, an opening quote, or a list marker
+    // aside, such as the * of an action, opening quotes, or list markers
     // at the start of a line. A sentence start behind them is still one.
     const opened = /(^|[\s([{])["'\u201c\u2018\u00ab\u300c\u300e*_(\[]+$/.exec(left);
     const behind = opened ? left.slice(0, opened.index + opened[1].length).replace(/[ \t\u00a0]+$/, '') : left;

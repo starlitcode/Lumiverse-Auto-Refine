@@ -292,7 +292,7 @@ What goes to the second model is on the [Privacy](privacy.md#the-second-model) p
 
 ## Coming from an older version
 
-Older versions reached the second model themselves, with a host, a model name and a key saved in Auto Refine. That is gone:
+Older versions reached the second model themselves, with the host, model name and key saved in Auto Refine. That is gone:
 
 - The keys you saved for the second model are deleted from Lumiverse's secure store the first time this version loads your settings.
 - Your host, model and address settings are dropped.

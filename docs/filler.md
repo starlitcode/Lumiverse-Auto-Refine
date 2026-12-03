@@ -35,7 +35,7 @@ The built-in question is:
 
 ```
 This sentence from `reply` is filler: {{sentence}}
-Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that says again what `reply` already said. `reply` reads the same without it.
+Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that repeats an earlier sentence in `reply`. `reply` reads the same without it.
 ```
 
 A question of your own without `{{sentence}}` has the sentence added on a line of its own at the end, so every question still names its sentence.
@@ -55,7 +55,7 @@ Lumiverse asks the model how likely each question is to be true, from 0 to 1. Au
 These are not sent:
 
 - a sentence with dialogue in it, while **Leave dialogue alone** is on
-- a sentence with code, a link or a tag in it, or with text that matches one of your **Patterns of your own to hide**
+- a sentence with code, links or tags in it, or with text that matches one of your **Patterns of your own to hide**
 - the end of a sentence with a quotation mark in it, since cutting it could leave a quote open
 - your card, your own messages, the rest of the chat, lore and settings
 
@@ -191,7 +191,7 @@ The Decision model can be sure about a sentence that mattered.
 ## Limits
 
 - A reply with only one sentence is not sent. A reply is never emptied.
-- A sentence is found by its end: a period, a question mark, an exclamation mark or an ellipsis, before a space or the end of a line. See [How a sentence is found](swaps.md#how-a-sentence-is-found).
+- A sentence is found by its end: a period, question mark, exclamation mark or ellipsis, before a space or the end of a line. See [How a sentence is found](swaps.md#how-a-sentence-is-found).
 - Up to 120 sentences of a reply are asked about. The rest of a longer reply is left as it is, and the Log says how many.
 - A sentence with an end is two questions in the same call, so the call is longer. In the test above, a reply was about 880 tokens with ends asked about, and about 730 without.
 - Only the last end of a sentence is asked about. A sentence with two filler ends loses at most one.

@@ -21,8 +21,9 @@ _2026-12-03_
 
 ### Changed
 
-- **The built-in prompts are clearer, and fussy about less.** **Dead Weight** keeps a word such as "almost" when taking it out would change what happens. **Echoes** leaves names and small words alone. **Rhythm** looks for four sentences of the same length and shape, not three. **The Finish** says plainly which last lines to trim and which to keep as a hook. The line judge fixes the same word twice in one line, not a word that comes back for emphasis. An example that used "whispered" now uses another verb. The Prompt tab says the built-in prompts have changed if you have your own version.
+- **The built-in prompts are clearer, and fussy about less.** **Dead Weight** keeps a word such as "almost" when taking it out would change what happens. **Echoes** leaves names and small words alone. **Rhythm** looks for four sentences of the same length and shape, not three. **The Finish** says plainly which last lines to trim and which to keep as a hook. The line judge fixes the same word twice in one line, not a word that comes back for emphasis. An example that used "whispered" now uses another verb. Lists that repeated "a" before every item, such as "a doubled word, a dropped one", now read plainly. The Prompt tab says the built-in prompts have changed if you have your own version.
 - **What Cut filler asks about each sentence.** A sentence that says something again is now one that repeats an earlier sentence. Before, the first time it was said could be cut as well. If you are still on the old question, the panel tells you and offers the new one.
+- **Plainer wording in a hint, the Log and on GitHub.** Lists that repeated "a" before every item now read plainly, such as the hint for **Send a note when it asks again** and the Log's **Refines starting and finishing**.
 
 ---
 
