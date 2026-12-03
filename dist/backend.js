@@ -69,7 +69,7 @@ let blocks = [];
 // How much of the chat to show the model as context, in messages. The refine
 // sees the message it is rewriting either way; this is what came before it.
 let contextMessages = 4;
-// Whether each line of the run-up carries who said it. Off for a chat whose
+// Whether each line of the chat history carries who said it. Off for a chat whose
 // messages already begin with a name, where the label says it a second time.
 let nameSpeakers = true;
 // Whether each lorebook entry in {{lore}} starts with its name, so the model
@@ -589,7 +589,7 @@ function notify(kind, text, userId) {
 //
 // Two passes, because there are two kinds of macro:
 //
-//   1. Ours. The turn being refined, the run-up, the lorebook, whose message it
+//   1. Ours. The turn being refined, the chat history, the lorebook, whose message it
 //      is. Nobody else knows these: they are about this refine, not this chat.
 //   2. The host's, through spindle.macros.resolve. Character fields, the
 //      persona, variables, the date. Lumiverse already resolves these for every
@@ -645,7 +645,7 @@ let maxThinkingTokens = 3000;
 // the block holding it collapses, which is what makes an unused block harmless
 // rather than a stray heading in the prompt.
 // A macro earns its place by carrying something only this extension can answer:
-// the turn, the run-up, the lorebook, or a note that has to match machinery
+// the turn, the chat history, the lorebook, or a note that has to match machinery
 // running elsewhere in the refine. Asking for the answer in tags is none of
 // those. It is a sentence, it belongs to whoever wrote the prompt, and hiding it
 // behind a macro meant it could not be reworded, moved, or asked to report what
@@ -4458,7 +4458,7 @@ function brokenWhy(orig, raw, text) {
 // ---- what the model is told about the scene ----
 // A rewrite with no idea who is speaking or what just happened is the reason
 // refinement goes wrong: it smooths the prose and loses the person. So the card
-// and the run-up go in the prompt. Both are optional. Either lookup can be
+// and the chat history go in the prompt. Both are optional. Either lookup can be
 // refused, come back empty, or belong to a chat with no card at all, and a
 // refine still has to work in all three cases, so nothing here throws upward.
 // The parts of a card worth sending. A card holds more than this, but a greeting
@@ -4589,7 +4589,7 @@ speakerId) {
 // repeating it is what the answer looks like.
 // The name of the character the reader plays. Lumiverse knows it as {{user}},
 // which is the same thing the chat itself prints above their messages, so the
-// run-up names them the way the page does.
+// chat history names them the way the page does.
 //
 // Empty on a chat with no persona set, on a build with no macros API, and where
 // the macro comes back unresolved. The caller has a fallback for all three.
@@ -4616,7 +4616,7 @@ async function gatherPersonaName(chatId, characterId, userId) {
         if (!name || name.indexOf('{{') >= 0)
             return '';
         // A persona long enough to be a description rather than a name would push
-        // the run-up out of shape on every single line.
+        // the chat history out of shape on every single line.
         return name.length > 40 ? '' : name;
     }
     catch (_) {
@@ -4675,7 +4675,7 @@ async function gatherHistory(msgs, at, charName, userId, youName) {
         // with nothing after it.
         if (!body)
             continue;
-        // Both sides named, so the run-up reads the way the chat does and the
+        // Both sides named, so the chat history reads the way the chat does and the
         // model is never working out which of two labels is a person. A reply
         // posted under its own name keeps that name, so in a group chat each
         // character's turn is labeled with who wrote it. Off where the messages
@@ -4930,7 +4930,7 @@ async function fitToBudget(pieces, budget, userId) {
     }
     return out;
 }
-// What Lumiverse remembers of this chat beyond the messages in the run-up.
+// What Lumiverse remembers of this chat beyond the messages in the chat history.
 // Handed over already written out by the host, which is the point of asking for
 // it rather than assembling something here: formatted is built from the
 // reader's own header and chunk templates, so what a refine is shown is what
@@ -5990,7 +5990,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     // with the blocks left out rather than not refining at all.
     //
     // Only what the prompt is going to use. The card is read either way, because
-    // its name is what the run-up is written with whether or not a block shows
+    // its name is what the chat history is written with whether or not a block shows
     // the description.
     const isUser = m.role === 'user';
     // What this refine is going to run. One pass is the list on the Prompt tab
@@ -6021,7 +6021,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     // lorebook is only used where a block was already asking for it: fetching it
     // solely for this would be the extra call this feature promises not to make.
     const lore = promptWants(LORE_MACRO, isUser, willSend) ? await gatherLore(chatId, userId) : '';
-    // Only where the run-up is going out and the labels are on, since it is a
+    // Only where the chat history is going out and the labels are on, since it is a
     // macro call and a label is the only thing it is for.
     const youName = nameSpeakers && promptWants(HISTORY_MACRO, isUser, willSend)
         ? await gatherPersonaName(chatId, card.id, userId)
@@ -6177,7 +6177,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     // call on writing nobody is going to read.
     //
     // Asked here rather than at the top of this function. Everything above is
-    // reads: the chat, the card, the run-up, the lorebook, the memory, several
+    // reads: the chat, the card, the chat history, the lorebook, the memory, several
     // round trips of them, and the swipe that makes this pointless usually lands
     // during those rather than before them. This is the last point before any
     // money is spent.

@@ -8,7 +8,7 @@ With **If it refuses, try another connection** on, a refine that is refused, emp
 
 With two models there is a second call, to the second model you picked. See [The second model](#the-second-model) below.
 
-The refine call carries the blocks you see under **How the prompt is built**, and nothing else:
+The refine call carries the blocks on the Prompt tab, and nothing else:
 
 - the message being refined
 - the rules you wrote
@@ -21,7 +21,7 @@ The refine call carries the blocks you see under **How the prompt is built**, an
 The panel shows what is sent:
 
 - A block that is switched off is not sent.
-- **Messages of run-up to send** set to 0 sends no chat history.
+- **Messages of chat history to send** set to 0 sends no chat history.
 - Switching off the **Cast Sheet** block sends no card.
 - **Show me the request**, on the Context tab, builds the request a refine would send and shows it to you without sending it anywhere. What the checks found is not in it, since a preview does not ask the second model. The Log says when a refine sent it.
 
@@ -128,7 +128,7 @@ The rest of the repo is for working on the extension and never reaches your brow
 - `docs/` is these pages.
 - `.github/workflows/` runs the checks on pull requests.
 
-The checks rebuild `dist/` on every push and fail if it differs from `src/`, so the files Lumiverse loads always match the source.
+The checks rebuild `dist/` on every push to `testing` or `stable`, and on every pull request, and fail if it differs from `src/`, so the files Lumiverse loads always match the source.
 
 ---
 

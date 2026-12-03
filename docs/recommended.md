@@ -11,7 +11,7 @@ Settings that work well for most people, and when to change them. Everything her
 | **Let it think first** | Model tab | **No, keep it quick.** |
 | **Temperature** | Model tab | Blank, or 0.5 to 0.7 if your model takes it. |
 | **Every other sampler** | Model tab | Blank. |
-| **Messages of run-up to send** | Context tab | 4, the default. |
+| **Messages of chat history to send** | Context tab | 4, the default. |
 | **Give up waiting after** | Model tab | 240, the default. |
 | **Two models** | Model tab | Off, until you want to spend less. |
 
@@ -65,7 +65,7 @@ Most of the time is the model, not the extension. A refine is one model call. It
 To make it faster:
 
 - Turn **Let it think first** off.
-- Send less on the Context tab. Less run-up and less lorebook means less for the model to read.
+- Send less on the Context tab. Less chat history and less lorebook means less for the model to read.
 - Pick a faster model in **Refine using**.
 
 The Log tab shows how long each refine took, so you can compare settings.

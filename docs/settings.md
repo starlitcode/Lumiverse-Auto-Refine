@@ -1,6 +1,6 @@
 # Settings
 
-Auto Refine lives in a tab in Lumiverse's sidebar drawer. Open it from the drawer, or find it with `Ctrl+K`. It has no settings window and is not in the Extras menu.
+Auto Refine lives in a tab in Lumiverse's sidebar drawer. Open it from the drawer, or find it with `Ctrl+K`. It has no settings window. Its settings are only in the drawer tab.
 
 It is a tab so you can keep it open while you write, and see what the last refine changed.
 

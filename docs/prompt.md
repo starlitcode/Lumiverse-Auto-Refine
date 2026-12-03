@@ -121,7 +121,7 @@ System is right for almost everything. One case where changing it helps:
 
 - **A model that ignores system instructions.** Some providers pay more attention to the last user message. Move your rules to **User**.
 
-**Be careful with Assistant.** A block sent as **Assistant** at the end of the request is called a prefill. It puts words in the model's mouth before it starts.
+**Be careful with Assistant.** A block sent as **Assistant** at the end of the request is called a prefill. It is the start of the model's answer, written for it.
 
 - Many newer models no longer accept a prefill. Some return an error. Some ignore it.
 - This is changing fast, and more models are dropping it.
@@ -363,7 +363,7 @@ With a role, the instruction is sent as a message of its own, with that role, as
 
 An **Assistant** message at the very end is a prefill, which some models refuse.
 
-Both choices are saved to your account, and are part of a preset.
+Both choices are saved to your account. They are not part of a preset.
 
 ### An example
 
@@ -383,7 +383,7 @@ Nell is reading a reply in which Captain Ives says goodbye at the dock. She want
 - **Two models.** The Decision model does not read the reply first on a refine with an instruction. You asked for the change, so whether the checks find something is not the question.
 - **See what gets sent** shows the **This Time** block with what is in the box now.
 - **The checks still run.** A rewrite made with an instruction is checked like any other. An instruction such as "keep only the first paragraph" can make a rewrite shorter than **Shortest a rewrite may get** allows, and then it is not saved.
-- The box is kept only while the page is open. It is not saved to your account and not part of a preset. **Send it as** and **Where it goes** are.
+- The box is kept only while the page is open. It is not saved to your account and not part of a preset. **Send it as** and **Where it goes** are saved to your account.
 
 ## The prompts built in
 
@@ -439,10 +439,10 @@ The checks on what comes back are separate. A model that refuses to edit a scene
 
 Seven settings on the **Context** tab. Four of them set a size, and every one of those costs tokens on every refine.
 
-- **Messages of run-up to send** is how many messages before the one being refined are sent. The default is 4. 0 sends none, which is fine for rules about wording, but a model that cannot see earlier messages may lose the thread of the scene.
-- **Name the speakers in the run-up** is on by default. It puts each speaker's name at the start of their lines, which is the only way to tell the voices apart in one block of text. Turn it off for a chat whose messages already start with a name.
-- **Most tokens of run-up** is a size limit on the same messages. Whichever limit is reached first wins. Whole messages are kept or dropped, counting back from the one being refined, so the message just before it is always kept.
-- **Leave out of the run-up** takes things out of `{{history}}` before it is sent. See [Leaving things out of the run-up](#leaving-things-out-of-the-run-up).
+- **Messages of chat history to send** is how many messages before the one being refined are sent. The default is 4. 0 sends none, which is fine for rules about wording, but a model that cannot see earlier messages may lose the thread of the scene.
+- **Name the speakers in the chat history** is on by default. It puts each speaker's name at the start of their lines, which is the only way to tell the voices apart in one block of text. Turn it off for a chat whose messages already start with a name.
+- **Most tokens of chat history** is a size limit on the same messages. Whichever limit is reached first wins. Whole messages are kept or dropped, counting back from the one being refined, so the message just before it is always kept.
+- **Leave out of the chat history** takes things out of `{{history}}` before it is sent. See [Leaving things out of the chat history](#leaving-things-out-of-the-chat-history).
 - **Most tokens of lorebook** is a size limit on the lorebook entries. Whole entries are kept or dropped.
 - **Name each lorebook entry** is on by default. Each entry in `{{lore}}` starts with its name, as in `The old mill: Nobody has worked it since the flood.`, so the model knows what the entry is about. Turn it off if your entries already say what they are about.
 - **Most tokens of the reply's thinking** is a size limit on `{{reply_thinking}}`. The default is 3,000. Longer thinking is cut to its end, which is where the model settled what to write. 0 sends all of it. The Log says how much was sent, and how much there was when it was cut. It costs nothing while no block uses `{{reply_thinking}}`.
@@ -454,9 +454,9 @@ Seven settings on the **Context** tab. Four of them set a size, and every one of
 - `{{scenario}}` is filled by Lumiverse with the speaker's own scenario. A scenario set for the whole group in Lumiverse is used in the chat's own prompt, but Lumiverse does not give it to extensions.
 - `{{overused}}` leaves out phrases that hold the name of any character in the chat, such as "turned to Bram".
 
-### Leaving things out of the run-up
+### Leaving things out of the chat history
 
-`{{history}}` sends each earlier message as it is saved in the chat, because Auto Refine builds it itself. A Lumiverse regex script set to change the prompt or the display does not reach it. A script set to change the response does, since it changes the reply before it is saved. **Leave out of the run-up** is where you cut what you do not want the refine model to read, such as tracker lines or markup.
+`{{history}}` sends each earlier message as it is saved in the chat, because Auto Refine builds it itself. A Lumiverse regex script set to change the prompt or the display does not reach it. A script set to change the response does, since it changes the reply before it is saved. **Leave out of the chat history** is where you cut what you do not want the refine model to read, such as tracker lines or markup.
 
 - Write one regular expression per line. Capitals are ignored. See [Writing a pattern](#writing-a-pattern) for the forms it reads.
 - `^` and `$` match the start and end of each line in a message, so `^\[.*\]$` matches a line that is only something in square brackets.
@@ -474,7 +474,7 @@ Some patterns to start from:
 
 ### Writing a pattern
 
-The three pattern boxes, **Leave out of the run-up**, **Patterns of your own to hide** and **Patterns to keep visible**, read patterns the same way:
+The three pattern boxes, **Leave out of the chat history**, **Patterns of your own to hide** and **Patterns to keep visible**, read patterns the same way:
 
 - **A plain pattern**, such as `\[.*?\]`, ignores capitals.
 - **A pattern written as `/pattern/flags`**, such as `/\[.*?\]/g`, uses its own flags. Many apps write patterns this way, so one can be pasted as it is. Without `i` in its flags, capitals count.

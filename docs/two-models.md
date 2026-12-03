@@ -246,7 +246,7 @@ The refine model is told the same. **Checks Found** calls each check a lead, and
 
 ## When it cannot answer
 
-The reply is refined, the same as with one model. This happens when there is no Decision connection to use, the permission is refused, the key is missing or refused, the account has no credit, the provider is down, it takes over 30 seconds, or the answer has nothing usable in it. The Log says which, with the provider's own message where Lumiverse passes one on. The second model failing costs you a refine you might not have needed, never a refine you did.
+The reply is refined, the same as with one model. This happens when there is no Decision connection to use, the permission is refused, the key is missing or refused, the account has no credit, the provider is down, it takes over 30 seconds, or the answer has nothing usable in it. The Log says which, with the provider's own message where Lumiverse passes one on. So when the second model cannot answer, you may pay for a refine the reply did not need, but you never miss one it did need.
 
 ## Reading what it decided
 
@@ -266,7 +266,7 @@ jev-latest (typesafe/jev-1.14) says leave it: reply uses the same phrase of thre
 jev-latest (typesafe/jev-1.14) says refine: reply contains a stock phrase, such as a shiver ran down his spine 71%; ...
 ```
 
-A reply left alone also says so where a refine that stood down would, with the highest percentage given. If the second model is letting through replies you would have refined, lower the line or add the check it is missing. If it refines replies that were fine, raise the line or drop the check that keeps firing.
+A reply left alone is shown in the same place as a refine that did not run, with its highest percentage. If the second model is letting through replies you would have refined, lower the line or add the check it is missing. If it refines replies that were fine, raise the line or drop the check that keeps firing.
 
 ### Reading a test
 
