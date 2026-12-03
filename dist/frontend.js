@@ -17700,6 +17700,18 @@ export function setup(ctx, overrides) {
             }, ROLE_WAIT_MS);
         }, 150);
     }
+    // A message that has just finished, such as a new reply. While it was
+    // being written the chat had not saved it, so the asks made then left it
+    // out, and after three of them it was no longer asked about. Once it ends
+    // it is saved, so whose it is can be read now.
+    function messageLanded(id) {
+        if (refinesReplies() && refinesMine())
+            return;
+        const k = id == null ? "" : String(id);
+        if (k && roleChat === String(lastChatId) && roleById[k])
+            return;
+        reaskRoles();
+    }
     function reaskRoles() {
         roleAsk = "";
         roleAsked = new Map();
@@ -19001,12 +19013,14 @@ export function setup(ctx, overrides) {
                 if (!p || elsewhere(p.chatId))
                     return;
                 sawChat(p.chatId, p.messageId);
+                messageLanded(p.messageId);
                 paint();
             }),
             ctx.events.on("USER_MESSAGE_RENDERED", (p) => {
                 if (!p || elsewhere(p.chatId))
                     return;
                 sawChat(p.chatId);
+                messageLanded(p.messageId);
                 paint();
             }),
             ctx.events.on("GENERATION_ENDED", (p) => {
@@ -19016,8 +19030,10 @@ export function setup(ctx, overrides) {
                 // alone, so it does not show as working on one. It is still in this
                 // chat, but it is not a reply to take note of.
                 const impersonation = String(p.generationType || "").toLowerCase() === "impersonate" || !!p.impersonateDraft;
-                if (!elsewhere(p.chatId))
+                if (!elsewhere(p.chatId)) {
                     sawChat(p.chatId, impersonation ? undefined : p.messageId);
+                    messageLanded(p.messageId);
+                }
                 if (cfg.enabled && cfg.refineOn && refinesReplies() && !p.error && !impersonation && !chatIsOff(p.chatId)) {
                     markBusy(true);
                     paint();

@@ -16894,6 +16894,58 @@ console.log("\nwhat to refine reaches the message buttons and the floating menu"
     ok("and it gets its button without a reload", out.button, JSON.stringify(out));
     ok("and selecting its text brings up the bar", out.bar, JSON.stringify(out));
   });
+  // A new reply is on the page while it is still being written, before the
+  // chat has saved it, so the answers to the first asks leave it out. Once
+  // it ends, it is asked about again and gets its button, as the replies
+  // before it have theirs.
+  for (const [side, role, ends] of [["replies", "assistant", "GENERATION_ENDED"], ["replies", "assistant", "CHARACTER_MESSAGE_RENDERED"], ["mine", "user", "USER_MESSAGE_RENDERED"]]) {
+    await inTab(browser, { saved: { enabled: true, messageButton: true, refineSide: side } }, async (page) => {
+      const out = await page.evaluate(async ([role, ends]) => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const asks = () => window.__sent.filter((m) => m && m.type === "message_roles");
+        const msg = (id, text) => {
+          const d = document.createElement("div");
+          d.setAttribute("data-message-id", id);
+          d.innerHTML = '<p data-component="MessageContent">' + text + '</p>' +
+            '<span data-spindle-mount="message_footer" data-spindle-scope="message:' + id + ':minimal:footer" style="display:contents"></span>';
+          return d;
+        };
+        const old = { "msg-old": role };
+        for (const f of window.__handlers.CHAT_CHANGED || []) f({ chatId: "c1" });
+        const wrap = document.createElement("div");
+        document.body.appendChild(wrap);
+        wrap.appendChild(msg("msg-old", "The barge was tied up crooked again."));
+        // Every ask is answered without the new message for the first three
+        // seconds, as while it is being written.
+        let saved = false;
+        let answered = 0;
+        const answerer = setInterval(() => {
+          for (const a of asks()) {
+            if (a.__done) continue;
+            a.__done = true;
+            answered++;
+            window.__fromBackend({ type: "message_roles", requestId: a.requestId, chatId: "c1", ok: true, roles: saved ? Object.assign({ "msg-new": role }, old) : old });
+          }
+        }, 40);
+        await wait(400);
+        const fresh = msg("msg-new", "Tamsin threw the second rope and missed.");
+        wrap.appendChild(fresh);
+        await wait(3000);
+        const whileWritten = answered;
+        saved = true;
+        for (const f of window.__handlers[ends] || []) f({ chatId: "c1", messageId: "msg-new", content: "Tamsin threw the second rope and missed." });
+        await wait(1200);
+        clearInterval(answerer);
+        return {
+          oldButton: !!wrap.firstChild.querySelector('[data-arf-slot="message"]'),
+          whileWritten,
+          newButton: !!fresh.querySelector('[data-arf-slot="message"]'),
+        };
+      }, [role, ends]);
+      ok(side + ", " + ends + ": the reply before has its button", out.oldButton, JSON.stringify(out));
+      ok(side + ", " + ends + ": a new message that ends after the first asks gets its button too", out.newButton, JSON.stringify(out));
+    });
+  }
   // A message the page shows and the chat never has, such as one another
   // extension draws, is asked about at most three times. It is asked about
   // again once the backend says it is ready.

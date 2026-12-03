@@ -12,6 +12,7 @@ _2026-12-02_
 
 ### Fixed
 
+- **A new reply gets its eye.** With **What to refine** set to replies or to your messages, the eye goes only on messages from that side, so Auto Refine asks the chat whose each message is. It asked three times while a new message was still being written, before the chat had saved it, then stopped asking. A longer reply was left without its eye while the replies before it had theirs. Now it asks again when the message ends.
 - **The eye under a message stays when another extension draws in that message.** Auto Refine took its button off any message that held a text box, to keep it off a message open for editing. A text box another extension put in the message, such as on a card under the reply, counted too, so the eye went away while other buttons stayed. Now only Lumiverse's own editor counts.
 - **A message row Lumiverse reuses gets a button for its new message.** After a delete, Lumiverse can reuse one message's row for another. The eye left in that row still refined the message that was there before. It is now replaced with one for the message the row shows.
 - **No buttons in another extension's part of the page.** An extension that draws its own chat, with the same places for buttons that Lumiverse leaves, got Auto Refine's buttons in it too. Auto Refine now leaves those alone, and it no longer copies the look of another extension's button.
