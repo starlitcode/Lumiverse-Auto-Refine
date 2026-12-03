@@ -30,14 +30,20 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
   - The same title and labels show on the tab, in the list of refines you can put back.
   - Word swaps on their own bring no card, since they come with most replies. They are in the tab's list.
 - **Read them side by side** or **Read them together** switches every before-and-after on screen between two columns and one text with the changes colored. The next card opens the way you left it. On a narrow screen, the columns stack.
-- **Lumiverse notification when a refine finishes** sends a short Lumiverse notification when a refine or Cut filler finishes, and one when a run through the whole chat ends. It says the same as the card's title, and names the other parts that ran, such as **Reply refined, with word swaps and Cut filler.** It is off by default. It does not change **Show the before and after on screen**. Turn on both to get the card and the notification, or turn off the card to get only the notification. With both on, the card can cover the notification. That depends on where Lumiverse shows notifications, which is **Toast position** in Lumiverse's own settings, under **Notifications**. Messages about a problem, such as a refine that could not run, show either way. A notification that comes while you are away waits until you are back. See [When you are away](model.md#when-you-are-away).
+- **Lumiverse notification when a refine finishes** is off by default.
+  - It sends a short Lumiverse notification when a refine or Cut filler finishes, and one when a run through the whole chat ends.
+  - It says the same as the card's title, and names the other parts that ran, such as **Reply refined, with word swaps and Cut filler.**
+  - It does not change **Show the before and after on screen**. Turn on both to get the card and the notification, or turn off the card to get only the notification.
+  - With both on, the card can cover the notification. That depends on **Toast position** in Lumiverse's own settings, under **Notifications**.
+  - Messages about a problem, such as a refine that could not run, show either way.
+  - A notification that comes while you are away waits until you are back. See [When you are away](model.md#when-you-are-away).
 - The sound is off by default. With no file chosen, it is a short built-in sound.
 
 ## Ways to reach it
 
 **Ways to reach it** are four optional ways in, all off by default.
 
-**A floating button** puts a round button over the chat. It needs the interface panels permission.
+**A floating button** puts a round button over the chat. It needs the **UI panels** permission (`ui_panels`).
 
 - A tap refines the latest reply. That is all a tap does.
 - Hold it, or right-click it, to open its menu: the tab, refining every reply, stopping a refine, putting one back, refining your draft, hiding the button, and the main switch.
@@ -112,7 +118,7 @@ Both chat buttons copy the look of the Lumiverse button next to them, so your th
 **Refining part of a reply** needs no setting. Select part of a reply and **Refine the part I selected** appears:
 
 - on the panel
-- in the chat input's Extras menu
+- in the chat input's Extras menu, while **Refining the draft in your input box** is on
 - in the floating button's menu, when it is on screen
 - on the chat buttons, when they are on
 
@@ -128,7 +134,7 @@ Lumiverse shows curly quotes and apostrophes as straight ones. Your selection is
 
 **Refining the draft in your input box** is off by default, because it writes into the box you type in. On, **Refine what I am typing** appears above the tabs and in the Extras menu, or in the floating button's menu when that is on screen. It is grayed out when no chat is open, because there is no input box to read. Like every button above the tabs, it is also grayed out while the panel is waiting to be told which chat you are in. **Your draft, refined** then shows at the top of the tab, with **Put it back**, **Dismiss** and **Read it in full**.
 
-While the floating button is on screen, its menu holds these extra actions. With the button off, they are in the chat input's Extras menu instead, which is how you reach them on a phone.
+While the floating button is on screen, its menu holds **Refine the latest reply**, **Refine my latest message**, **Refine what I am typing**, **Refine the part I selected** and **Take out what I selected**. With the button off, they are in the chat input's Extras menu instead, while **Refining the draft in your input box** is on. That is how you reach them on a phone.
 
 **Where the input box is** is under **Refining the draft in your input box**, and shows while that switch is on. It is only needed if a Lumiverse update moves the input box.
 
@@ -160,7 +166,7 @@ While the floating button is on screen, its menu holds these extra actions. With
   - Buttons and the widget
   - Where the input box is
   - One model or two
-  - Word swaps
+  - Word swaps and Cut filler
   - The on and off switches
   - Saved presets
   - Saved model setups

@@ -7,7 +7,7 @@ The **Log** tab shows what Auto Refine is doing now and what it has done. It als
   - Below, it shows what the last refine used, in input and output tokens, and what it cost if you set prices. This includes dropped rewrites and retries, because those were paid for too.
 - **What the model said outside the rewrite** keeps the model's notes from the last refine that finished. It has **Copy**, **Expand** and **Clear**. Stopping a refine leaves the last notes alone.
 - **What it has been doing** lists what it did, newest first.
-  - **Show in this list**, under it, has a switch for each kind of line. All are on by default. Untick one to hide it:
+  - **Show in the Log**, under it, has a switch for each kind of line. All are on by default. Untick one to hide it:
     - **Refines starting and finishing**: refines, runs through the chat, waits, and retries after a failed check.
     - **Replies left alone**: a reply or draft that was not changed, and why.
     - **What the second model decided**: one line for each reply the second model reads.

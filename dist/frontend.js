@@ -858,12 +858,12 @@ const CONFIG = {
     // Holding message text selects it, with Auto Refine's own bar by the
     // selection. Off by default, since it stands in for Lumiverse's own menu.
     freeSelect: false,
-    // How many messages of the run-up go in the prompt. A rewrite that cannot see
+    // How many messages of the chat history go in the prompt. A rewrite that cannot see
     // what just happened flattens a scene into general prose, which is the
     // failure people blame on the model.
     contextMessages: 4,
-    // Whether each line of the run-up is labeled with who said it. On, because
-    // the run-up goes out as one flat string and the labels are the only thing
+    // Whether each line of the chat history is labeled with who said it. On, because
+    // the chat history goes out as one flat string and the labels are the only thing
     // telling two voices apart in it. Off for a chat whose messages already carry
     // names, where labeling them again says everything twice.
     nameSpeakers: true,
@@ -949,7 +949,7 @@ const MACROS = [
     { tag: "{{lore}}", what: "The lorebook entries this chat has active.", ours: true },
     {
         tag: "{{memories}}",
-        what: "What Lumiverse remembers of this chat from further back than the run-up. Empty where memory is off for the chat, or where the Chats permission is not granted.",
+        what: "What Lumiverse remembers of this chat from further back than the chat history. Empty where memory is off for the chat, or where the Chats permission is not granted.",
         ours: true,
     },
     {
@@ -1142,7 +1142,7 @@ const SCENE_BLOCKS = [
         text: "<world_facts>\n{{lore}}\n</world_facts>",
     },
 ];
-// What Lumiverse remembers of the chat from before the run-up. Below the three
+// What Lumiverse remembers of the chat from before the chat history. Below the three
 // above it because it is not settled the way a card is: it grows as the chat
 // does, so a provider reusing the front of the prompt keeps the rules and the
 // setting either way.
@@ -1152,7 +1152,7 @@ const SCENE_BLOCKS = [
 // macros all come back empty is left out, tags and all.
 //
 // Off in every built-in prompt. It is the one block whose size nobody here can
-// see: the others are the card, persona and fixed run-up, and this one is
+// see: the others are the card, persona and fixed chat history, and this one is
 // however many pieces the reader's chat memory setting retrieves, on every
 // single refine. A reader who wants it switches it on knowing what their own
 // memory settings are; a reader who never opens this card is not paying for it.
@@ -2421,7 +2421,7 @@ const GUARD_FIELDS = [
         key: "backupOn",
         label: "If it refuses, try another connection",
         type: "bool",
-        hint: "Off by default. When the rewrite is refused, empty or cut off, a second connection is asked. If it fails too, the reply is left as it was.",
+        hint: "Off by default. When the model declines, sends nothing, or is cut off, a second connection is asked. If it fails too, the reply is left as it was.",
     },
     {
         key: "backupConnection",
@@ -2493,7 +2493,7 @@ const SAMPLER_FIELDS = [
         min: 0,
         max: 2,
         step: "0.05",
-        hint: "How loose the wording is. A rewrite usually wants this lower than the one you roleplay with.",
+        hint: "Higher gives more varied wording, lower gives more predictable wording. A rewrite usually wants it lower than for roleplay.",
     },
     {
         id: "top_p",
@@ -2501,7 +2501,7 @@ const SAMPLER_FIELDS = [
         min: 0,
         max: 1,
         step: "0.01",
-        hint: "Cuts the choices down to the likeliest ones, by share. 1 leaves them all in, and lower is tighter.",
+        hint: "Keeps only the likeliest words, up to this share of the chance. 1 keeps them all. Lower keeps fewer.",
     },
     {
         id: "top_k",
@@ -2517,7 +2517,7 @@ const SAMPLER_FIELDS = [
         min: 0,
         max: 1,
         step: "0.01",
-        hint: "Drops any choice this far below the likeliest one. 0 leaves them all in. Some providers ignore it.",
+        hint: "Drops any word less likely than this share of the likeliest word. 0 keeps them all. Some providers ignore it.",
     },
     {
         id: "max_context",
@@ -2533,7 +2533,7 @@ const SAMPLER_FIELDS = [
         min: 1,
         max: 200000,
         step: "1",
-        hint: "A ceiling low enough to cut the rewrite off mid-sentence gets it dropped for being too short, so leave room.",
+        hint: "The most tokens the model may write. Too low, and the rewrite is cut off and dropped. Blank uses the connection's own.",
     },
     {
         id: "frequency_penalty",
@@ -2541,7 +2541,7 @@ const SAMPLER_FIELDS = [
         min: -2,
         max: 2,
         step: "0.05",
-        hint: "Pushes against a word the more often it has already been used. 0 is off, and a refine rarely needs it.",
+        hint: "Makes a word less likely the more often it has been used. 0 is off, and a refine rarely needs it.",
     },
     {
         id: "presence_penalty",
@@ -2549,7 +2549,7 @@ const SAMPLER_FIELDS = [
         min: -2,
         max: 2,
         step: "0.05",
-        hint: "Pushes against a word that has been used at all, however often. 0 is off.",
+        hint: "Makes a word less likely once it has been used at all. 0 is off.",
     },
     {
         id: "repetition_penalty",
@@ -2557,7 +2557,7 @@ const SAMPLER_FIELDS = [
         min: 0,
         max: 2,
         step: "0.05",
-        hint: "The same idea as the two above, under the name local models use. 1 is off. Raising it can fight your own rules.",
+        hint: "Makes repeated words less likely, under the name local models use. 1 is off. Raising it can work against your own rules.",
     },
 ];
 // The note about the stand-ins, on the Guardrails tab. Named here rather than
@@ -2638,7 +2638,7 @@ const JUDGE_FIELDS = [
         rows: 2,
         needs: { key: "judgeWorn" },
         under: true,
-        hint: "The check sent with the list. Call the list worn_phrases and the reply reply, in backticks.",
+        hint: "The check sent with the list. Name the list worn_phrases and the reply reply, each with a backtick on both sides.",
     },
     {
         key: "judgeBefore",
@@ -2654,7 +2654,7 @@ const JUDGE_FIELDS = [
         rows: 7,
         needs: { key: "judgeBefore" },
         under: true,
-        hint: "One check per line. Call this reply reply and the one before it previous_reply, in backticks.",
+        hint: "One check per line. Name this reply reply and the one before it previous_reply, each with a backtick on both sides.",
     },
     {
         key: "judgeByHand",
@@ -2732,7 +2732,7 @@ const COST_FIELDS = [
         key: "waitFit",
         label: "Fit the wait to the model",
         type: "bool",
-        hint: "On by default. A model on your own computer or network gets five times as long, and high thinking two or three times. Off: the wait above is used as it is.",
+        hint: "On by default. A model on your own computer or network gets five times as long. Thinking set to medium or higher gets 1.5 to 3 times as long. Off: the wait above is used as it is.",
     },
     // Prices, so a token count can be shown as the number people actually want.
     // Nothing here knows what a model costs and no two providers agree, so the
@@ -2854,7 +2854,7 @@ const LIMIT_FIELDS = [
         type: "num",
         min: 0,
         max: 500,
-        hint: "A rewrite this much longer has written new scene instead of polishing what was there. 0 allows any length.",
+        hint: "A rewrite more than this much longer than the reply is dropped, since it added new events. 0 allows any length.",
     },
     {
         key: "minShrinkPct",
@@ -2863,7 +2863,7 @@ const LIMIT_FIELDS = [
         type: "num",
         min: 0,
         max: 99,
-        hint: "A rewrite this much shorter has lost writing instead of tightening it. 0 allows any length.",
+        hint: "A rewrite more than this much shorter than the reply is dropped, since it lost writing. 0 allows any length.",
     },
     {
         key: "refineAgain",
@@ -8702,7 +8702,7 @@ export function setup(ctx, overrides) {
             // Only for a message of its own, so it opens and closes with that choice.
             hangsOff(pickOne("Where it goes", "instructionPlace", [["end", "At the very end"], ["before_last", "Before the last message"], ["start", "At the very start"]], () => { }), () => cfg.instructionRole !== "block", "instructionOwn");
             body.appendChild(picks);
-            body.appendChild(note("In the prompt (This Time) is the default. An Assistant message at the very end is a prefill, which some models refuse."));
+            body.appendChild(note("In the prompt (This Time) is the default. An Assistant message at the very end is read as the start of the answer, and some models return an error for it."));
             // A prompt with no block to carry it. The backend refuses such a
             // refine rather than send it without the instruction, so it is said
             // here before anything is pressed.
@@ -11616,7 +11616,7 @@ export function setup(ctx, overrides) {
         wrap.appendChild(fieldRow({
             key: "contextMessages",
             int: true,
-            label: "Messages of run-up to send",
+            label: "Messages of chat history to send",
             type: "num",
             min: 0,
             max: 40,
@@ -11624,7 +11624,7 @@ export function setup(ctx, overrides) {
         }));
         wrap.appendChild(fieldRow({
             key: "nameSpeakers",
-            label: "Name the speakers in the run-up",
+            label: "Name the speakers in the chat history",
             type: "bool",
             under: true,
             hint: "On by default. Puts the speaker's name before each earlier message. Turn it off if your messages already start with a name.",
@@ -11632,7 +11632,7 @@ export function setup(ctx, overrides) {
         wrap.appendChild(fieldRow({
             key: "maxHistoryTokens",
             int: true,
-            label: "Most tokens of run-up",
+            label: "Most tokens of chat history",
             type: "num",
             min: 0,
             max: 200000,
@@ -11640,7 +11640,7 @@ export function setup(ctx, overrides) {
         }));
         wrap.appendChild(fieldRow({
             key: "historyCut",
-            label: "Leave out of the run-up",
+            label: "Leave out of the chat history",
             type: "lines",
             hint: "Optional. One regular expression per line, capitals ignored. What it matches is taken out of {{history}}. Your chat is not changed.",
         }));
@@ -11861,7 +11861,7 @@ export function setup(ctx, overrides) {
                 covers));
         }
         // Where the tokens are going, block by block. This is the part worth having
-        // before a change: a lorebook or a run-up that is two thirds of
+        // before a change: a lorebook or a chat history that is two thirds of
         // every request does not look like anything in the messages below.
         if (parts.length) {
             const box = el("div", "arf-block");
@@ -13185,7 +13185,7 @@ export function setup(ctx, overrides) {
         });
         // What to show. Lines of a hidden kind are still kept, and a problem report
         // still carries them.
-        wrap.appendChild(heading("Show in this list"));
+        wrap.appendChild(heading("Show in the Log"));
         wrap.appendChild(partsPicker("logShow", LOG_KINDS, true));
         return wrap;
     }
@@ -13294,7 +13294,7 @@ export function setup(ctx, overrides) {
                 (cfg.thinkingMode === "custom" ? " (" + cfg.thinkingEffort + ")" : "") +
                 ", timeout: " +
                 (waitCap() ? waitCap() + "s" : "off"));
-            lines.push("run-up: " +
+            lines.push("chat history: " +
                 cfg.contextMessages +
                 " messages, " +
                 cfg.maxHistoryTokens +
@@ -13710,7 +13710,7 @@ export function setup(ctx, overrides) {
                 type: "num",
                 min: 0,
                 max: 100,
-                hint: "Against whatever your device is set to, so 100 is as loud as that goes rather than as loud as it can.",
+                hint: "100 plays at your device's own volume. Lower is quieter.",
             }));
             if (soundSaid)
                 sound.appendChild(note(soundSaid));
@@ -14568,7 +14568,7 @@ export function setup(ctx, overrides) {
             hint: "A round button over the chat. Tap it to refine the latest reply. Hold it, or right-click it, for the menu.",
         }));
         if (cfg.widgetOn && widgetFailed)
-            wrap.appendChild(bad("The floating button could not be created. Check that the interface panels permission is granted."));
+            wrap.appendChild(bad("The floating button could not be created. Check that the UI panels permission (ui_panels) is granted."));
         // Its own settings, which are only shown while it is on. Built either way,
         // so switching the button on brings them out where they stand rather than
         // waiting for the panel to be built again around them.
@@ -14578,7 +14578,7 @@ export function setup(ctx, overrides) {
             key: "inputRefine",
             label: "Refining the draft in your input box",
             type: "bool",
-            hint: "Off by default. Adds Refine what I am typing above the tabs and to the menus. It writes into your input box.",
+            hint: "Off by default. Adds Refine what I am typing above the tabs and to the menus. It also puts Auto Refine's entries in the Extras menu.",
         }));
         // Straight under the switch it belongs to, as the next / swipe button is.
         wrap.appendChild(buildInputChild());
@@ -16900,7 +16900,7 @@ export function setup(ctx, overrides) {
             // switch doing nothing with no message.
             widget = null;
             widgetFailed = true;
-            log("problem", "could not create the floating button. Check that the ui_panels permission is granted.");
+            log("problem", "could not create the floating button. Check that the UI panels permission (ui_panels) is granted.");
             return;
         }
         widgetFailed = false;
@@ -19784,7 +19784,7 @@ export function setup(ctx, overrides) {
                         if (historyBad.join("\n") === was)
                             return;
                         if (historyBad.length)
-                            log("problem", "some patterns in Leave out of the run-up could not be read");
+                            log("problem", "some patterns in Leave out of the chat history could not be read");
                         paint();
                         return;
                     }

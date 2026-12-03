@@ -365,7 +365,7 @@ function host(
           .replace(/\{\{scenario\}\}/g, known ? CARD.scenario : "")
           .replace(/\{\{persona\}\}/g, known ? "A traveler who arrived at night." : "")
           // The name the reader's own character goes by, which is what labels
-          // their side of the run-up. noPersona is a chat with none set.
+          // their side of the chat history. noPersona is a chat with none set.
           .replace(/\{\{user\}\}/g, known && !opts.noPersona ? "Tam" : "")
           .replace(/\{\{char\}\}/g, known ? card.name : "");
       },
@@ -2549,11 +2549,11 @@ describe("what the model is told about the scene", () => {
     expect(said(h)).not.toContain("You are late");
   });
 
-  test("the run-up is in the prompt, with both characters named", async () => {
+  test("the chat history is in the prompt, with both characters named", async () => {
     const h = await armed(["She stepped through and the cold hit her."]);
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
-    // Their own character by name, the same as the card's, so the run-up reads
+    // Their own character by name, the same as the card's, so the chat history reads
     // the way the chat page does. It used to label their side "Co-author",
     // which is a job rather than anybody in the story.
     expect(said(h)).toContain("Tam: i walk through it");
@@ -2563,7 +2563,7 @@ describe("what the model is told about the scene", () => {
 
   // A group chat, or any chat whose messages already begin with a name. The
   // label then says who is speaking a second time on every single line.
-  test("the labels can be switched off, leaving the run-up as it was written", async () => {
+  test("the labels can be switched off, leaving the chat history as it was written", async () => {
     const h = await armed(["She stepped through and the cold hit her."], { nameSpeakers: false });
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
@@ -2592,7 +2592,7 @@ describe("what the model is told about the scene", () => {
     { id: "m2", role: "assistant", name: "Oriel", content: "Oriel lifted the lamp and, suddenly, counted the boats again." } as any,
   ];
 
-  test("in a group chat each reply in the run-up carries the name it was posted under", async () => {
+  test("in a group chat each reply in the chat history carries the name it was posted under", async () => {
     const h = await armed(["Oriel lifted the lamp and counted the boats again."], {}, groupChat(), { group: true });
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
@@ -2692,7 +2692,7 @@ describe("what the model is told about the scene", () => {
   });
 });
 
-describe("leaving things out of the run-up", () => {
+describe("leaving things out of the chat history", () => {
   const tracked = (): Msg[] => [
     { id: "m0", role: "assistant", content: "The gate stands open.\n[HP 9/10 | Coins 4]\nThe road past it is <b>dark</b>." },
     { id: "m1", role: "user", content: "[HP 9/10 | Coins 4]" },
@@ -2709,7 +2709,7 @@ describe("leaving things out of the run-up", () => {
   });
 
   // Lumiverse leaves a message hidden from the prompt out of the chat's own
-  // prompt, so the run-up leaves it out too.
+  // prompt, so the chat history leaves it out too.
   test("a message hidden from the prompt is left out of {{history}}", async () => {
     const msgs: Msg[] = [
       { id: "m0", role: "assistant", content: "The gate stands open." },
@@ -2760,7 +2760,7 @@ describe("leaving things out of the run-up", () => {
     expect(said(cut)).toContain("The gate stands open");
   });
 
-  test("the prompt preview shows the run-up with the cut, and the lorebook without names when they are off", async () => {
+  test("the prompt preview shows the chat history with the cut, and the lorebook without names when they are off", async () => {
     const h = await armed(["x"], { historyCut: "^\\[HP[^\\]]*\\]$", loreNames: false }, tracked());
     await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m2" });
     await wait(50);
@@ -2861,7 +2861,7 @@ describe("leaving things out of the run-up", () => {
     expect(said(h)).not.toContain("hp 9/10");
   });
 
-  test("with no patterns the run-up is sent as it is saved", async () => {
+  test("with no patterns the chat history is sent as it is saved", async () => {
     const h = await armed(["She stepped through and the cold hit her."], {}, tracked());
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
@@ -6526,7 +6526,7 @@ describe("what Lumiverse remembers of the chat", () => {
 
 // A read nobody is going to see is a read nobody has to make.
 //
-// The lorebook, the chat memory and the run-up each cost a call to the host,
+// The lorebook, the chat memory and the chat history each cost a call to the host,
 // and a block switched off was still paying for one: switching the memory block
 // off left every refine retrieving the chat's memory and throwing it away.
 describe("only reading what the prompt asks for", () => {
@@ -6574,7 +6574,7 @@ describe("only reading what the prompt asks for", () => {
     expect(said(withIt)).toContain("The ferry runs at dusk");
   });
 
-  test("and so is the run-up", async () => {
+  test("and so is the chat history", async () => {
     const without = await armed(["<REFINED>She stepped through and the cold hit her.</REFINED>"], only("nothing here"));
     await without.ended({ chatId: "c1", messageId: "m2" });
     await wait(60);
@@ -7235,7 +7235,7 @@ describe("text that looks like markup and is not", () => {
 describe("phrases this chat has worn out", () => {
   const WORN_BLOCK = { id: "worn", name: "Worn out", on: true, role: "system", text: "<worn_out>\n{{overused}}\n</worn_out>" };
 
-  // Only what the macro filled in. The run-up block carries the replies
+  // Only what the macro filled in. The chat history block carries the replies
   // themselves, so a phrase being repeated is in the request either way: asking
   // whether the whole request mentions it answers a different question.
   const wornSent = (h: any): string => {

@@ -140,7 +140,7 @@ Every switched-on block is sent on every refine.
 **This is about your rules, not your chat history.** They are two different things:
 
 - Your rules are the blocks you write. Keep them focused.
-- Chat history is how much of the chat is sent with the reply. More history helps a model keep track of the story. A refine only edits one reply, so it needs less history than your roleplay model does. Set it with **Messages of run-up to send** on the **Context** tab.
+- Chat history is how much of the chat is sent with the reply. More history helps a model keep track of the story. A refine only edits one reply, so it needs less history than your roleplay model does. Set it with **Messages of chat history to send** on the **Context** tab.
 
 - **One subject per block.** Give each block one job.
 - **Cut rules that never fire.** If a rule has not changed anything in a week, take it out.
@@ -266,7 +266,7 @@ These are small habits. Each one fixes a way a prompt can go wrong without you n
 There are three reasons:
 
 - The model has read the passage by then. It applies the steps to that passage, not to the rules in general.
-- The instructions a model reads last, just before it answers, are the ones it follows most closely. Steps near the top can get lost behind the card, the lore, the run-up and the passage.
+- The instructions a model reads last, just before it answers, are the ones it follows most closely. Steps near the top can get lost behind the card, the lore, the chat history and the passage.
 - The steps are the first thing the model does when it answers. Put last, they lead straight into the answer.
 
 The rules can stay near the top. The steps only say how to use them. This is for a model that thinks. A model that does not reason writes its answer in one go, so give it rules, not steps. See [Step 6](#step-6-match-your-model).

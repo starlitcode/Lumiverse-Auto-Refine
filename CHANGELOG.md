@@ -17,6 +17,9 @@ _2026-12-03_
 - **Reporting a problem is now Debug info**, with **Build preview** and **Copy**, the same names as in Auto Retry and Auto Foley. It works the same.
 - **Extra thinking tag names takes a colon.** A name such as `ns:plan` works. Auto Retry and Auto Foley read the box the same way.
 
+- **Run-up is now chat history**, the name the README already used. **Messages of run-up to send**, **Name the speakers in the run-up**, **Most tokens of run-up** and **Leave out of the run-up** are now **Messages of chat history to send**, **Name the speakers in the chat history**, **Most tokens of chat history** and **Leave out of the chat history**. They work the same.
+- **Plainer names and hints.** **Show in this list** on the Log tab is now **Show in the Log**, the same as in Auto Retry and Auto Foley. The hints for the samplers, the length limits, **How loud** and the second connection say plainly what they do. **Refining the draft in your input box** says it also puts Auto Refine's entries in the Extras menu, which it always did.
+
 ### Fixed
 
 - **Thinking cut off in Gemma 4's or Harmony's format is not refined.** A reply that opened with `<|channel>thought` or `<|channel|>analysis` and never closed it was sent to the refiner as prose. It is now held back, like thinking in every other format.

@@ -5450,7 +5450,7 @@ console.log("\nthe status dot stays beside a long status line");
   }
 }
 
-console.log("\nleaving things out of the run-up, and the lorebook names");
+console.log("\nleaving things out of the chat history, and the lorebook names");
 {
   // The Context tab has a box for patterns to cut from {{history}}, and a
   // switch for the names in front of lorebook entries. A pattern that cannot
@@ -5467,7 +5467,7 @@ console.log("\nleaving things out of the run-up, and the lorebook names");
         const lore = document.querySelector('#drawer [data-arf-field="loreNames"]');
         return { cut: seen("historyCut"), names: seen("loreNames"), on: !!lore && lore.checked };
       });
-      ok(label + ": Leave out of the run-up is on the Context tab", rows.cut, JSON.stringify(rows));
+      ok(label + ": Leave out of the chat history is on the Context tab", rows.cut, JSON.stringify(rows));
       ok(label + ": Name each lorebook entry is there, and on", rows.names && rows.on, JSON.stringify(rows));
       const note = () => page.evaluate(() => /These patterns could not be read and are doing nothing: \(\[unclosed/.test(document.querySelector("#drawer").textContent));
       await page.evaluate(() => window.__fromBackend({ type: "history_bad", patterns: ["([unclosed (missing )"] }));
