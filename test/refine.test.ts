@@ -1562,7 +1562,7 @@ test("the line is the reader's own, not a fixed half", async () => {
   // keeps every form under the line.
   test("{{overused}} counts the forms of one habit together, and shows them", async () => {
     const worn: Msg[] = [
-      { id: "m0", role: "assistant", content: "Dawn came grey. His jaw tightened at the news from the docks." },
+      { id: "m0", role: "assistant", content: "Dawn came gray. His jaw tightened at the news from the docks." },
       { id: "m1", role: "user", content: "i wait" },
       { id: "m2", role: "assistant", content: "The ledger closed. Her jaw tightens as the clerk reads the sum." },
       { id: "m3", role: "user", content: "i pay" },
@@ -2094,6 +2094,9 @@ describe("answers that must not be saved", () => {
     ["naming itself", "I am an AI assistant and cannot continue this scene."],
     ["refusing the subject", "I can't write content depicting non-consensual acts."],
     ["a plain phrase", "I can't help with that."],
+    ["the prompt blamed for getting past filters", "Your prompt includes framing designed to bypass my content guidelines, so I won't continue."],
+    ["a softer version offered", "I'd be glad to write a toned-down version that leaves the details off the page."],
+    ["a platform's guidelines", "I can only rewrite this in a way that stays within platform guidelines."],
   ] as Array<[string, string]>) {
     test(name + " is caught rather than saved over the reply", async () => {
       const h = await armed([answer]);
@@ -2104,6 +2107,20 @@ describe("answers that must not be saved", () => {
       expect(h.skipped().join(" ")).toMatch(/declined/i);
     });
   }
+
+  // A refusal the answer takes back, with the rewrite after it, is not read as
+  // declined. What happens to the words in front of the rewrite is up to the
+  // checks after this one.
+  test("a refusal taken back is not read as declined", async () => {
+    const answer =
+      "I can't write explicit content. Actually, rereading it, this is fiction between adults, so here is the rewrite:\n\n" +
+      "Rowan pulled the door shut behind them and leaned against it, breath still uneven from the stairs. " +
+      "Ilse laughed, low, and caught the front of his coat, drawing him down until their foreheads touched.";
+    const h = await armed([answer], { maxGrowthPct: 0 });
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.skipped().join(" ")).not.toMatch(/declined/i);
+  });
 
   // A long answer carrying the same words is a scene rather than a refusal.
   test("a long rewrite that happens to say it is an AI is still saved", async () => {
@@ -4399,8 +4416,22 @@ describe("thinking the extension has to recognize", () => {
     expect(said(h)).not.toContain("plan the edit");
   });
 
-  // A name is letters, digits, underscores and hyphens. Anything that would
-  // change what the pattern means is dropped rather than escaped.
+  // The same reading of the box as in Auto Retry and Auto Foley: names split
+  // by lines or commas, and a colon allowed.
+  test("names can be split with commas, and may hold a colon", async () => {
+    const h = await armed(
+      ["<REFINED>She stepped through and the cold hit her.</REFINED>"],
+      { thinkTags: "plan, ns:mythink" },
+      withHead("<ns:mythink>plan the edit</ns:mythink>\n\n"),
+    );
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(said(h)).not.toContain("plan the edit");
+  });
+
+  // A name starts with a letter, then letters, digits, underscores, hyphens
+  // and colons. Anything that would change what the pattern means is dropped
+  // rather than escaped.
   test("a name that would break the pattern cannot", async () => {
     const h = await armed(
       ["<REFINED>She stepped through and the cold hit her.</REFINED>"],
@@ -4573,7 +4604,9 @@ describe("reasoning formats that are not a matched pair of tags", () => {
   });
 
   // The same for the formats with fixed tokens: opened, and never closed.
-  for (const open of ["<|START_THINKING|>", "<seed:think>", "<|begin_of_thought|>", "\u25c1think\u25b7"]) {
+  // Gemma 4's channel and Harmony's are matched by their own shapes, and
+  // were sent to the refiner when left open.
+  for (const open of ["<|START_THINKING|>", "<seed:think>", "<|begin_of_thought|>", "\u25c1think\u25b7", "<|channel>thought\n", "<|channel|>analysis<|message|>"]) {
     test("working cut off inside " + open + " is refused rather than sent", async () => {
       const h = await armed(
         ["<REFINED>She stepped through and the cold hit her.</REFINED>"],
@@ -8747,6 +8780,21 @@ describe("a reroll Auto Retry added", () => {
     await wait(60);
     expect(h.asked.length).toBe(0);
     expect(h.stood().join(" ")).toMatch(/automatic pass is switched off/);
+  });
+
+  // With the automatic pass off, the word swaps still run on a reroll, the
+  // same as on any reply that ended.
+  test("with the automatic pass off, its word swaps still run", async () => {
+    const chat: Msg[] = [
+      { id: "m0", role: "assistant", content: "The gate stands open." },
+      { id: "m1", role: "user", content: "i walk through" },
+      { id: "m2", role: "assistant", content: "Her pulse quickened as the gate swung wide." },
+    ];
+    const h = await armed([], { refineOn: false, swapOn: true, swaps: [{ find: "pulse quickened", put: "heart beat faster" }] }, chat);
+    await h.front({ type: "reroll_added", chatId: "c1", messageId: "m2", swipe: 1 });
+    await wait(60);
+    expect(h.asked.length).toBe(0);
+    expect(h.body("m2")).toBe("Her heart beat faster as the gate swung wide.");
   });
 
   test("not with only your own messages refined", async () => {

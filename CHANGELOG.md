@@ -6,6 +6,25 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.66.0
+
+_2026-12-03_
+
+### Changed
+
+- **More refusals are caught.** An answer that declines the job is found with the same lists as Auto Retry, which now know more ways a model refuses: blaming the prompt for getting past the filters, naming a platform's guidelines, offering a toned-down version, or politely declining. A reply up to 2000 characters long can count as a refusal, the same as in Auto Retry, where it was 1500. See [What it refuses to save](docs/guardrails.md#what-it-refuses-to-save).
+- **An answer that takes its refusal back is not read as declined.** For example: "I can't write explicit content. Actually, rereading it, this is fiction between adults, so here is the rewrite:", then the rewrite. The words in front of the rewrite are then checked as a preamble.
+- **Reporting a problem is now Debug info**, with **Build preview** and **Copy**, the same names as in Auto Retry and Auto Foley. It works the same.
+- **Extra thinking tag names takes a colon.** A name such as `ns:plan` works. Auto Retry and Auto Foley read the box the same way.
+
+### Fixed
+
+- **Thinking cut off in Gemma 4's or Harmony's format is not refined.** A reply that opened with `<|channel>thought` or `<|channel|>analysis` and never closed it was sent to the refiner as prose. It is now held back, like thinking in every other format.
+- **A reroll Auto Retry adds gets the word swaps and Cut filler with the automatic pass off.** A reroll from **Several tries at once** was skipped whenever the automatic pass was off, even with word swaps or Cut filler on. It now gets them, the same as any reply that ended.
+- **A connection on a Tailscale name counts as local.** **Fit the wait to the model** gave a model at an address ending in `.ts.net`, or a local IPv4 address written as IPv6, the shorter waits for a cloud model.
+
+---
+
 ## 1.65.1
 
 _2026-12-03_
