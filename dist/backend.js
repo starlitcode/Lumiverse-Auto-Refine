@@ -1027,6 +1027,13 @@ const COLOR_MARK_SOURCE = '(?:\\[color\\s*=\\s*["\']?#[0-9a-f]{3}(?:[0-9a-f]{3})
     '|&lt;(?:font\\b(?:(?!&gt;)[^<>\\n])*?\\bcolor(?:(?!&gt;)[^<>\\n])*|span\\b(?:(?!&gt;)[^<>\\n])*?\\bstyle\\s*=(?:(?!&gt;)[^<>\\n])*?\\bcolor\\s*:(?:(?!&gt;)[^<>\\n])*)&gt;' +
     '|&lt;\\/(?:font|span)\\s*&gt;)';
 const COLOR_MARK = new RegExp('^' + COLOR_MARK_SOURCE, 'i');
+// The words a tracker labels a line with when the value is words, such as
+// "Mood:" or "Location:". A line that opens with one of these and a colon is a
+// tracker line, not a line of dialogue: nobody in a scene is named Mood. A
+// label whose value has a number, such as "HP: 20", is matched by the status
+// line pattern instead. The same list in Auto Retry, Auto Refine and Auto
+// Foley.
+const TRACKER_LABELS = 'location|place|time|date|day|weather|season|mood|emotions?|feelings?|outfit|clothing|wearing|inventory|status|trust|relationship|arousal|position|thoughts?|goals?|objective|quest|condition|injur(?:y|ies)|scene|notes?|present|appearance|tracker';
 const GUARDED = [
     new RegExp(COLOR_MARK_SOURCE, 'gi'), // color markup, before the entity rule below takes &lt; apart
     /```[\s\S]*?```/g, // fenced code
@@ -1047,6 +1054,27 @@ const GUARDED = [
     /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, // a divider line, such as --- above a tracker or * * * between scenes
     /&[a-zA-Z]{2,10};|&#\d{1,5};/g, // an HTML entity, which models like to "fix"
     /\bhttps?:\/\/[^\s<>"')\]]+/g, // a bare URL
+    // Tracker lines, the same shapes Auto Foley leaves out when it reads a reply
+    // aloud. Each is printed to a fixed shape, so a rewrite has nothing to do
+    // with it.
+    // A tag named for a tracker, with what is in it, such as <mood>wary</mood>.
+    /<(mood|status|stats|tracker|info|hud|location|time|weather|thoughts?)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+    // A tracker label and a colon, such as "Mood: Tense" or "**Location:** the mill".
+    new RegExp("^[ \\t]*(?:[-*\u2022][ \\t]*)?[*_`]{0,2}\\p{Extended_Pictographic}?[ \\t]*[*_]{0,2}(?:[\\p{L}'\u2019]{1,20} )?(?:[\\p{L}'\u2019]{1,20} )?(?:" + TRACKER_LABELS + ")[*_]{0,2}[ \\t]*:.*$", "gimu"),
+    // A short label and a colon, then a value with a number in it, such as "HP: 20/40".
+    /^[ \t]*[-*\u2022`]?[ \t]*[\p{L}][\p{L} ]{0,24}:[ \t]*[^"\u201c\u201d\u00ab\u00bb\n]*\d[^"\u201c\u201d\u00ab\u00bb\n]*$/gmu,
+    // A line that starts with an emoji, such as a location or mood marker.
+    /^[ \t]*\p{Extended_Pictographic}.*$/gmu,
+    // Short fields split by a pipe, such as "Day 3 | Evening".
+    /^[ \t]*[^|\n.!?"\u201c\u201d]{1,30}\|[^\n.!?"\u201c\u201d]{0,160}$/gm,
+    // A line with box-drawing characters, such as ║ HP: 20/40 ║.
+    /^.*[\u2500-\u257f].*[\u2500-\u257f].*$/gm,
+    // A bar drawn with block characters, such as ▓▓▓░░.
+    /^.*[\u2588\u2593\u2592\u2591\u25a0\u25a1]{3,}.*$/gm,
+    // A line that is only data in braces or square brackets.
+    /^[ \t]*[{\[].*[}\]][ \t]*$/gm,
+    // A change to a stat on a line of its own, such as (Affection +2).
+    /^[ \t]*[(\[][^()[\]\n]{1,40}[+\-\u2212]\d+[^()[\]\n]{0,20}[)\]][ \t]*$/gm,
     /<\/?[a-zA-Z][^<>]*>/g, // every other tag, checked below
 ];
 // Blocks that belong to another extension, hidden whole with what is inside

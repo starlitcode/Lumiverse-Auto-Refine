@@ -5773,6 +5773,60 @@ describe("shielding what the built-in rules miss", () => {
     expect(said(h)).not.toContain("12/20");
   });
 
+  // Tracker lines are printed to a fixed shape in every reply, so they are
+  // hidden from the model and put back as they were. The same shapes Auto
+  // Foley leaves out when it reads a reply aloud. The words checked for are
+  // ones only the tracker line holds.
+  const trackers: Array<[string, string]> = [
+    ["\u{1F4CD} Old Mill | \u{1F552} 21:40 | \u2764\uFE0F 32/40", "Old Mill"],
+    ["[Time: Dusk | Weather: Rain | Mood: Tense]", "Dusk"],
+    ["Health: \u2593\u2593\u2593\u2593\u2591\u2591 80%", "80%"],
+    ["**Mood:** Anxious | **Outfit:** Raincoat", "Raincoat"],
+    ["\u2554\u2550\u2550 STATUS \u2550\u2550\u2557\n\u2551 HP: 20/40 \u2551\n\u255a\u2550\u2550\u2550\u2550\u255d", "20/40"],
+    ["Location: The Old Mill", "Old Mill"],
+    ["**Mood:** Wary, but curious", "curious"],
+    ["Wren's Mood: wary", "wary"],
+    ["\u{1F4AD} She doesn't trust him yet", "trust him"],
+    ["Thoughts: She doesn't trust him yet", "trust him"],
+    ["<mood>anxious</mood>", "anxious"],
+    ["(Affection +2)", "Affection"],
+    ["Day 3 | Evening", "Evening"],
+  ];
+  for (const [line, marker] of trackers)
+    test("a tracker line is hidden and kept: " + line.replace(/\n/g, " / ").slice(0, 40), async () => {
+      const body = "She stepped through and, suddenly, the cold just hit her.\n\n" + line;
+      const h = await armed(["<REFINED>She stepped through and the cold hit her at last.</REFINED>"], {}, withScaffold(body));
+      await h.ended({ chatId: "c1", messageId: "m2" });
+      await wait(50);
+      expect(said(h)).not.toContain(marker);
+    });
+
+  // A tracker in backticks after a divider, at the start or in the middle.
+  for (const [where, at] of [["at the start", 0], ["in the middle", 1]] as Array<[string, number]>)
+    test("a tracker block in backticks is hidden " + where, async () => {
+      const block = "___\n\n`Mood: flustered, pleased.`\n\n`Thoughts: Wait, did Corin just call my stitching neat?! Nobody says that about my stitching, it... makes my ears go hot.`\n\n`Fondness: 7%.`\n\n`Grudge: 0%.`";
+      const prose = "She stepped through and, suddenly, the cold just hit her.";
+      const body = at === 0 ? block + "\n\n" + prose : prose + "\n\n" + block + "\n\n" + prose;
+      const h = await armed(["<REFINED>She stepped through and the cold hit her at last.</REFINED>"], {}, withScaffold(body));
+      await h.ended({ chatId: "c1", messageId: "m2" });
+      await wait(50);
+      expect(said(h)).not.toMatch(/Fondness|Grudge|stitching neat/);
+    });
+
+  // Close to them, and prose the model has to see.
+  for (const line of [
+    "Bram: Run, before the bell rings!",
+    "She knew one thing for certain: the bridge would not hold.",
+    "Mood was the wrong word for it. She was furious.",
+    "He wrote the names on the slate: Wren | Bram | Pell, and crossed one out.",
+  ])
+    test("prose close to a tracker is sent: " + line.slice(0, 40), async () => {
+      const h = await armed(["<REFINED>She stepped through and the cold hit her at last.</REFINED>"], {}, withScaffold("She stepped through and, suddenly, the cold just hit her.\n\n" + line));
+      await h.ended({ chatId: "c1", messageId: "m2" });
+      await wait(50);
+      expect(said(h)).toContain(line);
+    });
+
   test("and a bare URL, which a rewrite likes to tidy", async () => {
     const h = await armed(
       ["<REFINED>She stepped through and the cold hit her at last.</REFINED>"],

@@ -647,6 +647,19 @@ What is hidden: fenced code, inline code, images, links, bare URLs, comments, HT
 
 Color markup that another extension draws as color is hidden as well: `[color=#hex]` and `[/color]`, and an escaped `&lt;font color&gt;` or `&lt;span style="color"&gt;` with its closing tag.
 
+Tracker lines are hidden too. They are printed to the same shape in every reply, so a rewrite has nothing to do with them:
+
+- a line that opens with a tracker label and a colon, such as `Mood: Tense`, `**Location:** the mill` or `Wren's Mood: wary`
+- a short label and a colon, then a value with a number in it, such as `HP: 20/40`
+- a line that starts with an emoji, such as `📍 The east dock`
+- short fields split by a pipe, such as `Day 3 | Evening`
+- a line drawn with box characters, such as `║ HP: 20/40 ║`, or a bar of block characters, such as `▓▓▓░░`
+- a line that is only data in braces or square brackets, such as `[Time: Dusk | Mood: Tense]`
+- a change to a stat on a line of its own, such as `(Affection +2)`
+- a tag named for a tracker, such as `<mood>wary</mood>`, with what is in it
+
+The tracker labels are: location, place, time, date, day, weather, season, mood, emotion, feeling, outfit, clothing, wearing, inventory, status, trust, relationship, arousal, position, thought, goal, objective, quest, condition, injury, scene, note, present, appearance and tracker. A line of dialogue, such as `Bram: Run!`, is not hidden, since nobody in a scene is named after one of these. Auto Retry and Auto Foley use the same list.
+
 A tracker that some cards print under every reply, a divider line and then the stats in a code fence, is two of these, so all of it comes back as it was.
 
 What is not hidden:
