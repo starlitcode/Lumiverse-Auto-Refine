@@ -6,6 +6,22 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.64.2
+
+_2026-12-03_
+
+### Fixed
+
+- **The model is told what the worn-out list is.** With **Also check for worn-out phrases** on, the list was sent with no word on what it was or what to do with it. **Instant Penalties** now says these are phrases the chat keeps reusing, and that they cost points too.
+- **A worn-out finding names a list the model has.** When the Decision model found a worn-out phrase, the refine was told the reply had a phrase "listed in worn_phrases", a name it was never given. It now says "the worn-out list".
+
+### Changed
+
+- **The built-in prompts are clearer, and fussy about less.** **Dead Weight** keeps a word such as "almost" when taking it out would change what happens. **Echoes** leaves names and small words alone. **Rhythm** looks for four sentences of the same length and shape, not three. **The Finish** says plainly which last lines to trim and which to keep as a hook. The line judge fixes the same word twice in one line, not a word that comes back for emphasis. An example that used "whispered" now uses another verb. The Prompt tab says the built-in prompts have changed if you have your own version.
+- **What Cut filler asks about each sentence.** A sentence that says something again is now one that repeats an earlier sentence. Before, the first time it was said could be cut as well. If you are still on the old question, the panel tells you and offers the new one.
+
+---
+
 ## 1.64.1
 
 _2026-12-03_

@@ -9774,7 +9774,7 @@ describe("Cut filler", () => {
     const qs = Object.values(body.questions).map((q: any) => q.instructions);
     expect(qs.length).toBe(4);
     expect(qs[1]).toBe(
-      'This sentence from `reply` is filler: "His pulse quickened."\nFiller is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that says again what `reply` already said. `reply` reads the same without it.',
+      'This sentence from `reply` is filler: "His pulse quickened."\nFiller is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that repeats an earlier sentence in `reply`. `reply` reads the same without it.',
     );
   });
 
