@@ -46,7 +46,7 @@ Each check is described further down this page, from [The greeting](#the-greetin
 - **Wait out a provider that will not take the call** waits and tries again, twice by default, when the provider is busy or a local model is loading. See [Waiting out a provider that will not take the call](#waiting-out-a-provider-that-will-not-take-the-call).
 - **Seconds between automatic refines** puts a gap between automatic refines, for a provider that limits calls per minute. A reply that arrives too soon waits, with a countdown, and is then refined. It is 0, no gap, by default. Refines you start yourself never wait.
 - **Ask again when a check fails** retries a refine that failed a check a second try could fix. It is 0 by default. See [Asking again](#asking-again).
-  - **Send a note when it asks again** is off by default. On, an ask made again after a refusal, a softened rewrite or an empty answer ends with a note that says what went wrong. See [A note when it asks again](#a-note-when-it-asks-again).
+  - **Send a note when it asks again** is off by default. On, an ask made again after a refusal, softened rewrite or empty answer ends with a note that says what went wrong. See [A note when it asks again](#a-note-when-it-asks-again).
 - **If it refuses, try another connection** is off by default. When the rewrite is refused, empty or cut off, the connection under **Which other connection** is asked. See [Trying another connection](#trying-another-connection).
 - **Several rewrites at once** writes several rewrites at the same time and keeps the first that passes every check. It is off by default, and each rewrite costs a call. See [Several rewrites at once](#several-rewrites-at-once).
 - **Add the refine as a swipe instead of writing over the reply** is off by default.
@@ -149,7 +149,7 @@ A model can break down while it rewrites, the same ways a reply can break. **Ref
 
 - **came back garbled**: words from several languages run together, words with no spaces between them, broken characters such as `cafÃ©` for `café` or a model's own marks `Ġ` and `Ċ` printed in place of a space or a line break, or a switch to another alphabet that runs to the end
 - **got stuck repeating or rambling**: a word or phrase repeated over and over to the end, 30 words in all, such as `and,` 30 times; a few sentences said again and again, anywhere in the rewrite, such as one sentence six times and then another six times; a short pattern such as `1.1.1.1.` repeated hundreds of times; or 150 words on one line with no punctuation, such as a list of terms. A dot or a slash inside a word, as in a name like `Ferry.io`, is not punctuation
-- **ran into the prompt's own format**: a marker such as `[/INST]` or `<<SYS>>`, a heading such as `### Instruction:`, the start of the next turn, or a character card's data
+- **ran into the prompt's own format**: markers such as `[/INST]` or `<<SYS>>`, headings such as `### Instruction:`, the start of the next turn, or a character card's data
 
 It is on by default. Each one only counts when the rewrite has it and your reply did not. So a reply that already had a passage in Russian, or a chant that repeats, can still be refined.
 
@@ -206,7 +206,7 @@ What it cannot catch:
 
 **Ask again when a check fails** is 0 by default. A failed check is often a one-off, and the same request can come back fine.
 
-- Only failures that a second try could fix are retried: a refusal, a preamble, a softened rewrite, an empty answer, an answer cut off mid-write, a broken rewrite, and an answer made of edits where none could be read or made. See [Answering with edits](prompt.md#answering-with-edits).
+- Only failures that a second try could fix are retried: refusals, preambles, softened rewrites, empty answers, answers cut off mid-write, broken rewrites, and answers made of edits where none could be read or made. See [Answering with edits](prompt.md#answering-with-edits).
 - A rewrite refused for its length is not retried, because the model meant it and would give the same answer.
 - A call that errored is not repeated. The exception is an error from the provider's filter, such as "content_filter", or Gemini's own words for a block that gives no reason, such as "returned no candidates". That is a refusal sent as an error, so it is asked again like a refusal.
 - A call you stopped is never repeated.
@@ -332,7 +332,7 @@ Before any of the answer came back, it waits on:
 - a server saying it is overloaded or at capacity
 - a local server answering 503 while it loads a model
 - any status from 500 to 599, such as 502 Bad Gateway and 504 Gateway Timeout, and 408, 409 and 425
-- a call that timed out, a connection that dropped, or a server that could not be reached
+- a call that timed out or lost its connection, or a server that could not be reached
 
 Some of these are only waited on when the answer streams. See [A call that had started](#a-call-that-had-started).
 
@@ -341,7 +341,7 @@ Lumiverse writes a failed call with the provider's status in parentheses, such a
 - A number in the rest of the error is not a status. "Try again in 2.404 seconds" is not a 404.
 - With 408, 425, 502, 503, 504 or 520 to 530, the rest is the gateway's own page. It can say "404 page not found" or "permission" about itself, so the call is waited on all the same.
 
-It never waits on a wrong key, a model that does not exist, a missing permission, an account with no balance or quota left, a daily limit that only comes back the next day, or a prompt too long for the model. Waiting cannot fix those.
+It never waits on wrong keys, models that do not exist, missing permissions, accounts with no balance or quota left, daily limits that only come back the next day, or prompts too long for the model. Waiting cannot fix those.
 
 A limit per minute is waited on, such as Google's "requests_per_model_per_minute". Google's answer for one also says to check your plan and billing details. That alone would read as an account problem, so a limit named per minute is read first.
 
@@ -359,11 +359,11 @@ The status line counts down while it waits. **Stop** ends the wait and the call.
 
 A provider charges for an answer from the moment the model starts writing it. A call that failed after that point was already paid for, and sending it again would be paid for a second time. So:
 
-- A stream that fails before its first piece with a rate limit (429), a busy server (503 or 529), or a connection that could not be made is waited out, and streamed again. With no wait left, it is asked once more without streaming.
+- A stream that fails before its first piece is waited out and streamed again when the error is a rate limit (429), busy server (503 or 529) or connection that could not be made. With no wait left, it is asked once more without streaming.
 - A stream that fails before its first piece with any other error, such as a 504 or a dropped connection, is asked once more without streaming.
 - A stream that fails after any of the answer arrived, its thinking included, is not sent again.
-- A call that does not stream hands back nothing until the whole answer is written, so there is no way to see whether the model had started. It is only waited out for a rate limit (429), a busy server (503 or 529), or a connection that could not be made.
-- A rate limit (429), a busy server (503 or 529), or a connection that could not be made always counts as nothing came back.
+- A call that does not stream hands back nothing until the whole answer is written, so there is no way to see whether the model had started. It is only waited out for rate limits (429), busy servers (503 or 529) and connections that could not be made.
+- Rate limits (429), busy servers (503 or 529) and connections that could not be made always count as nothing came back.
 - A call that is not sent again leaves the reply as it was. The Log says it was not sent again, and why.
 
 A call streams while **Say how much has come back** is on. It does not stream while **Several rewrites at once** is on.

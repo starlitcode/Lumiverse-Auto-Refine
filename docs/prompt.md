@@ -13,7 +13,7 @@ The prompt is the settings. On the **Prompt** tab, it is a list of blocks you ca
 
 ## A block
 
-A block has a name, a role, and text.
+A block has a name, role and text.
 
 - **The name** is only for you.
 - **The role** is System, User or Assistant.

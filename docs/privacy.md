@@ -59,7 +59,7 @@ With **Cut filler from each reply** on, each new reply is sent to the Decision c
 - one question for each sentence, made from **What it asks about each sentence**, with the sentence in it
 - with **Trim the end of a sentence** on, one question for the end of each sentence that has one, made from **What it asks about the end of a sentence**, with the end and the sentence in it
 
-A sentence with dialogue in it is left out while **Leave dialogue alone** is on, and a sentence with code, a link or a tag is always left out. Nothing else is sent. See [Cut filler](filler.md#what-it-sends).
+A sentence with dialogue in it is left out while **Leave dialogue alone** is on, and a sentence with code, links or tags in it is always left out. Nothing else is sent. See [Cut filler](filler.md#what-it-sends).
 
 ## The eight permissions
 
@@ -114,7 +114,7 @@ The Auto Refine tab itself needs no permission. Every extension can add a drawer
 - It never sends anything the block list does not show.
 - It never keeps a copy of a reply after the refine finishes, apart from what **Put it back** needs.
 - It never writes to any message except the one it refined, or the one it swapped words in.
-- It never runs text as code. There is no `eval` and no `new Function`, so nothing in a reply, a rule or a model's answer can run.
+- It never runs text as code. There is no `eval` and no `new Function`, so nothing in a reply, rule or model answer can run.
 
 ## Checking any of this yourself
 

@@ -78,7 +78,7 @@ The same names were used, because **Keep the same pick in a chat** is on.
   - A word written in small letters leaves the choice as you typed it, so a name keeps its capital.
 - A space in a phrase matches any run of spaces, or a line break.
 - A straight quote or apostrophe matches a curly one, and a curly one matches a straight one. "couldn't help but" finds "couldn’t help but".
-- Punctuation next to a word does not stop it, such as a comma, a period, brackets or quotation marks.
+- Punctuation next to a word does not stop it, such as commas, periods, brackets or quotation marks.
 - A longer phrase is swapped before a shorter word inside it. With swaps for "whisper" and "barely above a whisper", the phrase is swapped whole.
 - What a swap puts in is never swapped again by another swap.
 
@@ -220,7 +220,7 @@ Word swaps and [Cut filler](filler.md) can be made on a message with no refine.
 
 Word swaps and [Cut filler](filler.md) find sentences the same way.
 
-- A sentence ends at a period, a question mark, an exclamation mark or an ellipsis, before a space or the end of a line. Closing quotation marks, brackets and markup after it belong to it.
+- A sentence ends at a period, question mark, exclamation mark or ellipsis, before a space or the end of a line. Closing quotation marks, brackets and markup after it belong to it.
 - In Chinese and Japanese, a sentence ends at 。, ！ or ？, with no space needed after it.
 - A line break always ends a sentence.
 - A period after a title or a short form does not end a sentence. These are Mr., Mrs., Ms., Mx., Dr., Prof., St., Sgt., Capt., Lt., Col., Gen., Rev., Fr., e.g. and i.e.
@@ -235,7 +235,7 @@ For example, `"Is the rope dry?" asked Tamsin.` is one sentence. It holds dialog
 ## Limits
 
 - Up to 100 swaps, each with up to 30 words to find and 40 choices.
-- A sentence is found by its end: a period, a question mark, an exclamation mark or an ellipsis, before a space or the end of a line. See [How a sentence is found](#how-a-sentence-is-found).
+- A sentence is found by its end: a period, question mark, exclamation mark or ellipsis, before a space or the end of a line. See [How a sentence is found](#how-a-sentence-is-found).
 - A swap does not change the form of a word. "jolted" is not turned into "shivered". Add the forms you want as their own swaps.
 - A swap does not read what a sentence means. A name swapped in one chat is also swapped in a sentence that uses the same word for something else.
 - The picks for up to 300 chats are kept, and up to 300 found words in each. The oldest chat is dropped first.

@@ -485,8 +485,8 @@ const PRESET_KEYS = [
 // release, under Where the input box is on the Setup tab. These stay behind
 // whatever they type, so a selector that turns out to be wrong costs nothing:
 // the built-in list still answers.
-// Every part another extension puts on the page: a drawer tab, a floating
-// widget, a pop-up, or HTML it added. Lumiverse marks each one. Another
+// Every part another extension puts on the page: drawer tabs, floating
+// widgets, pop-ups, or HTML it added. Lumiverse marks each one. Another
 // extension can draw its own chat with its own input box and buttons, such as
 // an agent's chat in a drawer tab, and nothing here may write into one or
 // press one.
@@ -1074,7 +1074,7 @@ const INSTRUCTION_MAX = 2000;
 // kept, so a problem report has them all.
 type LogKind = "refine" | "left" | "judge" | "found" | "recheck" | "answer" | "setup" | "problem";
 const LOG_KINDS: Array<{ id: LogKind; label: string; what: string }> = [
-  { id: "refine", label: "Refines starting and finishing", what: "Each refine, a run through the chat, a wait, and a retry after a failed check." },
+  { id: "refine", label: "Refines starting and finishing", what: "Refines, runs through the chat, waits, and retries after a failed check." },
   { id: "left", label: "Replies left alone", what: "A reply or draft that was not changed, and why." },
   { id: "judge", label: "What the second model decided", what: "One line for each reply the second model reads." },
   { id: "found", label: "What the second model sent on", what: "What the second model found, sent to the refine model." },
@@ -1185,7 +1185,7 @@ const SCENE_BLOCKS: Block[] = [
 // macros all come back empty is left out, tags and all.
 //
 // Off in every built-in prompt. It is the one block whose size nobody here can
-// see: the others are a card, a persona and a fixed run-up, and this one is
+// see: the others are the card, persona and fixed run-up, and this one is
 // however many pieces the reader's chat memory setting retrieves, on every
 // single refine. A reader who wants it switches it on knowing what their own
 // memory settings are; a reader who never opens this card is not paying for it.
@@ -1466,7 +1466,7 @@ const PHRASES =
   "- negation tricks: it wasn't a request, it was a command; she didn't just leave, she ran; not unkind; less X than Y; more than cold, frozen\n" +
   "- the narrator ruling on a line after it's said: the words landed, she meant every one of them, it was half an order\n" +
   "- an action, then a grade for it: she laughed, and it was thin; he smiled, slow and easy\n" +
-  "- a laugh, a breath or a sound that escapes somebody\n" +
+  "- laughs, breaths or sounds that escape somebody\n" +
   "- do-then-undo: reached out, then pulled back; opened her mouth, then closed it\n" +
   "- the same thing twice: she looked at him, really looked at him; he worked his jaw, his jaw worked\n" +
   "- narrator flourishes: little did they know, only time would tell, nothing would ever be the same";
@@ -1936,14 +1936,14 @@ const YOURS_MEND_LONG: Block = {
   text:
     "<clear_faults>\n" +
     "These are the only things you flag.\n\n" +
-    "Typing slips. Swapped letters, a doubled word, or a word that was " +
+    "Typing slips. Swapped letters, doubled words, or a word that was " +
     "clearly meant to be a different one: form for from, breath for " +
     "breathe.\n\n" +
     "A missing word, when the line can't be read without it and one small " +
     "word fixes it.\n\n" +
-    "Punctuation that went wrong by accident, like a sentence with no " +
-    "period, a quote mark that opens and never closes, or a comma splice so " +
-    "long you get lost in it. If the punctuation is their style (lowercase " +
+    "Punctuation that went wrong by accident, like sentences with no " +
+    "period, quote marks that open and never close, or comma splices so " +
+    "long you get lost in them. If the punctuation is their style (lowercase " +
     "usually is), it stays.\n\n" +
     "A sentence so tangled a reader would have to go over it twice. Say " +
     "the same thing, in their words, in an order that reads once.\n\n" +
@@ -1968,7 +1968,7 @@ const YOURS_NOT_YOURS: Block = {
   text:
     "<hands_off>\n" +
     "None of this is a repair. Keep your hands off it.\n\n" +
-    "Adding a gesture or a glance or a breath they didn't write.\n\n" +
+    "Adding gestures, glances or breaths they didn't write.\n\n" +
     "Punching up a plain line. If they wrote they left, they left.\n\n" +
     "Cranking the feeling higher than they wrote it. Understatement is a " +
     "choice.\n\n" +
@@ -1992,8 +1992,8 @@ const YOURS_THINKS_JOB: Block = {
   text:
     "<line_judge>\n" +
     "You're the line judge on the user's own writing. You flag clear " +
-    "faults and that's it: typos, grammar, punctuation, a doubled word, a " +
-    "dropped one. Making their prose better is somebody else's job.\n\n" +
+    "faults and that's it: typos, grammar, punctuation, doubled words, " +
+    "dropped ones. Making their prose better is somebody else's job.\n\n" +
     "Everything they did, said and meant stays. So does how they write it. " +
     "Three words in lowercase, first person, present tense? That's what comes " +
     "back. " +
@@ -2515,7 +2515,7 @@ const GUARD_FIELDS: Field[] = [
     type: "bool",
     needs: { key: "retryRefine" },
     under: true,
-    hint: "Off by default. After a refusal, a softened rewrite, an empty answer or a broken rewrite, the next ask ends with a note that says what went wrong.",
+    hint: "Off by default. After a refusal, softened rewrite, empty answer or broken rewrite, the next ask ends with a note that says what went wrong.",
   },
   {
     key: "askNoteRole",
@@ -6317,7 +6317,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     ".arf-colorname{font-size:12px;color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
     ".arf-colorvalue{font-size:12px;text-align:right;color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
     // Lumiverse styles every slider on the page with input[type="range"] and
-    // its track and thumb, a thin track, a knob in the accent color and a 44px
+    // its track and thumb: a thin track, knob in the accent color and 44px
     // height. Each selector here names the element, the class and the type,
     // so it outranks those rules and the editor's own look is the one drawn.
     // The three sliders draw their own track and knob. Each track shows the
@@ -7000,9 +7000,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     "background:color-mix(in srgb,var(--lumiverse-danger,#ef4444) 12%,transparent)}" +
     "@media (hover: hover){.arf-btn.arf-danger:hover:not(:disabled){" +
     "background:color-mix(in srgb,var(--lumiverse-danger,#ef4444) 22%,transparent)}}" +
-    // ---- anything that is a log, a count or a piece of a prompt ----
-    // The host's own monospace, so a timestamp column lines up, a character
-    // count reads as a number, and the text of a prompt looks like the thing
+    // ---- logs, counts and pieces of prompts ----
+    // The host's own monospace, so timestamp columns line up, character
+    // counts read as numbers, and the text of a prompt looks like the thing
     // that gets sent rather than like prose about it.
     ".arf-mono{font-family:var(--lumiverse-font-mono,ui-monospace,SFMono-Regular,Menlo,monospace);" +
     "font-variant-numeric:tabular-nums}" +
@@ -7627,7 +7627,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // as a zoom, and anything parented to the page is zoomed with it, so at 0.9 an
   // element set to 800 arrives at 720. Rather than guess at how a host applies
   // its scale, put it somewhere, ask the browser where it went, and correct by
-  // the difference. That holds for a zoom, a transform, or anything else that
+  // the difference. That holds for zooms, transforms, or anything else that
   // moves it, because it is measured rather than assumed.
   function placeFixed(el2: any, left: number, top: number) {
     el2.style.left = Math.round(left) + "px";
@@ -7831,7 +7831,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const shut = () => {
       if (mine()) hideHint();
     };
-    // A mouse reveals on hover, a keyboard on focus, a finger on tap. Which one
+    // Mice reveal on hover, keyboards on focus and fingers on tap. Which one
     // is happening is read off each event rather than decided once from the
     // screen: a phone showing the desktop site says it can hover, and taking
     // that answer wires up the hover pair and switches the tap off, leaving a
@@ -7933,8 +7933,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     const onDown = (e: any) => {
       noteKind(e);
-      // A guard left over from a gesture that never produced a click, a drag or
-      // a scroll, goes now. Its click is not coming, and a press is the proof:
+      // A guard left over from a gesture that never produced a click, drag or
+      // scroll, goes now. Its click is not coming, and a press is the proof:
       // the click for the gesture before this one would already have arrived.
       // Left armed it would eat the next real press instead of the one it was
       // put there for.
@@ -8140,7 +8140,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
 
   // Whether a built card answers what was typed. Read off the card itself, so
-  // a label, a hint and the text of a block are all searchable without a second
+  // labels, hints and the text of blocks are all searchable without a second
   // list of keywords to keep in step with the panel.
   // What a card actually says. Rows that hang off a switch are built whether or
   // not their switch is on, so textContent would let the search find a setting
@@ -10463,7 +10463,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Those two stand down the moment the panel is rebuilt. What is held here
     // is where the reader was in the panel as it stood before the dialog, and
     // the answer to this question is usually something that changes the panel's
-    // height: a block deleted, a preset put back. A rebuild works out where to
+    // height, such as deleting a block or putting a preset back. A rebuild works out where to
     // put the reader from what is on screen after it, and writing a number from
     // before it over that, a frame later, is the jump this was meant to stop.
     const before = paints;
@@ -10855,7 +10855,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       ta.setAttribute("aria-label", f.label);
       ta.className = "arf-field arf-mono";
       ta.rows = f.rows || 3;
-      // A setting whose default is a list is stored as one, a line to an entry,
+      // A setting whose default is a list is stored as one, one line per entry,
       // since that is what the backend and the account copy read. Stored as the
       // text in the box, it reached them as something that is not a list and
       // was dropped, so the passes never ran and no phrase was left alone.
@@ -18679,8 +18679,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
   }
 
-  // The host redraws this chrome on its own terms: a new reply, a swipe, a chat
-  // change, or a re-render with no visible cause. Watched only while a button is wanted,
+  // The host redraws this chrome on its own terms: new replies, swipes, chat
+  // changes, or re-renders with no visible cause. Watched only while a button is wanted,
   // because a chat that is streaming mutates constantly and there is no reason
   // to answer any of it for somebody who has both of these switched off.
   function watchSlots() {
