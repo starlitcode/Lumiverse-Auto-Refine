@@ -8,7 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ## 1.64.1
 
-_2026-12-02_
+_2026-12-03_
 
 ### Fixed
 
