@@ -12,7 +12,7 @@ _2026-12-03_
 
 ### Fixed
 
-- **The model is told what the worn-out list is.** With **Also check for worn-out phrases** on, the list was sent with no word on what it was or what to do with it. **Instant Penalties** now says these are phrases the chat keeps reusing, and that they cost points too.
+- **The model is told what the worn-out list is.** With **Find phrases this chat has worn out** on, the list was sent with no word on what it was or what to do with it. **Instant Penalties** now says these are phrases the chat keeps reusing, and that they cost points too.
 - **A worn-out finding names a list the model has.** When the Decision model found a worn-out phrase, the refine was told the reply had a phrase "listed in worn_phrases", a name it was never given. It now says "the worn-out list".
 
 ### Changed
