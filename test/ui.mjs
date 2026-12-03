@@ -13757,6 +13757,52 @@ console.log("\nthe buttons in Lumiverse's own slots");
     ok("the buttons are on the page to begin with", out.before === 3, JSON.stringify(out));
     ok("and teardown leaves none of them behind", out.after === 0 && out.rows === 0, JSON.stringify(out));
   });
+  // The eye under a message stays through what other extensions and the host
+  // do around it. A text box another extension draws inside the message is
+  // not the host's editor. A row the host reuses for another message gets a
+  // button for that message. A mount inside another extension's part of the
+  // page is left alone. Checked in the bubble mode, where the mount sits in
+  // the host's own row.
+  await inTab(browser, { saved: { enabled: true, messageButton: true } }, async (page) => {
+    await draw(page, MESSAGES_BUBBLE);
+    const out = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const msg = (id) => document.querySelector('[data-message-id="' + id + '"]');
+      // Another extension's card in the first message, holding a text box.
+      const card = document.createElement("div");
+      card.setAttribute("data-spindle-extension-root", "other-ext");
+      card.innerHTML = "<textarea>Notes on the lamp</textarea>";
+      msg("msg-one").querySelector('[data-component="MessageContent"]').appendChild(card);
+      await wait(700);
+      const keptBesideCard = !!msg("msg-one").querySelector('[data-arf-slot="message"]');
+      // The host reuses the second message's row for another message.
+      const two = msg("msg-two");
+      two.setAttribute("data-message-id", "msg-three");
+      two.querySelectorAll("[data-spindle-scope]").forEach((n) =>
+        n.setAttribute("data-spindle-scope", n.getAttribute("data-spindle-scope").replace("msg-two", "msg-three")),
+      );
+      two.querySelector('[data-component="MessageContent"]').innerHTML = "<p>The ferry left an hour early.</p>";
+      await wait(700);
+      const reused = two.querySelector('[data-arf-slot="message"]');
+      // A chat another extension draws, with the host's mounts in it.
+      const other = document.createElement("div");
+      other.setAttribute("data-spindle-ext", "other-chat");
+      other.innerHTML =
+        '<div data-message-id="their-msg"><div data-component="BubbleActions"><button title="Edit">E</button>' +
+        '<span data-spindle-mount="message_actions" data-spindle-scope="message:their-msg:actions" style="display:contents"></span></div></div>';
+      document.body.appendChild(other);
+      await wait(700);
+      return {
+        keptBesideCard,
+        reusedFor: reused ? reused.getAttribute("data-arf-message") : null,
+        reusedCount: two.querySelectorAll('[data-arf-slot="message"]').length,
+        inOther: other.querySelectorAll("[data-arf-slot]").length,
+      };
+    });
+    ok("a text box another extension draws in a message leaves the eye where it is", out.keptBesideCard, JSON.stringify(out));
+    ok("a row reused for another message gets one button, for that message", out.reusedFor === "msg-three" && out.reusedCount === 1, JSON.stringify(out));
+    ok("nothing goes in another extension's part of the page", out.inOther === 0, JSON.stringify(out));
+  });
 }
 
 console.log("\nswitching on a setting with nowhere to put its answer");
@@ -13799,6 +13845,7 @@ console.log("\nswitching on a setting with nowhere to put its answer");
     });
     ok("with a block for it, nothing is said", !/nowhere to put/i.test(quiet), quiet);
   });
+
 }
 
 console.log("\nwhat each pass changed, on the Log tab");
