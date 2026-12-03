@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.64.2";
+const VERSION = "1.65.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -177,6 +177,8 @@ const PARTS: Array<{ id: string; label: string; what: string; keys: string[] }> 
       "answerEdits",
       "editsFormat",
       "streamProgress",
+      "instructionRole",
+      "instructionPlace",
     ],
   },
   {
@@ -846,6 +848,11 @@ const CONFIG = {
   // makes them, so what it did not quote stays as it was. Off, it writes the
   // whole passage out again.
   answerEdits: false,
+  // How An instruction for this refine is sent. "block" puts it in
+  // {{instruction}}, in the This Time block of the built-in prompts. A role
+  // sends it as a message of its own, with that role, at instructionPlace.
+  instructionRole: "block",
+  instructionPlace: "end",
   // What {{edits_format}} tells the model about writing the edits.
   editsFormat: EDITS_FORMAT,
   // Streaming the refine so the panel can show it arriving. The answer is the
@@ -6097,6 +6104,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     ".arf-lab{font-size:12.5px;color:var(--lumiverse-text,rgba(255,255,255,.9))}" +
     ".arf-rule{height:1px;background:var(--lumiverse-border,rgba(147,112,219,.12));margin:2px 0}" +
     ".arf-col{display:flex;flex-direction:column;gap:5px}" +
+    // Side by side where there is room, one above the other on a phone.
+    ".arf-oncepicks{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}" +
     // The browser hides a [hidden] element by giving it display:none, and any
     // rule of ours that sets display overrides it, because a class takes
     // priority over the user agent's sheet. Every arf-col above is display:flex, so hiding one did
@@ -8771,12 +8780,42 @@ export function setup(ctx: Ctx, overrides?: any) {
         instruction = ta.value;
       });
       body.appendChild(ta);
+      // How it is sent: in the This Time block, or as a message of its own
+      // with a role and a place. Saved at once, as any setting is.
+      const picks = el("div", "arf-oncepicks");
+      const pickOne = (label: string, key: string, options: Array<[string, string]>, after: () => void) => {
+        const wrapRow = el("label", "arf-col");
+        wrapRow.appendChild(el("span", "arf-lab", label));
+        const sel = document.createElement("select");
+        sel.className = "arf-field";
+        sel.setAttribute("data-arf-once-pick", key);
+        for (const [v, t] of options) {
+          const o = document.createElement("option");
+          o.value = v;
+          o.textContent = t;
+          sel.appendChild(o);
+        }
+        sel.value = String((cfg as any)[key] || options[0][0]);
+        sel.addEventListener("change", () => {
+          (cfg as any)[key] = sel.value;
+          persist(true);
+          after();
+        });
+        wrapRow.appendChild(selectBox(sel));
+        picks.appendChild(wrapRow);
+        return wrapRow;
+      };
+      pickOne("Send it as", "instructionRole", [["block", "Part of the This Time block"], ["system", "System"], ["user", "User"], ["assistant", "Assistant"]], () => reveal());
+      // Only for a message of its own, so it opens and closes with that choice.
+      hangsOff(pickOne("Where it goes", "instructionPlace", [["end", "At the very end"], ["before_last", "Before the last message"], ["start", "At the very start"]], () => {}), () => cfg.instructionRole !== "block", "instructionOwn");
+      body.appendChild(picks);
+      body.appendChild(note("Part of the This Time block is the default. An Assistant message at the very end is a prefill, which some models refuse."));
       // A prompt with no block to carry it. The backend refuses such a
       // refine rather than send it without the instruction, so it is said
       // here before anything is pressed.
       const replies = refinesReplies() && !takesInstruction(blockList("blocks"));
       const mine = refinesMine() && !takesInstruction(blockList("userBlocks"));
-      if (replies || mine)
+      if ((replies || mine) && cfg.instructionRole === "block")
         body.appendChild(
           warn(
             (replies && mine ? "Neither of your prompts has" : replies ? "Your prompt for replies has no" : "Your prompt for your messages has no") +

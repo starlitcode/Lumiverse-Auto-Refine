@@ -18114,6 +18114,37 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
     ok(size + ": opening it shows the box", opened.shown);
     ok(size + ": opening it does not focus the box", !opened.focused);
     ok(size + ": the box fits the panel", opened.inside && opened.wide, JSON.stringify(opened));
+    // How it is sent: a role, and a place that only shows for a message of
+    // its own. Each is a dropdown with the drawn arrow, big enough to tap.
+    const picks = () => page.evaluate(() => {
+      const role = document.querySelector('#drawer [data-arf-once-pick="instructionRole"]');
+      const place = document.querySelector('#drawer [data-arf-once-pick="instructionPlace"]');
+      const hang = place && place.closest("[data-arf-hangs]");
+      const drawer = document.querySelector("#drawer").getBoundingClientRect();
+      const fits = [role, place].every((x) => x && x.getBoundingClientRect().right <= drawer.right + 1);
+      return {
+        role: role && role.value,
+        placeShown: !!(hang && !hang.hidden && hang.getBoundingClientRect().height > 20),
+        tap: Math.min(...[role, place].filter((x) => x && x.offsetParent).map((x) => x.getBoundingClientRect().height)),
+        arrow: !!(role && role.parentElement.classList.contains("arf-selwrap")),
+        fits,
+      };
+    });
+    const before = await picks();
+    ok(size + ": it is sent in the This Time block by default, with no place to pick", before.role === "block" && !before.placeShown, JSON.stringify(before));
+    ok(size + ": the role is a dropdown with the drawn arrow, big enough to tap", before.arrow && before.tap >= 32, JSON.stringify(before));
+    await page.locator('#drawer [data-arf-once-pick="instructionRole"]').selectOption("system");
+    await new Promise((r) => setTimeout(r, 600));
+    const after = await picks();
+    const savedRole = await page.evaluate(() => {
+      const last = window.__sent.filter((m) => m.type === "set_settings").pop();
+      return last && last.settings ? last.settings.instructionRole : "";
+    });
+    ok(size + ": picking System opens the place to pick, and it fits", after.placeShown && after.fits && after.tap >= 32, JSON.stringify(after));
+    ok(size + ": the pick is saved and sent to the backend", savedRole === "system", String(savedRole));
+    await page.locator('#drawer [data-arf-once-pick="instructionRole"]').selectOption("block");
+    await new Promise((r) => setTimeout(r, 600));
+    ok(size + ": back to the block, the place closes", !(await picks()).placeShown);
     await page.locator("#drawer [data-arf-instruction]").fill("  make it colder ");
     const sent = await page.evaluate(() => {
       Array.from(document.querySelectorAll("#drawer button"))
