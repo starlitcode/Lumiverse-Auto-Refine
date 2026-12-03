@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.64.1';
+const VERSION = '1.64.2';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -7318,7 +7318,7 @@ const FILLER_SENTENCES_MAX = 120;
 // added on a line of its own at the end, so every sentence is still named.
 const FILLER_CHECK =
   'This sentence from `reply` is filler: {{sentence}}\n' +
-  'Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that says again what `reply` already said. `reply` reads the same without it.';
+  'Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that repeats an earlier sentence in `reply`. `reply` reads the same without it.';
 function fillerQuestion(check: string, sentence: string): string {
   const quoted = JSON.stringify(sentence);
   return check.indexOf('{{sentence}}') >= 0 ? check.split('{{sentence}}').join(quoted) : check + '\n' + quoted;
@@ -8273,7 +8273,7 @@ function jevFoundText(scores: JevScore[] | undefined, over: number, model?: stri
   return (
     (lead ? lead + '\n' : '') +
     hits
-      .map((x) => '- ' + x.check.replace(/`previous_reply`/g, 'the reply before it').replace(/`/g, '') + ' (' + x.pct + '%)')
+      .map((x) => '- ' + x.check.replace(/`previous_reply`/g, 'the reply before it').replace(/`worn_phrases`/g, 'the worn-out list').replace(/`/g, '') + ' (' + x.pct + '%)')
       .join('\n')
   );
 }

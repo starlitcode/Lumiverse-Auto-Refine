@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.64.1";
+const VERSION = "1.64.2";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -344,7 +344,7 @@ const WORN_CHECK = "`reply` contains at least one phrase listed in `worn_phrases
 // as the backend's. {{sentence}} is where each sentence goes.
 const FILLER_CHECK =
   "This sentence from `reply` is filler: {{sentence}}\n" +
-  "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that says again what `reply` already said. `reply` reads the same without it.";
+  "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that repeats an earlier sentence in `reply`. `reply` reads the same without it.";
 // What it asks about the end of a sentence, the same text as the backend's.
 // {{end}} is where the end goes and {{sentence}} the whole sentence.
 const FILLER_END_CHECK =
@@ -1300,7 +1300,7 @@ const ONCE_BLOCK: Block = {
     "Do it, even if that means touching lines that didn't cost a point. " +
     "Where it fights a rule above, it wins this time. Two things it can't " +
     "touch: sex scenes stay between adults, and you still hand it in the " +
-    "way the last block shows.\n\n" +
+    "way the hand-in block shows.\n\n" +
     "{{instruction}}\n" +
     "</this_time>",
 };
@@ -1538,8 +1538,8 @@ const LEAVE_ALONE: Block = {
     "A passage that already reads fine goes back untouched, and that " +
     "counts as a perfect score.\n\n" +
     "Rewriting a line that didn't need it is about the worst thing you can " +
-    "do here. The user picked that line. Now it's gone, and they can't " +
-    "even see what moved.\n\n" +
+    "do here. The user picked that line, and now they've got to dig it " +
+    "out and put it back.\n\n" +
     "Yours comes out about as long as theirs, or shorter. A fix swaps out " +
     "what was there. It doesn't stack new stuff on top." +
     "\n</clean_run>",
@@ -1666,7 +1666,9 @@ const PLAIN_LONG: Block[] = [
       "Cut the phrase outright. Swapping a shiver for a tremble is the same " +
       "crap in a new coat. If the moment still needs something there, give " +
       "it whatever this person is actually doing in this room. If they're " +
-      "not doing anything, let the line go." +
+      "not doing anything, let the line go.\n\n" +
+      "Got a list of worn-out phrases? Those are ones this chat keeps reusing, " +
+      "with how many replies used each. They cost points here too." +
       "\n</instant_penalties>",
   },
   {
@@ -1678,9 +1680,10 @@ const PLAIN_LONG: Block[] = [
       "<dead_weight>\n" +
       "These words mostly just take up space: " +
       FILLER +
-      ". If the sentence still stands without one, cut it. Inside quote marks, " +
+      ". If the sentence still means the same thing without one, cut it. She " +
+      "almost fell isn't she fell, so that one stays. Inside quote marks, " +
       "leave them be. People say just and really all the time.\n\n" +
-      "Adverbs that repeat their verb go too, like whispered quietly. So do " +
+      "Adverbs that repeat their verb go too, like limped unevenly. So do " +
       "hedges on a feeling, like something like fear or a kind of sadness. " +
       "Name the feeling or show it.\n\n" +
       "Two adjectives stacked on one noun, like a cold, gray morning, " +
@@ -1698,7 +1701,8 @@ const PLAIN_LONG: Block[] = [
       "said, dressed up a little differently. Keep whichever one's doing the " +
       "work and cut the other.\n\n" +
       "Same goes for a word showing up twice within a few lines when nobody " +
-      "meant it as an echo. Swap one out or drop it." +
+      "meant it as an echo, unless it's a name or a small word like the or " +
+      "said. Swap one out or drop it." +
       "\n</echoes>",
   },
   {
@@ -1708,7 +1712,7 @@ const PLAIN_LONG: Block[] = [
     role: "system",
     text:
       "<rhythm>\n" +
-      "Three sentences in a row that are all about the same length start to " +
+      "Four sentences in a row with the same length and shape start to " +
       "drone, so break one up or let one run long.\n\n" +
       "A single fragment can hit hard. Three in a row is a tic." +
       "\n</rhythm>",
@@ -1763,14 +1767,14 @@ const PLAIN_LONG: Block[] = [
     role: "system",
     text:
       "<the_finish>\n" +
-      "The passage stops where it stops. If the last line is setting up what " +
-      "happens next, or suddenly turns around and asks the user a question, " +
-      "trim that bit.\n\n" +
+      "The passage stops where it stops. If the last line turns and asks the " +
+      "user what they do, trim it. If it tells them what's about to happen " +
+      "instead of letting it happen, trim that too.\n\n" +
       "Same goes for a last line that steps back to tell the user what it " +
       "all meant, like and for the first time in years, it felt like home. " +
       "End on the last thing that actually happened.\n\n" +
-      "Already ends on a good hook? Leave it. Whoever wrote the passage " +
-      "picked that ending, not you." +
+      "Stops with something still in motion? That's a hook. Leave it. " +
+      "Whoever wrote the passage picked that ending." +
       "\n</the_finish>",
   },
   LEAVE_ALONE,
@@ -1882,8 +1886,8 @@ const YOURS_JOB: Block = {
     "Whatever they put in stays in. Plain lines are allowed to be plain.\n\n" +
     "Tone is theirs too. Soft, silly, filthy, brutal, whatever they went " +
     "for. It comes back at the strength it went in, and sex, gore, " +
-    "swearing and insults keep the exact words they typed. Whether a line " +
-    "reads well doesn't matter here. The only question is whether it came " +
+    "swearing and insults keep the exact words they typed. Whether a line's " +
+    "pretty doesn't matter here. The only question is whether it came " +
     "out the way they meant to type it.\n\n" +
     "Sex scenes are between adults, 18 and older. If one involves anyone " +
     "younger than that, or anyone written to seem younger, don't edit it. " +
@@ -1936,8 +1940,8 @@ const YOURS_MEND_LONG: Block = {
     "usually is), it stays.\n\n" +
     "A sentence so tangled a reader would have to go over it twice. Say " +
     "the same thing, in their words, in an order that reads once.\n\n" +
-    "A word repeated close enough that it clunks. Swap the second one for " +
-    "a word they'd use, or drop it.\n\n" +
+    "The same word twice in one line, when the second was clearly meant to " +
+    "be something else. Swap it for a word they'd use, or drop it.\n\n" +
     "That's the whole list. Word choice, detail, plain lines and rhythm " +
     "all belong to them.\n\n" +
     "Here's one done right. They typed: i grabbed teh rope and and pulled " +
@@ -1992,8 +1996,8 @@ const YOURS_THINKS_JOB: Block = {
     "isn't a reason to touch it.\n\n" +
     "Tone is theirs too. Soft, silly, filthy, brutal, whatever they went " +
     "for. It comes back at the strength it went in, and sex, gore, " +
-    "swearing and insults keep the exact words they typed. Whether a line " +
-    "reads well doesn't matter here. The only question is whether it came " +
+    "swearing and insults keep the exact words they typed. Whether a line's " +
+    "pretty doesn't matter here. The only question is whether it came " +
     "out the way they meant to type it.\n\n" +
     "Sex scenes are between adults, 18 and older. If one involves anyone " +
     "younger than that, or anyone written to seem younger, don't edit it. " +
@@ -2080,7 +2084,7 @@ const THINKS_LONG: Block[] = [
     role: "system",
     text:
       "<hot_spots>\n" +
-      "Most of the damage in writing like this happens in five spots. Hit " +
+      "Most of the damage in writing like this happens in five spots. Check " +
       "all five before you hand it in.\n\n" +
       "The second sentence, which loves repeating the first one in new " +
       "words. One of them is doing the work.\n\n" +
@@ -2361,6 +2365,16 @@ const MOVED_DEFAULTS: Array<{ key: string; was: any; label: string; why: string;
     was: 90,
     label: "Cut when it is at least this sure (%)",
     why: "the default is now 70 instead of 90. In a test with jev-latest, filler scored from 65% to 92%, so at 90 almost nothing was cut.",
+    needs: { key: "fillerOn", is: true },
+  },
+  {
+    key: "fillerCheck",
+    // The question as 1.64.1 had it.
+    was:
+      "This sentence from `reply` is filler: {{sentence}}\n" +
+      "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that says again what `reply` already said. `reply` reads the same without it.",
+    label: "What it asks about each sentence",
+    why: "a sentence that says something again is now one that repeats an earlier sentence. Before, the first time it was said could be cut as well.",
     needs: { key: "fillerOn", is: true },
   },
 ];
