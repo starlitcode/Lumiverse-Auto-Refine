@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.65.0";
+const VERSION = "1.65.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -8698,11 +8698,11 @@ export function setup(ctx, overrides) {
                 picks.appendChild(wrapRow);
                 return wrapRow;
             };
-            pickOne("Send it as", "instructionRole", [["block", "Part of the This Time block"], ["system", "System"], ["user", "User"], ["assistant", "Assistant"]], () => reveal());
+            pickOne("Send it as", "instructionRole", [["block", "In the prompt (This Time)"], ["system", "System"], ["user", "User"], ["assistant", "Assistant"]], () => reveal());
             // Only for a message of its own, so it opens and closes with that choice.
             hangsOff(pickOne("Where it goes", "instructionPlace", [["end", "At the very end"], ["before_last", "Before the last message"], ["start", "At the very start"]], () => { }), () => cfg.instructionRole !== "block", "instructionOwn");
             body.appendChild(picks);
-            body.appendChild(note("Part of the This Time block is the default. An Assistant message at the very end is a prefill, which some models refuse."));
+            body.appendChild(note("In the prompt (This Time) is the default. An Assistant message at the very end is a prefill, which some models refuse."));
             // A prompt with no block to carry it. The backend refuses such a
             // refine rather than send it without the instruction, so it is said
             // here before anything is pressed.

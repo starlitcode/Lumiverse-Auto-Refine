@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.65.1
+
+_2026-12-03_
+
+### Changed
+
+- **A plainer name for where your instruction goes.** In **An instruction for this refine**, **Send it as** now offers **In the prompt (This Time)** in place of **Part of the This Time block**. It works the same: your instruction goes inside the **This Time** block of the prompt.
+
+---
+
 ## 1.65.0
 
 _2026-12-03_

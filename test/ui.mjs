@@ -18128,10 +18128,22 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
         tap: Math.min(...[role, place].filter((x) => x && x.offsetParent).map((x) => x.getBoundingClientRect().height)),
         arrow: !!(role && role.parentElement.classList.contains("arf-selwrap")),
         fits,
+        // The picked name is measured in the dropdown's own font, against the
+        // room left beside the drawn arrow, so a long name is never cut off.
+        nameFits: (() => {
+          if (!role) return false;
+          const cs = getComputedStyle(role);
+          const c = document.createElement("canvas").getContext("2d");
+          c.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+          const name = role.options[role.selectedIndex].textContent;
+          const room = role.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          return c.measureText(name).width <= room;
+        })(),
       };
     });
     const before = await picks();
     ok(size + ": it is sent in the This Time block by default, with no place to pick", before.role === "block" && !before.placeShown, JSON.stringify(before));
+    ok(size + ": the name of the default fits in its dropdown", before.nameFits, JSON.stringify(before));
     ok(size + ": the role is a dropdown with the drawn arrow, big enough to tap", before.arrow && before.tap >= 32, JSON.stringify(before));
     await page.locator('#drawer [data-arf-once-pick="instructionRole"]').selectOption("system");
     await new Promise((r) => setTimeout(r, 600));
