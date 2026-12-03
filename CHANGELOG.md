@@ -6,9 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.64.2
+## 1.65.0
 
 _2026-12-03_
+
+### Added
+
+- **Pick how your instruction for one refine is sent.** Under the box in **An instruction for this refine**, **Send it as** picks **Part of the This Time block** (as before) or a role: **System**, **User** or **Assistant**. With a role, **Where it goes** picks **At the very end**, **Before the last message** or **At the very start**, and the instruction goes as a message of its own. Both are saved to your account. See [How it is sent](docs/prompt.md#how-it-is-sent).
 
 ### Fixed
 

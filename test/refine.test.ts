@@ -10321,6 +10321,28 @@ describe("an instruction for one refine", () => {
     expect(done.ok).toBe(true);
   });
 
+  test("with a role picked, it goes as a message of its own, at the place picked, and the block is left out", async () => {
+    for (const [place, at] of [["end", "last"], ["before_last", "second to last"], ["start", "first"]] as const) {
+      const h = await armed(answer, { blocks: DEFAULT_BLOCKS, instructionRole: "system", instructionPlace: place });
+      await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", instruction: "keep the ferry bell in it" });
+      await wait(80);
+      const msgs = h.asked[0].messages as any[];
+      const i = msgs.findIndex((m) => m.content === "keep the ferry bell in it");
+      const want = at === "last" ? msgs.length - 1 : at === "first" ? 0 : msgs.length - 2;
+      expect([place, i, msgs[i] && msgs[i].role]).toEqual([place, want, "system"]);
+      expect(said(h)).not.toContain("<this_time>");
+    }
+  });
+
+  test("as a message of its own, a prompt with no {{instruction}} block still sends it", async () => {
+    const h = await armed(answer, { blocks: DEFAULT_BLOCKS.filter((b: any) => !/\{\{instruction\}\}/.test(b.text)), instructionRole: "user" });
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", instruction: "keep the ferry bell in it" });
+    await wait(80);
+    const msgs = h.asked[0].messages as any[];
+    expect(msgs[msgs.length - 1]).toEqual({ role: "user", content: "keep the ferry bell in it" });
+    expect(h.sent.find((m: any) => m.type === "refine_result" && m.requestId === "r").ok).toBe(true);
+  });
+
   test("with nothing typed, the block is left out, words and all", async () => {
     const h = await armed(answer, { blocks: DEFAULT_BLOCKS });
     await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", instruction: "   " });

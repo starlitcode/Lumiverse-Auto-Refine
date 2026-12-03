@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.64.2';
+const VERSION = '1.65.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -801,6 +801,13 @@ function unwrapOutput(answer: string): { text: string; tagged: boolean; outside:
 // it had come back between <REFINED> tags, so every check after this one is
 // the same for both kinds of answer.
 let answerEdits = false;
+// How the reader's instruction for one refine is sent. "block" puts it in
+// {{instruction}}, in whichever block carries that macro, as the built-in
+// prompts do. A role sends it as a message of its own, with that role, at
+// instructionPlace: at the very end, before the last message, or at the very
+// start.
+let instructionRole: 'block' | 'system' | 'user' | 'assistant' = 'block';
+let instructionPlace: 'end' | 'before_last' | 'start' = 'end';
 // The reader's own wording for {{edits_format}}. Null until the panel sends
 // the box, which leaves EDITS_FORMAT in use. Empty sends none.
 let editsFormat: string | null = null;
@@ -2626,7 +2633,9 @@ async function buildPrompt(
     worn: scene.worn,
     jevFound: scene.jevFound,
     thinking: scene.replyThinking,
-    instruction: scene.instruction,
+    // Sent as a message of its own instead, below, when the reader picked a
+    // role for it. The block that carries it is then left out.
+    instruction: instructionRole === 'block' ? scene.instruction : '',
     // Only while Answer with edits is on. Off, a block holding it is left out.
     edits: answerEdits ? (editsFormat == null ? EDITS_FORMAT : editsFormat) : '',
   };
@@ -2673,6 +2682,16 @@ async function buildPrompt(
     const last = out.length ? out[out.length - 1] : null;
     if (last && last.role === role) last.content += '\n\n' + body;
     else out.push({ role: role, content: body });
+  }
+  // The reader's instruction as a message of its own, never joined with a
+  // block beside it, so it reads as one request with the role they picked.
+  const typed = String(scene.instruction || '').trim();
+  if (instructionRole !== 'block' && typed) {
+    const own = { role: instructionRole, content: typed };
+    if (parts) parts.push({ name: 'Your instruction for this refine', text: typed });
+    if (instructionPlace === 'start') out.unshift(own);
+    else if (instructionPlace === 'before_last' && out.length) out.splice(out.length - 1, 0, own);
+    else out.push(own);
   }
   return out;
 }
@@ -5995,7 +6014,7 @@ async function refineRun(
   for (const one of chain) for (const b of one.blocks) willSend.push(b);
   // An instruction no block sends would be dropped, and the refine paid for
   // without it. Refused before anything is read or spent.
-  if (instruction && !promptWants(INSTRUCTION_MACRO, isUser, willSend))
+  if (instruction && instructionRole === 'block' && !promptWants(INSTRUCTION_MACRO, isUser, willSend))
     return { ok: false, why: whyNoInstructionBlock(isUser) };
   const card = await gatherCard(chatId, userId, isUser ? '' : speakerOf(m), isUser ? '' : speakerIdOf(m));
   const at = msgs.findIndex((x: any) => x && x.id === m.id);
@@ -8660,6 +8679,8 @@ function applyRules(s: any): void {
   wrapOutput = s.wrapOutput !== false;
   requireTags = s.requireTags !== false;
   answerEdits = s.answerEdits === true;
+  instructionRole = (['block', 'system', 'user', 'assistant'] as const).find((x) => x === s.instructionRole) || 'block';
+  instructionPlace = (['end', 'before_last', 'start'] as const).find((x) => x === s.instructionPlace) || 'end';
   editsFormat = typeof s.editsFormat === 'string' ? s.editsFormat.trim().slice(0, 4000) : null;
   streamProgress = s.streamProgress !== false;
 }

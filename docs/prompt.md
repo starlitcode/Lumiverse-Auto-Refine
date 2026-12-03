@@ -330,7 +330,7 @@ A model that thinks writes a plan before its reply. The **Writers Plan** block s
 ### In short
 
 - You can type one instruction for the next refine you start with a button, such as "keep only the first paragraph" or "the guard knows six words of the common tongue".
-- It goes to the model in the **This Time** block, through `{{instruction}}`.
+- It goes to the model in the **This Time** block, through `{{instruction}}`. Or, if you pick a role for it, as a message of its own, at the place you pick.
 - It is used once. After that refine is saved, or is waiting for your yes, the box empties.
 - The automatic pass never sends it.
 
@@ -346,11 +346,24 @@ A model that thinks writes a plan before its reply. The **Writers Plan** block s
 
 The **This Time** block, under the passage and above **Hand It In**, sent as **User**. In the built-in prompts it says:
 
-> The user wants one thing done to this passage, and only on this pass. Do it, even if that means touching lines that didn't cost a point. Where it fights a rule above, it wins this time. Two things it can't touch: sex scenes stay between adults, and you still hand it in the way the last block shows.
+> The user wants one thing done to this passage, and only on this pass. Do it, even if that means touching lines that didn't cost a point. Where it fights a rule above, it wins this time. Two things it can't touch: sex scenes stay between adults, and you still hand it in the way the hand-in block shows.
 
 Then your instruction, as you typed it, with spaces at the start and end taken off. The box takes 2,000 characters at most.
 
 With the box empty, the whole block is left out, so the model never sees it.
+
+### How it is sent
+
+Two dropdowns in the fold, under the box, say how it is sent:
+
+- **Send it as**: **Part of the This Time block** (the default), **System**, **User** or **Assistant**.
+- **Where it goes**: **At the very end** (the default), **Before the last message**, or **At the very start**. It shows only when **Send it as** is a role.
+
+With a role, the instruction is sent as a message of its own, with that role, as you typed it. The **This Time** block is then left out, and a prompt with no `{{instruction}}` block can still send it. It is never joined with a block beside it.
+
+An **Assistant** message at the very end is a prefill, which some models refuse.
+
+Both choices are saved to your account, and are part of a preset.
 
 ### An example
 
@@ -370,7 +383,7 @@ Nell is reading a reply in which Captain Ives says goodbye at the dock. She want
 - **Two models.** The Decision model does not read the reply first on a refine with an instruction. You asked for the change, so whether the checks find something is not the question.
 - **See what gets sent** shows the **This Time** block with what is in the box now.
 - **The checks still run.** A rewrite made with an instruction is checked like any other. An instruction such as "keep only the first paragraph" can make a rewrite shorter than **Shortest a rewrite may get** allows, and then it is not saved.
-- The box is kept only while the page is open. It is not saved to your account and not part of a preset.
+- The box is kept only while the page is open. It is not saved to your account and not part of a preset. **Send it as** and **Where it goes** are.
 
 ## The prompts built in
 
