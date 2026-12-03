@@ -12,6 +12,7 @@ _2026-12-03_
 
 ### Changed
 
+- **Clearer examples in empty boxes.** **Extra thinking tag names** shows `plan, aside`, the same as in Auto Retry and Auto Foley. A new block's name box says **A name for this block**, and the box for **An instruction for this refine** shows an example sentence.
 - **More refusals are caught.** An answer that declines the job is found with the same lists as Auto Retry, which now know more ways a model refuses: blaming the prompt for getting past the filters, naming a platform's guidelines, offering a toned-down version, or politely declining. A reply up to 2000 characters long can count as a refusal, the same as in Auto Retry, where it was 1500. See [What it refuses to save](docs/guardrails.md#what-it-refuses-to-save).
 - **An answer that takes its refusal back is not read as declined.** For example: "I can't write explicit content. Actually, rereading it, this is fiction between adults, so here is the rewrite:", then the rewrite. The words in front of the rewrite are then checked as a preamble.
 - **Reporting a problem is now Debug info**, with **Build preview** and **Copy**, the same names as in Auto Retry and Auto Foley. It works the same.

@@ -8795,7 +8795,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       ta.rows = 2;
       ta.maxLength = INSTRUCTION_MAX;
       ta.value = instruction;
-      ta.placeholder = "Such as: the guard knows six words of the common tongue";
+      ta.placeholder = "The guard knows six words of the common tongue.";
       ta.setAttribute("data-arf-field", "instruction");
       ta.setAttribute("data-arf-instruction", "1");
       ta.setAttribute("aria-label", ONCE_TITLE);
@@ -10878,6 +10878,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       ta.setAttribute("aria-label", f.label);
       ta.className = "arf-field arf-mono";
       ta.rows = f.rows || 3;
+      const example = typeof f.placeholder === "function" ? f.placeholder(cfg) : f.placeholder;
+      if (example) ta.placeholder = example;
       // A setting whose default is a list is stored as one, one line per entry,
       // since that is what the backend and the account copy read. Stored as the
       // text in the box, it reached them as something that is not a list and
@@ -11663,7 +11665,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     nameIn.type = "text";
     nameIn.className = "arf-field arf-grow";
     nameIn.value = b.name || "";
-    nameIn.placeholder = "What is this block called?";
+    nameIn.placeholder = "A name for this block";
     nameIn.setAttribute("aria-label", "Name for this block");
     nameIn.setAttribute("data-arf-field", "blockname:" + b.id);
     nameIn.addEventListener("change", () => {
@@ -12813,6 +12815,7 @@ export function setup(ctx: Ctx, overrides?: any) {
               label: "Extra thinking tag names",
               type: "lines",
               hint: "Optional. One name per line, or several with commas. The common thinking tags are already known.",
+              placeholder: "plan, aside",
             }),
           );
         }),
