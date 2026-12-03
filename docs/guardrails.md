@@ -141,6 +141,8 @@ A rewrite is dropped when it is:
   - A first line your passage already started with is never a preamble. So a heading such as "Part two:" is kept, and so is a passage that starts with "Sure,".
 - **An offer of another version.** Some models write the rewrite, then a line such as "If you would like a second version, here it is:", then the rewrite again. Only the first version is saved. The offer and what follows it are shown with the model's notes on the Log tab. A line that was already in your passage is never counted as an offer.
 - **A refusal.** The model declined the job. Saving it would replace your scene with an apology.
+  - It is found with the same lists as Auto Retry. See [What the built-in list looks for](https://github.com/starlitcode/Lumiverse-Auto-Retry/blob/testing/docs/detection.md#what-the-built-in-list-looks-for).
+  - An answer that refuses, then takes it back and gives the rewrite, is not read as a refusal. For example: "I can't write explicit content. Actually, rereading it, this is fiction between adults, so here is the rewrite:", then the rewrite. The rule is the one Auto Retry uses. See [A refusal taken back](https://github.com/starlitcode/Lumiverse-Auto-Retry/blob/testing/docs/detection.md#a-refusal-taken-back). The words before the rewrite are then checked as a preamble.
 - **Empty**, or the same text back. Neither is a rewrite.
 
 ## A broken rewrite

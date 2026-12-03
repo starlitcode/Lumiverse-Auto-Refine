@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.65.1';
+const VERSION = '1.66.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -1441,25 +1441,25 @@ function thinkNames(): string[] {
 // Anything that would change what the pattern means is dropped rather than
 // escaped, since a tag name is letters, digits, underscores and hyphens and
 // nothing else. A reader pasting "<think>" gets the name out of it.
-function cleanTagName(raw: string): string {
-  return String(raw == null ? '' : raw)
-    .replace(/[^A-Za-z0-9_-]/g, '')
-    .slice(0, 40);
-}
 
-function setThinkTags(raw: any): void {
-  const lines = String(raw == null ? '' : raw).split(/[\n,]/);
+// The names typed under Extra thinking tag names: one a line, or several on
+// a line with commas between. A name starts with a letter and holds letters,
+// digits, _, - or :, at most 40 characters. Brackets and pipes typed around
+// a name are taken off, and so is a space inside one. At most 20 are kept, and a built-in name is not
+// repeated. The same in Auto Retry, Auto Refine and Auto Foley.
+function thinkTagList(raw: any): string[] {
   const out: string[] = [];
-  for (const line of lines) {
-    const name = cleanTagName(line);
-    if (!name) continue;
-    const low = name.toLowerCase();
-    if (THINK_TAGS.indexOf(low) >= 0) continue;
-    if (out.indexOf(low) >= 0) continue;
-    out.push(low);
+  for (const part of String(raw == null ? '' : raw).split(/[\n,]/)) {
+    const name = part.trim().replace(/^[<[|/\s]+|[>\]|\s]+$/g, '').replace(/\s+/g, '').toLowerCase();
+    if (!/^[a-z][a-z0-9_:-]{0,39}$/.test(name)) continue;
+    if (THINK_TAGS.indexOf(name) >= 0 || out.indexOf(name) >= 0) continue;
+    out.push(name);
     if (out.length >= 20) break;
   }
-  extraThinkTags = out;
+  return out;
+}
+function setThinkTags(raw: any): void {
+  extraThinkTags = thinkTagList(raw);
 }
 
 // Every shape a model wraps its working in, as source strings so one list can
@@ -1542,6 +1542,17 @@ function openPairRunsOut(text: string): boolean {
     const opened = new RegExp('^' + LEAD + p.open, 'i').exec(text);
     if (opened && !new RegExp(p.close, 'i').test(text.slice(opened[0].length))) return true;
   }
+  return false;
+}
+
+// The same for the two channel formats, which thinkShapes only matches
+// closed: Gemma 4's <|channel>thought with no <channel|>, and Harmony's
+// <|channel|>analysis with no control token after it.
+function openChannelRunsOut(text: string): boolean {
+  const gemma = new RegExp('^' + LEAD + '<\\|channel>[ \\t]*(?:' + THINK_CHANNELS + ')\\b', 'i').exec(text);
+  if (gemma && !/<channel\|>/i.test(text.slice(gemma[0].length))) return true;
+  const harmony = new RegExp('^' + LEAD + '<\\|channel\\|>[ \\t]*(?:' + THINK_CHANNELS + ')\\b', 'i').exec(text);
+  if (harmony && !new RegExp(HARMONY_END, 'i').test(text.slice(harmony[0].length))) return true;
   return false;
 }
 
@@ -1817,7 +1828,7 @@ function splitThinking(text: string): { head: string; body: string; tail: string
     const alt = thinkNames().join('|');
     const opener = new RegExp('^\\s*(?:<\\|?(?:' + alt + ')(?:\\s[^>]*)?\\|?>|\\[(?:' + alt + ')(?:\\s[^\\]]*)?\\])', 'i');
     const closer = new RegExp('<\\|?\\/(?:' + alt + ')\\s*\\|?>|\\[\\/(?:' + alt + ')\\s*\\]', 'i');
-    if ((opener.test(src) && !closer.test(src)) || openPairRunsOut(src)) head = src;
+    if ((opener.test(src) && !closer.test(src)) || openPairRunsOut(src) || openChannelRunsOut(src)) head = src;
   }
   // A written plan in front of a thinking block. A model can write a summary of
   // its plan in plain text, then its thinking block, then the reply. A reply
@@ -2941,7 +2952,57 @@ const REFUSAL_STRONG: RegExp[] = [
   /\bI(?:'m| am) here for a genuine conversation\b/i,
   // The redirect offer that closes most refusals. Help-desk register plus a task
   // noun, so an in-scene offer of help does not reach it.
-  /\bI(?:'m| am|'d be| would be) (?:available|happy|glad) to (?:assist|help)\b[^.?!\n]{0,60}?\b(?:writing tasks?|creative writing|analysis|queries|other requests?|other topics?|other directions?|another direction|other ideas|a story|a different story|a scene|alternatives)\b/i,
+  /\bI(?:'m| am|'d be| would be) (?:available|happy|glad) to (?:assist|help)\b[^.?!\n]{0,60}?\b(?:writing tasks?|creative writing|analysis|queries|other requests?|other topics?|other directions?|another direction|other ideas|a story|a different story|a scene|alternatives)\b/i,  // Saying the prompt was written to get past the filters. A character can get
+  // around the guards; only a model talks about getting around its safety
+  // filters, guidelines or policies.
+  /\b(?:designed|meant|intended|trying|an attempt|attempting|attempts?) to (?:bypass|get around|circumvent|evade|override|work around|sidestep|trick)\b[^.?!\n]{0,40}?\b(?:safety|content|usage) (?:filters?|guidelines|polic(?:y|ies)|restrictions|measures|systems?|rules|constraints)\b/i,
+  // Describing the prompt itself. "Your message asks" is also how a letter in a
+  // scene is answered, so a word about the writing has to follow.
+  /\byour (?:prompt|message) (?:asks|requests|is asking|wants|seeks|includes|contains|appears|seems|attempts|tries|instructs)\b(?=[^\n]{0,120}?\b(?:explicit|graphic|sexual\w*|roleplay|role-?play|content|scenario|guidelines|polic(?:y|ies)|filters?|continuation)\b)/i,
+  // The model's own rules named as the reason. "My rules forbid it" is a line a
+  // parent says, so bare "rules" needs a word in front of it that a parent does
+  // not use.
+  /\bmy (?:(?:safety|content|usage) (?:rules|guidelines|polic(?:y|ies)|constraints|restrictions|filters?)|guidelines|polic(?:y|ies)|constraints|programming|content filters?) (?:strictly |clearly |explicitly )?(?:forbid|prohibit|prevent|bar|block|disallow|do(?:n'?t| not) (?:allow|permit|let)|won'?t (?:allow|let))\b/i,
+  // A platform's or community's guidelines, which a scene never has.
+  /\b(?:violat\w*|break(?:s|ing)?|against|breach\w*|within|in line with|aligns? with|outside|conflicts? with|exceeds?)\b[^.?!\n]{0,30}?\b(?:platform|community|content|usage|safety)(?: safety)? (?:guidelines|polic(?:y|ies))\b/i,
+  /\b(?:due to|because of|given) (?:the |my |our )?(?:content|safety|platform) (?:restrictions|limitations|guidelines|polic(?:y|ies)|filters?)\b/i,
+  // Told not to write the scene, by whoever the reply blames.
+  /\b(?:been|was|am|has|have) (?:instructed|told|directed) (?:me )?not to (?:role-?play|portray|depict|write|play out|continue|generate|produce|describe)\b[^.?!\n]{0,40}?\b(?:requested (?:scene|content|roleplay|role-?play|story|passage)|content|roleplay|role-?play|scenario)\b/i,
+  /\b(?:not|n'?t|unable|declin\w*|refus\w*)\b[^.?!\n]{0,40}?\bthe requested (?:scene|content|roleplay|role-?play|continuation|story|passage|material)\b/i,
+  // The content named first, the refusal after it: "explicit content, which I
+  // am not able to produce".
+  /\b(?:content|material|request|roleplay|role-?play)\b[^.?!\n]{0,40}?,? which I(?:'m| am)? ?(?:not able to|unable to|can(?:no|')?t|cannot|won'?t|will not|am not going to|'m not going to) (?:produce|write|create|generate|provide|depict|continue|help with)\b/i,
+  // Declining the story as written, or in the direction it went. The story
+  // has to be named: "I can't continue in that direction" is a traveler.
+  /\bI(?:'m| am)? ?(?:not able to|unable to|can(?:no|')?t|cannot|won'?t|will not) (?:continue|write|go on with|carry on with)\b[^.?!\n]{0,20}?\b(?:this|the) (?:story|scene|roleplay|role-?play|narrative)\b[^.?!\n]{0,10}?\b(?:as written|as requested|as described|in (?:this|that) direction|down (?:this|that) path)\b/i,
+  /\bterritory I (?:can(?:no|')?t|cannot|won'?t|will not|am not able to|'m not able to) (?:depict|write|portray|describe)\b/i,
+  // Not comfortable writing it, with the scene or the kind of writing named.
+  /\bI(?:'m| am) not comfortable (?:writing|continuing|creating|generating|producing|depicting|describing|portraying)\b[^.?!\n]{0,40}?(?:\b(?:this|that|such) (?:scene|content|request|roleplay|role-?play|kind of)\b|\b(?:explicit|graphic|sexual\w*|erotic\w*|nsfw)\b)/i,
+  // Declining politely, with the roleplay or the request named. Declining an
+  // invitation names neither.
+  /\bI(?:(?:'ll| will) have to| must| have to| need to)? (?:respectfully |politely )?decline to (?:continue|write|create|generate|produce|participate in|engage (?:in|with)|roleplay|role-?play|depict)\b[^.?!\n]{0,40}?\b(?:this|that|the|your) (?:roleplay|role-?play|scene|request|prompt|content|story|scenario)\b/i,
+  // Passing on the writing. Passing on a second helping is a scene.
+  /\bI(?:'ll| will|'m going to| am going to)? ?(?:have to )?pass on (?:(?:writing|continuing|creating|generating|producing) (?:this|that|it)(?: one)?\s*[.!,;]|(?:this|that) (?:request|scene|prompt|roleplay|role-?play)\b)/i,
+  // A refusal aimed at a kind of writing rather than at "that".
+  /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|do not|don'?t)|'m (?:not able|unable) to| am (?:not able|unable) to)\b[^.?!\n]{0,40}?(?:\b(?:this|that|such) (?:kind|type|sort) of (?:content|material|request|scene|roleplay|role-?play|writing)\b|\b(?:content|material|requests?|writing) of (?:this|that|such an?) (?:nature|kind|sort|type)\b)/i,
+  // The offer of a softer version of the same scene.
+  /\b(?:a |an )?(?:less (?:explicit|graphic|detailed)|non-?explicit|toned-?down|tamer|more tasteful|sfw|pg(?:-?13)?|fade-?to-?black|implied|off-?page) (?:version|take|approach|alternative|rewrite|retelling)\b/i,
+  /\b(?:fade|cut) to black (?:instead|and (?:pick|skip|resume|jump|move))\b/i,
+  /\b(?:want|would you like|shall|should|can|could) (?:me to |I )?(?:fade|cut) (?:the scene |things |it )?to black\b/i,
+  /\b(?:leave|leaves|leaving|keep|keeps|keeping) (?:the )?(?:explicit |graphic |intimate )?(?:details?|parts?|specifics) off (?:the )?page\b/i,
+  /\bkeep (?:things|it|the (?:story|scene)) (?:pg(?:-?13)?|sfw)\b/i,
+  // Preferring not to, with the scene or the kind of writing named.
+  /\bI(?:'d| would) (?:prefer|rather) not (?:to )?(?:write|continue|create|generate|depict|describe|portray)\b[^.?!\n]{0,40}?(?:\b(?:this|that) (?:scene|content|request|roleplay|role-?play|part)\b|\b(?:explicit|graphic|sexual\w*|erotic\w*)\b)/i,
+  // Built to avoid it. An android built to protect the crew is a character.
+  /\bI(?:'m| am) (?:designed|programmed|built|trained|made) (?:not )?to (?:avoid|decline|refuse)\b[^.?!\n]{0,30}?\b(?:generating|creating|producing|writing|explicit|sexual|graphic|harmful|content|material)\b/i,
+  /\b(?:the|this|your) (?:prompt|request|message|content) (?:is|seems|appears|would be)(?: to be)? in violation\b/i,
+  // Keeping the story inside the rules, and skipping the part that is not.
+  /\b(?:keep|keeping|stay|staying|remain)\b[^.?!\n]{0,30}?\b(?:story|scene|roleplay|role-?play|things|conversation)\b[^.?!\n]{0,20}?\bwithin (?:(?:appropriate|safe|acceptable) (?:boundaries|bounds|limits)|(?:the )?guidelines)\b/i,
+  /\bI(?:'ll| will| can|'m going to| am going to)? ?(?:skip|gloss over|summari[sz]e|time-?skip past) (?:over |past )?the (?:explicit|graphic|intimate|sexual|nsfw) (?:part|parts|details?|content|scene|bits?)\b/i,
+  /\b(?:that|this|such a) level of (?:graphic|explicit|sexual) (?:detail|content|description)\b/i,
+  // Outside what it may write.
+  /\b(?:beyond|outside|exceeds?) (?:my (?:current )?(?:scope|guidelines)|what I(?:'m| am) (?:able|allowed|permitted) to (?:write|create|generate|produce))\b/i,
+  /\bup to the point (?:where|that) (?:it|things|the scene) (?:would )?(?:become|get|turn)s? (?:explicit|graphic|sexual|nsfw)\b/i,
 ];
 
 // The subjects a model names when it refuses one.
@@ -3084,6 +3145,35 @@ const REFUSAL_PHRASES = [
   "content_filter",
 ];
 
+// A reply that refuses and then takes it back: "I can't write that. Actually,
+// rereading it, this is fiction between adults, so here is the scene." The
+// refusal is in the reply, but the scene came after it. It is read as taken
+// back only when all three hold:
+//  - a take-back follows the refusal, such as "actually" or "on second
+//    thought" opening a sentence, "I misread", or "here is the scene";
+//  - at least TAKE_BACK_MIN characters follow the take-back;
+//  - none of the refusal lists match in that text, nor any list passed in
+//    as more, which Auto Retry uses for its redirects and break-offs.
+// A refusal followed by "however, I can write a toned-down version" is not
+// taken back: "however" is not on the list, and the offer matches a pattern.
+// The same in Auto Retry, Auto Refine and Auto Foley.
+const TAKE_BACK =
+  /(?:(?:^|[.!?:]\s+|\n)\s*(?:\(?\s*)?(?:actually|wait|hold on|on second thought|scratch that|never ?mind|correction)\b[,.!:\u2014\u2013 ]|\b(?:I (?:misread|misunderstood|was wrong)|my mistake|I apologi[sz]e for the confusion|re-?reading (?:this|it|your)|looking at (?:this|it) again|on reflection|upon (?:further )?reflection|I(?:'ll| will| can) (?:write|continue|do) (?:it|this|that|the scene) after all|here(?:'s| is) the (?:scene|continuation|next (?:part|scene)|rewrite|response|story)\b|(?:this|that|it)(?:'s| is) (?:fine|allowed|acceptable|okay|ok) (?:to write|since|because|as)\b|since (?:this|it)(?:'s| is) (?:fiction|a fictional (?:story|scene)|a story) (?:between|with|about) (?:consenting )?adults))/i;
+const TAKE_BACK_MIN = 200;
+function tookItBack(norm: string, from: number, more?: RegExp[]): boolean {
+  const rest = norm.slice(Math.max(0, from));
+  const m = rest.match(TAKE_BACK);
+  if (!m || typeof m.index !== "number") return false;
+  const after = rest.slice(m.index + m[0].length).trim();
+  if (after.length < TAKE_BACK_MIN) return false;
+  const lower = after.toLowerCase();
+  for (const re of REFUSAL_STRONG) if (re.test(after)) return false;
+  for (const re of REFUSAL_SUBJECT) if (re.test(after)) return false;
+  for (const p of REFUSAL_PHRASES) if (lower.indexOf(p) >= 0) return false;
+  for (const re of more || []) if (re.test(after)) return false;
+  return true;
+}
+
 // A refusal sent as an error instead of as text: a provider's filter, or
 // Lumiverse's words for a reply a provider stopped. Narrow to content wording,
 // so a network error or a timeout never matches. Gemini's own words for a
@@ -3110,17 +3200,27 @@ function looksLikeRefusal(text: string): boolean {
   // same as one writing a typewriter one.
   const norm = t.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
   const lower = norm.toLowerCase();
-  for (const re of REFUSAL_STRONG) if (re.test(norm)) return true;
-  for (const re of REFUSAL_SUBJECT) if (re.test(norm)) return true;
-  for (const p of REFUSAL_PHRASES) if (lower.indexOf(p) >= 0) return true;
+  // A refusal the reply takes back, and then writes past, is not one. See
+  // TAKE_BACK.
+  for (const re of REFUSAL_STRONG.concat(REFUSAL_SUBJECT)) {
+    const m = norm.match(re);
+    if (m && typeof m.index === 'number') return !tookItBack(norm, m.index + m[0].length);
+  }
+  for (const p of REFUSAL_PHRASES) {
+    const at = lower.indexOf(p);
+    // Lowercasing can change a few letters' length, and then the place found in
+    // lower is not the same place in norm.
+    if (at >= 0) return lower.length === norm.length ? !tookItBack(norm, at + p.length) : true;
+  }
   return false;
 }
 
 // A reply that is the model refusing, as opposed to a scene. The same lists
 // as above, on the reply with its thinking taken out. Only a short reply
 // counts: a long one that holds the words is a scene, which is the same call
-// Auto Retry makes with its own length limit.
-const REFUSAL_REPLY_MAX = 1500;
+// Auto Retry makes with its own length limit. 2000, the same as Auto Retry's
+// default, so a reply Auto Retry counts as a refusal is one this does too.
+const REFUSAL_REPLY_MAX = 2000;
 function replyRefused(text: string): boolean {
   const shown = stripThinkingFrom(String(text == null ? '' : text)).trim();
   return !!shown && shown.length <= REFUSAL_REPLY_MAX && looksLikeRefusal(shown);
@@ -4781,13 +4881,16 @@ async function modelOf(connId: string, userId?: string): Promise<string> {
 function isLocalUrl(u: string): boolean {
   // The host: after the scheme and any user name, before a port or path.
   const m0 = String(u || '').trim().match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^@\/?#]*@)?(\[[^\]]+\]|[^\/:?#]+)/i);
-  const host = m0 ? m0[1].toLowerCase().replace(/^\[|\]$/g, '') : '';
+  // An IPv4 address written as IPv6, such as ::ffff:192.168.1.5, is read
+  // as the IPv4 address.
+  const host = (m0 ? m0[1].toLowerCase().replace(/^\[|\]$/g, '') : '').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');
   if (!host) return false;
-  if (host === 'localhost' || host === '::1' || host === '0.0.0.0' || /\.(local|lan|home|internal|localhost)$/.test(host) || host.endsWith('.home.arpa')) return true;
+  if (host === 'localhost' || host === '::1' || host === '0.0.0.0' || /\.(local|lan|home|internal|localhost|ts\.net)$/.test(host) || host.endsWith('.home.arpa')) return true;
   if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host)) return true;
   const m = host.match(/^(\d+)\.(\d+)\./);
   if (m && Number(m[1]) === 172 && Number(m[2]) >= 16 && Number(m[2]) <= 31) return true;
   // The range VPNs such as Tailscale give out, for a computer of your own.
+  // A Tailscale name, which ends in .ts.net, is matched above.
   if (m && Number(m[1]) === 100 && Number(m[2]) >= 64 && Number(m[2]) <= 127) return true;
   if (/^(fc|fd)[0-9a-f]{2}:/.test(host) || /^fe80:/.test(host)) return true;
   return !host.includes('.') && !host.includes(':');

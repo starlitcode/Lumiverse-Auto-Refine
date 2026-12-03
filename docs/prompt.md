@@ -723,7 +723,7 @@ Six more are recognized as formats of their own, because their closing token has
 - Then everything up to the end of the block is thinking.
 - A block that uses a tag name, such as `<thought>`, also has to end its line. So a thought tagged inside a sentence, such as `She looked away. <thought>Too late.</thought>`, stays part of the reply.
 
-**Extra thinking tag names** is for a model that uses a tag not listed above. Write only the name, with no brackets or pipes. It applies to the three tag-name forms.
+**Extra thinking tag names** is for a model that uses a tag not listed above. Write one name per line, or several with commas. A name starts with a letter, and holds letters, digits, `_`, `-` or `:`, up to 40 characters. Brackets or pipes typed around it are taken off. Up to 20 names are kept. It applies to the three tag-name forms.
 
 Most cloud providers send reasoning separately, not inside the reply, so none of this is needed there. It matters for local backends.
 

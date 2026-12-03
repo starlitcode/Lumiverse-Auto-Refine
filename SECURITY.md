@@ -17,7 +17,7 @@ Not sure which? Use an advisory. If it turns out to be nothing sensitive, you ca
 - What you saw, and what you expected instead.
 - The steps that produce it, or the reply or setting that triggers it.
 - Your Lumiverse build and your browser.
-- Whatever **Reporting a problem** on the Log tab gives you. It carries the version, and its tick boxes leave out anything you would rather not share. Read it before you send it.
+- Whatever **Debug info** on the Log tab gives you. It carries the version, and its tick boxes leave out anything you would rather not share. Read it before you send it.
 
 ## What not to do
 

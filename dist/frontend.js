@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.65.1";
+const VERSION = "1.66.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -12423,7 +12423,7 @@ export function setup(ctx, overrides) {
                 key: "thinkTags",
                 label: "Extra thinking tag names",
                 type: "lines",
-                hint: "Optional. One tag name per line, with no brackets. The common thinking tags are already known.",
+                hint: "Optional. One name per line, or several with commas. The common thinking tags are already known.",
             }));
         }), "protectThinking"));
         wrap.appendChild(hangsOff(fold("Patterns of your own", (body) => {
@@ -13191,14 +13191,14 @@ export function setup(ctx, overrides) {
     }
     function buildDebugCard() {
         const chosen = DEBUG_PARTS.filter((p) => partOn("debugParts", p.id)).length;
-        const wrap = card("Reporting a problem", "Optional. Adding this to a bug report helps show exactly what went wrong. It never includes what your blocks say, only their names, roles and macros.", chosen + " of " + DEBUG_PARTS.length);
+        const wrap = card("Debug info", "Optional. Adding this to a bug report helps show exactly what went wrong. It never includes what your blocks say, only their names, roles and macros.", chosen + " of " + DEBUG_PARTS.length);
         const row = el("div", "arf-row");
-        const copy = button("Copy it", true);
+        const copy = button("Copy", true);
         copy.addEventListener("click", () => {
             copyText(debugText());
             log("setup", "copied debug info", true);
         });
-        const read = button("Read and edit it first", false);
+        const read = button("Build preview", false);
         read.addEventListener("click", () => {
             // Opened in the big editor rather than copied blind. Somebody pasting
             // this into a public issue should be able to read every line of it first,
@@ -18974,7 +18974,9 @@ export function setup(ctx, overrides) {
     // added after a turn that saved none. Either is written to the chat
     // directly, so Lumiverse raises no end event for it, and Auto Retry says so
     // in the page instead. The automatic pass then treats it like any reply
-    // that ended.
+    // that ended. It is always handed over: the backend decides, as for any
+    // reply that ended, whether it gets a refine, only the word swaps and Cut
+    // filler, or nothing, and it clears the retry it was holding the chat for.
     try {
         if (typeof window !== "undefined") {
             const onReroll = (e) => {
@@ -18982,10 +18984,10 @@ export function setup(ctx, overrides) {
                     const d = e && e.detail;
                     if (!d || !d.chatId || !d.messageId)
                         return;
-                    if (!cfg.enabled || !cfg.refineOn || !refinesReplies() || chatIsOff(d.chatId))
-                        return;
-                    markBusy(true);
-                    paint();
+                    if (cfg.enabled && (cfg.refineOn || cutsOn()) && refinesReplies() && !chatIsOff(d.chatId)) {
+                        markBusy(true);
+                        paint();
+                    }
                     send({ type: "reroll_added", chatId: d.chatId, messageId: d.messageId, swipe: d.swipe });
                 }
                 catch (_) { }

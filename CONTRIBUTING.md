@@ -41,9 +41,9 @@ A screenshot or a screen recording is optional. It helps a lot, because I can se
 Auto Refine can build a report for you to paste in. You do not have to use it. It does help me see exactly what your problem is, because it shows your version, your settings and what the extension did.
 
 1. Open the settings panel and go to the **Log** tab.
-2. Find the **Reporting a problem** card.
+2. Find the **Debug info** card.
 3. Under **What it carries**, choose what to include.
-4. Press **Read and edit it first**, and take out anything you would rather keep private. Or press **Copy it** to copy it as it is.
+4. Press **Build preview**, and take out anything you would rather keep private. Or press **Copy** to copy it as it is.
 5. Paste it into your report.
 
 What your prompt blocks say is never included. Nothing leaves your device until you paste it. [The Log tab](docs/log.md) explains each part.

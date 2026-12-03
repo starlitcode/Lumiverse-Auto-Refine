@@ -6664,7 +6664,7 @@ console.log("\nthe bigger editor");
         });
       } catch (_) {}
       Array.from(document.querySelectorAll("#drawer button"))
-        .find((b) => b.textContent.trim() === "Read and edit it first")
+        .find((b) => b.textContent.trim() === "Build preview")
         .click();
     });
     await settle(page);
@@ -15466,7 +15466,7 @@ console.log("\ncopying sends no notification");
       const out = await page.evaluate(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         const press = () => {
-          const b = [...document.querySelectorAll("#drawer button")].find((x) => x.textContent.trim() === "Copy it");
+          const b = [...document.querySelectorAll("#drawer .arf-card")].filter((c) => /Debug info/.test(c.textContent)).flatMap((c) => [...c.querySelectorAll("button")]).find((x) => x.textContent.trim() === "Copy");
           if (b) b.click();
           return !!b;
         };
@@ -15489,7 +15489,7 @@ console.log("\ncopying sends no notification");
         await wait(200);
         return { works, fails: window.__toasts.slice() };
       });
-      ok(label + ": the Copy it button is there", out.works.found, JSON.stringify(out));
+      ok(label + ": the Copy button is there", out.works.found, JSON.stringify(out));
       ok(label + ": a copy that works sends no notification", out.works.copied && out.works.toasts.length === 0, JSON.stringify(out.works));
       ok(label + ": a copy that fails warns once", out.fails.length === 1 && /^Could not copy here\./.test(out.fails[0]), JSON.stringify(out.fails));
     });
@@ -16197,7 +16197,7 @@ await inTab(browser, { saved: { judgeMode: "two", judgeConnection: "dc-9", judge
     });
     window.__fromBackend({ type: "jev_found_sent", count: 1, after: false });
     await new Promise((r) => setTimeout(r, 400));
-    const card = [...document.querySelectorAll("#drawer .arf-card")].find((c) => /Reporting a problem/.test(c.textContent));
+    const card = [...document.querySelectorAll("#drawer .arf-card")].find((c) => /Debug info/.test(c.textContent));
     const well = card && card.querySelector(".arf-well");
     return well ? well.textContent : "";
   });
@@ -16320,13 +16320,17 @@ await inTab(browser, { saved: { refineOn: true } }, async (page) => {
   });
   ok("it is handed to the backend", got.length === 1 && got[0].messageId === "m2" && got[0].swipe === 2, JSON.stringify(got));
 });
+// With the automatic pass off it is still handed over: the backend runs the
+// word swaps and Cut filler on it, and clears the retry it held the chat for.
+// Nothing shows as busy, since no refine is coming.
 await inTab(browser, { saved: { refineOn: false } }, async (page) => {
   const got = await page.evaluate(async () => {
     window.dispatchEvent(new CustomEvent("auto-retry:reroll-added", { detail: { chatId: "c1", messageId: "m2", swipe: 2 } }));
     await new Promise((r) => setTimeout(r, 100));
-    return window.__sent.filter((m) => m.type === "reroll_added").length;
+    return { sent: window.__sent.filter((m) => m.type === "reroll_added").length, busy: !!document.querySelector("#drawer .arf-dot.arf-busy") || /Refining|Thinking|Writing|Checking/.test(document.querySelector("#drawer").textContent) };
   });
-  ok("not with the automatic pass off", got === 0, String(got));
+  ok("with the automatic pass off, it is still handed over", got.sent === 1, JSON.stringify(got));
+  ok("and nothing shows as busy", !got.busy, JSON.stringify(got));
 });
 
 console.log("\na retry Auto Retry sets and calls off");
