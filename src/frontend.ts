@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.64.0";
+const VERSION = "1.64.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -18053,11 +18053,17 @@ export function setup(ctx: Ctx, overrides?: any) {
       // exactly this, and it says it whatever the editor is made of. The box to
       // type in is the fallback, for a build that lays the editor out without
       // offering anything to hang a mount on.
-      return !!msg.querySelector(
-        '[data-spindle-mount="message_edit_actions"],' +
-          'textarea[name="message-edit-content"],' +
-          'textarea,[contenteditable="true"]',
-      );
+      if (msg.querySelector('[data-spindle-mount="message_edit_actions"],textarea[name="message-edit-content"]')) return true;
+      // A box another extension draws in the message, such as a card under
+      // the reply, is not the host's editor, and neither is one of this
+      // extension's own. Counting those took the buttons off a message that
+      // was not being edited.
+      const boxes = msg.querySelectorAll('textarea,[contenteditable="true"]');
+      for (let i = 0; i < boxes.length; i++) {
+        const box = boxes[i];
+        if (box.closest(OTHER_UI) || box.closest('[class^="arf-"],[class*=" arf-"]')) continue;
+        return true;
+      }
     } catch (_) {}
     return false;
   }
@@ -18071,7 +18077,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       const all = bar.querySelectorAll("button");
       for (let i = 0; i < all.length; i++) {
         const one = all[i] as HTMLElement;
-        if (!one.hasAttribute("data-arf-slot")) return one;
+        // Not one of this extension's, and not another extension's, which
+        // may not look like the host's own.
+        if (!one.hasAttribute("data-arf-slot") && !one.closest(OTHER_UI)) return one;
       }
     } catch (_) {}
     return null;
@@ -18340,7 +18348,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       const editors: Element[] = [];
       if (wantBar) {
         const bar = document.querySelector(BAR_SLOT);
-        if (bar) {
+        if (bar && !bar.closest(OTHER_UI)) {
           // The host leaves this mount inside its own row of controls rather
           // than beside it, so what goes in it is laid out by that row. The
           // button to copy is therefore one of that row's, not one of the
@@ -18399,6 +18407,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         const picked: Record<string, Element> = {};
         for (let i = 0; i < slots.length; i++) {
           const slot = slots[i];
+          // Another extension can draw its own chat with the same mounts.
+          if (slot.closest(OTHER_UI)) continue;
           const id = slotId(slot);
           if (!id || picked[id]) continue;
           picked[id] = slot;
@@ -18475,16 +18485,27 @@ export function setup(ctx: Ctx, overrides?: any) {
                 if (one !== into && !one.querySelector("[data-arf-slot]")) one.remove();
               }
             } catch (_) {}
-          if (!into.querySelector('[data-arf-slot="message"]'))
-            into.appendChild(
-              slotButton(
-                "message",
-                "Refine this message",
-                () => refineOne(id),
-                undefined,
-                like,
-              ),
+          // Lumiverse can reuse a message's row for another message, such as
+          // after a delete. A button left from the message that was there
+          // before would refine that one, so the buttons for another id are
+          // replaced.
+          const had = into.querySelector('[data-arf-slot="message"]') as HTMLElement | null;
+          if (had && had.getAttribute("data-arf-message") !== id) {
+            try {
+              into.querySelectorAll("[data-arf-slot]").forEach((n: Element) => n.remove());
+            } catch (_) {}
+          }
+          if (!into.querySelector('[data-arf-slot="message"]')) {
+            const made = slotButton(
+              "message",
+              "Refine this message",
+              () => refineOne(id),
+              undefined,
+              like,
             );
+            made.setAttribute("data-arf-message", id);
+            into.appendChild(made);
+          }
           // The two that only make sense against a selection, and only on the
           // message the selection is in. A button that is always there and
           // usually does nothing is one people press once and stop trusting,

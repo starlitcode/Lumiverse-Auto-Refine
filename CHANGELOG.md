@@ -6,6 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.64.1
+
+_2026-12-02_
+
+### Fixed
+
+- **The eye under a message stays when another extension draws in that message.** Auto Refine took its button off any message that held a text box, to keep it off a message open for editing. A text box another extension put in the message, such as on a card under the reply, counted too, so the eye went away while other buttons stayed. Now only Lumiverse's own editor counts.
+- **A message row Lumiverse reuses gets a button for its new message.** After a delete, Lumiverse can reuse one message's row for another. The eye left in that row still refined the message that was there before. It is now replaced with one for the message the row shows.
+- **No buttons in another extension's part of the page.** An extension that draws its own chat, with the same places for buttons that Lumiverse leaves, got Auto Refine's buttons in it too. Auto Refine now leaves those alone, and it no longer copies the look of another extension's button.
+
+---
+
 ## 1.64.0
 
 _2026-12-02_
