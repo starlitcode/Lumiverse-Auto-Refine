@@ -2307,13 +2307,17 @@ function loosen(s) {
     }
     return { text: out.join(''), at: at };
 }
-// Marks come in pairs: emphasis, strikethrough, an HTML tag and its closing
-// tag, and a link's text and its address. A span that starts or ends between
-// a pair takes one half with it, and replacing it leaves the other half with
-// no partner, which turns the rest of the message italic or breaks the tag.
-// The span is widened outward to whichever pair it is inside, so the pair
-// travels together.
-function balanced(raw, start, end) {
+// Marks come in pairs: emphasis, strikethrough, code in backticks, an HTML
+// tag and its closing tag, and a link's text and its address. A span that
+// starts or ends between a pair takes one half with it, and replacing it
+// leaves the other half with no partner, which turns the rest of the message
+// italic or breaks the tag. The span is widened outward to whichever pair it
+// is inside, so the pair travels together. With whole, for a span that is
+// taken out, a span that holds everything inside a pair, but for spaces,
+// takes the pair too, so taking out all of a colored or code word leaves no
+// empty tag or backticks behind. A refine keeps the pair around its new
+// words.
+function balanced(raw, start, end, whole = false) {
     let from = start;
     let to = end;
     // Each pair as where it opens, where its inside starts and ends, and where
@@ -2371,6 +2375,14 @@ function balanced(raw, start, end) {
             break;
         }
     }
+    // Code in backticks: a run of one or more backticks and the next run of
+    // the same length.
+    const codeRe = /(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g;
+    let cd;
+    while ((cd = codeRe.exec(raw))) {
+        const n = cd[1].length;
+        pairs.push({ open: cd.index, inside: cd.index + n, outside: cd.index + cd[0].length - n, shut: cd.index + cd[0].length });
+    }
     // A link's text and the address after it.
     const linkRe = /\[([^\[\]\n]*)\]\([^()\s]*(?:\s+"[^"\n]*")?\)/g;
     let l;
@@ -2411,7 +2423,12 @@ function balanced(raw, start, end) {
         for (const p of pairs) {
             const startsInside = from >= p.inside && from <= p.outside;
             const endsInside = to >= p.inside && to <= p.outside;
-            if (startsInside === endsInside)
+            // Everything inside, but for spaces at its edges, is in the span.
+            const inner = raw.slice(p.inside, p.outside);
+            const lead = inner.length - inner.replace(/^\s+/, '').length;
+            const trail = inner.length - inner.replace(/\s+$/, '').length;
+            const all = whole && inner.trim() !== '' && from <= p.inside + lead && to >= p.outside - trail && from >= p.open && to <= p.shut;
+            if (startsInside === endsInside && !all)
                 continue;
             const a = Math.min(from, p.open);
             const b = Math.max(to, p.shut);
@@ -2448,7 +2465,8 @@ function ordinalOf(before, picked) {
 // picked is what the selection read as. ordinal says how many identical runs came
 // before it, so a phrase used twice in one reply is not ambiguous. Null means it
 // could not be found, which is a selection that no longer matches the message.
-function pickedSpan(raw, picked, ordinal) {
+// whole is for a span that is taken out: see balanced.
+function pickedSpan(raw, picked, ordinal, whole = false) {
     const want = Number(ordinal) > 0 ? Math.floor(Number(ordinal)) : 0;
     const needle = loosen(String(picked == null ? '' : picked)).text;
     if (!needle)
@@ -2478,7 +2496,7 @@ function pickedSpan(raw, picked, ordinal) {
     const end = map.to[lastSeen];
     if (start == null || end == null)
         return null;
-    return balanced(raw, start, end);
+    return balanced(raw, start, end, whole);
 }
 // Takes a span out of a passage and closes the gap the way a person would.
 //
@@ -6743,7 +6761,7 @@ async function snipMessage(chatId, messageId, picked, ahead, userId) {
     const ordinal = ordinalOf(ahead, picked);
     let original = String(m.content == null ? '' : m.content);
     let split = splitThinking(original);
-    let at = split.body.trim() ? pickedSpan(split.body, picked, ordinal) : null;
+    let at = split.body.trim() ? pickedSpan(split.body, picked, ordinal, true) : null;
     let onSwipe;
     // Not in the swipe the message records as showing, so possibly in the one
     // that is actually on screen. The two part company whenever something moves
@@ -6765,7 +6783,7 @@ async function snipMessage(chatId, messageId, picked, ahead, userId) {
             const sp = splitThinking(text);
             if (!sp.body.trim())
                 continue;
-            const hit = pickedSpan(sp.body, picked, ordinal);
+            const hit = pickedSpan(sp.body, picked, ordinal, true);
             if (!hit)
                 continue;
             if (found >= 0) {
