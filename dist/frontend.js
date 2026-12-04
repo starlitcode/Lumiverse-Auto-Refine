@@ -3258,6 +3258,12 @@ const EYE_STOP_MS = 420;
 // Long enough that a normal tap never reaches it, short enough that holding the
 // button does not feel broken. Auto Retry holds for the same length.
 const HOLD_MS = 500;
+// How long a short line that something was done, such as Saved., stays
+// before it goes by itself. The same in Auto Retry and Auto Foley.
+const BRIEF_SAID_MS = 4000;
+// A line this new stays through a press, so the press that set it does not
+// take it away.
+const SAID_HOLD_MS = 300;
 // How long the ring takes to close. Shorter than the hold on purpose.
 //
 // The timer starts the moment the finger lands. The ring cannot: it is a CSS
@@ -3803,12 +3809,130 @@ export function setup(ctx, overrides) {
     }
     // Said on the line beside the button, the way a name already in use is said
     // under the preset buttons, and nothing is changed. A pop-up for a press that
-    // did nothing would read as if something had happened.
+    // did nothing would read as if something had happened. It goes after a few
+    // seconds, as a short word that something was done.
     function alreadyBuiltIn(line, words) {
-        line.textContent = words;
         line.setAttribute("role", "status");
         line.style.color = "var(--lumiverse-text-muted,rgba(255,255,255,.65))";
+        sayIn(line, line.getAttribute("data-arf-said") || "builtin", words, true);
     }
+    // A line that says how a press went, such as Saved. or an error, and goes
+    // once it is no longer true. The panel is drawn again from what is kept,
+    // so each line is named by its slot, the data-arf-said mark on it. A brief
+    // line, a short word that something was done, goes by itself after
+    // BRIEF_SAID_MS. Any line goes at the next press, edit or key in its area,
+    // the part of the panel it answers for: the box marked data-arf-said-area
+    // around it, or else the box it sits in. A line less than SAID_HOLD_MS old
+    // stays, so the press that set it does not take it away. forget clears
+    // what the panel keeps of the line, so it is not drawn again. A line
+    // marked data-arf-said-after goes back to those words rather than leaving.
+    // It returns the words, or null for none, to keep. Auto Retry and Auto
+    // Foley do the same.
+    const saidLines = new Map();
+    function sayLine(slot, text, brief = false, forget = () => { }) {
+        const was = saidLines.get(slot);
+        if (was && was.timer)
+            clearTimeout(was.timer);
+        saidLines.delete(slot);
+        if (!text)
+            return null;
+        const one = { at: Date.now(), timer: null, forget: forget };
+        if (brief)
+            one.timer = setTimeout(() => {
+                if (saidLines.get(slot) === one)
+                    dropLine(slot);
+            }, BRIEF_SAID_MS);
+        saidLines.set(slot, one);
+        return text;
+    }
+    // A line that stays on the panel as it is drawn, such as the answer to
+    // Test: its words, shown or hidden, and its slot.
+    function sayIn(node, slot, text, brief = false, forget) {
+        node.setAttribute("data-arf-said", slot);
+        if (!text) {
+            if (saidLines.has(slot))
+                dropLine(slot);
+            else
+                node.hidden = true;
+            return;
+        }
+        node.textContent = text;
+        node.hidden = false;
+        sayLine(slot, text, brief, forget);
+    }
+    function dropLine(slot) {
+        const one = saidLines.get(slot);
+        if (!one)
+            return;
+        if (one.timer)
+            clearTimeout(one.timer);
+        saidLines.delete(slot);
+        one.forget();
+        const node = onTab('[data-arf-said="' + slot + '"]');
+        if (!node || node.hidden)
+            return;
+        const after = node.getAttribute("data-arf-said-after");
+        if (after)
+            return swapWords(node, after);
+        // Not through leaveThen, which holds back a repaint until it ends. The
+        // press that took the line away often repaints the panel, and that
+        // repaint draws the panel without the line.
+        foldAway(node, () => {
+            node.hidden = true;
+            node.textContent = "";
+        });
+    }
+    // New words in a line that stays. Its space moves to the new height over a
+    // few frames while the words fade in, so nothing under it jumps.
+    function swapWords(node, text) {
+        const from = cssHeight(node);
+        node.textContent = text;
+        if (noMotion() || typeof node.animate !== "function")
+            return;
+        const to = cssHeight(node);
+        node.animate([
+            { height: from + "px", opacity: 0.35, overflow: "hidden" },
+            { height: to + "px", opacity: 1, overflow: "hidden" },
+        ], { duration: 220, easing: "ease-out" });
+    }
+    const staleLines = (e) => {
+        if (!saidLines.size)
+            return;
+        if (e && e.type === "keydown" && ["Shift", "Control", "Alt", "Meta", "Tab"].indexOf(e.key) >= 0)
+            return;
+        const t = e && e.target;
+        if (!t || !t.nodeType)
+            return;
+        // An edit is never the press that set a line, so only a press or a key
+        // waits out SAID_HOLD_MS.
+        const held = e.type === "pointerdown" || e.type === "keydown";
+        for (const [slot, one] of Array.from(saidLines)) {
+            if (held && Date.now() - one.at < SAID_HOLD_MS)
+                continue;
+            const node = onTab('[data-arf-said="' + slot + '"]');
+            if (!node || node.hidden)
+                continue;
+            const area = (node.parentElement && node.parentElement.closest("[data-arf-said-area]")) || node.parentElement;
+            if (area && area.contains(t))
+                dropLine(slot);
+        }
+    };
+    const SAID_EVENTS = ["pointerdown", "keydown", "input", "change"];
+    if (typeof document !== "undefined")
+        for (const type of SAID_EVENTS)
+            document.addEventListener(type, staleLines, true);
+    disposers.push(() => {
+        for (const type of SAID_EVENTS) {
+            try {
+                document.removeEventListener(type, staleLines, true);
+            }
+            catch (_) { }
+        }
+        for (const one of saidLines.values())
+            if (one.timer)
+                clearTimeout(one.timer);
+        saidLines.clear();
+    });
     function markMovedSeen() {
         const all = allMovedMarks();
         if (cfg.movedSeen === all)
@@ -11317,7 +11441,7 @@ export function setup(ctx, overrides) {
             const named = promptNamed(promptShape(want), yours ? "userBlocks" : "blocks");
             if (named && isBuiltIn(named)) {
                 pickPreset(named);
-                presetSaid = null;
+                presetSaid = sayLine("preset", null);
             }
             setBlocks(want);
             log("setup", "put the prompt back to the default", true);
@@ -12029,6 +12153,8 @@ export function setup(ctx, overrides) {
     }
     function buildJudgeCard() {
         const wrap = card("One model or two", "With two, a small second model reads each reply first. Only the replies it flags are sent to the refine model.", cfg.judgeMode === "two" ? "two" : "one");
+        // The answer to Test is about the connection picked in this card.
+        wrap.setAttribute("data-arf-said-area", "");
         const checksAt = JUDGE_FIELDS.findIndex((f) => f.key === "judgeChecks");
         for (const f of JUDGE_FIELDS.slice(0, checksAt))
             wrap.appendChild(fieldRow(f));
@@ -12055,6 +12181,8 @@ export function setup(ctx, overrides) {
             jevAsk = newId();
             jevTestAt = Date.now();
             jevSaid = jevAsking();
+            // The seconds count while it waits, so nothing takes the line away.
+            sayLine("jev", null);
             send({ type: "jev_test", requestId: jevAsk });
             if (jevTick)
                 clearInterval(jevTick);
@@ -12064,6 +12192,7 @@ export function setup(ctx, overrides) {
                 if (Date.now() - jevTestAt >= JEV_TEST_WAIT_S * 1000) {
                     jevTestDone();
                     jevSaid = WhoName() + " did not answer in " + JEV_TEST_WAIT_S + " s.";
+                    sayLine("jev", jevSaid, false, () => (jevSaid = ""));
                     log("judge", "The test of " + whoName() + " got no answer in " + JEV_TEST_WAIT_S + " s", true);
                     paint();
                     return;
@@ -12077,8 +12206,14 @@ export function setup(ctx, overrides) {
         });
         acts.appendChild(test);
         testRow.appendChild(acts);
-        const said = note(jevSaid || (problem ? "" : "Test asks " + whoName() + " one small question, with nothing from any chat in it."));
+        // An answer goes at the next press or edit in the card, and the line
+        // then says what Test does.
+        const testSays = problem ? "" : "Test asks " + whoName() + " one small question, with nothing from any chat in it.";
+        const said = note(jevSaid || testSays);
         said.setAttribute("data-arf-jevsaid", "1");
+        said.setAttribute("data-arf-said", "jev");
+        if (testSays)
+            said.setAttribute("data-arf-said-after", testSays);
         if (said.textContent)
             testRow.appendChild(said);
         wrap.appendChild(hangsOff(testRow, () => cfg.judgeMode === "two", "decision test"));
@@ -12127,7 +12262,7 @@ export function setup(ctx, overrides) {
             const was = setupPick;
             setupPick = sel.value;
             setupName = sel.value;
-            setupSaid = null;
+            setupSaid = sayLine("setup", null);
             // Picking loads it, the same as the presets above, so Update selected
             // cannot save one setup over another.
             const now = setups.find((x) => x.name === sel.value);
@@ -12170,7 +12305,7 @@ export function setup(ctx, overrides) {
                 return;
             if (back.pick === setupPick && sameSettings(back.settings, setupFromNow())) {
                 setupUndo = null;
-                setupSaid = "This is already what was here before. Nothing changed.";
+                setupSaid = sayLine("setup", "This is already what was here before. Nothing changed.", true, () => (setupSaid = null));
                 paint();
                 return;
             }
@@ -12178,7 +12313,7 @@ export function setup(ctx, overrides) {
             setupPick = back.pick;
             setupName = back.pick;
             setupUndo = null;
-            setupSaid = "Put back what was here before.";
+            setupSaid = sayLine("setup", "Put back what was here before.", true, () => (setupSaid = null));
             log("setup", "put back what the model setup replaced", true);
             paint();
         });
@@ -12187,12 +12322,12 @@ export function setup(ctx, overrides) {
         asNew.addEventListener("click", () => {
             const name = String(setupName || "").trim();
             if (!name) {
-                setupSaid = "Give it a name first.";
+                setupSaid = sayLine("setup", "Give it a name first.", false, () => (setupSaid = null));
                 paint();
                 return;
             }
             if (setups.some((x) => x.name === name)) {
-                setupSaid = "There is already a setup called that. Use Update selected, or pick another name.";
+                setupSaid = sayLine("setup", "There is already a setup called that. Use Update selected, or pick another name.", false, () => (setupSaid = null));
                 paint();
                 return;
             }
@@ -12201,7 +12336,7 @@ export function setup(ctx, overrides) {
             saveSetups();
             setupPick = name;
             setupUndo = null;
-            setupSaid = "Saved " + name + ".";
+            setupSaid = sayLine("setup", "Saved " + name + ".", true, () => (setupSaid = null));
             paint();
         });
         const update = button("Update selected", false);
@@ -12213,7 +12348,7 @@ export function setup(ctx, overrides) {
             if (!one)
                 return;
             if (sameSettings(one.settings, setupFromNow())) {
-                setupSaid = one.name + " already holds these settings. Nothing changed.";
+                setupSaid = sayLine("setup", one.name + " already holds these settings. Nothing changed.", true, () => (setupSaid = null));
                 paint();
                 return;
             }
@@ -12221,7 +12356,7 @@ export function setup(ctx, overrides) {
             one.at = Date.now();
             saveSetups();
             setupUndo = null;
-            setupSaid = "Updated " + one.name + ".";
+            setupSaid = sayLine("setup", "Updated " + one.name + ".", true, () => (setupSaid = null));
             paint();
         });
         const rename = button("Rename selected", false);
@@ -12234,17 +12369,17 @@ export function setup(ctx, overrides) {
             if (!one)
                 return;
             if (!name) {
-                setupSaid = "Put the new name in the box first.";
+                setupSaid = sayLine("setup", "Put the new name in the box first.", false, () => (setupSaid = null));
                 paint();
                 return;
             }
             if (name === one.name) {
-                setupSaid = "That is already its name. Type a different one.";
+                setupSaid = sayLine("setup", "That is already its name. Type a different one.", false, () => (setupSaid = null));
                 paint();
                 return;
             }
             if (setups.some((x) => x.name === name)) {
-                setupSaid = "There is already a setup called that. Pick another name.";
+                setupSaid = sayLine("setup", "There is already a setup called that. Pick another name.", false, () => (setupSaid = null));
                 paint();
                 return;
             }
@@ -12253,9 +12388,8 @@ export function setup(ctx, overrides) {
             setupPick = name;
             // The same as a preset: only the name changes, and the Model tab may
             // hold more than the setup does.
-            setupSaid = sameSettings(one.settings, setupFromNow())
-                ? "Renamed."
-                : "Renamed. Only the name changed, so your changes are not saved in it yet.";
+            const same = sameSettings(one.settings, setupFromNow());
+            setupSaid = sayLine("setup", same ? "Renamed." : "Renamed. Only the name changed, so your changes are not saved in it yet.", same, () => (setupSaid = null));
             paint();
         });
         const drop = button("Delete", false);
@@ -12278,7 +12412,7 @@ export function setup(ctx, overrides) {
                 saveSetups();
                 setupPick = "";
                 setupName = "";
-                setupSaid = "Deleted " + one.name + ".";
+                setupSaid = sayLine("setup", "Deleted " + one.name + ".", true, () => (setupSaid = null));
                 paint();
             });
         });
@@ -12315,8 +12449,11 @@ export function setup(ctx, overrides) {
             if (setupLost(one))
                 wrap.appendChild(warn("The connection this setup names is not on your account any more. Loading it would leave the refine pointed at nothing, so pick another connection above and update the setup."));
         }
-        if (setupSaid)
-            wrap.appendChild(note(setupSaid));
+        if (setupSaid) {
+            const said = note(setupSaid);
+            said.setAttribute("data-arf-said", "setup");
+            wrap.appendChild(said);
+        }
         return wrap;
     }
     function buildSamplerCard() {
@@ -12394,6 +12531,8 @@ export function setup(ctx, overrides) {
         builtIn.setAttribute("data-arf-" + tag, "builtin");
         const said = el("span", "arf-note");
         said.setAttribute("data-arf-" + tag, "said");
+        said.setAttribute("data-arf-said", tag);
+        said.hidden = true;
         builtIn.addEventListener("click", () => {
             if (sameAsWas(cfg[key], list)) {
                 alreadyBuiltIn(said, (what === "checks" ? "These are already " : "This is already ") + these + ". Nothing changed.");
@@ -13648,23 +13787,22 @@ export function setup(ctx, overrides) {
                 if (!file)
                     return;
                 if (file.size > SOUND_MAX) {
-                    soundSaid =
-                        "That file is " +
-                            Math.round(file.size / 1024) +
-                            "KB, over the " +
-                            Math.round(SOUND_MAX / 1024) +
-                            "KB limit. A short notification sound is well under it.";
+                    soundSaid = sayLine("sound", "That file is " +
+                        Math.round(file.size / 1024) +
+                        "KB, over the " +
+                        Math.round(SOUND_MAX / 1024) +
+                        "KB limit. A short notification sound is well under it.", false, () => (soundSaid = null));
                     paint();
                     return;
                 }
                 readFileAsDataUrl(file, (url) => {
                     if (!url || !/^data:audio\//.test(url)) {
-                        soundSaid = "That file could not be read as audio.";
+                        soundSaid = sayLine("sound", "That file could not be read as audio.", false, () => (soundSaid = null));
                     }
                     else {
                         cfg.soundUrl = url;
                         persist(true);
-                        soundSaid = "Attached " + file.name + ".";
+                        soundSaid = sayLine("sound", "Attached " + file.name + ".", true, () => (soundSaid = null));
                     }
                     paint();
                 });
@@ -13676,13 +13814,13 @@ export function setup(ctx, overrides) {
                     picker.click();
                 }
                 catch (_) {
-                    soundSaid = "The browser would not open a file picker.";
+                    soundSaid = sayLine("sound", "The browser would not open a file picker.", false, () => (soundSaid = null));
                     paint();
                 }
             });
             const tryIt = button("Play it", false);
             tryIt.addEventListener("click", () => {
-                soundSaid = null;
+                soundSaid = sayLine("sound", null);
                 ping(true);
             });
             row.appendChild(pick);
@@ -13692,7 +13830,7 @@ export function setup(ctx, overrides) {
                 drop.addEventListener("click", () => {
                     cfg.soundUrl = "";
                     persist(true);
-                    soundSaid = "Back to the built-in blip.";
+                    soundSaid = sayLine("sound", "Back to the built-in blip.", true, () => (soundSaid = null));
                     paint();
                 });
                 row.appendChild(drop);
@@ -13715,7 +13853,7 @@ export function setup(ctx, overrides) {
                     if (!attached) {
                         cfg.soundUrl = "";
                         persist(true);
-                        soundSaid = null;
+                        soundSaid = sayLine("sound", null);
                     }
                     paint();
                     return;
@@ -13723,13 +13861,13 @@ export function setup(ctx, overrides) {
                 // Only a link a browser can actually load, and never one that runs
                 // something: a sound is fetched, not executed.
                 if (!/^https?:\/\//i.test(v) && !/^data:audio\//i.test(v)) {
-                    soundSaid = "That does not look like a link. It has to start with http:// or https://.";
+                    soundSaid = sayLine("sound", "That does not look like a link. It has to start with http:// or https://.", false, () => (soundSaid = null));
                     paint();
                     return;
                 }
                 cfg.soundUrl = v;
                 persist(true);
-                soundSaid = "Using that link.";
+                soundSaid = sayLine("sound", "Using that link.", true, () => (soundSaid = null));
                 paint();
             });
             sound.appendChild(link);
@@ -13744,8 +13882,11 @@ export function setup(ctx, overrides) {
                 max: 100,
                 hint: "100 plays at your device's own volume. Lower is quieter.",
             }));
-            if (soundSaid)
-                sound.appendChild(note(soundSaid));
+            if (soundSaid) {
+                const said = note(soundSaid);
+                said.setAttribute("data-arf-said", "sound");
+                sound.appendChild(said);
+            }
         }
         wrap.appendChild(sound);
         return wrap;
@@ -13898,6 +14039,8 @@ export function setup(ctx, overrides) {
                 persist(true);
             }
             pickSaid = { key: key, text: text, good: good };
+            // Kept until the next press or edit in its box.
+            sayLine(key === "inputSelector" ? "testinput" : "testswipe", text, false, () => (pickSaid = null));
             paint();
             // The tab opens again on its own card, which shows what was picked. A
             // Lumiverse that cannot open it gets a notification in its place, since
@@ -14074,11 +14217,13 @@ export function setup(ctx, overrides) {
             variant: "danger",
         }, "Press Use the built-in list again to replace yours.", go);
     }
-    // The words under a selector box after a pick, until the next Test.
+    // The words under a selector box after a pick, until the next press or
+    // edit in its box.
     function sayPicked(key, said) {
         if (!pickSaid || pickSaid.key !== key)
             return;
         said.textContent = pickSaid.text;
+        said.hidden = false;
         said.style.color = pickSaid.good
             ? "var(--lumiverse-success,#22c55e)"
             : "var(--lumiverse-text-muted,rgba(255,255,255,.65))";
@@ -14095,6 +14240,8 @@ export function setup(ctx, overrides) {
     // Two boxes that do the same job and look different are two things to learn.
     function buildSwipeChild() {
         const wrap = el("div", "arf-col arf-under");
+        // A line under Test answers for the box above it too.
+        wrap.setAttribute("data-arf-said-area", "");
         wrap.style.cssText = "display:flex;flex-direction:column;gap:6px;margin-top:6px";
         hangsOff(wrap, "asSwipe");
         wrap.appendChild(fieldRow({
@@ -14107,7 +14254,8 @@ export function setup(ctx, overrides) {
         row.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap";
         const test = button("Test", false);
         const said = el("span", "arf-note");
-        said.style.minHeight = "16px";
+        said.setAttribute("data-arf-said", "testswipe");
+        said.hidden = true;
         const WORDS = {
             match: "found it, and it can be pressed",
             "found, not usable": "found something, but it cannot be pressed right now",
@@ -14121,7 +14269,7 @@ export function setup(ctx, overrides) {
         const run = () => {
             pickSaid = null;
             const state = swipeSelectorState(String(cfg.swipeSelector || ""));
-            said.textContent = WORDS[state] || state;
+            sayIn(said, "testswipe", WORDS[state] || state);
             said.style.color =
                 state === "match"
                     ? "var(--lumiverse-success,#22c55e)"
@@ -14234,6 +14382,8 @@ export function setup(ctx, overrides) {
     // Pick it for me closes the drawer and takes the box that is held next.
     function buildInputChild() {
         const wrap = el("div", "arf-col arf-under");
+        // A line under Test answers for the box above it too.
+        wrap.setAttribute("data-arf-said-area", "");
         wrap.style.cssText = "display:flex;flex-direction:column;gap:6px;margin-top:6px";
         wrap.setAttribute("data-arf-inputchild", "1");
         hangsOff(wrap, "inputRefine");
@@ -14247,7 +14397,8 @@ export function setup(ctx, overrides) {
         row.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap";
         const test = button("Test", false);
         const said = el("span", "arf-note");
-        said.style.minHeight = "16px";
+        said.setAttribute("data-arf-said", "testinput");
+        said.hidden = true;
         const WORDS = {
             match: "found it, and it can be typed into",
             "found, not usable": "found something, but it cannot be typed into right now",
@@ -14261,7 +14412,7 @@ export function setup(ctx, overrides) {
         const run = () => {
             pickSaid = null;
             const state = inputSelectorState(String(cfg.inputSelector || ""));
-            said.textContent = WORDS[state] || state;
+            sayIn(said, "testinput", WORDS[state] || state);
             said.style.color =
                 state === "match"
                     ? "var(--lumiverse-success,#22c55e)"
@@ -14448,8 +14599,10 @@ export function setup(ctx, overrides) {
         codeRow.appendChild(code);
         // Says when the code typed is not a color. Not an arf-note: that class is
         // a description under a row, and this row's description is behind its ?.
+        // It goes at the next press or edit in the editor.
         const bad = el("span", "arf-colorbad", "");
         bad.setAttribute("data-arf-colorbad", key);
+        bad.hidden = true;
         codeRow.appendChild(bad);
         editor.appendChild(codeRow);
         const sliders = {};
@@ -14520,7 +14673,7 @@ export function setup(ctx, overrides) {
         // A color taken from any part of the editor.
         function take(hex, save, fromSliders) {
             cfg[key] = hex.toLowerCase();
-            bad.textContent = "";
+            sayIn(bad, "color:" + key, "");
             paint(fromSliders);
             persist(save);
             reInkWords();
@@ -14541,7 +14694,7 @@ export function setup(ctx, overrides) {
             if (hex)
                 take(hex, true);
             else {
-                bad.textContent = "Type a color code such as #ff0040.";
+                sayIn(bad, "color:" + key, "Type a color code such as #ff0040.");
                 code.value = now();
             }
         });
@@ -14555,7 +14708,7 @@ export function setup(ctx, overrides) {
         }
         back.addEventListener("click", () => {
             cfg[key] = "";
-            bad.textContent = "";
+            sayIn(bad, "color:" + key, "");
             paint();
             persist(true);
             reInkWords();
@@ -14715,16 +14868,16 @@ export function setup(ctx, overrides) {
                 (body.setups || []).length > 0 ||
                 (body.chatsOff || []).length > 0;
             if (!holds) {
-                transferSaid = body.parts.length
+                transferSaid = sayLine("transfer", body.parts.length
                     ? "Nothing you chose has anything saved in it yet."
-                    : "Nothing is chosen, so there would be nothing in the file.";
+                    : "Nothing is chosen, so there would be nothing in the file.", false, () => (transferSaid = null));
                 paint();
                 return;
             }
             const ok = downloadText("auto-refine-settings.json", JSON.stringify(body, null, 2));
-            transferSaid = ok
+            transferSaid = sayLine("transfer", ok
                 ? "Exported " + body.parts.length + " part" + (body.parts.length === 1 ? "" : "s") + "."
-                : "The browser would not save the file. Some private windows block downloads.";
+                : "The browser would not save the file. Some private windows block downloads.", ok, () => (transferSaid = null));
             paint();
         });
         const picker = document.createElement("input");
@@ -14748,17 +14901,17 @@ export function setup(ctx, overrides) {
                         // Named, because with several picked at once "that file" leaves you
                         // opening all of them to find out which. Nothing is taken from any
                         // of them, so a bad file cannot leave half an import behind.
-                        transferSaid =
-                            files.length === 1
-                                ? one.error
-                                : one.error.replace(/^That file/, String(files[i].name)) +
-                                    " Nothing was taken from any of them.";
+                        transferSaid = sayLine("transfer", files.length === 1
+                            ? one.error
+                            : one.error.replace(/^That file/, String(files[i].name)) +
+                                " Nothing was taken from any of them.", false, () => (transferSaid = null));
                         paint();
                         return;
                     }
                     bodies.push(one.body);
                 }
-                transferSaid = applyImport(mergeBodies(bodies));
+                const took = applyImport(mergeBodies(bodies));
+                transferSaid = sayLine("transfer", took, /so nothing changed\.$/.test(took), () => (transferSaid = null));
                 paint();
             });
         });
@@ -14768,7 +14921,7 @@ export function setup(ctx, overrides) {
                 picker.click();
             }
             catch (_) {
-                transferSaid = "The browser would not open a file picker.";
+                transferSaid = sayLine("transfer", "The browser would not open a file picker.", false, () => (transferSaid = null));
                 paint();
             }
         });
@@ -14776,8 +14929,11 @@ export function setup(ctx, overrides) {
         row.appendChild(inBtn);
         row.appendChild(picker);
         wrap.appendChild(row);
-        if (transferSaid)
-            wrap.appendChild(note(transferSaid));
+        if (transferSaid) {
+            const said = note(transferSaid);
+            said.setAttribute("data-arf-said", "transfer");
+            wrap.appendChild(said);
+        }
         wrap.appendChild(fold("What goes in the file", (body) => {
             body.appendChild(partsPicker("exportParts", transferParts()));
         }));
@@ -15825,9 +15981,8 @@ export function setup(ctx, overrides) {
         // Nothing changed means nothing to put back, and an offer to undo a load
         // that did nothing reads as though something happened.
         presetUndo = took ? before : null;
-        presetSaid = took
-            ? "Loaded " + p.name + "." + alsoSaid
-            : "There was nothing in that preset to load." + alsoSaid;
+        // A short word, unless it also says something about the model setup.
+        presetSaid = sayLine("preset", took ? "Loaded " + p.name + "." + alsoSaid : "There was nothing in that preset to load." + alsoSaid, !alsoSaid, () => (presetSaid = null));
         log("setup", "loaded the preset " + p.name, true);
     }
     // Loading a model setup, from a pick or from the button, keeping what it
@@ -15836,7 +15991,7 @@ export function setup(ctx, overrides) {
         const before = { settings: setupFromNow(), pick: wasPick === undefined ? setupPick : wasPick };
         const took = applySetup(one);
         setupUndo = took ? before : null;
-        setupSaid = took ? "Loaded " + one.name + "." : "There was nothing in that setup to load.";
+        setupSaid = sayLine("setup", took ? "Loaded " + one.name + "." : "There was nothing in that setup to load.", true, () => (setupSaid = null));
         log("setup", "loaded the model setup " + one.name, true);
     }
     // The preset the box names, whether it comes with the extension or is one of
@@ -15906,7 +16061,7 @@ export function setup(ctx, overrides) {
         // that is no longer on screen.
         if (presetsHeard && currentPick() && !groups.some((g) => g.of.some((x) => x.name === currentPick()))) {
             pickPreset("");
-            presetSaid = null;
+            presetSaid = sayLine("preset", null);
         }
         sel.value = currentPick();
         // Whether what is on screen still matches the preset the box names.
@@ -15951,7 +16106,7 @@ export function setup(ctx, overrides) {
             presetName = sel.value;
             const now = allPresets().find((p) => p.name === sel.value);
             presetSetup = String((now && now.setup) || "");
-            presetSaid = null;
+            presetSaid = sayLine("preset", null);
             // Picking loads it, so the prompt on screen is always the preset the
             // picker names, and Update selected cannot save one over another.
             if (now)
@@ -16066,7 +16221,7 @@ export function setup(ctx, overrides) {
                 sameSettings(back.settings, presetFromNow()) &&
                 sameSettings(back.setup, setupFromNow())) {
                 presetUndo = null;
-                presetSaid = "This is already what was here before. Nothing changed.";
+                presetSaid = sayLine("preset", "This is already what was here before. Nothing changed.", true, () => (presetSaid = null));
                 paint();
                 return;
             }
@@ -16079,7 +16234,7 @@ export function setup(ctx, overrides) {
             const was = allPresets().find((x) => x.name === back.pick);
             presetSetup = String((was && was.setup) || "");
             presetUndo = null;
-            presetSaid = "Put back what was here before.";
+            presetSaid = sayLine("preset", "Put back what was here before.", true, () => (presetSaid = null));
             log("setup", "put back what the preset replaced", true);
             paint();
         });
@@ -16088,17 +16243,17 @@ export function setup(ctx, overrides) {
         asNew.addEventListener("click", () => {
             const name = String(presetName || "").trim();
             if (!name) {
-                presetSaid = "Give it a name first.";
+                presetSaid = sayLine("preset", "Give it a name first.", false, () => (presetSaid = null));
                 paint();
                 return;
             }
             if (isBuiltIn(name)) {
-                presetSaid = "That name belongs to a built-in prompt. Pick another.";
+                presetSaid = sayLine("preset", "That name belongs to a built-in prompt. Pick another.", false, () => (presetSaid = null));
                 paint();
                 return;
             }
             if (presets.some((p) => p.name === name)) {
-                presetSaid = "There is already a preset called that. Use Update selected, or pick another name.";
+                presetSaid = sayLine("preset", "There is already a preset called that. Use Update selected, or pick another name.", false, () => (presetSaid = null));
                 paint();
                 return;
             }
@@ -16108,7 +16263,7 @@ export function setup(ctx, overrides) {
             carryFolds(currentPick(), name, true);
             pickPreset(name);
             presetUndo = null;
-            presetSaid = "Saved " + name + ".";
+            presetSaid = sayLine("preset", "Saved " + name + ".", true, () => (presetSaid = null));
             paint();
         });
         const update = button("Update selected", false);
@@ -16120,7 +16275,7 @@ export function setup(ctx, overrides) {
             if (!p || isBuiltIn(p.name))
                 return;
             if (sameSettings(p.settings, presetFromNow()) && String(p.setup || "") === String(presetSetup || "")) {
-                presetSaid = p.name + " already holds these settings. Nothing changed.";
+                presetSaid = sayLine("preset", p.name + " already holds these settings. Nothing changed.", true, () => (presetSaid = null));
                 paint();
                 return;
             }
@@ -16129,7 +16284,7 @@ export function setup(ctx, overrides) {
             p.at = Date.now();
             savePresets();
             presetUndo = null;
-            presetSaid = "Updated " + p.name + ".";
+            presetSaid = sayLine("preset", "Updated " + p.name + ".", true, () => (presetSaid = null));
             paint();
         });
         const rename = button("Rename selected", false);
@@ -16142,17 +16297,17 @@ export function setup(ctx, overrides) {
             if (!p || isBuiltIn(p.name))
                 return;
             if (!name) {
-                presetSaid = "Put the new name in the box first.";
+                presetSaid = sayLine("preset", "Put the new name in the box first.", false, () => (presetSaid = null));
                 paint();
                 return;
             }
             if (name === p.name) {
-                presetSaid = "That is already its name. Type a different one.";
+                presetSaid = sayLine("preset", "That is already its name. Type a different one.", false, () => (presetSaid = null));
                 paint();
                 return;
             }
             if (isBuiltIn(name) || presets.some((x) => x.name === name)) {
-                presetSaid = "There is already a preset called that. Pick another name.";
+                presetSaid = sayLine("preset", "There is already a preset called that. Pick another name.", false, () => (presetSaid = null));
                 paint();
                 return;
             }
@@ -16163,9 +16318,8 @@ export function setup(ctx, overrides) {
             // A rename keeps what the preset holds. Changes made since it was loaded
             // stay on the panel and are not in it, which a rename alone could hide,
             // so it says so.
-            presetSaid = driftedFromPick()
-                ? "Renamed. Only the name changed, so your changes are not saved in it yet."
-                : "Renamed.";
+            const drifted = driftedFromPick();
+            presetSaid = sayLine("preset", drifted ? "Renamed. Only the name changed, so your changes are not saved in it yet." : "Renamed.", !drifted, () => (presetSaid = null));
             paint();
         });
         const drop = button("Delete", false);
@@ -16190,7 +16344,7 @@ export function setup(ctx, overrides) {
                 repick(p.name, "");
                 presetName = "";
                 presetSetup = "";
-                presetSaid = "Deleted " + p.name + ".";
+                presetSaid = sayLine("preset", "Deleted " + p.name + ".", true, () => (presetSaid = null));
                 paint();
             });
         });
@@ -16244,8 +16398,13 @@ export function setup(ctx, overrides) {
         }));
         row.appendChild(go);
         wrap.appendChild(row);
-        if (resetSaid)
-            wrap.appendChild(resetArmed ? bad(resetSaid) : note(resetSaid));
+        if (resetSaid) {
+            const said = resetArmed ? bad(resetSaid) : note(resetSaid);
+            // Press it again waits on its own timer.
+            if (!resetArmed)
+                said.setAttribute("data-arf-said", "reset");
+            wrap.appendChild(said);
+        }
         wrap.appendChild(fold("What to put back", (body) => {
             body.appendChild(note("Only what is switched on here is reset. Everything else is left exactly as it is, so you can start your prompt again without losing your connection, your limits and your presets."));
             body.appendChild(partsPicker("resetParts", transferParts()));
@@ -16273,6 +16432,7 @@ export function setup(ctx, overrides) {
             // button you are looking at.
             if (!resetArmed) {
                 resetArmed = true;
+                sayLine("reset", null);
                 resetSaid =
                     "Press it again to confirm. Everything goes back to its default and there is no undo.";
                 paint();
@@ -16319,8 +16479,7 @@ export function setup(ctx, overrides) {
         preview = null;
         persist(true);
         syncExtras();
-        resetSaid =
-            "Put back: " + chosen.map((p) => p.label.toLowerCase()).join(", ") + ".";
+        resetSaid = sayLine("reset", "Put back: " + chosen.map((p) => p.label.toLowerCase()).join(", ") + ".", true, () => (resetSaid = null));
         log("setup", "reset " + chosen.length + " part" + (chosen.length === 1 ? "" : "s"), true);
         paint();
     }
@@ -16378,7 +16537,7 @@ export function setup(ctx, overrides) {
             a.addEventListener("error", () => {
                 // A link that does not load. Worth saying, and worth still making a
                 // sound: the point of the switch is to hear something.
-                soundSaid = "That sound could not be played, so the built-in one was used instead.";
+                soundSaid = sayLine("sound", "That sound could not be played, so the built-in one was used instead.", false, () => (soundSaid = null));
                 beep(Number.isFinite(vol) ? vol : 0.6);
                 if (force)
                     paint();
@@ -16391,10 +16550,9 @@ export function setup(ctx, overrides) {
                 p.catch((e) => {
                     if (!force)
                         return;
-                    soundSaid =
-                        e && e.name === "NotAllowedError"
-                            ? "The browser blocked it. Interact with the page once, then try again."
-                            : "That sound could not be played.";
+                    soundSaid = sayLine("sound", e && e.name === "NotAllowedError"
+                        ? "The browser blocked it. Interact with the page once, then try again."
+                        : "That sound could not be played.", false, () => (soundSaid = null));
                     paint();
                 });
             else if (!p)
@@ -16402,7 +16560,7 @@ export function setup(ctx, overrides) {
         }
         catch (_) {
             if (force) {
-                soundSaid = "That sound could not be played.";
+                soundSaid = sayLine("sound", "That sound could not be played.", false, () => (soundSaid = null));
                 paint();
             }
         }
@@ -19397,6 +19555,7 @@ export function setup(ctx, overrides) {
                             ? WhoName() + (msg.model ? " (" + String(msg.model).slice(0, 60) + ")" : "") +
                                 " answered. The Decision connection works. The Log tab shows the test under What " + whoName() + " decided."
                             : WhoName() + " did not answer: " + String(msg.why || "no reason given") + ".";
+                        sayLine("jev", jevSaid, false, () => (jevSaid = ""));
                         log("judge", msg.ok ? WhoName() + " answered a test question" : "The test of " + whoName() + " failed: " + String(msg.why || ""), true);
                         // A notification as well, so the answer is seen without looking
                         // for it on the panel: green with the model and the time when the
