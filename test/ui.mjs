@@ -18440,6 +18440,92 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
 }
 
 // With a mouse, Edit it puts the cursor in the box, since nothing opens.
+// A line that says how a press went goes once it stops being true. A short
+// word that something was done goes by itself after about four seconds. Any
+// other line goes at the next press or edit in its part of the panel, and its
+// space closes over several frames rather than in one step.
+console.log("\nresult lines go away");
+{
+  const DRAWER = "#drawer{height:100vh;overflow-y:auto;box-sizing:border-box}";
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 844 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    let out = {};
+    const errors = await inTab(browser, { css: DRAWER, viewport, touch, saved: { inputRefine: true } }, async (page) => {
+      const press = async (sel) => {
+        await page.evaluate((sel) => document.querySelector(sel).scrollIntoView({ block: "center" }), sel);
+        await (touch ? page.tap(sel) : page.click(sel));
+      };
+      // Found by its words in its card, so a build that never marked the line
+      // is read the same way.
+      const line = (within, words) => page.evaluate(({ within, words }) => {
+        const box = document.querySelector(within);
+        const card = box && (box.closest(".arf-card") || box.parentElement);
+        const n = card && [...card.querySelectorAll("div,span")].find((x) => !x.children.length && new RegExp(words).test(x.textContent || ""));
+        if (!n) return { there: false, shown: false };
+        return { there: true, text: (n.textContent || "").trim(), shown: !n.hidden && n.getClientRects().length > 0 && n.getBoundingClientRect().height > 0 };
+      }, { within, words });
+      await goTab(page, "Prompt");
+      const res = {};
+      const name = '#drawer [data-arf-field="presetName"]';
+      await press(name);
+      await page.keyboard.type("Lantern pass");
+      await press('#drawer [data-arf-preset="new"]');
+      await settle(page);
+      res.saved = await line(name, "^Saved Lantern pass");
+      await page.waitForTimeout(4300);
+      await settle(page);
+      res.savedLater = await line(name, "^Saved Lantern pass");
+      await page.evaluate((name) => {
+        const box = document.querySelector(name);
+        box.value = "";
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      }, name);
+      await page.waitForTimeout(400);
+      await press('#drawer [data-arf-preset="new"]');
+      await settle(page);
+      res.noName = await line(name, "^Give it a name first");
+      await page.waitForTimeout(4300);
+      res.noNameLater = await line(name, "^Give it a name first");
+      // The space closes over several frames when the name box is pressed.
+      const heights = page.evaluate(async (name) => {
+        const card = document.querySelector(name).closest(".arf-card");
+        const n = [...card.querySelectorAll("div")].find((x) => !x.children.length && /^Give it a name first/.test(x.textContent || ""));
+        const out = [];
+        const t0 = performance.now();
+        while (performance.now() - t0 < 500) {
+          out.push(n.isConnected && !n.hidden ? n.getBoundingClientRect().height : 0);
+          await new Promise((r) => requestAnimationFrame(r));
+        }
+        return out;
+      }, name);
+      await press(name);
+      res.closing = await heights;
+      await settle(page);
+      res.noNameAfter = await line(name, "^Give it a name first");
+      // Test under the input box: the answer stays until the box is edited.
+      await goTab(page, "Setup");
+      await press("#drawer [data-arf-testinput]");
+      await page.waitForTimeout(300);
+      res.test = await line("#drawer [data-arf-testinput]", "^(found|nothing)");
+      await page.waitForTimeout(4300);
+      res.testLater = await line("#drawer [data-arf-testinput]", "^(found|nothing)");
+      await press('#drawer [data-arf-field="inputSelector"]');
+      await page.keyboard.type(" ");
+      await page.waitForTimeout(400);
+      res.testAfter = await line("#drawer [data-arf-testinput]", "^(found|nothing)");
+      out = res;
+    });
+    ok(label + ": Save as new says it saved", out.saved && out.saved.shown, JSON.stringify(out.saved));
+    ok(label + ": and that goes by itself after a few seconds", out.savedLater && !out.savedLater.shown, JSON.stringify(out.savedLater));
+    ok(label + ": a line that asks for a name stays while nothing is done", out.noName && out.noName.shown && out.noNameLater.shown, JSON.stringify([out.noName, out.noNameLater]));
+    ok(label + ": and goes at the next press in the card", out.noNameAfter && !out.noNameAfter.shown, JSON.stringify(out.noNameAfter));
+    const c = out.closing || [];
+    const steps = c.filter((h, i) => i > 0 && h !== c[i - 1]).length;
+    ok(label + ": its space closes over several frames", c[0] > 0 && c[c.length - 1] === 0 && steps >= 3, JSON.stringify(c.map((h) => Math.round(h))));
+    ok(label + ": the answer to Test stays until the box is edited", out.test && out.test.shown && out.testLater.shown && !out.testAfter.shown, JSON.stringify([out.test, out.testLater, out.testAfter]));
+    ok(label + ": no errors", errors.length === 0, errors.join("\n         "));
+  }
+}
+
 console.log("\nediting a rewrite: the cursor with a mouse");
 await inTab(browser, { viewport: { width: 1280, height: 900 } }, async (page, errors) => {
   await goTab(page, "Log");

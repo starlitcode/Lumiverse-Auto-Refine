@@ -30,6 +30,7 @@ _2026-12-03_
 - **Thinking cut off in Gemma 4's or Harmony's format is not refined.** A reply that opened with `<|channel>thought` or `<|channel|>analysis` and never closed it was sent to the refiner as prose. It is now held back, like thinking in every other format.
 - **A reroll Auto Retry adds gets the word swaps and Cut filler with the automatic pass off.** A reroll from **Several tries at once** was skipped whenever the automatic pass was off, even with word swaps or Cut filler on. It now gets them, the same as any reply that ended.
 - **A connection on a Tailscale name counts as local.** **Fit the wait to the model** gave a model at an address ending in `.ts.net`, or a local IPv4 address written as IPv6, the shorter waits for a cloud model.
+- **Lines that say how a press went go away.** A line such as **Saved**, **Exported** or **Nothing changed.**, the answer to **Test**, or a line that asked for a name stayed on the panel until something else was said there. Now a short line that something was done goes after a few seconds, and any other line goes at your next press or edit in that card. When the answer to the second model's **Test** goes, the line says again what Test does. Its space closes smoothly.
 
 ---
 
