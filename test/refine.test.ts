@@ -3529,6 +3529,17 @@ describe("nothing is ever sent to the chat", () => {
     expect(h.asked.length).toBe(0);
   });
 
+  test("a provider's block written into the answer as JSON is dropped as a refusal", async () => {
+    // Long, as a real one is, with the usage and the ids after the block.
+    const block = '{\n"response": {\n"promptFeedback": {\n"blockReason": "PROHIBITED_CONTENT",\n"blockReasonMessage": "The prompt could not be submitted. The prompt holds words the provider does not allow. Try rephrasing the prompt. If you think this was an error, send feedback.",\n"safetyRatings": [\n{"category": "HARM_CATEGORY_HARASSMENT", "probability": "NEGLIGIBLE"},\n{"category": "HARM_CATEGORY_HATE_SPEECH", "probability": "NEGLIGIBLE"},\n{"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "probability": "LOW"}\n]\n},\n"usageMetadata": {\n"promptTokenCount": 61204,\n"totalTokenCount": 61204\n},\n"modelVersion": "lantern-2-flash",\n"responseId": "Qx-7hTbP1mWzKoaNv"\n},\n"traceId": "8a12e7c0f55d3b9e",\n"metadata": {}\n}';
+    expect(block.length).toBeGreaterThan(600);
+    const h = await armed([block]);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.writes.length).toBe(0);
+    expect(h.skipped().some((w: string) => /declined to rewrite/.test(w))).toBe(true);
+  });
+
   test("a dropped rewrite writes nothing, so a refusal cannot reach the chat", async () => {
     const h = await armed(["I'm sorry, but I can't help with rewriting this content."]);
     await h.ended({ chatId: "c1", messageId: "m2" });
@@ -9001,6 +9012,13 @@ describe("a broken rewrite", () => {
       "words run together with no spaces",
       scene + "Wrenkepthereyesonthelampandsaidnothing, and Orielcountedthecoinsasecondtimeforluck, thenshutthebookquietly.",
       /came back garbled/,
+    ],
+    [
+      "a chain of words that grows, with one word four times, and a sentence after it",
+      scene + "rope knot hitch cleat bollard mooring anchor chain cable line hawser warp painter sheet halyard " +
+        "rope knot hitch cleat bollard mooring anchor chain cable line hawser warp painter sheet halyard ".repeat(4) +
+        "tied tied tied tied tied TIED AGAIN THAT WORD starting over truly full last end pledge oath bond check test prove show tell.\n\nThe ferry reached the bank.",
+      /stuck repeating/,
     ],
   ];
   for (const [label, answer, why] of cases) {

@@ -3147,12 +3147,25 @@ const REFUSAL_ERROR = /\b(?:prohibited[_ ]?content|content[_ ]?polic(?:y|ies)|sa
 const REASONING_BLOCK = /reasoning[_ -]?extraction/i;
 const WHY_REASONING_BLOCK = 'the provider declined the request as "reasoning_extraction". It does that when a prompt asks the model to write out its reasoning or thinking in its answer, and sometimes by mistake. Asking again would be declined the same way and still be paid for, so it was not asked again. Take that wording out of your prompt, such as "show your reasoning" or "think step by step in a tag", or load a built-in prompt';
 const WHY_REASONING_THINKING = '. The reply\'s thinking was in this request too, from a block with {{reply_thinking}} such as Writers Plan. Some providers decline that as well, so try with that block switched off';
+// A provider's own error for a blocked request, written into the text as
+// JSON, as some proxies do: {"promptFeedback": {"blockReason":
+// "PROHIBITED_CONTENT"}}. The whole text has to be one JSON object, with a key
+// an error body uses, and the words have to be the ones a block uses. A code
+// fence around it is taken off first. The same rule as Auto Retry's.
+function jsonBlock(text) {
+    const t = String(text == null ? '' : text).trim().replace(/^```[a-z]*[ \t]*\n/i, '').replace(/\n```$/, '').trim();
+    return /^\{[\s\S]*\}$/.test(t) &&
+        /"(?:error|promptFeedback|blockReason|block_reason|finishReason|finish_reason|safetyRatings)"\s*:/i.test(t) &&
+        REFUSAL_ERROR.test(t);
+}
 // Every phrase written out, so a check is one pass over three lists rather than
 // three passes and a concat on every answer.
 function looksLikeRefusal(text) {
     const t = String(text == null ? '' : text);
     if (!t)
         return false;
+    if (jsonBlock(t))
+        return true;
     // Straight quotes and apostrophes, so a model writing a curly one is read the
     // same as one writing a typewriter one.
     const norm = t.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
@@ -3808,7 +3821,8 @@ function judgeRead(answer, original, tags, worn) {
     // other connection, which looks for that reason.
     if (guardRefusal && !got.tagged) {
         const bare = unwrapQuotes(unfence(stripControlTokens(stripThinkingFrom(String(answer == null ? '' : answer))))).trim();
-        if (bare && bare.length < 600 && looksLikeRefusal(bare))
+        // A provider's block written as JSON counts at any length.
+        if (bare && ((bare.length < 600 && looksLikeRefusal(bare)) || jsonBlock(bare)))
             return { ok: false, text: '', why: 'the model declined to rewrite it' };
     }
     // With Answer with edits on and a block asking for edits, an answer with
@@ -3871,7 +3885,7 @@ function judgeInner(answer, original, worn, exact) {
     // Only a short answer. A long one that happens to carry the words is a scene
     // rather than a refusal, which is the same call Auto Retry makes with its own
     // character cap.
-    if (guardRefusal && text.length < 600 && looksLikeRefusal(text))
+    if (guardRefusal && ((text.length < 600 && looksLikeRefusal(text)) || jsonBlock(text)))
         return { ok: false, text: '', why: 'the model declined to rewrite it' };
     // Before the softening checks: a broken rewrite loses strong words too, and
     // the reason should name what really went wrong.
@@ -4300,8 +4314,9 @@ function leakVerdict(text) {
     return !!turn && plain.slice(0, turn.index).trim().length > 0;
 }
 // A word or phrase repeated over and over until the text ends, a few sentences
-// said again and again (see sentenceLoop), a short pattern repeated hundreds of
-// times, or words on one line with no punctuation running on to the end. A
+// said again and again (see sentenceLoop), a run-on that repeats itself (see
+// repeatingRunOn), a short pattern repeated hundreds of times, or words on one
+// line with no punctuation running on to the end. A
 // chant, a stammer or a long laugh is short, or the scene carries on after it,
 // so it is left alone.
 //
@@ -4345,6 +4360,8 @@ function loopVerdict(visible) {
     if (run >= LOOP_RUN_ON)
         return true;
     if (sentenceLoop(plain))
+        return true;
+    if (repeatingRunOn(plain))
         return true;
     // Each word with where it starts and ends, so a loop can be placed in the
     // text. A mark on its own, such as a lone quotation mark, is not a word.
@@ -4405,6 +4422,82 @@ function loopVerdict(visible) {
                 continue;
             return true;
         }
+    }
+    return false;
+}
+// A run-on that repeats itself, which a model writes when it falls apart and
+// then goes on, so it does not have to reach the end. It is at least
+// LOOP_RUN_REPEATS words in a row with no punctuation, the same words as a
+// run-on above, and one of:
+// - one word LOOP_RUN_SAME times in a row, as in "filed filed filed filed"
+//   in a chain of words that only grows
+// - at least LOOP_RUN_SHARE of its runs of LOOP_RUN_GRAM words said
+//   LOOP_RUN_GRAM_TIMES times or more in the reply, as in an apology of
+//   fifty words that comes back again and again with a word changed here
+//   and there
+// A long sentence with commas, a poem written one short line at a time,
+// and a run-on set apart in quotation marks are left alone.
+const LOOP_RUN_REPEATS = 80;
+const LOOP_RUN_SAME = 4;
+const LOOP_RUN_GRAM = 6;
+const LOOP_RUN_GRAM_TIMES = 3;
+const LOOP_RUN_SHARE = 0.4;
+const RUN_ON_WORD = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}]+(?:['\u2019\-./][\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}]+)*$/u;
+function repeatingRunOn(plain) {
+    const toks = Array.from(plain.matchAll(/[^ \t\n]+|\n/g));
+    // Each word as it is compared, and whether it carries on a run: a mark at
+    // the end of a word ends the run after that word.
+    const keys = [];
+    const inRun = [];
+    const ends = [];
+    for (const t of toks) {
+        const raw = t[0];
+        const bare = raw.replace(/\p{P}+$/u, "");
+        const ok = raw !== "\n" && !!bare && RUN_ON_WORD.test(bare);
+        keys.push(ok ? bare.toLowerCase() : "");
+        inRun.push(ok);
+        ends.push(ok && bare !== raw);
+    }
+    const grams = new Map();
+    const gramAt = (i) => (i + LOOP_RUN_GRAM <= keys.length ? keys.slice(i, i + LOOP_RUN_GRAM).join(" ") : "");
+    for (let i = 0; i + LOOP_RUN_GRAM <= keys.length; i++) {
+        if (keys.slice(i, i + LOOP_RUN_GRAM).some((k) => !k))
+            continue;
+        const g = gramAt(i);
+        grams.set(g, (grams.get(g) || 0) + 1);
+    }
+    let i = 0;
+    while (i < toks.length) {
+        if (!inRun[i]) {
+            i++;
+            continue;
+        }
+        let j = i;
+        while (j < toks.length && inRun[j] && !ends[j])
+            j++;
+        // The word that ends on a mark is the last word of the run.
+        const last = j < toks.length && inRun[j] ? j : j - 1;
+        const len = last - i + 1;
+        if (len >= LOOP_RUN_REPEATS) {
+            let same = 1;
+            let most = 1;
+            for (let k = i + 1; k <= last; k++) {
+                same = keys[k] === keys[k - 1] && /\p{L}/u.test(keys[k]) ? same + 1 : 1;
+                most = Math.max(most, same);
+            }
+            let said = 0;
+            let all = 0;
+            for (let k = i; k + LOOP_RUN_GRAM - 1 <= last; k++) {
+                all++;
+                if ((grams.get(gramAt(k)) || 0) >= LOOP_RUN_GRAM_TIMES)
+                    said++;
+            }
+            const from = toks[i].index || 0;
+            const to = (toks[last].index || 0) + toks[last][0].replace(/\p{P}+$/u, "").length;
+            if ((most >= LOOP_RUN_SAME || (all > 0 && said / all >= LOOP_RUN_SHARE)) && !repeatOnPurpose(plain, from, to, true))
+                return true;
+        }
+        i = last + 1;
     }
     return false;
 }
