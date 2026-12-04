@@ -116,6 +116,14 @@ let chatsOff = new Set<string>();
 // group chat, @mentioning several members writes one reply after another,
 // each starting as the one before it ends, and each of those is refined.
 const generating = new Map<string, string>();
+const WRITING_WHY = 'that reply is still being written. Press again once it is done';
+// Whether this message is the one Lumiverse is writing now. Lumiverse makes a
+// new reply as an empty message when it starts, so a reply pressed on before
+// it is done has no text yet, or for a regenerate still has the old text.
+function beingWritten(chatId: any, messageId: any): boolean {
+  const target = generating.get(String(chatId));
+  return !!target && messageId != null && target === String(messageId);
+}
 function replacing(chatId: any, messageId: any): boolean {
   const k = String(chatId);
   if (!generating.has(k)) return false;
@@ -6101,6 +6109,7 @@ async function refineRun(
         ' contains {{message}}, so the model would never see it',
     };
 
+  if (beingWritten(chatId, m.id)) return { ok: false, stood: true, why: WRITING_WHY };
   const original = String(m.content == null ? '' : m.content);
   if (!original.trim()) return { ok: false, why: 'that message is empty' };
 
@@ -7888,6 +7897,7 @@ async function swapMessage(chatId: string, messageId: any, userId?: string): Pro
   if (greetingId.has(m.id) && !refineGreeting) return { ok: false, why: 'the greeting is left as it is, as set in Refine the greeting' };
   if (m.role === 'assistant' ? !repliesOn : m.role === 'user' ? !mineOn : true)
     return { ok: false, why: 'What to refine leaves this message out' };
+  if (beingWritten(chatId, m.id)) return { ok: false, stood: true, why: WRITING_WHY };
   const original = String(m.content == null ? '' : m.content);
   const split = splitThinking(original);
   if (!split.body.trim()) return { ok: false, why: 'the message has no text', same: true };

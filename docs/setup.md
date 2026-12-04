@@ -60,6 +60,7 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 - It works on your own messages too.
 - On the greeting, it says the greeting is not refined, unless **Refine the greeting** is on.
 - While a message is open for editing, its button is hidden, like Lumiverse's own.
+- On a reply Lumiverse is still writing, it says the reply is still being written, and nothing is sent. Press it again once the reply is done.
 
 **Hold to select text in messages** is off by default. It is for selecting text on a phone.
 

@@ -852,6 +852,23 @@ describe("a reply Auto Retry is going to retry", () => {
     expect(h.asked.length).toBe(1);
   });
 
+  test("a reply pressed on while Lumiverse still writes it is not sent, and says why", async () => {
+    const h = await armed(["She stepped through and the cold hit her."]);
+    h.started({ chatId: "c1", generationId: "g7", targetMessageId: "m2" });
+    await h.front({ type: "refine_now", requestId: "r7", chatId: "c1", messageId: "m2" });
+    await wait(60);
+    expect(h.asked.length).toBe(0);
+    const got = h.sent.filter((m: any) => m.type === "refine_result").pop() || {};
+    expect(got.ok).toBe(false);
+    expect(got.stood).toBe(true);
+    expect(got.why).toContain("still being written");
+    // Once it is done, the same press refines it.
+    h.stopped({ chatId: "c1", generationId: "g7" });
+    await h.front({ type: "refine_now", requestId: "r8", chatId: "c1", messageId: "m2" });
+    await wait(60);
+    expect(h.asked.length).toBe(1);
+  });
+
   test("another chat is not held", async () => {
     const h = await armed(["She stepped through and the cold hit her."]);
     await h.front({ type: "retry_pending", chatId: "c9" });
@@ -9519,6 +9536,18 @@ describe("word swaps", () => {
 
   // By hand: the swaps on any message, with no refine, even while the
   // automatic pass refines replies.
+  test("by hand, the swaps leave a reply Lumiverse is still writing, and say why", async () => {
+    const swaps = [{ find: "jolt", put: "shiver", same: true }];
+    const h = await armed([], { refineOn: false, swapOn: true, swaps }, swapChat("A jolt woke the gate."));
+    h.started({ chatId: "c1", generationId: "g8", targetMessageId: "m2" });
+    await h.front({ type: "swap_now", requestId: "s8", chatId: "c1", messageId: "m2" });
+    await wait(60);
+    expect(h.body("m2")).toBe("A jolt woke the gate.");
+    const got = h.sent.find((m: any) => m.type === "swap_result" && m.requestId === "s8") || {};
+    expect(got.ok).toBe(false);
+    expect(String(got.why)).toContain("still being written");
+  });
+
   test("by hand, the swaps run on the message named with no refine, and on the latest one with no id", async () => {
     const swaps = [{ find: "jolt", put: "shiver", same: true }];
     const chat = swapChat("A jolt woke the gate.").concat([
