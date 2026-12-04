@@ -8517,6 +8517,42 @@ describe("taking out what you selected", () => {
 // change, the log said it had, and the next snip read the swipe nobody could
 // see and reported that the selection was not in the message. Reported from
 // the Discord as the button working twice and then never again.
+// Marks around the words taken out go with them when everything inside
+// them is taken: backticks around code, and a color tag. Reported by the
+// owner as a cut that left the backticks or the font tag behind.
+describe("a snip takes the marks around what it takes out", () => {
+  const one = (text: string): Msg[] => {
+    const msgs = chat() as any[];
+    msgs[2].swipes = [text];
+    msgs[2].swipe_id = 0;
+    msgs[2].content = text;
+    return msgs as Msg[];
+  };
+  const snip = (h: any, picked: string, ahead: string) =>
+    h.front({ type: "snip_selection", requestId: "r", chatId: "c1", messageId: "m2", picked, ahead });
+
+  test("all of a word in backticks takes the backticks too", async () => {
+    const h = await armed([], {}, one("Tilda found `the brass key` under the mat."));
+    await snip(h, "the brass key", "Tilda found ");
+    await wait(60);
+    expect(h.body("m2")).toBe("Tilda found under the mat.");
+  });
+
+  test("all of a colored word takes its font tag too", async () => {
+    const h = await armed([], {}, one('Corwen said <font color="#c03a2b">never</font> twice.'));
+    await snip(h, "never", "Corwen said ");
+    await wait(60);
+    expect(h.body("m2")).toBe("Corwen said twice.");
+  });
+
+  test("part of a word in backticks leaves the backticks around the rest", async () => {
+    const h = await armed([], {}, one("Tilda found `the brass key` under the mat."));
+    await snip(h, "brass ", "Tilda found the ");
+    await wait(60);
+    expect(h.body("m2")).toBe("Tilda found `the key` under the mat.");
+  });
+});
+
 describe("a snip edits the swipe on screen and never adds one", () => {
   const WAS = "She stepped through and, suddenly, the cold just hit her.";
   const withSwipes = (list: string[], showing: number): Msg[] => {
