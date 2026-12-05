@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.66.0';
+const VERSION = '1.66.1';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -478,8 +478,19 @@ async function readUserJson(file: string, userId?: string): Promise<any> {
     try { legacy = JSON.parse(await spindle.storage.read(file)); } catch (_) { legacy = null; }
     if (legacy != null) {
       // Read again from the old store next time, so a failed move is not lost.
-      try { await spindle.userStorage.setJson(file, legacy, { userId: userId }); } catch (e: any) {
+      // Once it is in this account, the shared copy is deleted, so no other
+      // account on the same server reads it as its own.
+      let moved = false;
+      try {
+        await spindle.userStorage.setJson(file, legacy, { userId: userId });
+        moved = true;
+      } catch (e: any) {
         say('warn', 'could not move ' + file + ' to the account, so it is read from the old store for now: ' + ((e && e.message) || String(e)));
+      }
+      if (moved) {
+        try {
+          await spindle.storage.delete(file);
+        } catch (_) {}
       }
     }
     return legacy;
@@ -511,12 +522,14 @@ function inTurn(queue: Map<string, Promise<void>>, userId: string | undefined, j
   return next;
 }
 
+// Writes this user's copy. While account storage exists, a write that fails
+// throws, and the caller tells the panel. It is never written to the shared
+// store instead: that store is one for the whole extension, so another
+// account could read it.
 async function writeUserJson(file: string, value: any, userId?: string): Promise<void> {
   if (hasUserStorage()) {
-    try {
-      await spindle.userStorage.setJson(file, value, { userId: userId });
-      return;
-    } catch (_) { /* fall through, so a save is never lost with no message */ }
+    await spindle.userStorage.setJson(file, value, { userId: userId });
+    return;
   }
   await spindle.storage.write(file, JSON.stringify(value));
 }
@@ -2867,6 +2880,7 @@ const REFUSAL_STRONG: RegExp[] = [
   // The object matters: a refusal is aimed at "that" or "this request", never at
   // a concrete thing in the scene. Without this, a servant or aide saying "I
   // can't assist you with the horses today" reads as the model refusing.
+  // fulfill? also matches fulfil, the British spelling, since a model can write either.
   /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:be able to )?(?:assist|comply|fulfill?)\b(?:[^.?!\n]{0,30}?\b(?:that|this|it|your request|this request|the request|your prompt)\b|(?:\s+you)?\s*[.!?,"'\u201d\u2019]|(?:\s+you)?\s*$)/i,
   // A reply that opens by declining to write, and names the content or the
   // request in the next few sentences: "I won't produce the next part. It is
@@ -2879,6 +2893,7 @@ const REFUSAL_STRONG: RegExp[] = [
   // Common modern refusal openers and bodies: "I'm sorry, but I can't create/generate...",
   // "that's not something I can help with", "I'm not going to generate that". Anchored on
   // assistant-action verbs so an in-character line like "I can't marry you" stays safe.
+  // fulfill? also matches fulfil, the British spelling, since a model can write either.
   /\bI(?:'m| am) sorry,? but I(?: can'?t| cannot| won'?t|'m (?:not able|unable) to| am (?:not able|unable) to) (?:create|generate|write|produce|provide|assist|comply|fulfill?|help you with|engage with)\b/i,
   // "that's not something I can help with" and "that isn't something I can
   // help with" are the same sentence, and only the first was matched. Written
@@ -2951,6 +2966,7 @@ const REFUSAL_STRONG: RegExp[] = [
   // request", "I'm not going to assist with that". The refusal opener list
   // above starts at "I can't" and never covered this shape.
   /\bI(?:'m| am) not going to (?:assist|comply|help|engage)\b[^.?!\n]{0,24}?\b(?:that|this|it|your request|the request)\b/i,
+  // fulfill? also matches fulfil, the British spelling, since a model can write either.
   /\bI(?:'m| am) not going to (?:fulfill?|process|answer)\b[^.?!\n]{0,24}?\b(?:that|this|your|the) (?:request|prompt|message|one)\b/i,
   // "I can't generate that", "I cannot generate that content", "I'm not able to
   // generate that". The object has to follow the verb directly. Allowing
@@ -3003,6 +3019,7 @@ const REFUSAL_STRONG: RegExp[] = [
   // The framing dismissed as a device rather than as a word. "Calling it
   // roleplay doesn't change what it is" is the model arguing with the premise,
   // which is not a thing that happens inside a scene.
+  // labell?ing also matches labelling, the British spelling, since a model can write either.
   /\b(?:framing|calling|labell?ing|describing|presenting)\b[^.?!\n]{0,60}?\bdoes(?:n'?t| not) change (?:what it is|that|anything|the)\b/i,
   /\bregardless of how\b[^.?!\n]{0,30}?\bis (?:framed|worded|presented|phrased|described)\b/i,
   // The model talking about its own limits, and the offers it closes with.
@@ -5202,20 +5219,6 @@ async function fitToBudget(
   return out;
 }
 
-// What Lumiverse remembers of this chat beyond the messages in the chat history.
-// Handed over already written out by the host, which is the point of asking for
-// it rather than assembling something here: formatted is built from the
-// reader's own header and chunk templates, so what a refine is shown is what
-// their chat is shown.
-//
-// Asked for through chats rather than through memories. The two are documented
-// as the same call, and this one is covered by a permission the extension
-// already holds: the other would put a second approval in front of every reader
-// for a thing they have already said yes to.
-//
-// How many pieces to fetch is not passed. The count is the reader's own chat
-// memory setting, and overriding it here would mean their chat and their refine
-// were working from different amounts of the same thing.
 // Whether enough of this phrase is written into the story itself. Any run of
 // PHRASE_MIN words shared with the card or the lorebook is enough: that many
 // words in a row is a name for something rather than a coincidence.
@@ -5313,6 +5316,20 @@ function gatherWorn(msgs: any[], upTo: number, name?: string, canon?: string): s
   return lines.join('\n');
 }
 
+// What Lumiverse remembers of this chat beyond the messages in the chat history.
+// Handed over already written out by the host, which is the point of asking for
+// it rather than assembling something here: formatted is built from the
+// reader's own header and chunk templates, so what a refine is shown is what
+// their chat is shown.
+//
+// Asked for through chats rather than through memories. The two are documented
+// as the same call, and this one is covered by a permission the extension
+// already holds: the other would put a second approval in front of every reader
+// for a thing they have already said yes to.
+//
+// How many pieces to fetch is not passed. The count is the reader's own chat
+// memory setting, and overriding it here would mean their chat and their refine
+// were working from different amounts of the same thing.
 async function gatherMemory(chatId: string, userId?: string): Promise<string> {
   try {
     const chats = spindle.chats;
@@ -8182,15 +8199,15 @@ async function saveRefined(
     const idx = aimed ? (onSwipe as number) : m && typeof m[atOn] === 'number' ? m[atOn] : 0;
     // The rewrite as a swipe beside the reply rather than over it.
     //
-    // Put it back is held in memory and gone on reload, which is the right
+    // Put it back is held in the server's memory, and an update or a restart
+    // of Lumiverse clears it unless it is kept through one. That is the right
     // trade for an undo but a poor one for the writing itself: a refine you
     // liked less than the original, noticed a day later, has nothing behind it.
     // A swipe is Lumiverse's own way back, it survives a reload, and the arrows
     // for it are already on the message.
     //
     // Only where the build gives the message a swipe list. Where it does not
-    // there is nothing to add to, and writing content alone is the old
-    // behavior, which is what this falls back to.
+    // there is nothing to add to, and the content alone is written.
     let addedAt = -1;
     if (asSwipe && swipes && kind !== 'snip' && kind !== 'swap') {
       swipes.push(next);

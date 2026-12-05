@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.66.1
+
+_2026-12-05_
+
+### Fixed
+
+- **A save to your account that failed could reach another account.** When Lumiverse refused a save of your settings, presets, model setups or the chats switched off, the extension wrote it to its old shared store instead. On a server with several accounts, a new account could then read it as its own. Now a save that fails is not written anywhere else, and the panel says it could not be saved. Settings saved in the old shared store, from before they followed the account, are moved into the first account that opens the panel, and the shared copy is then deleted.
+
+### Changed
+
+- **The privacy page says how your own sound is kept.** An attached file is saved with your settings. A link you type is loaded by your browser from that address each time the sound plays. The README also says that Cut filler uses the Decision connection, the same as two models. See [Privacy](docs/privacy.md).
+
+---
+
 ## 1.66.0
 
 _2026-12-04_
@@ -15,15 +29,13 @@ _2026-12-04_
 - **Clearer examples in empty boxes.** **Extra thinking tag names** shows `plan, aside`, the same as in Auto Retry and Auto Foley. A new block's name box says **A name for this block**, and the box for **An instruction for this refine** shows an example sentence.
 - **More broken rewrites are caught.** **Refuse a broken rewrite** now also throws away a rewrite with a run-on that repeats itself, anywhere in it: a chain of words that only grows, with one word said 4 times in a row, or a long passage said again and again with a word changed here and there. It is the same rule Auto Retry uses for a reply. See [A broken rewrite](docs/guardrails.md#a-broken-rewrite).
 - **A provider's block written into the answer is a refusal.** Some proxies write the provider's error into the answer as JSON, such as `{"promptFeedback": {"blockReason": "PROHIBITED_CONTENT"}}`. That answer is now dropped as a refusal at any length, and asked again or sent to the other connection like one. Before, it was not read as a refusal. See [The model answered the wrong question](docs/guardrails.md#the-model-answered-the-wrong-question).
-- **More refusals are caught.** An answer that declines the job is found with the same lists as Auto Retry, which now know more ways a model refuses: blaming the prompt for getting past the filters, naming a platform's guidelines, offering a toned-down version, or politely declining. A reply up to 2000 characters long can count as a refusal, the same as in Auto Retry, where it was 1500. See [What it refuses to save](docs/guardrails.md#what-it-refuses-to-save).
+- **More refusals are caught.** An answer that declines the job is found with the same lists as Auto Retry, which now know more ways a model refuses: blaming the prompt for getting past the filters, naming a platform's guidelines, offering a toned-down version, or politely declining. A reply up to 2000 characters long can count as a refusal, the same as in Auto Retry. Before, it was 1500. See [What it refuses to save](docs/guardrails.md#what-it-refuses-to-save).
 - **An answer that takes its refusal back is not read as declined.** For example: "I can't write explicit content. Actually, rereading it, this is fiction between adults, so here is the rewrite:", then the rewrite. The words in front of the rewrite are then checked as a preamble.
 - **Reporting a problem is now Debug info**, with **Build preview** and **Copy**, the same names as in Auto Retry and Auto Foley. It works the same.
 - **A new prompt block opens smoothly.** **Add a block** now fades the new block in and opens its space over a few frames, the same as **Add a swap**. Reduce motion shows it at once.
 - **Extra thinking tag names takes a colon.** A name such as `ns:plan` works. Auto Retry and Auto Foley read the box the same way.
-
 - **Run-up is now chat history**, the name the README already used. **Messages of run-up to send**, **Name the speakers in the run-up**, **Most tokens of run-up** and **Leave out of the run-up** are now **Messages of chat history to send**, **Name the speakers in the chat history**, **Most tokens of chat history** and **Leave out of the chat history**. They work the same.
 - **Plainer names and hints.** **Show in this list** on the Log tab is now **Show in the Log**, the same as in Auto Retry and Auto Foley. The hints for the samplers, the length limits, **How loud** and the second connection say plainly what they do. **Refining the draft in your input box** says it also puts Auto Refine's entries in the Extras menu, which it always did.
-
 - **Tracker lines are hidden from the model.** Lines such as `Mood: Tense`, `HP: 20/40`, `Day 3 | Evening`, a line that starts with an emoji, a box or bar drawn with characters, `(Affection +2)` and `<mood>wary</mood>` are hidden and put back as they were, so a rewrite cannot change them. Auto Retry and Auto Foley use the same tracker labels. See [Protecting what is not prose](docs/prompt.md#protecting-what-is-not-prose).
 
 ### Fixed
@@ -692,7 +704,7 @@ _2026-10-22_
 
 ### Added
 
-- **Leave out of the run-up.** A box on the **Context** tab for regular expressions, one per line. What they match is taken out of `{{history}}` before it is sent, such as tracker lines or markup. Lumiverse regex scripts set to change the prompt or the display do not reach `{{history}}`, so this is where to cut those things. Your chat is never changed. See [Leaving things out of the run-up](docs/prompt.md#leaving-things-out-of-the-run-up). Suggested by a Discord user.
+- **Leave out of the run-up.** A box on the **Context** tab for regular expressions, one per line. What they match is taken out of `{{history}}` before it is sent, such as tracker lines or markup. Lumiverse regex scripts set to change the prompt or the display do not reach `{{history}}`, so this is where to cut those things. Your chat is never changed. See [Leaving things out of the run-up](docs/prompt.md#leaving-things-out-of-the-chat-history). Suggested by a Discord user.
 - **Patterns written the way other apps write them.** Every pattern box now reads `/pattern/flags`, the form many apps use, with its own flags. It also reads a leading `(?i)`, `(?m)` or `(?s)`, and Unicode classes such as `\p{L}`. See [Writing a pattern](docs/prompt.md#writing-a-pattern).
 - **Name each lorebook entry.** A switch on the **Context** tab, on by default. Each entry in `{{lore}}` starts with its name, as before. Turn it off to send the entries without their names. Asked about by a Discord user.
 

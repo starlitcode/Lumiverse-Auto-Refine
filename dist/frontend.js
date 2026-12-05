@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.66.0";
+const VERSION = "1.66.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -7982,9 +7982,8 @@ export function setup(ctx, overrides) {
         });
     }
     // ---- the tabs ----
-    // Six boxes, and everything belongs in exactly one of them. The panel was one
-    // column holding every setting, which is hard to read however carefully each
-    // row is written, because nothing shows where one subject ends.
+    // Six tabs, and every setting belongs in exactly one of them, so each tab
+    // shows where one subject ends and the next begins.
     const TABS = [
         { id: "prompt", label: "Prompt" },
         { id: "context", label: "Context" },
@@ -12555,7 +12554,7 @@ export function setup(ctx, overrides) {
         row.appendChild(said);
         return hangsOff(row, shows, tag);
     }
-    // ---- Checks, the tab with the id "limits" ----
+    // ---- Guardrails, the tab with the id "limits" ----
     function buildProtectCard() {
         const wrap = card("Protecting what is not prose", "A model asked to improve writing can change color tags, code blocks or image links. These keep that kind of text exactly as it was.");
         wrap.appendChild(fieldRow({

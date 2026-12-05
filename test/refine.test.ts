@@ -161,6 +161,9 @@ function host(
 
   let chatBroken = false;
   let storageBroken = false;
+  // Only the account's store fails, as when one save to it does not go
+  // through.
+  let accountBroken = false;
   // How long each of the next writes to an account's store takes, in turn, so
   // a check can have an older save finish after a newer one.
   const writeDelays: number[] = [];
@@ -455,6 +458,9 @@ function host(
         if (storageBroken) throw new Error("the disk is full");
         shared[file] = text;
       },
+      delete: async (file: string) => {
+        delete shared[file];
+      },
     },
     // Per user, keyed the way the real one is. A check that reads back another
     // account's key is the whole point of this being here.
@@ -473,7 +479,7 @@ function host(
       setJson: async (file: string, value: any, o: any) => {
         const slow = writeDelays.shift();
         if (slow) await new Promise((r) => setTimeout(r, slow));
-        if (storageBroken) throw new Error("the disk is full");
+        if (storageBroken || accountBroken) throw new Error("the disk is full");
         perUser[String((o && o.userId) || '') + ':' + file] = value;
       },
     },
@@ -545,6 +551,9 @@ function host(
     shared,
     breakStorage: () => {
       storageBroken = true;
+    },
+    breakAccount: () => {
+      accountBroken = true;
     },
     slowWrites: (...ms: number[]) => {
       writeDelays.push(...ms);
@@ -3869,6 +3878,34 @@ describe("settings that follow the account", () => {
     const got = h.sent.find((m: any) => m.type === "loaded_settings" && m.requestId === "r1");
     expect(got.settings.contextMessages).toBe(6);
     expect(h.perUser["u1:settings.json"].contextMessages).toBe(6);
+  });
+
+  // The shared store is one for the whole extension. Once its copy is in an
+  // account, it is deleted, so a second account does not take it as its own.
+  test("the old shared copy is carried up once, then deleted", async () => {
+    const h = host(chat(), ["<refined>x</refined>"]);
+    h.shared["settings.json"] = JSON.stringify({ contextMessages: 6 });
+    await h.front({ type: "load_settings", requestId: "r1" }, "alice");
+    await wait(10);
+    expect(h.perUser["alice:settings.json"].contextMessages).toBe(6);
+    expect("settings.json" in h.shared).toBe(false);
+    await h.front({ type: "load_settings", requestId: "r2" }, "bob");
+    await wait(10);
+    const b = h.sent.find((m: any) => m.type === "loaded_settings" && m.requestId === "r2");
+    expect(b.settings === null || b.settings.contextMessages !== 6).toBe(true);
+    expect(h.perUser["bob:settings.json"]).toBeUndefined();
+  });
+
+  // A save the account's store refuses is never put in the shared store,
+  // where another account could read it. The panel is told it was not saved.
+  test("a save the account refuses is not written to the shared store", async () => {
+    const h = host(chat(), ["<refined>x</refined>"]);
+    h.breakAccount();
+    for (const [type, key, value] of [["set_settings", "settings", { ...RULES, contextMessages: 9 }], ["save_presets", "presets", [{ name: "Alice's", at: 1, settings: {} }]], ["save_state", "state", { off: ["c1"] }]] as any[])
+      await h.front({ type, [key]: value }, "alice");
+    await wait(20);
+    expect(Object.keys(h.shared)).toEqual([]);
+    expect(h.sent.filter((m: any) => m.type === "account_save_failed").length).toBe(3);
   });
 
   // A panel starting up, or answering a backend that restarted, hands over

@@ -48,6 +48,7 @@ describe("Lumiverse's own memory is left alone", () => {
       "spindle.permissions.getGranted",
       "spindle.permissions.has",
       "spindle.permissions.onChanged",
+      "spindle.storage.delete",
       "spindle.storage.read",
       "spindle.storage.write",
       "spindle.tokens.countText",

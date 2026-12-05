@@ -32,7 +32,7 @@ Two things are taken out of a message before it is sent:
 
 Your settings are never sent. Nothing from a chat you are not in is sent. [Word swaps](swaps.md) send nothing: they are made on your server with no model call.
 
-The extension has no networking of its own. It never contacts a server of mine. You can check by searching the two source files for `fetch(`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource`. None of them appear. With two models or Cut filler on, the call to the Decision model goes through Lumiverse, with `spindle.decisions`, to the Decision connection in use.
+The extension has no networking of its own. It never contacts a server of mine. The one address it loads is a sound link you type yourself, which your browser loads to play the sound. You can check by searching the two source files for `fetch(`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource`. None of them appear. With two models or Cut filler on, the call to the Decision model goes through Lumiverse, with `spindle.decisions`, to the Decision connection in use.
 
 ## The second model
 
@@ -96,7 +96,7 @@ The Auto Refine tab itself needs no permission. Every extension can add a drawer
 - **Your settings**, in your browser and in Lumiverse's storage for your account, so they follow you to other devices.
 - **The chats you switched it off in**, in your browser and your account, so every browser and device you use has the same chats switched off. Only the chat ids are kept. Chat titles and text are not.
 - **Your presets and model setups**, in your browser and your account, stored apart from your settings.
-- **Your own sound**, if you chose one, with your settings. It never leaves your machine.
+- **Your own sound**, if you chose one. An attached file is saved with your settings. A link you type is loaded by your browser from that address each time the sound plays.
 - **The picks your word swaps made in each chat**, in your account, so a name swapped in a chat is the same on every device. Only the chat id, the word found and the word picked are kept. Up to 300 chats, and deleting a chat deletes its picks. See [Word swaps](swaps.md).
 - **The text from before and after each refine**, so you can put a refine back. Your server keeps the last 30 at most.
   - It is held in your server's memory, so a reload keeps it. An update or a restart of Lumiverse clears it.
