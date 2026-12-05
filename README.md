@@ -128,7 +128,7 @@ All four change only a line the model could quote as breaking a rule. The two fo
 ## How it works
 
 - The refining runs in the extension's backend, because editing a saved message is a backend job.
-- Every refine goes through Lumiverse to the provider you set up. With two models on, the call to the second model goes through Lumiverse to your Decision connection.
+- Every refine goes through Lumiverse to the provider you set up. With two models or Cut filler on, the call to the Decision model goes through Lumiverse to your Decision connection.
 - The extension has no networking of its own. Search the two source files for `fetch(`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource` and you will find nothing.
 - **Nothing is ever added to your chat.** It only edits messages that already exist.
 - **Refine what I am typing** reads and writes the input box on the page, because Lumiverse has no API for it. If an update moves the box, **Where the input box is** on the Setup tab points it at the new one.
@@ -145,7 +145,7 @@ It asks for eight permissions:
 | `characters` | reading the character card |
 | `world_books` | reading the lore the chat has active |
 | `ui_panels` | the floating button |
-| `decisions` | asking the second model, when two models are on |
+| `decisions` | asking the Decision model, when two models or Cut filler are on |
 
 [Privacy](docs/privacy.md) says what still works without each one.
 
