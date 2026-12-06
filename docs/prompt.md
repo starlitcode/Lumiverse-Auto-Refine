@@ -356,7 +356,7 @@ With the box empty, the whole block is left out, so the model never sees it.
 
 Two dropdowns in the fold, under the box, say how it is sent:
 
-- **Send it as**: **In the prompt, at {{instruction}}** (the default), **System**, **User** or **Assistant**. The default puts it in whichever block of your prompt holds `{{instruction}}`, whatever that block is named.
+- **Send it as**: **At {{instruction}}** (the default), **System**, **User** or **Assistant**. The default puts it in whichever block of your prompt holds `{{instruction}}`, whatever that block is named.
 - **Where it goes**: **At the very end** (the default), **Before the last message**, or **At the very start**. It shows only when **Send it as** is a role.
 
 With a role, the instruction is sent as a message of its own, with that role, as you typed it. The block that holds `{{instruction}}` is then left out, and a prompt with no `{{instruction}}` block can still send it. It is never joined with a block beside it.
