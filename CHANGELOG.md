@@ -12,7 +12,9 @@ _2026-12-06_
 
 ### Added
 
-- **The new text fades in.** When a refine, a cut, a word swap or a put back is saved, the new text of the message fades in while the old text fades out over it. The message takes its new height at once, the same as before. **Reduce motion** turns the fade off. A message off screen, or one that holds a part drawn by another extension, changes at once. See [Reduce motion](docs/setup.md#ways-to-reach-it).
+- **The new text fades in.** When a refine, a cut, a word swap or a put back is saved, the new text of the message fades in while the old text fades out over it. The message takes its new height at once, the same as before. **Reduce motion** turns the fade off. A message off screen, or one that holds a part drawn by another extension, changes at once.
+  - While Lumiverse builds the new text, such as while display regex scripts run on it, the message stays on screen with the old text and at its old height. Lumiverse hides the text, and on newer versions the whole message, until it is built. This also happens with **Reduce motion** on.
+  - See [Reduce motion](docs/setup.md#ways-to-reach-it).
 
 ### Fixed
 

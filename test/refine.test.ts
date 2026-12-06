@@ -11069,15 +11069,26 @@ describe("the panel hears before a message is written", () => {
   const toldBefore = (h: any, write: number) => {
     const at = h.patches[write].told;
     const last = h.sent[at - 1];
-    return !!last && last.type === "landing" && last.chatId === "c1" && last.messageId === "m2";
+    return !!last && last.type === "landing" && last.chatId === "c1" && last.messageId === "m2" ? last : null;
   };
+  // Letters and digits, as the panel reads the message on screen.
+  const keyed = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  // The mark is in the new text and not in the old, so the panel can tell the
+  // write from any other change.
+  const marks = (told: any, was: string, now: string) =>
+    !!told && told.mark.length >= 24 && keyed(now).includes(told.mark) && !keyed(was).includes(told.mark);
 
   test("a refine", async () => {
     const h = await armed(["<REFINED>" + rewrite + "</REFINED>"]);
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(60);
     expect(h.body("m2")).toBe(rewrite);
-    expect(toldBefore(h, h.patches.length - 1)).toBe(true);
+    const told = toldBefore(h, h.patches.length - 1);
+    expect(told).not.toBeNull();
+    expect(told.mark).toBe(keyed(rewrite));
+    expect(told.at).toBe("shesteppedthroughand".length);
+    expect(told.end).toBe(false);
+    expect(marks(told, original, rewrite)).toBe(true);
   });
 
   test("Put it back, and one change put back", async () => {
@@ -11087,10 +11098,29 @@ describe("the panel hears before a message is written", () => {
     await h.front({ type: "undo_part", requestId: "p1", chatId: "c1", messageId: "m2", expect: rewrite, text: partly });
     await wait(40);
     expect(h.body("m2")).toBe(partly);
-    expect(toldBefore(h, h.patches.length - 1)).toBe(true);
+    const part = toldBefore(h, h.patches.length - 1);
+    expect(marks(part, rewrite, partly)).toBe(true);
     await h.front({ type: "undo_refine", requestId: "u", chatId: "c1", messageId: "m2" });
     await wait(40);
     expect(h.body("m2")).toBe(original);
-    expect(toldBefore(h, h.patches.length - 1)).toBe(true);
+    const whole = toldBefore(h, h.patches.length - 1);
+    // The mark reaches back 24 letters before the first difference.
+    expect(whole.mark).toBe("hroughandsuddenlythecoldjusthither");
+    expect(whole.at).toBe(24);
+    expect(marks(whole, partly, original)).toBe(true);
+  });
+
+  test("a write that takes the end off says so, with the new end as the mark", async () => {
+    const h = await armed(["<REFINED>" + rewrite + "</REFINED>"]);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(60);
+    const shorter = "She stepped through and the cold.";
+    await h.front({ type: "undo_part", requestId: "p2", chatId: "c1", messageId: "m2", expect: rewrite, text: shorter });
+    await wait(40);
+    expect(h.body("m2")).toBe(shorter);
+    const told = toldBefore(h, h.patches.length - 1);
+    expect(told.end).toBe(true);
+    expect(told.mark).toBe(keyed(shorter).slice(-24));
+    expect(keyed(shorter).endsWith(told.mark) && !keyed(rewrite).endsWith(told.mark)).toBe(true);
   });
 });

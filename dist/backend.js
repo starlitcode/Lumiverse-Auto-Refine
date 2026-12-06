@@ -572,9 +572,34 @@ function tell(userId, msg) {
     catch (_) { }
 }
 // Said just before a message's text is written, so the panel can keep what is
-// on screen and fade from it to the new text once Lumiverse draws it.
-function tellLanding(userId, chatId, messageId) {
-    tell(userId, { type: 'landing', chatId: chatId, messageId: messageId });
+// on screen and fade from it to the new text once Lumiverse draws it. The
+// mark is a piece of the new text, so the panel can tell the write from any
+// other change to the message.
+function tellLanding(userId, chatId, messageId, was, now) {
+    const mark = landingMark(was, now);
+    tell(userId, { type: 'landing', chatId: chatId, messageId: messageId, mark: mark.text, at: mark.at, end: mark.end });
+}
+// The part of the new text where it first differs from the old, as letters
+// and digits, the way the panel reads the message on screen: markup tags and
+// the thinking are left out, since neither is drawn as text. It reaches back
+// before the difference, and at is where in it the difference starts. When
+// the new text is the old with its end taken off, the mark is the new end,
+// and end says so. The text is empty when the two read the same.
+const LANDING_MARK_SIDE = 24;
+function landingMark(was, now) {
+    const keyed = (text) => splitThinking(String(text == null ? '' : text))
+        .body.replace(/<[^>]*>/g, ' ')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '');
+    const a = keyed(was);
+    const b = keyed(now);
+    if (a === b)
+        return { text: '', at: 0, end: false };
+    let at = 0;
+    while (at < a.length && at < b.length && a[at] === b[at])
+        at++;
+    const from = Math.max(0, at - LANDING_MARK_SIDE);
+    return { text: b.slice(from, at + LANDING_MARK_SIDE), at: at - from, end: at >= b.length };
 }
 function say(level, text) {
     try {
@@ -8189,7 +8214,7 @@ swapped) {
         const { from, stacks, onRefine } = keepBefore(k, chatId, m.id, original, next, userId, kind, addedAt, made);
         const keptNow = before.get(k);
         const what = (keptNow && keptNow.after === next && keptNow.what) || (onRefine ? { ...made, kind: 'refine' } : made);
-        tellLanding(userId, chatId, m.id);
+        tellLanding(userId, chatId, m.id, m.content, patch.content);
         await spindle.chat.updateMessage(chatId, m.id, patch);
         // The mark follows the write when the reply was refined before it, so
         // the reply still reads as holding its refine.
@@ -9876,7 +9901,7 @@ async function onPanel(payload, userId) {
                     patch.swipes = swipes;
                     patch.swipe_id = idx;
                 }
-                tellLanding(userId, payload.chatId, m.id);
+                tellLanding(userId, payload.chatId, m.id, m.content, patch.content);
                 await spindle.chat.updateMessage(payload.chatId, m.id, patch);
                 dropKept(k, userId);
                 refined.delete(String(payload.messageId));
@@ -9935,7 +9960,7 @@ async function onPanel(payload, userId) {
                     patch.swipes = swipes;
                     patch.swipe_id = idx;
                 }
-                tellLanding(userId, payload.chatId, m.id);
+                tellLanding(userId, payload.chatId, m.id, m.content, patch.content);
                 await spindle.chat.updateMessage(payload.chatId, m.id, patch);
                 kept.after = text;
                 if (kept.kind !== 'swap' || refined.has(String(m.id)))

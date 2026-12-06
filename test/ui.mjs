@@ -18748,8 +18748,10 @@ console.log("\nthe new text fades in");
     await draw(page, CHAT);
     await page.evaluate(() => {
       const box = document.querySelector('#chat [data-message-id="m2"] [data-component="MessageContent"]');
+      // Marked as Lumiverse marks what another extension puts on the page.
       const widget = document.createElement("div");
-      widget.setAttribute("data-spindle-extension-id", "other");
+      widget.setAttribute("data-spindle-ext", "other");
+      widget.setAttribute("data-spindle-ext-id", "other_extension");
       widget.textContent = "a widget";
       box.appendChild(widget);
     });
@@ -18786,6 +18788,196 @@ console.log("\nthe new text fades in");
     const after = await later(page);
     ok("closing the extension mid-fade takes the copy away and stops the fade", now.copy && !after.copy && after.running === 0 && after.newOp === 1, JSON.stringify({ now, after }));
     ok("no errors on closing mid-fade", errors.length === 0, errors.join(" | "));
+  });
+
+  // With padding in the box, as a theme can set, the copy sits inside it.
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page) => {
+    await draw(page, CHAT);
+    const got = await page.evaluate(async (html) => {
+      const box = document.querySelector('#chat [data-message-id="m2"] [data-component="MessageContent"]');
+      box.style.padding = "14px 22px 9px 31px";
+      const was = box.querySelector("p").getBoundingClientRect();
+      window.__fromBackend({ type: "landing", chatId: "c1", messageId: "m2" });
+      box.firstElementChild.innerHTML = html;
+      await Promise.resolve();
+      const copy = box.querySelector("[data-arf-landing]");
+      const now = copy ? copy.querySelector("p").getBoundingClientRect() : null;
+      return now ? { dx: Math.abs(now.left - was.left), dy: Math.abs(now.top - was.top), dw: Math.abs(now.width - was.width) } : null;
+    }, NEW_TEXT);
+    ok("with padding in the box, the old text in the copy sits where it was drawn", got && got.dx < 1 && got.dy < 1 && got.dw < 1, JSON.stringify(got));
+  });
+
+  // The backend sends a piece of the new text with the landing. A change to
+  // the message that does not hold it, such as the end of a reply still
+  // being drawn, is not the write.
+  // As the backend would send it for NEW_TEXT: the old text reads "coins
+  // twice. The till", so the difference starts at the "s" of "She".
+  const MARK = "coinstwicesheleftthedraweropenandwenttofindtheo";
+  const AT = "coinstwice".length;
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page, errors) => {
+    await draw(page, CHAT);
+    const got = await page.evaluate(async ({ html, mark }) => {
+      const box = document.querySelector('#chat [data-message-id="m2"] [data-component="MessageContent"]');
+      window.__fromBackend({ type: "landing", chatId: "c1", messageId: "m2", mark: mark.text, at: mark.at, end: mark.end });
+      box.querySelector("p").insertAdjacentHTML("beforeend", " The bell over the door rang.");
+      await Promise.resolve();
+      const first = { copy: !!box.querySelector("[data-arf-landing]"), newOp: Number(getComputedStyle(box.firstElementChild).opacity) };
+      await new Promise((r) => setTimeout(r, 100));
+      box.firstElementChild.innerHTML = html;
+      await Promise.resolve();
+      const copy = box.querySelector("[data-arf-landing]");
+      return {
+        first,
+        copy: !!copy,
+        copyText: copy ? copy.textContent : "",
+        newOp: Number(getComputedStyle(box.firstElementChild).opacity),
+      };
+    }, { html: NEW_TEXT, mark: { text: MARK, at: AT, end: false } });
+    ok("a change that does not hold the new text does not start the fade", !got.first.copy && got.first.newOp === 1, JSON.stringify(got));
+    ok("the write after it fades, from what was on screen last", got.copy && /bell over the door/.test(got.copyText) && got.newOp < 0.05, JSON.stringify(got));
+    ok("no errors with a change before the write", errors.length === 0, errors.join(" | "));
+  });
+
+  // Lumiverse marks a message whose display it is still building. Its newer
+  // builds empty the box and hide the row with a guessed height. Its older
+  // builds hide the box and leave what they have drawn so far in it. These
+  // stand in for both.
+  const BUILDING_CHAT = CHAT.replace(
+    "<style>",
+    "<style>#chat [data-message-id]:has([data-display-pending]){visibility:hidden;opacity:0;height:30px;overflow:hidden}" +
+      "#chat [data-message-id] [data-display-pending]{visibility:hidden}</style><style>",
+  );
+  const rebuild = (page, mark) =>
+    page.evaluate(async (mark) => {
+      const row = document.querySelector('#chat [data-message-id="m2"]');
+      const box = row.querySelector('[data-component="MessageContent"]');
+      const tall = row.getBoundingClientRect().height;
+      window.__fromBackend({ type: "landing", chatId: "c1", messageId: "m2", mark: mark.text, at: mark.at, end: mark.end });
+      box.setAttribute("data-display-pending", "true");
+      box.firstElementChild.innerHTML = "<p>Half built *text*</p>";
+      await Promise.resolve();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const cs = getComputedStyle(row);
+      const copy = box.querySelector("[data-arf-landing]");
+      return {
+        shown: cs.visibility === "visible" && Number(cs.opacity) === 1 && !!copy && getComputedStyle(copy).visibility === "visible",
+        halfHidden: getComputedStyle(box.firstElementChild).visibility === "hidden",
+        sameHeight: Math.abs(row.getBoundingClientRect().height - tall) < 1,
+        tall: tall,
+        now: row.getBoundingClientRect().height,
+        copy: !!copy,
+        copyText: copy ? copy.textContent : "",
+        copyOp: copy ? Number(getComputedStyle(copy).opacity) : -1,
+      };
+    }, mark);
+  const built = (page, html) =>
+    page.evaluate(async (html) => {
+      const row = document.querySelector('#chat [data-message-id="m2"]');
+      const box = row.querySelector('[data-component="MessageContent"]');
+      box.removeAttribute("data-display-pending");
+      box.firstElementChild.innerHTML = html;
+      await Promise.resolve();
+      const copy = box.querySelector("[data-arf-landing]");
+      return {
+        copy: !!copy,
+        copyOp: copy ? Number(getComputedStyle(copy).opacity) : -1,
+        newOp: Number(getComputedStyle(box.firstElementChild).opacity),
+        holding: document.querySelectorAll("[data-arf-holding]").length,
+        boxMoves: box.getAnimations().length,
+      };
+    }, html);
+  for (const [name, viewport, touch, zoom] of [
+    ["phone", { width: 390, height: 800 }, true, 1],
+    ["laptop", laptop, false, 1],
+    ["laptop at UI Scale 1.25", laptop, false, 1.25],
+    ["laptop at UI Scale 0.85", laptop, false, 0.85],
+  ]) {
+    await inTab(browser, { viewport, touch, saved: { enabled: true } }, async (page, errors) => {
+      await draw(page, BUILDING_CHAT);
+      await page.evaluate((z) => (document.documentElement.style.zoom = String(z)), zoom);
+      const held = await rebuild(page, { text: MARK, at: AT, end: false });
+      ok(name + ": while Lumiverse builds the new text, the message stays shown at its height", held.shown && held.sameHeight, JSON.stringify(held));
+      ok(name + ": the old text stays in it, at full strength", held.copy && /stuck halfway/.test(held.copyText) && held.copyOp === 1, JSON.stringify(held));
+      ok(name + ": what Lumiverse has built so far stays hidden", held.halfHidden, JSON.stringify(held));
+      await new Promise((r) => setTimeout(r, 250));
+      const still = await page.evaluate(() => document.querySelectorAll("[data-arf-holding]").length);
+      ok(name + ": it stays held until the new text is built", still > 0, still);
+      const now = await built(page, NEW_TEXT);
+      ok(name + ": once built, the new text fades in over the old", now.copy && now.copyOp > 0.95 && now.newOp < 0.05, JSON.stringify(now));
+      ok(name + ": the message is let go, to take its new height at once", now.holding === 0 && now.boxMoves === 0, JSON.stringify(now));
+      await new Promise((r) => setTimeout(r, 700));
+      const end = await later(page);
+      ok(name + ": at the end the copy is gone", !end.copy && end.newOp === 1 && end.kids === 1, JSON.stringify(end));
+      ok(name + ": no errors while held", errors.length === 0, errors.join(" | "));
+    });
+  }
+  await inTab(browser, { viewport: laptop, saved: { enabled: true, reduceMotion: true } }, async (page) => {
+    await draw(page, BUILDING_CHAT);
+    const held = await rebuild(page, { text: MARK, at: AT, end: false });
+    ok("with Reduce motion on, the old text is still held while Lumiverse builds the new", held.shown && held.copy && held.copyOp === 1, JSON.stringify(held));
+    const now = await built(page, NEW_TEXT);
+    ok("with Reduce motion on, the new text then shows at once", !now.copy && now.newOp === 1 && now.holding === 0, JSON.stringify(now));
+  });
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page) => {
+    await draw(page, BUILDING_CHAT);
+    await rebuild(page, { text: MARK, at: AT, end: false });
+    await new Promise((r) => setTimeout(r, 4400));
+    const now = await page.evaluate(() => ({
+      copy: document.querySelectorAll("[data-arf-landing]").length,
+      holding: document.querySelectorAll("[data-arf-holding]").length,
+      moves: document.querySelector('#chat [data-message-id="m2"] [data-component="MessageContent"]').getAnimations().length,
+    }));
+    ok("a build that never ends is let go, and its copy taken away", now.copy === 0 && now.holding === 0 && now.moves === 0, JSON.stringify(now));
+  });
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page) => {
+    await draw(page, BUILDING_CHAT);
+    await rebuild(page, { text: MARK, at: AT, end: false });
+    await page.evaluate(() => window.__teardown());
+    const now = await page.evaluate(() => ({
+      copy: document.querySelectorAll("[data-arf-landing]").length,
+      holding: document.querySelectorAll("[data-arf-holding]").length,
+    }));
+    ok("closing the extension while a message is held lets it go", now.copy === 0 && now.holding === 0, JSON.stringify(now));
+  });
+  // A display regex script can change a word of what is drawn. A piece of the
+  // mark that holds the start of the difference is enough.
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page) => {
+    await draw(page, CHAT);
+    const got = await page.evaluate(async (mark) => {
+      const box = document.querySelector('#chat [data-message-id="m2"] [data-component="MessageContent"]');
+      window.__fromBackend({ type: "landing", chatId: "c1", messageId: "m2", mark: mark.text, at: mark.at, end: mark.end });
+      box.firstElementChild.innerHTML = "<p>Tamsin counted the coins twice. She left the drawer ajar and went to fetch the oil can.</p>";
+      await Promise.resolve();
+      return { copy: !!box.querySelector("[data-arf-landing]") };
+    }, { text: MARK, at: AT, end: false });
+    ok("the write fades when a word of it is drawn differently", got.copy, JSON.stringify(got));
+  });
+  // A write that takes the end off: the old text holds the mark too, so the
+  // new text has to end with it.
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page) => {
+    await draw(page, CHAT);
+    const got = await page.evaluate(async () => {
+      const box = document.querySelector('#chat [data-message-id="m2"] [data-component="MessageContent"]');
+      const p = box.querySelector("p");
+      window.__fromBackend({ type: "landing", chatId: "c1", messageId: "m2", mark: "halfwaysheleftitopenandwenttofindtheoil".slice(-24), at: 24, end: true });
+      p.insertAdjacentHTML("beforeend", " The bell over the door rang.");
+      await Promise.resolve();
+      const first = !!box.querySelector("[data-arf-landing]");
+      await new Promise((r) => setTimeout(r, 100));
+      box.firstElementChild.innerHTML = "<p>Tamsin counted the coins twice. The till drawer stuck halfway. She left it open and went to find the oil.</p>";
+      await Promise.resolve();
+      return { first, copy: !!box.querySelector("[data-arf-landing]") };
+    });
+    ok("with the end taken off, a change that goes on past it is not the write", !got.first, JSON.stringify(got));
+    ok("with the end taken off, the write fades", got.copy, JSON.stringify(got));
+  });
+  // A build that draws something other than the write lets the message go at
+  // once, so the old text does not stay over it.
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page) => {
+    await draw(page, BUILDING_CHAT);
+    await rebuild(page, { text: MARK, at: AT, end: false });
+    const now = await built(page, "<p>Somebody else's words went here instead, about a kettle.</p>");
+    ok("a build that draws something else is let go at once", !now.copy && now.holding === 0 && now.boxMoves === 0 && now.newOp === 1, JSON.stringify(now));
   });
 }
 
