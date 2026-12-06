@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.66.1";
+const VERSION = "1.66.2";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -8823,8 +8823,9 @@ export function setup(ctx, overrides) {
                 instruction = ta.value;
             });
             body.appendChild(ta);
-            // How it is sent: in the This Time block, or as a message of its own
-            // with a role and a place. Saved at once, as any setting is.
+            // How it is sent: in the block that holds {{instruction}}, or as a
+            // message of its own with a role and a place. Saved at once, as any
+            // setting is.
             const picks = el("div", "arf-oncepicks");
             const pickOne = (label, key, options, after) => {
                 const wrapRow = el("label", "arf-col");
@@ -8848,11 +8849,11 @@ export function setup(ctx, overrides) {
                 picks.appendChild(wrapRow);
                 return wrapRow;
             };
-            pickOne("Send it as", "instructionRole", [["block", "In the prompt (This Time)"], ["system", "System"], ["user", "User"], ["assistant", "Assistant"]], () => reveal());
+            pickOne("Send it as", "instructionRole", [["block", "In the prompt, at {{instruction}}"], ["system", "System"], ["user", "User"], ["assistant", "Assistant"]], () => reveal());
             // Only for a message of its own, so it opens and closes with that choice.
             hangsOff(pickOne("Where it goes", "instructionPlace", [["end", "At the very end"], ["before_last", "Before the last message"], ["start", "At the very start"]], () => { }), () => cfg.instructionRole !== "block", "instructionOwn");
             body.appendChild(picks);
-            body.appendChild(note("In the prompt (This Time) is the default. An Assistant message at the very end is read as the start of the answer, and some models return an error for it."));
+            body.appendChild(note("The default puts it where your prompt has {{instruction}}. An Assistant message at the very end is read as the start of the answer, and some models return an error for it."));
             // A prompt with no block to carry it. The backend refuses such a
             // refine rather than send it without the instruction, so it is said
             // here before anything is pressed.

@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.66.2
+
+_2026-12-06_
+
+### Changed
+
+- **The default for where your instruction goes is named for what it does.** In **An instruction for this refine**, **Send it as** now offers **In the prompt, at {{instruction}}** in place of **In the prompt (This Time)**. It works the same: your instruction goes in whichever block of your prompt holds `{{instruction}}`. **This Time** is only the name of that block in the built-in prompts, so the old name did not fit a prompt of your own.
+
+---
+
 ## 1.66.1
 
 _2026-12-05_

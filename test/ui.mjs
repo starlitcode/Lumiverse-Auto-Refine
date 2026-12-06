@@ -18298,7 +18298,7 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
       };
     });
     const before = await picks();
-    ok(size + ": it is sent in the This Time block by default, with no place to pick", before.role === "block" && !before.placeShown, JSON.stringify(before));
+    ok(size + ": it is sent in the block with {{instruction}} by default, with no place to pick", before.role === "block" && !before.placeShown, JSON.stringify(before));
     ok(size + ": the name of the default fits in its dropdown", before.nameFits, JSON.stringify(before));
     ok(size + ": the role is a dropdown with the drawn arrow, big enough to tap", before.arrow && before.tap >= 32, JSON.stringify(before));
     await page.locator('#drawer [data-arf-once-pick="instructionRole"]').selectOption("system");

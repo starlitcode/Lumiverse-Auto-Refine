@@ -330,7 +330,7 @@ A model that thinks writes a plan before its reply. The **Writers Plan** block s
 ### In short
 
 - You can type one instruction for the next refine you start with a button, such as "keep only the first paragraph" or "the guard knows six words of the common tongue".
-- It goes to the model in the **This Time** block, through `{{instruction}}`. Or, if you pick a role for it, as a message of its own, at the place you pick.
+- It goes to the model where your prompt has `{{instruction}}`. In the built-in prompts, that is the **This Time** block. Or, if you pick a role for it, it goes as a message of its own, at the place you pick.
 - It is used once. After that refine is saved, or is waiting for your yes, the box empties.
 - The automatic pass never sends it.
 
@@ -356,10 +356,10 @@ With the box empty, the whole block is left out, so the model never sees it.
 
 Two dropdowns in the fold, under the box, say how it is sent:
 
-- **Send it as**: **In the prompt (This Time)** (the default), **System**, **User** or **Assistant**.
+- **Send it as**: **In the prompt, at {{instruction}}** (the default), **System**, **User** or **Assistant**. The default puts it in whichever block of your prompt holds `{{instruction}}`, whatever that block is named.
 - **Where it goes**: **At the very end** (the default), **Before the last message**, or **At the very start**. It shows only when **Send it as** is a role.
 
-With a role, the instruction is sent as a message of its own, with that role, as you typed it. The **This Time** block is then left out, and a prompt with no `{{instruction}}` block can still send it. It is never joined with a block beside it.
+With a role, the instruction is sent as a message of its own, with that role, as you typed it. The block that holds `{{instruction}}` is then left out, and a prompt with no `{{instruction}}` block can still send it. It is never joined with a block beside it.
 
 An **Assistant** message at the very end is a prefill, which some models refuse.
 
