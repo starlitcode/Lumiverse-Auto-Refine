@@ -18616,6 +18616,179 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
   });
 }
 
+console.log("\nthe new text fades in");
+{
+  // Two messages as Lumiverse draws them: a row named by its id, and the box
+  // the text is drawn in, which Lumiverse places with position: relative. The
+  // prose is invented for this check. The chat is held at the top of the
+  // screen, since a message off screen changes at once.
+  const CHAT = `
+  <div id="chat" style="position:fixed;top:0;left:0;right:0">
+    <style>[data-component="MessageContent"]{position:relative}</style>
+    <div data-message-id="m1"><div data-component="MessageContent"><div class="_prose_x"><p>Pell swept the porch steps, then swept them again because the wind put the leaves back.</p></div></div></div>
+    <div data-message-id="m2"><div data-component="MessageContent"><div class="_prose_x"><p id="p-old">Tamsin counted the coins twice. The till drawer stuck halfway. She left it open and went to find the oil can.</p></div></div></div>
+  </div>`;
+  const NEW_TEXT = "<p>Tamsin counted the coins twice. She left the drawer open and went to find the oil can.</p>";
+  const draw = (page, html) =>
+    page.evaluate(async (markup) => {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = markup;
+      document.body.appendChild(wrap.firstElementChild);
+      await new Promise((r) => setTimeout(r, 700));
+    }, html);
+  // The panel hears the landing, then the text changes the way Lumiverse
+  // changes it. Read after the change and before the browser draws.
+  const landAndChange = (page, id, html) =>
+    page.evaluate(
+      async ({ id, html }) => {
+        window.__fromBackend({ type: "landing", chatId: "c1", messageId: id });
+        const box = document.querySelector('#chat [data-message-id="' + id + '"] [data-component="MessageContent"]');
+        box.firstElementChild.innerHTML = html;
+        await Promise.resolve();
+        const copy = box.querySelector("[data-arf-landing]");
+        const own = box.firstElementChild;
+        return {
+          copy: !!copy,
+          copyText: copy ? copy.textContent : "",
+          copyOp: copy ? Number(getComputedStyle(copy).opacity) : -1,
+          newOp: Number(getComputedStyle(own).opacity),
+          ids: copy ? copy.querySelectorAll("[id]").length : -1,
+          hidden: copy ? copy.getAttribute("aria-hidden") === "true" && copy.hasAttribute("inert") : false,
+          boxMoves: box.getAnimations().length,
+          anyCopy: document.querySelectorAll("[data-arf-landing]").length,
+        };
+      },
+      { id, html },
+    );
+  const later = (page) =>
+    page.evaluate(() => {
+      const box = document.querySelector('#chat [data-message-id="m2"] [data-component="MessageContent"]');
+      const copy = box.querySelector("[data-arf-landing]");
+      return {
+        copy: !!copy,
+        copyOp: copy ? Number(getComputedStyle(copy).opacity) : -1,
+        newOp: Number(getComputedStyle(box.firstElementChild).opacity),
+        kids: box.children.length,
+        running: box.firstElementChild.getAnimations().length,
+      };
+    });
+
+  for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    await inTab(browser, { viewport, touch, saved: { enabled: true } }, async (page, errors) => {
+      await draw(page, CHAT);
+      const now = await landAndChange(page, "m2", NEW_TEXT);
+      ok(size + ": the old text is laid over the new before it is drawn", now.copy && /stuck halfway/.test(now.copyText), JSON.stringify(now));
+      ok(size + ": the old text starts at full strength and the new text at none", now.copyOp > 0.95 && now.newOp < 0.05, JSON.stringify(now));
+      ok(size + ": the copy has no ids, and is hidden from screen readers and from the keyboard", now.ids === 0 && now.hidden, JSON.stringify(now));
+      ok(size + ": the height of the message is not moved", now.boxMoves === 0, JSON.stringify(now));
+      await new Promise((r) => setTimeout(r, 210));
+      const mid = await later(page);
+      ok(size + ": halfway, both are partly there", mid.copy && mid.copyOp > 0.15 && mid.copyOp < 0.85 && mid.newOp > 0.15 && mid.newOp < 0.85, JSON.stringify(mid));
+      await new Promise((r) => setTimeout(r, 500));
+      const end = await later(page);
+      ok(size + ": at the end the copy is gone and the new text is at full strength", !end.copy && end.newOp === 1 && end.kids === 1 && end.running === 0, JSON.stringify(end));
+      ok(size + ": no errors", errors.length === 0, errors.join(" | "));
+    });
+  }
+
+  // At each UI Scale the old text in the copy sits where it was drawn before
+  // the change, so the words do not jump when the fade starts.
+  for (const zoom of [1, 1.25, 0.85]) {
+    await inTab(browser, { viewport: { width: 1280, height: 900 }, saved: { enabled: true } }, async (page) => {
+      await draw(page, CHAT);
+      const got = await page.evaluate(
+        async ({ z, html }) => {
+          document.documentElement.style.zoom = String(z);
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const box = document.querySelector('#chat [data-message-id="m2"] [data-component="MessageContent"]');
+          const was = box.querySelector("p").getBoundingClientRect();
+          window.__fromBackend({ type: "landing", chatId: "c1", messageId: "m2" });
+          box.firstElementChild.innerHTML = html;
+          await Promise.resolve();
+          const copy = box.querySelector("[data-arf-landing]");
+          const now = copy ? copy.querySelector("p").getBoundingClientRect() : null;
+          return now ? { dx: Math.abs(now.left - was.left), dy: Math.abs(now.top - was.top), dw: Math.abs(now.width - was.width), dh: Math.abs(now.height - was.height) } : null;
+        },
+        { z: zoom, html: NEW_TEXT },
+      );
+      ok("UI Scale " + zoom + ": the old text in the copy sits where it was drawn", got && got.dx < 1 && got.dy < 1 && got.dw < 1 && got.dh < 1, JSON.stringify(got));
+    });
+  }
+
+  // The cases where it changes at once. Each one is read on a laptop, where
+  // the fade runs when nothing stops it.
+  const laptop = { width: 1280, height: 900 };
+  await inTab(browser, { viewport: laptop, saved: { enabled: true, reduceMotion: true } }, async (page) => {
+    await draw(page, CHAT);
+    const now = await landAndChange(page, "m2", NEW_TEXT);
+    ok("with Reduce motion on, the text changes at once", !now.copy && now.newOp === 1, JSON.stringify(now));
+  });
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await draw(page, CHAT);
+    const now = await landAndChange(page, "m2", NEW_TEXT);
+    ok("with the device set to reduce motion, the text changes at once", !now.copy && now.newOp === 1, JSON.stringify(now));
+  });
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page, errors) => {
+    // Another extension's own chat, with a message of the same id, earlier on
+    // the page than Lumiverse's.
+    await page.evaluate(() => {
+      const theirs = document.createElement("div");
+      theirs.setAttribute("data-spindle-extension-root", "other");
+      theirs.innerHTML = '<div data-message-id="m2"><div data-component="MessageContent" style="position:relative"><div><p>Their own copy of the line.</p></div></div></div>';
+      document.body.appendChild(theirs);
+    });
+    await draw(page, CHAT);
+    const now = await landAndChange(page, "m2", NEW_TEXT);
+    const theirs = await page.evaluate(() => document.querySelectorAll("[data-spindle-extension-root] [data-arf-landing]").length);
+    ok("a message in another extension's part of the page is passed over for Lumiverse's own", now.copy && theirs === 0, JSON.stringify({ now, theirs }));
+    ok("no errors with another extension's chat on the page", errors.length === 0, errors.join(" | "));
+  });
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page) => {
+    await draw(page, CHAT);
+    await page.evaluate(() => {
+      const box = document.querySelector('#chat [data-message-id="m2"] [data-component="MessageContent"]');
+      const widget = document.createElement("div");
+      widget.setAttribute("data-spindle-extension-id", "other");
+      widget.textContent = "a widget";
+      box.appendChild(widget);
+    });
+    const now = await landAndChange(page, "m2", NEW_TEXT);
+    ok("a message holding another extension's widget changes at once, and nothing of it is copied", !now.copy && now.anyCopy === 0, JSON.stringify(now));
+  });
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page) => {
+    await draw(page, CHAT);
+    await page.evaluate(() => {
+      const box = document.querySelector('#chat [data-message-id="m2"] [data-component="MessageContent"]');
+      box.style.marginTop = "3000px";
+    });
+    const now = await landAndChange(page, "m2", NEW_TEXT);
+    ok("a message off screen changes at once", !now.copy, JSON.stringify(now));
+  });
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page) => {
+    await draw(page, CHAT);
+    // The write never comes, so the copy is dropped. A change much later is
+    // somebody else's, such as an edit by hand, and does not fade.
+    await page.evaluate(() => window.__fromBackend({ type: "landing", chatId: "c1", messageId: "m2" }));
+    await new Promise((r) => setTimeout(r, 4400));
+    const now = await page.evaluate(async (html) => {
+      const box = document.querySelector('#chat [data-message-id="m2"] [data-component="MessageContent"]');
+      box.firstElementChild.innerHTML = html;
+      await Promise.resolve();
+      return { copy: !!box.querySelector("[data-arf-landing]") };
+    }, NEW_TEXT);
+    ok("a landing with no change after it is dropped", !now.copy, JSON.stringify(now));
+  });
+  await inTab(browser, { viewport: laptop, saved: { enabled: true } }, async (page, errors) => {
+    await draw(page, CHAT);
+    const now = await landAndChange(page, "m2", NEW_TEXT);
+    await page.evaluate(() => window.__teardown());
+    const after = await later(page);
+    ok("closing the extension mid-fade takes the copy away and stops the fade", now.copy && !after.copy && after.running === 0 && after.newOp === 1, JSON.stringify({ now, after }));
+    ok("no errors on closing mid-fade", errors.length === 0, errors.join(" | "));
+  });
+}
+
 await browser.close();
 
 console.log("\n" + (ran - failures) + " of " + ran + " checks passed");

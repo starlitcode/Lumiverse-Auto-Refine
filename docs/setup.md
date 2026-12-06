@@ -109,9 +109,10 @@ Both chat buttons copy the look of the Lumiverse button next to them, so your th
 
 **Reduce motion** stops everything in Auto Refine from moving or fading. It is off by default.
 
-- On, the panel, the card, the descriptions, the floating button and every eye change at once, with no fade or slide.
+- On, the panel, the card, the descriptions, the floating button, every eye and the text of a message change at once, with no fade or slide.
 - With it off, the card, the full-size editor and a setting's description fade in and slide a little, and fade out when they close. Nothing grows.
 - With it off, rows that hang off a switch, folds, a block's text on the Prompt tab and the color editor open and close smoothly, and the settings below move with them. Pressing again while one moves turns it round.
+- With it off, when a refine, a cut, a word swap or a put back is saved, the new text of the message fades in while the old text fades out over it. The message takes its new height at once. A message off screen, or one that holds a part drawn by another extension, changes at once.
 - The eye works as it does with **Keep the eye still**: shut at rest and open while a refine runs.
 - A device set to reduce motion gets the same, with the switch off.
 - With the switch off, the floating button shrinks a little when pressed, and a switch's knob springs past its end and back. With it on, both keep their size and place.
