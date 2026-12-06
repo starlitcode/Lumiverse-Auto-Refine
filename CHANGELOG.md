@@ -16,6 +16,10 @@ _2026-12-06_
   - While Lumiverse builds the new text, such as while display regex scripts run on it, the message stays on screen with the old text and at its old height. Lumiverse hides the text, and on newer versions the whole message, until it is built. This also happens with **Reduce motion** on.
   - See [Reduce motion](docs/setup.md#ways-to-reach-it).
 
+### Changed
+
+- **The default for where your instruction goes has a shorter name.** In **An instruction for this refine**, **Send it as** now offers **At {{instruction}}** in place of **In the prompt, at {{instruction}}**. On some phones the longer name was too wide for its dropdown and was cut off. It works the same: your instruction goes in whichever block of your prompt holds `{{instruction}}`.
+
 ### Fixed
 
 - **A refine saved as a new swipe never presses a button in another extension's chat.** When a refine goes into a new swipe, the panel moves the reply on to it by pressing Lumiverse's swipe button. If another extension drew its own copy of the chat earlier on the page, the panel could press the button in that copy instead. It now looks only in Lumiverse's own chat.

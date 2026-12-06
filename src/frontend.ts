@@ -8942,7 +8942,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         picks.appendChild(wrapRow);
         return wrapRow;
       };
-      pickOne("Send it as", "instructionRole", [["block", "In the prompt, at {{instruction}}"], ["system", "System"], ["user", "User"], ["assistant", "Assistant"]], () => reveal());
+      pickOne("Send it as", "instructionRole", [["block", "At {{instruction}}"], ["system", "System"], ["user", "User"], ["assistant", "Assistant"]], () => reveal());
       // Only for a message of its own, so it opens and closes with that choice.
       hangsOff(pickOne("Where it goes", "instructionPlace", [["end", "At the very end"], ["before_last", "Before the last message"], ["start", "At the very start"]], () => {}), () => cfg.instructionRole !== "block", "instructionOwn");
       body.appendChild(picks);
