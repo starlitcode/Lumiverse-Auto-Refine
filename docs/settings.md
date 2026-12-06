@@ -108,7 +108,7 @@ The greeting is not refined unless **Refine the greeting** is on. Your own messa
 5. **Cut filler.** With **Cut filler from each reply** on, the Decision model reads the rewrite, or the reply if there is no rewrite, and its sure filler sentences are taken out. See [Cut filler](filler.md).
 6. **Word swaps.** With **Swap words in each reply** on, the swaps run on what is left. See [Word swaps](swaps.md).
 7. **Asking first.** With **Ask before saving a refine**, **Ask before cutting** or **Ask before swapping** on, the result waits for your yes. A rewrite with cuts or swaps in it asks once for all of it.
-8. **The write.** The result is saved over the reply in one write. **Put it back** brings back the reply as it came in.
+8. **The write.** The result is saved over the reply in one write. In the chat, the new text fades in over the old text, unless **Reduce motion** is on. **Put it back** brings back the reply as it came in.
 
 ### An example
 

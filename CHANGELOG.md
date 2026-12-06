@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.67.0
+
+_2026-12-06_
+
+### Added
+
+- **The new text fades in.** When a refine, a cut, a word swap or a put back is saved, the new text of the message fades in while the old text fades out over it. The message takes its new height at once, the same as before. **Reduce motion** turns the fade off. A message off screen, or one that holds a part drawn by another extension, changes at once. See [Reduce motion](docs/setup.md#ways-to-reach-it).
+
+### Fixed
+
+- **A refine saved as a new swipe never presses a button in another extension's chat.** When a refine goes into a new swipe, the panel moves the reply on to it by pressing Lumiverse's swipe button. If another extension drew its own copy of the chat earlier on the page, the panel could press the button in that copy instead. It now looks only in Lumiverse's own chat.
+
+---
+
 ## 1.66.2
 
 _2026-12-06_

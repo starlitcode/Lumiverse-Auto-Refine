@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.66.2';
+const VERSION = '1.67.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -580,6 +580,12 @@ function tell(userId: string | undefined, msg: any) {
   try {
     replyTo(userId, msg);
   } catch (_) {}
+}
+
+// Said just before a message's text is written, so the panel can keep what is
+// on screen and fade from it to the new text once Lumiverse draws it.
+function tellLanding(userId: string | undefined, chatId: any, messageId: any) {
+  tell(userId, { type: 'landing', chatId: chatId, messageId: messageId });
 }
 
 function say(level: 'info' | 'warn', text: string) {
@@ -8231,6 +8237,7 @@ async function saveRefined(
     const { from, stacks, onRefine } = keepBefore(k, chatId, m.id, original, next, userId, kind, addedAt, made);
     const keptNow = before.get(k);
     const what: Wrote = (keptNow && keptNow.after === next && keptNow.what) || (onRefine ? { ...made, kind: 'refine' } : made);
+    tellLanding(userId, chatId, m.id);
     await spindle.chat.updateMessage(chatId, m.id, patch);
     // The mark follows the write when the reply was refined before it, so
     // the reply still reads as holding its refine.
@@ -9910,6 +9917,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
           patch.swipes = swipes;
           patch.swipe_id = idx;
         }
+        tellLanding(userId, payload.chatId, m.id);
         await spindle.chat.updateMessage(payload.chatId, m.id, patch);
         dropKept(k, userId);
         refined.delete(String(payload.messageId));
@@ -9967,6 +9975,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
           patch.swipes = swipes;
           patch.swipe_id = idx;
         }
+        tellLanding(userId, payload.chatId, m.id);
         await spindle.chat.updateMessage(payload.chatId, m.id, patch);
         kept.after = text;
         if (kept.kind !== 'swap' || refined.has(String(m.id))) remember(refined, String(m.id), markOf(text), REFINED_MAX);

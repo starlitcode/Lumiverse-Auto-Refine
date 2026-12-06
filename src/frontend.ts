@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.66.2";
+const VERSION = "1.67.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -17276,14 +17276,17 @@ export function setup(ctx: Ctx, overrides?: any) {
   // The message with this id, however this build marks one. The bubble names it
   // outright and the other mode does not, so the mount's own scope is the way
   // in there: it is the host's label and it is on every message in both.
+  // A message drawn inside another extension's part of the page is passed
+  // over: that extension can draw its own chat with the same ids.
   function messageNode(id: any): Element | null {
     const want = String(id == null ? "" : id);
     if (!want) return null;
     try {
-      const named = document.querySelector('[data-message-id="' + want.replace(/"/g, '\\"') + '"]');
-      if (named) return named;
+      const named = document.querySelectorAll('[data-message-id="' + want.replace(/"/g, '\\"') + '"]');
+      for (let i = 0; i < named.length; i++) if (!named[i].closest(OTHER_UI)) return named[i];
       const mounts = document.querySelectorAll('[data-spindle-scope^="message:"]');
       for (let i = 0; i < mounts.length; i++) {
+        if (mounts[i].closest(OTHER_UI)) continue;
         const parts = String(mounts[i].getAttribute("data-spindle-scope") || "").split(":");
         if (parts.length > 1 && parts[1] === want)
           return (mounts[i] as any).closest
@@ -17293,6 +17296,133 @@ export function setup(ctx: Ctx, overrides?: any) {
     } catch (_) {}
     return null;
   }
+
+  // ---- The new text fades in ----
+  // The backend says "landing" just before it writes a message's text. What
+  // the message shows then is copied. When Lumiverse draws the new text, the
+  // copy is laid over it and fades out while the new text fades in.
+  //
+  // The height is not moved. The message takes its new height at once, as it
+  // does with no fade. Lumiverse keeps the bottom of its chat in place while
+  // a message changes height, then puts the scroll back, so a height moved
+  // over several frames would slide the chat down and back up by the
+  // difference.
+  const FADE_MS = 420;
+  // How long a copy waits for the new text before it is dropped, such as when
+  // the write fails or the chat was left.
+  const LANDING_WAIT_MS = 4000;
+  // Lumiverse also marks a message widget with these, beside the marks in
+  // OTHER_UI.
+  const OTHER_PARTS = OTHER_UI + ",[data-spindle-extension-id],[data-spindle-ext-id]";
+  type Landing = { html: string; copy: HTMLElement; watch: MutationObserver; timer: any };
+  const landings = new Map<string, Landing>();
+  const fading = new Set<{ copy: HTMLElement; runs: Animation[] }>();
+
+  // The box Lumiverse draws a message's text in, in its own chat.
+  function textBoxOf(id: any): HTMLElement | null {
+    const row = messageNode(id);
+    if (!row) return null;
+    const box = row.querySelector('[data-component="MessageContent"]');
+    if (!box || box.closest(OTHER_UI)) return null;
+    return box as HTMLElement;
+  }
+
+  // A box that can be copied and faded. Another extension's part inside it is
+  // never copied, and a frame, a video or a drawing would start again or show
+  // blank in a copy, so a box holding one changes at once. So does a box that
+  // is off screen or being edited.
+  function canFade(box: HTMLElement): boolean {
+    if (typeof box.animate !== "function") return false;
+    if (box.querySelector(OTHER_PARTS + ",iframe,video,audio,canvas,object,embed,textarea")) return false;
+    try {
+      if (getComputedStyle(box).position === "static") return false;
+    } catch (_) {
+      return false;
+    }
+    const r = box.getBoundingClientRect();
+    if (r.height <= 0 || r.bottom < 0 || r.top > (window.innerHeight || 0)) return false;
+    return true;
+  }
+
+  // What Lumiverse put in the box, without a copy of this extension's.
+  function ownChildren(box: HTMLElement): HTMLElement[] {
+    return (Array.from(box.children) as HTMLElement[]).filter((c) => !c.hasAttribute("data-arf-landing"));
+  }
+
+  function dropLanding(key: string) {
+    const was = landings.get(key);
+    if (!was) return;
+    landings.delete(key);
+    try { was.watch.disconnect(); } catch (_) {}
+    clearTimeout(was.timer);
+  }
+
+  function landing(messageId: any) {
+    const key = String(messageId == null ? "" : messageId);
+    if (!key) return;
+    dropLanding(key);
+    if (noMotion()) return;
+    const box = textBoxOf(key);
+    if (!box) return;
+    // A fade still running in this box ends first, so its copy is not copied.
+    for (const item of Array.from(fading)) if (item.copy.parentElement === box) endFade(item);
+    if (!canFade(box)) return;
+    const copy = document.createElement("div");
+    copy.setAttribute("data-arf-landing", "");
+    copy.setAttribute("aria-hidden", "true");
+    copy.setAttribute("inert", "");
+    for (const child of ownChildren(box)) {
+      const twin = child.cloneNode(true) as HTMLElement;
+      twin.removeAttribute("id");
+      for (const named of Array.from(twin.querySelectorAll("[id]"))) named.removeAttribute("id");
+      copy.appendChild(twin);
+    }
+    const row = box.closest("[data-message-id]") || box.parentElement || box;
+    const watch = new MutationObserver(() => land(key));
+    watch.observe(row, { childList: true, subtree: true, characterData: true });
+    landings.set(key, {
+      html: box.innerHTML,
+      copy: copy,
+      watch: watch,
+      timer: setTimeout(() => dropLanding(key), LANDING_WAIT_MS),
+    });
+  }
+
+  // Runs as soon as the message changes, before the browser draws it, so the
+  // new text never shows at full strength first.
+  function land(key: string) {
+    const was = landings.get(key);
+    if (!was) return;
+    const box = textBoxOf(key);
+    if (!box) return dropLanding(key);
+    if (box.innerHTML === was.html) return;
+    dropLanding(key);
+    if (noMotion() || !canFade(box)) return;
+    const own = ownChildren(box);
+    const copy = was.copy;
+    copy.style.cssText = "position:absolute;top:0;left:0;right:0;margin:0;pointer-events:none";
+    box.appendChild(copy);
+    const timing: KeyframeAnimationOptions = { duration: FADE_MS, easing: "ease-in-out" };
+    const runs: Animation[] = [copy.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, fill: "forwards" })];
+    for (const child of own) runs.push(child.animate([{ opacity: 0 }, { opacity: 1 }], timing));
+    const item = { copy: copy, runs: runs };
+    fading.add(item);
+    runs[0].onfinish = () => endFade(item);
+    runs[0].oncancel = () => endFade(item);
+  }
+
+  function endFade(item: { copy: HTMLElement; runs: Animation[] }) {
+    if (!fading.delete(item)) return;
+    for (const run of item.runs) {
+      try { run.cancel(); } catch (_) {}
+    }
+    try { item.copy.remove(); } catch (_) {}
+  }
+
+  disposers.push(() => {
+    for (const key of Array.from(landings.keys())) dropLanding(key);
+    for (const item of Array.from(fading)) endFade(item);
+  });
 
   // Two pieces of writing reduced to something that survives being drawn. What
   // is on screen went through Lumiverse's own markdown, so the asterisks and
@@ -19791,6 +19921,10 @@ export function setup(ctx: Ctx, overrides?: any) {
           }
           if (msg.type === "run_check") {
             caughtUp(msg);
+            return;
+          }
+          if (msg.type === "landing") {
+            landing(msg.messageId);
             return;
           }
           if (msg.type === "close_drawer") {

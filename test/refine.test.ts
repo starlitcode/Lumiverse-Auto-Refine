@@ -155,7 +155,7 @@ function host(
   const memoryAsked: Array<{ chatId: any; userId: any }> = [];
   // Every write as it was sent, so a check can read the swipe list rather than
   // only the text that ended up on screen.
-  const patches: Array<{ id: string; patch: any }> = [];
+  const patches: Array<{ id: string; patch: any; told: number }> = [];
   const msgs = messages.map((m) => ({ ...m }));
   let turn = 0;
 
@@ -447,7 +447,8 @@ function host(
         if (!m) return;
         Object.assign(m, patch);
         writes.push({ id: id, content: patch.content });
-        patches.push({ id: id, patch: patch });
+        // told: how many messages the panel had been sent when this was written.
+        patches.push({ id: id, patch: patch, told: sent.length });
       },
     },
     // The old shared store, which every account on a server would read the
@@ -11055,5 +11056,41 @@ describe("an answer made of edits", () => {
     const h = await run([edits(edit("old tar", "tar"))], { answerEdits: false });
     expect(h.body("m2")).toBe(REPLY);
     expect(made(h)).toEqual([]);
+  });
+});
+
+// The panel is told just before a message's text is written, so it can copy
+// what is on screen and fade from it to the new text.
+describe("the panel hears before a message is written", () => {
+  const original = "She stepped through and, suddenly, the cold just hit her.";
+  const rewrite = "She stepped through and the cold hit her.";
+  const partly = "She stepped through and, suddenly, the cold hit her.";
+  // The landing for this message that came just before the write at this index.
+  const toldBefore = (h: any, write: number) => {
+    const at = h.patches[write].told;
+    const last = h.sent[at - 1];
+    return !!last && last.type === "landing" && last.chatId === "c1" && last.messageId === "m2";
+  };
+
+  test("a refine", async () => {
+    const h = await armed(["<REFINED>" + rewrite + "</REFINED>"]);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(60);
+    expect(h.body("m2")).toBe(rewrite);
+    expect(toldBefore(h, h.patches.length - 1)).toBe(true);
+  });
+
+  test("Put it back, and one change put back", async () => {
+    const h = await armed(["<REFINED>" + rewrite + "</REFINED>"]);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(60);
+    await h.front({ type: "undo_part", requestId: "p1", chatId: "c1", messageId: "m2", expect: rewrite, text: partly });
+    await wait(40);
+    expect(h.body("m2")).toBe(partly);
+    expect(toldBefore(h, h.patches.length - 1)).toBe(true);
+    await h.front({ type: "undo_refine", requestId: "u", chatId: "c1", messageId: "m2" });
+    await wait(40);
+    expect(h.body("m2")).toBe(original);
+    expect(toldBefore(h, h.patches.length - 1)).toBe(true);
   });
 });
