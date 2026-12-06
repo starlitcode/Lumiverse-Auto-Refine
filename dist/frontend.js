@@ -5961,6 +5961,13 @@ export function setup(ctx, overrides) {
         .map((one) => root + one)
         .join(",") + "{animation:none!important;transition:none!important}";
     const CSS = PATTERN_CSS +
+        // While Lumiverse builds a message's display, it hides the row or the box,
+        // and gives the row a guessed height. A row holding the old text over that
+        // stays shown, at the height its text gives it. In a hidden box, only the
+        // copy of the old text is shown, and what Lumiverse has drawn so far stays
+        // hidden.
+        "[data-message-id][data-arf-holding]{visibility:visible!important;opacity:1!important;height:auto!important;overflow:visible!important}" +
+        "[data-arf-holding] [data-display-pending]>[data-arf-landing]{visibility:visible!important}" +
         // Hold to select text in messages. Message text stays selectable even where
         // another extension switched selecting off for its own taps. A card another
         // extension put inside a reply is its own, and is left as it is.
@@ -16725,9 +16732,6 @@ export function setup(ctx, overrides) {
     // How long a copy waits for the new text before it is dropped, such as when
     // the write fails or the chat was left.
     const LANDING_WAIT_MS = 4000;
-    // Lumiverse also marks a message widget with these, beside the marks in
-    // OTHER_UI.
-    const OTHER_PARTS = OTHER_UI + ",[data-spindle-extension-id],[data-spindle-ext-id]";
     const landings = new Map();
     const fading = new Set();
     // The box Lumiverse draws a message's text in, in its own chat.
@@ -16747,7 +16751,7 @@ export function setup(ctx, overrides) {
     function canFade(box) {
         if (typeof box.animate !== "function")
             return false;
-        if (box.querySelector(OTHER_PARTS + ",iframe,video,audio,canvas,object,embed,textarea"))
+        if (box.querySelector(OTHER_UI + ",iframe,video,audio,canvas,object,embed,textarea"))
             return false;
         try {
             if (getComputedStyle(box).position === "static")
@@ -16765,33 +16769,43 @@ export function setup(ctx, overrides) {
     function ownChildren(box) {
         return Array.from(box.children).filter((c) => !c.hasAttribute("data-arf-landing"));
     }
-    function dropLanding(key) {
-        const was = landings.get(key);
-        if (!was)
-            return;
-        landings.delete(key);
-        try {
-            was.watch.disconnect();
-        }
-        catch (_) { }
-        clearTimeout(was.timer);
+    function ownHTML(box) {
+        return ownChildren(box)
+            .map((c) => c.outerHTML)
+            .join("");
     }
-    function landing(messageId) {
-        const key = String(messageId == null ? "" : messageId);
-        if (!key)
-            return;
-        dropLanding(key);
-        if (noMotion())
-            return;
-        const box = textBoxOf(key);
-        if (!box)
-            return;
-        // A fade still running in this box ends first, so its copy is not copied.
-        for (const item of Array.from(fading))
-            if (item.copy.parentElement === box)
-                endFade(item);
-        if (!canFade(box))
-            return;
+    // Lumiverse marks a message whose display it is still building, such as
+    // while display regex scripts run on new text. Until it is built, Lumiverse
+    // hides the box, or empties it and hides the whole row.
+    function rebuilding(box) {
+        return box.hasAttribute("data-display-pending") || !!box.querySelector("[data-display-pending]");
+    }
+    // The new text is on screen once the piece of it the backend sent is there.
+    // Any other change, such as the end of a reply still being drawn, is not the
+    // write. A display regex script can change a word or two of what is drawn,
+    // so a shorter piece is enough, as long as it holds the first letter that
+    // differs and the letter before it. The old text never has those two
+    // together. When the write took the end off, the new text ends with the
+    // mark, and the old text, which went on past it, does not.
+    const MARK_PIECE = 16;
+    function showsMark(box, mark) {
+        if (!mark.text)
+            return true;
+        const key = keyOf(ownChildren(box)
+            .map((c) => textOutsideOthers(c))
+            .join(""));
+        if (mark.end)
+            return key.endsWith(mark.text);
+        if (key.indexOf(mark.text) >= 0)
+            return true;
+        const first = Math.max(0, mark.at - MARK_PIECE + 1);
+        const last = Math.min(mark.at - 1, mark.text.length - MARK_PIECE);
+        for (let i = first; i <= last; i++)
+            if (key.indexOf(mark.text.slice(i, i + MARK_PIECE)) >= 0)
+                return true;
+        return false;
+    }
+    function copyOf(box) {
         const copy = document.createElement("div");
         copy.setAttribute("data-arf-landing", "");
         copy.setAttribute("aria-hidden", "true");
@@ -16803,15 +16817,136 @@ export function setup(ctx, overrides) {
                 named.removeAttribute("id");
             copy.appendChild(twin);
         }
+        return copy;
+    }
+    // The copy goes where the box's own text starts, inside its padding, so the
+    // old words sit where they were drawn.
+    function placeCopy(copy, box) {
+        let top = "0px";
+        let left = "0px";
+        let right = "0px";
+        try {
+            const cs = getComputedStyle(box);
+            top = cs.paddingTop || top;
+            left = cs.paddingLeft || left;
+            right = cs.paddingRight || right;
+        }
+        catch (_) { }
+        copy.style.cssText =
+            "position:absolute;top:" + top + ";left:" + left + ";right:" + right + ";margin:0;pointer-events:none";
+    }
+    // The height the box's min-height has to be for the box to stay as tall.
+    function innerTall(box) {
+        let tall = box.offsetHeight;
+        try {
+            const cs = getComputedStyle(box);
+            if (cs.boxSizing !== "border-box") {
+                for (const side of ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"])
+                    tall -= parseFloat(cs[side]) || 0;
+            }
+        }
+        catch (_) { }
+        return Math.max(0, Math.round(tall));
+    }
+    function letGo(was) {
+        const held = was.held;
+        if (!held)
+            return;
+        was.held = null;
+        for (const row of held.rows) {
+            try {
+                row.removeAttribute("data-arf-holding");
+            }
+            catch (_) { }
+        }
+        try {
+            held.size && held.size.cancel();
+        }
+        catch (_) { }
+    }
+    function dropLanding(key) {
+        const was = landings.get(key);
+        if (!was)
+            return;
+        landings.delete(key);
+        try {
+            was.watch.disconnect();
+        }
+        catch (_) { }
+        clearTimeout(was.timer);
+        if (was.held) {
+            letGo(was);
+            try {
+                was.copy.remove();
+            }
+            catch (_) { }
+        }
+    }
+    function landing(messageId, mark, at, end) {
+        const key = String(messageId == null ? "" : messageId);
+        if (!key)
+            return;
+        dropLanding(key);
+        // With Reduce motion on, the old text is still held over Lumiverse's
+        // rebuild, since a message that blinks out and back is a flash. The new
+        // text then shows at once.
+        const box = textBoxOf(key);
+        if (!box)
+            return;
+        // A fade still running in this box ends first, so its copy is not copied.
+        for (const item of Array.from(fading))
+            if (item.copy.parentElement === box)
+                endFade(item);
+        if (!canFade(box))
+            return;
         const row = box.closest("[data-message-id]") || box.parentElement || box;
         const watch = new MutationObserver(() => land(key));
-        watch.observe(row, { childList: true, subtree: true, characterData: true });
+        watch.observe(row, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+            attributes: true,
+            attributeFilter: ["data-display-pending"],
+        });
         landings.set(key, {
-            html: box.innerHTML,
-            copy: copy,
+            html: ownHTML(box),
+            copy: copyOf(box),
+            mark: {
+                text: typeof mark === "string" ? mark : "",
+                at: typeof at === "number" && at >= 0 ? at : 0,
+                end: end === true,
+            },
+            tall: innerTall(box),
             watch: watch,
             timer: setTimeout(() => dropLanding(key), LANDING_WAIT_MS),
+            held: null,
         });
+    }
+    // The old text stays on screen while Lumiverse builds the new one. The row
+    // is kept shown at its height, with the copy in its box, so the message
+    // does not blink out and the chat does not jump while it is built.
+    function hold(key, was, box) {
+        const copy = was.copy;
+        if (copy.parentElement !== box) {
+            placeCopy(copy, box);
+            box.appendChild(copy);
+        }
+        if (was.held)
+            return;
+        const rows = [];
+        for (let el = box.parentElement; el; el = el.parentElement) {
+            if (el.getAttribute("data-message-id") === key) {
+                el.setAttribute("data-arf-holding", "");
+                rows.push(el);
+            }
+        }
+        let size = null;
+        try {
+            const tall = was.tall + "px";
+            size = box.animate([{ minHeight: tall }, { minHeight: tall }], { duration: LANDING_WAIT_MS, fill: "forwards" });
+        }
+        catch (_) { }
+        was.held = { rows: rows, size: size };
     }
     // Runs as soon as the message changes, before the browser draws it, so the
     // new text never shows at full strength first.
@@ -16822,14 +16957,42 @@ export function setup(ctx, overrides) {
         const box = textBoxOf(key);
         if (!box)
             return dropLanding(key);
-        if (box.innerHTML === was.html)
+        if (rebuilding(box))
+            return hold(key, was, box);
+        if (ownHTML(box) === was.html)
             return;
-        dropLanding(key);
-        if (noMotion() || !canFade(box))
+        if (!showsMark(box, was.mark)) {
+            // A change that is not the write. The copy is made again from it, so
+            // the fade starts from what was on screen last. A message held over a
+            // build that drew something else is let go, so the old text does not
+            // stay over it.
+            if (was.held) {
+                letGo(was);
+                try {
+                    was.copy.remove();
+                }
+                catch (_) { }
+            }
+            was.copy = copyOf(box);
+            was.html = ownHTML(box);
+            was.tall = innerTall(box);
             return;
-        const own = ownChildren(box);
+        }
         const copy = was.copy;
-        copy.style.cssText = "position:absolute;top:0;left:0;right:0;margin:0;pointer-events:none";
+        const wasHeld = !!was.held;
+        letGo(was);
+        dropLanding(key);
+        if (noMotion() || !canFade(box)) {
+            if (wasHeld) {
+                try {
+                    copy.remove();
+                }
+                catch (_) { }
+            }
+            return;
+        }
+        const own = ownChildren(box);
+        placeCopy(copy, box);
         box.appendChild(copy);
         const timing = { duration: FADE_MS, easing: "ease-in-out" };
         const runs = [copy.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, fill: "forwards" })];
@@ -16866,10 +17029,12 @@ export function setup(ctx, overrides) {
     // letters and digits are in both, in the same order, so those are what the
     // two are compared on.
     function textKey(raw) {
+        return keyOf(raw).slice(0, 240);
+    }
+    function keyOf(raw) {
         return String(raw == null ? "" : raw)
             .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "")
-            .slice(0, 240);
+            .replace(/[^a-z0-9]+/g, "");
     }
     // Anything another extension put inside the reply, such as a card under it,
     // is left out. It is not the reply's words.
@@ -19517,7 +19682,7 @@ export function setup(ctx, overrides) {
                         return;
                     }
                     if (msg.type === "landing") {
-                        landing(msg.messageId);
+                        landing(msg.messageId, msg.mark, msg.at, msg.end);
                         return;
                     }
                     if (msg.type === "close_drawer") {
