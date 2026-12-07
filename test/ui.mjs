@@ -3658,6 +3658,17 @@ console.log("\nsettings that follow the account");
       presets: window.__sent.filter((m) => m.type === "load_presets").length,
     }));
     ok("a tab back after a while asks the account for its settings and presets again", later.settings === 1 && later.presets === 1, JSON.stringify(later));
+    // A change made before that answer comes is held, not written: the
+    // answer replaces it.
+    await page.evaluate(() => {
+      window.__sent.length = 0;
+      const box = document.querySelector('#drawer [data-arf-field="contextMessages"]');
+      box.value = "6";
+      box.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await page.waitForTimeout(500);
+    const heldBack = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").map((m) => m.keep === true));
+    ok("a change made while the account's answer is on the way is not written", heldBack.length > 0 && heldBack.every((k) => k), JSON.stringify(heldBack));
   });
 
   // An ask sent before the backend was listening gets no answer. The backend

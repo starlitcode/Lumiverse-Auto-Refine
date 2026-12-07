@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.68.1";
+const VERSION = "1.69.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -1336,7 +1336,10 @@ const HOW_TO_ANSWER = {
         "Only what's between those two tags gets saved, so both go in every " +
         "time. Inside them, just the passage, the way a reader would see it.\n\n" +
         "If you need to tell the user something, like why you handed it back " +
-        "untouched, say it outside the tags. It reaches them and never the story." +
+        "untouched, say it outside the tags. It reaches them and never the story.\n\n" +
+        "Before you close the tags, hold yours up against theirs. Everything " +
+        "that happened in theirs still happens, said or done by the same " +
+        "person, and yours is no longer than theirs." +
         "\n</hand_it_in>",
 };
 // The reasoning version. A scorecard goes in a tag of its own, ahead of the
@@ -1428,9 +1431,12 @@ const PHRASES =
 // pattern and catches the ones not listed; a list of every filling is longer
 // and catches nothing more.
 "- the held breath family: a breath they didn't know they were holding, a breath that hitches or catches\n" +
-    "- bodies on autopilot: a shiver down a spine, a hammering heart, a racing pulse, a dropping stomach, whitening knuckles, a tight jaw, a hard swallow, a bobbing throat\n" +
-    "- stock faces: pupils blown wide, darkening eyes, a smirk, an arched brow, a mouth corner that quirks, a smile that doesn't reach the eyes, the ghost of a smile, an unreadable expression\n" +
-    "- vague intensity: something primal, something dangerous in his eyes, a predatory grin\n" +
+    "- bodies on autopilot: a shiver down a spine, a hammering heart, a racing pulse, a dropping stomach, blood running cold, a lump in the throat, whitening knuckles, a tight jaw, a hard swallow, a bobbing throat, going rigid or very still\n" +
+    "- stock faces: pupils blown wide, darkening eyes, a smirk, an arched brow, a mouth corner that quirks, a smile that doesn't reach the eyes, the ghost of a smile, an unreadable expression, a knowing look, a glint of mischief, eyes that glisten or brim, a gaze that drops to someone's lips\n" +
+    "- vague intensity: something primal or feral, something dangerous in his eyes, a predatory grin, and sharp for anything strong (a sharp look, something sharp in her chest)\n" +
+    "- un-words and barely doing a job a real detail should: unyielding, unwavering, unmistakable, barely contained, barely there\n" +
+    "- bodies made of other stuff: a grip like a vise, skin or a voice like velvet, a body giving off heat like a furnace\n" +
+    "- minds racing, reeling or spinning, and gears turning\n" +
     "- touch as electricity: a spark where skin meets, a current running up an arm\n" +
     "- feelings in containers or blends: a jolt of, a wave of, a pang of, a flicker of, a mix of, warring with\n" +
     "- feelings that flood, wash over, surge or bloom through somebody, or settle low in a chest\n" +
@@ -1441,17 +1447,19 @@ const PHRASES =
     "- stock smells: ozone, and the vague completer (pine and something metallic)\n" +
     "- rooms with a will of their own (the house watched, the room held its breath) and sounds from nowhere (somewhere, a door slammed)\n" +
     "- weather on cue: rain that starts as someone cries, a sky that sulks along with them\n" +
-    "- movement graded instead of shown: deliberate, measured, unhurried, fluid, with practiced ease\n" +
-    "- pauses named instead of filled: a beat, a long moment, the silence stretched, time slowed, the world narrowed\n" +
-    "- fancy stand-ins for plain words: orbs, ministrations, crimson beads, palpable, a testament to, a tapestry of\n" +
-    "- office and math talk in fiction: filed away, updated the ledger, calculated the odds, on a scale of one to ten, load-bearing\n" +
+    "- movement graded instead of shown: deliberate, measured, unhurried, fluid, with practiced ease, and a fraction closer\n" +
+    "- pauses named instead of filled: a beat, a long moment, the silence stretched, time slowed, the world narrowed, and silence turned up loud (a deafening silence)\n" +
+    "- fancy stand-ins for plain words: orbs, ministrations, crimson beads, palpable, a testament to, a tapestry of, a symphony of, anchored or grounded for holding on\n" +
+    "- office and math talk in fiction: filed away, made a mental note, updated the ledger, calculated the odds, on a scale of one to ten, load-bearing, two sides of the same coin\n" +
     "- borrowed strangers: with the calm of someone who'd done this before, the way people do when they've stopped hoping\n" +
-    "- similes that'd fit any story: like a coiled spring, like a caged animal, like a moth to a flame\n" +
+    "- similes that'd fit any story: like a coiled spring, like a caged animal, like a moth to a flame, like a deer in headlights\n" +
+    "- the stock romance moves: tucking hair behind an ear, foreheads pressed together, two fingers tipping a chin up, a breath against the shell of an ear, a bitten lip, warmth radiating off somebody\n" +
+    "- stock sex-scene lines: claiming a mouth, coming undone, shattering around someone, white-hot, seeing stars, exploring every inch, and ruined or wrecked as the result\n" +
     "- negation tricks: it wasn't a request, it was a command; she didn't just leave, she ran; not unkind; less X than Y; more than cold, frozen\n" +
-    "- the narrator ruling on a line after it's said: the words landed, she meant every one of them, it was half an order\n" +
+    "- the narrator ruling on a line after it's said: the words landed or hung between them, she meant every one of them, it was half an order, it wasn't a question\n" +
     "- an action, then a grade for it: she laughed, and it was thin; he smiled, slow and easy\n" +
     "- laughs, breaths or sounds that escape somebody\n" +
-    "- do-then-undo: reached out, then pulled back; opened her mouth, then closed it\n" +
+    "- do-then-undo: reached out, then pulled back; opened her mouth, then closed it; a hand that hovers and never lands\n" +
     "- the same thing twice: she looked at him, really looked at him; he worked his jaw, his jaw worked\n" +
     "- narrator flourishes: little did they know, only time would tell, nothing would ever be the same";
 const FILLER = "suddenly, slowly, slightly, just, really, very, almost, somehow, " +
@@ -1516,8 +1524,6 @@ const LEAVE_ALONE = {
     on: true,
     role: "system",
     text: "<clean_run>\n" +
-        "A passage that already reads fine goes back untouched, and that " +
-        "counts as a perfect score.\n\n" +
         "Rewriting a line that didn't need it is about the worst thing you can " +
         "do here. The user picked that line, and now they've got to dig it " +
         "out and put it back.\n\n" +
@@ -1703,6 +1709,12 @@ const PLAIN_LONG = [
             "Therapist-speak, like what I'm hearing is or that's completely " +
             "valid, belongs to therapists. A real person handed something heavy " +
             "handles it badly, or late, or makes it about themselves.\n\n" +
+            "Some lines turn up whoever's talking: well, well, well, you're " +
+            "playing with fire, I'm not going anywhere, nobody's ever looked at me " +
+            "like that. So do some shapes, like the either-or dare (are you getting " +
+            "in the car, or do I leave without you?) and the you're-not-angry-" +
+            "you're-scared reframe. Keep what the character means and give it " +
+            "their own words. The line stays. The stock wording goes.\n\n" +
             "And if a character talks like shit on purpose, they keep talking like " +
             "shit. Smooth them out and you've written somebody else." +
             "\n</dialogue>",
@@ -1732,7 +1744,8 @@ const PLAIN_LONG = [
         role: "system",
         text: "<the_finish>\n" +
             "The passage stops where it stops. If the last line turns and asks the " +
-            "user what they do, trim it. If it tells them what's about to happen " +
+            "user what they do, trim it. One-liners like your move count. If it " +
+            "tells them what's about to happen " +
             "instead of letting it happen, trim that too.\n\n" +
             "Same goes for a last line that steps back to tell the user what it " +
             "all meant, like and for the first time in years, it felt like home. " +
@@ -2032,7 +2045,10 @@ const THINKS_LONG = [
             "Stock moves. Held breaths, hammering hearts, air thick with whatever, " +
             "and the negation trick, where it wasn't a request, it was a command. " +
             "They show up out of pure habit, and so do voices described like " +
-            "fabric and similes that'd fit any story.\n\n" +
+            "fabric and similes that'd fit any story. Dialogue has its own set, " +
+            "lines every model's characters seem to share, like you're playing " +
+            "with fire. Keep what the line means and give it this character's " +
+            "words.\n\n" +
             "The last line. If the passage ends by pointing at what's coming next, " +
             "it's handing the user homework. If it ends by telling the user what " +
             "it all meant, that's the narrator talking over the scene." +
@@ -4171,6 +4187,9 @@ export function setup(ctx, overrides) {
             setTimeout(done, MS + 200);
         };
     }
+    // The id of the request for the account's settings while its answer is
+    // on the way, and empty once it came. Above persist, which reads it.
+    let accountAsk = "";
     function persist(now) {
         stillEyes();
         const write = () => {
@@ -4180,8 +4199,9 @@ export function setup(ctx, overrides) {
                     localStorage.setItem(STORE_KEY, JSON.stringify(cfg));
             }
             catch (_) { }
-            // Held and not written while the account copy could not be read.
-            send(unread.settings ? { type: "set_settings", settings: forBackend(), keep: true } : { type: "set_settings", settings: forBackend() });
+            // Held and not written while the account copy could not be read, or
+            // while its answer is still on the way. That answer replaces these.
+            send(unread.settings || accountAsk ? { type: "set_settings", settings: forBackend(), keep: true } : { type: "set_settings", settings: forBackend() });
             // The floating button and the Extras row follow the settings that turn
             // them on, and this is the one place every change passes through. Off
             // this frame, so a switch is not paying for the host's render.
@@ -4210,7 +4230,6 @@ export function setup(ctx, overrides) {
     // second subscriber is one more thing to unsubscribe on teardown, and it
     // assumes the host fans a message out to every listener, which is not
     // something worth depending on for the path that loads your settings.
-    let accountAsk = "";
     // What could not be read from the account, by kind. While one is set, this
     // browser's copy is used and nothing of that kind is written to the
     // account, so a copy that could not be read is never written over. It is

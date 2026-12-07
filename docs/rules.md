@@ -271,6 +271,10 @@ There are three reasons:
 
 The rules can stay near the top. The steps only say how to use them. This is for a model that thinks. A model that does not reason writes its answer in one go, so give it rules, not steps. See [Step 6](#step-6-match-your-model).
 
+**Trim a roleplay preset before you use it here.** A preset for your roleplay model has rules about what a reply should do, such as who acts, how fast a scene moves and how it ends. A refine keeps what happens, so those rules ask it to break its own job. Keep the rules about wording and leave out the rules about the story. Leave out rules about exact numbers too. The built-in **Out of Bounds** block tells the model to keep every number as it is.
+
+**Let a stock line of dialogue keep its meaning.** A rule that cuts a line of dialogue cuts something a character said, which changes what happens. Ask the model to keep what the line means and change only the words. The built-in **Dialogue** block does this.
+
 **Show one small before and after.** One example shows the model how big a fix should be. Keep it short and made up, with characters from no story of yours, so the model does not copy it into your reply.
 
 ## Rules to keep in every prompt
