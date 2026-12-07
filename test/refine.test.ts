@@ -6954,6 +6954,16 @@ describe("refining what you selected", () => {
     expect(out.split("<b>").length).toBe(out.split("</b>").length);
   });
 
+  // Lumiverse reads a tag name as a letter, then letters, digits, "_", ":"
+  // or "-", so a tag such as <ward_log> is drawn and not shown.
+  test("a selection across a tag with _ in its name is found, and takes the pair", async () => {
+    const body = "She was <ward_log>very tired</ward_log> by the end of the walk.";
+    const h = await armed(["<REFINED>[[AR1]]worn out[[AR2]] when the walk ended</REFINED>"], {}, reply(body));
+    await ask(h, "tired by the end of the walk");
+    await wait(60);
+    expect(h.body("m2")).toBe("She was <ward_log>worn out</ward_log> when the walk ended.");
+  });
+
   test("a selection starting inside a link's text takes the whole link", async () => {
     const body = "Go to [the side door](x) now and wait there.";
     const h = await armed(["<REFINED>Go round the back</REFINED>"], { protectOn: false }, reply(body));
@@ -9257,6 +9267,13 @@ describe("another extension's block in a reply", () => {
 
   test("an empty element is hidden as one piece, so its two tags stay together", async () => {
     const h = await armed(["ok"], {}, withBlock('She stepped through and, suddenly, the cold just hit her.\n<span class="tide-anchor" data-tide="k4"></span>'));
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(tokensIn(h).length).toBe(1);
+  });
+
+  test("so is one with _ in its name", async () => {
+    const h = await armed(["ok"], {}, withBlock('She stepped through and, suddenly, the cold just hit her.\n<tide_pin data-tide="k4"></tide_pin>'));
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
     expect(tokensIn(h).length).toBe(1);

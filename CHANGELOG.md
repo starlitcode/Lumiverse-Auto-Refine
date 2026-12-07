@@ -6,6 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.67.2
+
+_2026-12-07_
+
+### Fixed
+
+- **A tag with "_" in its name is read as a tag.** Lumiverse reads a name such as `<camp_log>` as a tag and does not show it. Auto Refine read it as text. It now reads a tag name as Lumiverse does: a letter, then letters, digits, "_", ":" or "-".
+  - **What changed** no longer shows such a tag as text. The words inside it still show.
+  - Refining a selection that crossed such a tag said that what you selected was not in the reply any more. It is now found, and the tag and its closing tag stay together.
+
+---
+
 ## 1.67.1
 
 _2026-12-07_

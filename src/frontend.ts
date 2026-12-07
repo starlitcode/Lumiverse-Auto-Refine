@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.67.1";
+const VERSION = "1.67.2";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -9815,13 +9815,14 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   // The text as it reads in the chat, with markup tags such as <font> taken
   // out and the words inside them kept. Only a tag shaped like one is taken,
-  // so a "<" in a sentence stays. Color markup that another extension draws
+  // so a "<" in a sentence stays. A tag name is read as Lumiverse reads one: a
+  // letter, then letters, digits, "_", ":" or "-". Color markup that another extension draws
   // as color is taken out the same way: [color=#hex] and [/color], and an
   // escaped font or span tag that sets a color. Read it in full still shows
   // the text as written.
   function forReading(t: string): string {
     return String(t == null ? "" : t)
-      .replace(/<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/gi, "")
+      .replace(/<\/?[a-z][\w:-]*(?:\s[^<>]*)?\/?>/gi, "")
       .replace(/\[color\s*=\s*["']?#[0-9a-f]{3}(?:[0-9a-f]{3})?["']?\]|\[\/color\]/gi, "")
       .replace(/&lt;(?:font\b(?:(?!&gt;)[^<>\n])*?\bcolor(?:(?!&gt;)[^<>\n])*|span\b(?:(?!&gt;)[^<>\n])*?\bstyle\s*=(?:(?!&gt;)[^<>\n])*?\bcolor\s*:(?:(?!&gt;)[^<>\n])*)&gt;|&lt;\/(?:font|span)\s*&gt;/gi, "");
   }

@@ -3935,8 +3935,8 @@ console.log("\naccepting or turning one down");
       await settle(page);
       await page.evaluate(() => window.__fromBackend({
         type: "confirm_refine", chatId: "c1", messageId: "m8",
-        before: "He counted: 3 < 5. <b>Then he left.</b>",
-        after: "He counted: 3 < 5. <i>Then he left.</i>",
+        before: "He counted: 3 < 5. <b>Then he left.</b>\n<ward_log>gate shut</ward_log>",
+        after: "He counted: 3 < 5. <i>Then he left.</i>\n<ward_log>gate shut</ward_log>",
       }));
       await settle(page);
       const tags = await page.evaluate(() => {
@@ -3945,6 +3945,9 @@ console.log("\naccepting or turning one down");
       });
       ok(label + ": a change to the markup alone is said, not shown as no change", /Only the markup around them changed/.test(tags), tags.slice(0, 200));
       ok(label + ": and a < in a sentence stays", /3 < 5/.test(tags) && !/<b>|<i>/.test(tags), tags.slice(0, 200));
+      // A tag name with "_" in it is a tag, as Lumiverse reads it: the tags
+      // go and the words inside stay.
+      ok(label + ": a tag with _ in its name is taken out, and its words stay", /gate shut/.test(tags) && !/ward_log/.test(tags), tags.slice(0, 300));
 
       // Color markup another extension draws as color reads as the chat shows
       // it: the words, with no [color] or escaped font tag around them.
