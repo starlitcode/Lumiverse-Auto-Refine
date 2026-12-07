@@ -6,6 +6,21 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.68.1
+
+_2026-12-07_
+
+### Fixed
+
+- **Take out what I selected tidies the punctuation.** Taking out the last words after a comma left the comma in front of the period, such as "slow and careful,." It now tidies the gap the same way as a word swap:
+  - A comma left in front of a period goes, so the sentence ends "slow and careful."
+  - Two commas left side by side become one.
+  - Words taken out at the start of a sentence take the comma after them, and the next word gets a capital.
+
+  See [Ways to reach it](docs/setup.md#ways-to-reach-it).
+
+---
+
 ## 1.68.0
 
 _2026-12-07_
