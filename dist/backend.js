@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.67.1';
+const VERSION = '1.67.2';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -1147,7 +1147,7 @@ const OTHERS_TAG = /<[a-zA-Z][a-zA-Z0-9]*-[a-zA-Z0-9]/;
 // An element with nothing inside it, such as <span id="a4"></span>: an anchor
 // another extension keeps its place by. Hidden as one piece, so its two tags
 // stay together and on their own line.
-const EMPTY_ELEMENT = /<([a-zA-Z][a-zA-Z0-9-]*)\b[^<>]{0,2000}>[ \t]*<\/\1\s*>/g;
+const EMPTY_ELEMENT = /<([a-zA-Z][\w:-]*)\b[^<>]{0,2000}>[ \t]*<\/\1\s*>/g;
 // Extra patterns the reader wrote, and patterns that keep a region visible even
 // when one of the above matched it.
 //
@@ -2156,6 +2156,10 @@ function overusedIn(replies, opts) {
     kept.sort((a, b) => b.replies - a.replies || b.count - a.count || a.phrase.localeCompare(b.phrase));
     return kept.map((one) => ({ phrase: one.phrase, forms: one.forms, count: one.count, replies: one.replies }));
 }
+// An HTML tag at the start of the text, with its name in the first group. A
+// name is read as Lumiverse reads one: a letter, then letters, digits, "_",
+// ":" or "-".
+const TAG_AT = /^<\/?([a-zA-Z][\w:-]*)(?:\s[^<>]*)?\/?>/;
 // ---- finding a selection in the text it was rendered from ----
 // A selection is made in rendered markdown and has to be written back into the
 // raw source. The two are different strings: emphasis markers style the text
@@ -2222,7 +2226,7 @@ function renderMap(raw, colors = false) {
         // An HTML tag is drawn, not shown. A tag that starts a new line on screen
         // stands for the line break a selection reads across it.
         if (c === '<') {
-            const tag = /^<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^<>]*)?\/?>/.exec(raw.slice(i, i + 500));
+            const tag = TAG_AT.exec(raw.slice(i, i + 500));
             if (tag) {
                 if (BLOCK_TAGS.test(tag[1]))
                     put('\n', i, i + tag[0].length);
@@ -2375,13 +2379,21 @@ function balanced(raw, start, end, whole = false) {
     // Runs of one or two emphasis markers, and runs of two tildes, in source
     // order, paired off in order, which is how a reader reads them and how the
     // host renders them. A marker after a backslash is shown as itself and is
-    // not part of a pair.
+    // not part of a pair. Nothing inside an HTML tag is a marker, such as the
+    // "_" in <ward_log> or in an attribute.
     const runs = [];
     for (let i = 0; i < raw.length; i++) {
         const c = raw[i];
         if (c === '\\') {
             i += 1;
             continue;
+        }
+        if (c === '<') {
+            const tag = TAG_AT.exec(raw.slice(i, i + 500));
+            if (tag) {
+                i += tag[0].length - 1;
+                continue;
+            }
         }
         if (c === '~' && raw[i + 1] === '~') {
             runs.push({ at: i, len: 2, mark: c });
@@ -2405,7 +2417,7 @@ function balanced(raw, start, end, whole = false) {
     }
     // An HTML tag and the closing tag that matches it by name.
     const stack = [];
-    const tagRe = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)(?:\s[^<>]*)?(\/?)>/g;
+    const tagRe = /<(\/?)([a-zA-Z][\w:-]*)(?:\s[^<>]*)?(\/?)>/g;
     let t;
     while ((t = tagRe.exec(raw))) {
         const name = t[2].toLowerCase();
