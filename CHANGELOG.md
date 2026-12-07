@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.67.1
+
+_2026-12-07_
+
+### Fixed
+
+- **Dismiss them all fades the card out.** In **Refines you can put back**, pressing **Dismiss them all** took the card off at once. It now fades out and its space closes, the same as when one refine is dismissed. **Reduce motion** still takes it off at once.
+
+---
+
 ## 1.67.0
 
 _2026-12-06_

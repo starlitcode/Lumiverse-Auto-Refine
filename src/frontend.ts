@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.67.0";
+const VERSION = "1.67.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -9571,7 +9571,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (list.length > 1) {
       const all = el("div", "arf-row");
       const clear = button("Dismiss them all", false);
+      clear.setAttribute("data-arf-undo-all", "dismiss");
       clear.addEventListener("click", () => {
+        // The whole card leaves, as it does when its only refine is
+        // dismissed.
+        leaveThen(onTab("[data-arf-last]"));
         for (const one of list) undoable.delete(undoKey(one.chatId, one.messageId));
         forgetUndo(list);
         if (!undoHere().length) setBadge(null);
