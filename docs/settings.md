@@ -77,6 +77,7 @@ Below them:
   - Each refine also has **Expand**. It opens the before, the after and what changed in a large window. Press **Close**, press Escape, or tap outside it to close it.
   - Every before and after shows the words as they read in the chat. Markup tags, such as a color tag, are left out of it. **Read it in full** shows the text exactly as written.
   - The thinking at the start of a reply is left out of every before and after, and out of the short preview of an older refine, since it was not sent to the model and did not change. A line above the marked text says so. **Read it in full** shows it.
+  - Tracker lines that read the same before and after are left out of every before and after too. With **Hide markup from the model** on, as it is by default, they are not sent to the model, so a refine does not change them. A line above the marked text says so. A tracker line that did change still shows, marked. The lines that count as a tracker are listed in [Protecting what is not prose](prompt.md#protecting-what-is-not-prose).
   - The list comes back after a reload, or when you leave the app and come back. Your server holds it in memory.
   - An update or a restart of Lumiverse clears it, unless **Keep them through an update** is on, on the Guardrails tab.
   - The refined replies stay in your chat either way.
