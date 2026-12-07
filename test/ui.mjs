@@ -3966,6 +3966,40 @@ console.log("\naccepting or turning one down");
       });
       ok(label + ": color markup another extension draws is not shown in what changed",
         /Pell said/.test(colored) && !/\[color|\[\/color|&lt;|font color/.test(colored), colored.slice(0, 200));
+
+      // Tracker lines the refine did not change are left out, with a line
+      // that says so. One that did change stays, marked.
+      const tracked = async (id, after) => {
+        await page.evaluate(() => {
+          const no = document.querySelector('#drawer [data-arf-pending="decline"]');
+          if (no) no.click();
+        });
+        await settle(page);
+        await page.evaluate(([id, after]) => window.__fromBackend({
+          type: "confirm_refine", chatId: "c1", messageId: id,
+          before: "Ivo locked the shed and walked back slowly.\n\n<camp_log>\nsupplies: 12 | low | Ivo counted the crates twice.\nwatch: 3 | steady\n</camp_log>",
+          after: after,
+        }), [id, after]);
+        await settle(page);
+        return page.evaluate(() => {
+          const box = [...document.querySelectorAll("#drawer .arf-card")].find((c) => /Waiting for you/.test(c.textContent));
+          const well = box && box.querySelector("[data-arf-diff]");
+          return {
+            text: well ? well.textContent : "",
+            said: !!(well && well.querySelector("[data-arf-trackers-out]")),
+            cut: well ? [...well.querySelectorAll(".arf-cut")].map((x) => x.textContent).join("|") : "",
+            add: well ? [...well.querySelectorAll(".arf-add")].map((x) => x.textContent).join("|") : "",
+          };
+        });
+      };
+      const same = await tracked("m10", "Ivo locked the shed and walked back.\n\n<camp_log>\nsupplies: 12 | low | Ivo counted the crates twice.\nwatch: 3 | steady\n</camp_log>");
+      ok(label + ": tracker lines that did not change are left out of what changed",
+        !/supplies|watch|camp_log/.test(same.text) && /walked back/.test(same.text) && /slowly/.test(same.cut), JSON.stringify(same));
+      ok(label + ": and a line says so", same.said, JSON.stringify(same));
+      const moved = await tracked("m11", "Ivo locked the shed and walked back.\n\n<camp_log>\nsupplies: 12 | low | Ivo counted the crates twice.\nwatch: 4 | steady\n</camp_log>");
+      ok(label + ": a tracker line that changed stays, marked, and the rest are left out",
+        /3/.test(moved.cut) && /4/.test(moved.add) && !/supplies/.test(moved.text) && moved.said, JSON.stringify(moved));
+      ok(label + ": a reply with no tracker has no such line", !colored.includes("Tracker lines"), colored.slice(0, 200));
     });
   }
 

@@ -6,9 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.67.2
+## 1.68.0
 
 _2026-12-07_
+
+### Added
+
+- **Tracker lines that did not change are left out of What changed.** With **Hide markup from the model** on, as it is by default, a tracker line is not sent to the refine model, so a refine does not change it. Every before and after now leaves out the tracker lines that read the same before and after, and a line above the marked text says so. A tracker line that did change still shows, marked. The chat and **Read it in full** still show the whole reply. See [Refines you can put back](docs/settings.md#above-the-tabs).
 
 ### Fixed
 

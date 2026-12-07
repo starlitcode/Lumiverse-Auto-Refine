@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.67.2";
+const VERSION = "1.68.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -420,6 +420,45 @@ function selectBox(sel: HTMLSelectElement, sizing = ""): HTMLElement {
   box.appendChild(sel);
   return box;
 }
+// ---- tracker shapes ----
+// The same block, word for word, is in src/backend.ts and src/frontend.ts. The
+// backend hides these lines from the refine model. The panel leaves the ones
+// that did not change out of What changed. A test checks the two blocks match.
+//
+// The words a tracker labels a line with when the value is words, such as
+// "Mood:" or "Location:". A line that opens with one of these and a colon is a
+// tracker line, not a line of dialogue: nobody in a scene is named Mood. A
+// label whose value has a number, such as "HP: 20", is matched by the status
+// line pattern instead. The same list in Auto Retry, Auto Refine and Auto
+// Foley.
+const TRACKER_LABELS =
+  'location|place|time|date|day|weather|season|mood|emotions?|feelings?|outfit|clothing|wearing|inventory|status|trust|relationship|arousal|position|thoughts?|goals?|objective|quest|condition|injur(?:y|ies)|scene|notes?|present|appearance|tracker';
+
+// Tracker lines, the same shapes Auto Foley leaves out when it reads a reply
+// aloud. Each is printed to a fixed shape, so a rewrite has nothing to do
+// with it.
+const TRACKER_SHAPES: RegExp[] = [
+  // A tag named for a tracker, with what is in it, such as <mood>wary</mood>.
+  /<(mood|status|stats|tracker|info|hud|location|time|weather|thoughts?)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+  // A tracker label and a colon, such as "Mood: Tense" or "**Location:** the mill".
+  new RegExp("^[ \\t]*(?:[-*\u2022][ \\t]*)?[*_`]{0,2}\\p{Extended_Pictographic}?[ \\t]*[*_]{0,2}(?:[\\p{L}'\u2019]{1,20} )?(?:[\\p{L}'\u2019]{1,20} )?(?:" + TRACKER_LABELS + ")[*_]{0,2}[ \\t]*:.*$", "gimu"),
+  // A short label and a colon, then a value with a number in it, such as "HP: 20/40".
+  /^[ \t]*[-*\u2022`]?[ \t]*[\p{L}][\p{L} ]{0,24}:[ \t]*[^"\u201c\u201d\u00ab\u00bb\n]*\d[^"\u201c\u201d\u00ab\u00bb\n]*$/gmu,
+  // A line that starts with an emoji, such as a location or mood marker.
+  /^[ \t]*\p{Extended_Pictographic}.*$/gmu,
+  // Short fields split by a pipe, such as "Day 3 | Evening".
+  /^[ \t]*[^|\n.!?"\u201c\u201d]{1,30}\|[^\n.!?"\u201c\u201d]{0,160}$/gm,
+  // A line with box-drawing characters, such as ║ HP: 20/40 ║.
+  /^.*[\u2500-\u257f].*[\u2500-\u257f].*$/gm,
+  // A bar drawn with block characters, such as ▓▓▓░░.
+  /^.*[\u2588\u2593\u2592\u2591\u25a0\u25a1]{3,}.*$/gm,
+  // A line that is only data in braces or square brackets.
+  /^[ \t]*[{\[].*[}\]][ \t]*$/gm,
+  // A change to a stat on a line of its own, such as (Affection +2).
+  /^[ \t]*[(\[][^()[\]\n]{1,40}[+\-\u2212]\d+[^()[\]\n]{0,20}[)\]][ \t]*$/gm,
+];
+// ---- end of tracker shapes ----
+
 const CHATS_OFF_KEY = "lv-auto-refine:chats-off:v1";
 // Where the floating button was left. Kept in the browser rather than in the
 // settings: a position belongs to the screen you are using, not to your
@@ -9827,6 +9866,85 @@ export function setup(ctx: Ctx, overrides?: any) {
       .replace(/&lt;(?:font\b(?:(?!&gt;)[^<>\n])*?\bcolor(?:(?!&gt;)[^<>\n])*|span\b(?:(?!&gt;)[^<>\n])*?\bstyle\s*=(?:(?!&gt;)[^<>\n])*?\bcolor\s*:(?:(?!&gt;)[^<>\n])*)&gt;|&lt;\/(?:font|span)\s*&gt;/gi, "");
   }
 
+  // Tracker lines, by TRACKER_SHAPES, each as where its line starts and where
+  // the line ends with its line break, and the line's text to match by.
+  function trackerLines(text: string): Array<{ from: number; to: number; key: string }> {
+    const found: Array<[number, number]> = [];
+    for (const shape of TRACKER_SHAPES) {
+      const re = new RegExp(shape.source, shape.flags.indexOf("g") >= 0 ? shape.flags : shape.flags + "g");
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(text))) {
+        if (!m[0]) {
+          re.lastIndex++;
+          continue;
+        }
+        // Out to the whole line, so the line leaves with its line break and
+        // no gap is left where it was.
+        let from = m.index;
+        while (from > 0 && (text[from - 1] === " " || text[from - 1] === "\t")) from--;
+        if (from > 0 && text[from - 1] !== "\n") continue;
+        let to = m.index + m[0].length;
+        while (to < text.length && (text[to] === " " || text[to] === "\t" || text[to] === "\r")) to++;
+        if (to < text.length && text[to] !== "\n") continue;
+        if (to < text.length) to++;
+        found.push([from, to]);
+      }
+    }
+    found.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+    const out: Array<{ from: number; to: number; key: string }> = [];
+    for (const [from, to] of found) {
+      const last = out[out.length - 1];
+      if (last && from < last.to) {
+        if (to > last.to) {
+          last.to = to;
+          last.key = text.slice(last.from, to).trim();
+        }
+        continue;
+      }
+      out.push({ from: from, to: to, key: text.slice(from, to).trim() });
+    }
+    return out;
+  }
+
+  // Tracker lines that read the same before and after are taken out of both.
+  // The refine model never sees them, so they never change, and What changed
+  // is there to show what did. A tracker line that did change stays on both
+  // sides, marked.
+  function withoutTrackers(before: string, after: string): { before: string; after: string; left: boolean } {
+    const a = trackerLines(before);
+    const b = trackerLines(after);
+    const inA = new Map<string, number>();
+    const inB = new Map<string, number>();
+    for (const x of a) inA.set(x.key, (inA.get(x.key) || 0) + 1);
+    for (const x of b) inB.set(x.key, (inB.get(x.key) || 0) + 1);
+    const take = (text: string, lines: Array<{ from: number; to: number; key: string }>, other: Map<string, number>) => {
+      const room = new Map(other);
+      let out = "";
+      let at = 0;
+      let gone = 0;
+      for (const x of lines) {
+        const n = room.get(x.key) || 0;
+        if (!n) continue;
+        room.set(x.key, n - 1);
+        out += text.slice(at, x.from);
+        at = x.to;
+        gone++;
+      }
+      return { text: out + text.slice(at), gone: gone };
+    };
+    const ta = take(before, a, inB);
+    const tb = take(after, b, inA);
+    if (!ta.gone) return { before: before, after: after, left: false };
+    return { before: ta.text, after: tb.text, left: true };
+  }
+
+  // Blank lines left where lines were taken out, such as the gap above a
+  // tracker and the tags around it, closed to one blank line, and none at the
+  // end. Done to both sides alike, so it marks nothing as changed.
+  function closeGaps(t: string): string {
+    return t.replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, "\n\n").replace(/\s+$/, "");
+  }
+
   // The thinking at the front, which the refine held back and put back as it
   // was, is left off both sides. Only when both start with it, so a card from
   // a refine that did change it still shows the change.
@@ -9834,8 +9952,14 @@ export function setup(ctx: Ctx, overrides?: any) {
     wrap.innerHTML = "";
     const off = !!held.trim() && rawBefore.indexOf(held) === 0 && rawAfter.indexOf(held) === 0;
     if (off) wrap.appendChild(el("div", "arf-note", "The thinking is left out here. It was not sent to the model and did not change."));
-    const before = forReading(off ? rawBefore.slice(held.length) : rawBefore);
-    const after = forReading(off ? rawAfter.slice(held.length) : rawAfter);
+    const kept = withoutTrackers(off ? rawBefore.slice(held.length) : rawBefore, off ? rawAfter.slice(held.length) : rawAfter);
+    if (kept.left) {
+      const said = el("div", "arf-note", "Tracker lines that did not change are left out here.");
+      said.setAttribute("data-arf-trackers-out", "1");
+      wrap.appendChild(said);
+    }
+    const before = kept.left ? closeGaps(forReading(kept.before)) : forReading(kept.before);
+    const after = kept.left ? closeGaps(forReading(kept.after)) : forReading(kept.after);
     const side = !!cfg.sideBySide;
     wrap.setAttribute("data-arf-diff-mode", side ? "side" : "inline");
     const a = words(before);

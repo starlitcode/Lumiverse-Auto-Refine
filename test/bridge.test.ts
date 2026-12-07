@@ -47,3 +47,21 @@ describe("the message bridge has no dead ends", () => {
     expect(indirect).toEqual([]);
   });
 });
+
+// The backend hides tracker lines from the refine model, and the panel leaves
+// the ones that did not change out of What changed. Both read the same block,
+// so a line one calls a tracker is one the other does too.
+describe("the tracker shapes are the same in the backend and the panel", () => {
+  const block = (src: string) => {
+    const at = src.indexOf("// ---- tracker shapes ----");
+    const end = src.indexOf("// ---- end of tracker shapes ----");
+    return at >= 0 && end > at ? src.slice(at, end) : "";
+  };
+  test("the block is in both", () => {
+    expect(block(BACK)).toContain("const TRACKER_SHAPES");
+    expect(block(FRONT)).toContain("const TRACKER_SHAPES");
+  });
+  test("word for word", () => {
+    expect(block(FRONT)).toBe(block(BACK));
+  });
+});
