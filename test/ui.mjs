@@ -17948,6 +17948,13 @@ console.log("\nanything taken off the panel leaves smoothly");
       press: '#drawer [data-arf-undo-row="c1:m2"] [data-arf-undo="dismiss"]',
     },
     {
+      name: "refines dismissed all at once",
+      saved: { enabled: true, popup: false },
+      set: async (page) => { await reply(page, "m1"); await settle(page); await reply(page, "m2"); },
+      sel: "#drawer [data-arf-last]",
+      press: '#drawer [data-arf-undo-all="dismiss"]',
+    },
+    {
       name: "a refine put back",
       saved: { enabled: true, popup: false },
       set: async (page) => { await reply(page, "m1"); },
