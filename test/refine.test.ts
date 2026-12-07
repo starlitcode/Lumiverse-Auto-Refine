@@ -2413,6 +2413,55 @@ describe("refines you can put back, after a reload or an update", () => {
     expect(listed(h).map((k: any) => k.messageId)).toEqual(["m7", "m2"]);
   });
 
+  test("a browser copy with it off does not skip the saved list for the account copy with it on", async () => {
+    const earlier = { text: "The kettle rattled on the stove.", at: 1, user: "u1", chatId: "c7", messageId: "m7", after: "The kettle rattled." };
+    const h = host(chat(), ["She stepped through and the cold hit her."], { perUser: { "u1:putback.json": [earlier] } } as any);
+    await h.front({ type: "set_settings", settings: { ...RULES, keepPutBack: false }, keep: true });
+    await h.front({ type: "list_undoable", requestId: "a" });
+    await wait(20);
+    await h.front({ type: "set_settings", settings: { ...RULES, keepPutBack: true }, keep: true });
+    await h.front({ type: "list_undoable", requestId: "b" });
+    await wait(20);
+    expect(listed(h).map((k: any) => k.messageId)).toEqual(["m7"]);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(100);
+    expect(h.perUser["u1:putback.json"].map((k: any) => k.messageId)).toEqual(["m7", "m2"]);
+  });
+
+  test("after a restart, a reply changed since the refine is not put back over", async () => {
+    const h = await armed(["She stepped through and the cold hit her."], { keepPutBack: true });
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(80);
+    const msgs = chat();
+    msgs[2].content = "Rewritten by hand after the update, every word of it.";
+    const again = host(msgs, [], { perUser: h.perUser } as any);
+    await again.front({ type: "set_settings", settings: { ...RULES, keepPutBack: true }, keep: true });
+    await again.front({ type: "list_undoable", requestId: "l4" });
+    await wait(30);
+    await again.front({ type: "undo_refine", requestId: "u", chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(again.body("m2")).toBe("Rewritten by hand after the update, every word of it.");
+    const res = again.sent.filter((m: any) => m.type === "undo_result").pop();
+    expect(res.ok).toBe(false);
+  });
+
+  test("another account's list does not push this account's out", async () => {
+    const h = await armed(["She stepped through and the cold hit her."], { keepPutBack: true });
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(80);
+    h.perUser["u2:putback.json"] = Array.from({ length: 30 }, (_, i) => ({ text: "Other text " + i, at: 10 + i, user: "u2", chatId: "x" + i, messageId: "y" + i, after: "after " + i }));
+    await h.front({ type: "set_settings", settings: { ...RULES, keepPutBack: true }, keep: true }, "u2");
+    await h.front({ type: "list_undoable", requestId: "o" }, "u2");
+    await wait(30);
+    expect(listed(h).length).toBe(30);
+    await h.front({ type: "forget_undo", items: [] }, "u1");
+    await wait(50);
+    await h.front({ type: "list_undoable", requestId: "p" }, "u1");
+    await wait(30);
+    expect(listed(h).map((k: any) => k.messageId)).toEqual(["m2"]);
+    expect(h.perUser["u1:putback.json"].length).toBe(1);
+  });
+
   test("turning it off empties what was kept", async () => {
     const h = await armed(["She stepped through and the cold hit her."], { keepPutBack: true });
     await h.ended({ chatId: "c1", messageId: "m2" });

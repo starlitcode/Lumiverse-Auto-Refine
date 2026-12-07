@@ -424,7 +424,7 @@ It is kept in your server's memory, so it comes back after a reload. An update o
 
 **Keep them through an update** is under it, and off by default. On, the list is also saved on your server, for your account only, so it lasts through an update or a restart. Turning it off empties the saved copy. The list in memory stays until the next update or restart.
 
-Your server keeps the last 30 refines at most. It is there to undo a refine you did not like. It keeps no record of your chat.
+Your server keeps the last 30 refines for each account at most. It is there to undo a refine you did not like. It keeps no record of your chat.
 
 ### One change at a time
 

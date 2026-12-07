@@ -6,12 +6,24 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.68.1
+## 1.69.0
 
 _2026-12-07_
 
+### Changed
+
+- **The built-in judge prompts name more stock writing.** **A judge** now also names stock romance and sex-scene moves, minds that race or reel, bodies described as a vise or velvet, and "barely" or "un-" words that stand in for a real detail. The Prompt tab says that the built-in prompts changed.
+- **Stock lines of dialogue are reworded, not cut.** **A judge** and **A judge that thinks** now name lines that characters in many stories say, such as "you're playing with fire". The model keeps what the line means and rewords it for the character who says it. Cutting the line would change what a character said. See [The prompts built in](docs/prompt.md#the-prompts-built-in).
+- **The judges check their work before they answer.** **A judge** and **A line judge** now end by asking the model to check that everything in the passage still happens, said or done by the same person, and that the rewrite is no longer. A model follows the end of a prompt most closely. A paragraph that said the same thing as the **Scorecard** block was taken out of **Clean Run**.
+- **The ending one-liners are trimmed.** **The Finish** names lines such as "your move" as an ending that asks the user what they do.
+- **Making your own prompt has two new tips:** trim a roleplay preset to its rules about wording before you use it here, and let a stock line of dialogue keep its meaning. See [More ways to make it work better](docs/rules.md#more-ways-to-make-it-work-better).
+
 ### Fixed
 
+- **Refines you can put back are no longer lost after an update.** With **Keep them through an update** on, a browser that still held the switch off from an older visit could make the list skip the saved copy, and the next refine then saved over it. The saved copy is now read as soon as the account's settings say the switch is on.
+- **Put it back after an update leaves a changed reply alone.** After Lumiverse restarted, **Put it back** could write the old text over a reply that was edited or swiped since the refine. It now checks the reply against what the refine left, as it does before a restart, and says the message has changed.
+- **Each account keeps its own 30 refines to put back.** On a server with more than one account, one account's refines could push another account's off the list, and off its saved copy. The limit of 30 is now counted for each account.
+- **A change made just as the panel catches up with the account is not written over it.** A tab opened again after a while asks the account for its settings. A change made before that answer came was written to the account straight away, from this browser's older copy. It is now held until the answer comes, and the account's copy is used.
 - **Take out what I selected tidies the punctuation.** Taking out the last words after a comma left the comma in front of the period, such as "slow and careful,." It now tidies the gap the same way as a word swap:
   - A comma left in front of a period goes, so the sentence ends "slow and careful."
   - Two commas left side by side become one.

@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.68.1';
+const VERSION = '1.69.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -249,7 +249,19 @@ function readWrote(one: any): Wrote | undefined {
   return { kind: one.kind, mine: one.mine === true, words: count(one.words), cuts: count(one.cuts) };
 }
 const before = new Map<string, Kept>();
+// Per account. One account's refines never push out another's.
 const BEFORE_MAX = 30;
+// Kept on the list, with the oldest of this account's entries dropped past
+// BEFORE_MAX. Entries of other accounts are not counted or touched.
+function keep(k: string, v: Kept): void {
+  before.delete(k);
+  before.set(k, v);
+  const mine: string[] = [];
+  before.forEach((one, at) => {
+    if (one.user === v.user) mine.push(at);
+  });
+  for (let i = 0; i < mine.length - BEFORE_MAX; i++) before.delete(mine[i]);
+}
 // The file the list is kept in, with Keep them through an update on.
 const PUTBACK_FILE = 'putback.json';
 // Accounts whose kept file has been read since this backend started.
@@ -292,10 +304,20 @@ async function savePutBack(userId: string | undefined, on: boolean = keepPutBack
   });
 }
 
+// This account's Keep them through an update. The module-wide switch holds
+// whichever account's rules were loaded last, so an event that arrives outside
+// a refine reads the account's own rules, and the module-wide one only before
+// any have arrived.
+function keepsFor(userId: string | undefined): boolean {
+  const s = rulesBy.get(keyOf(userId));
+  if (!s || typeof s !== 'object') return keepPutBack;
+  return s.keepOriginal !== false && !!s.keepPutBack;
+}
+
 // Taken off the list, and off the account's copy with the switch on.
 function dropKept(k: string, userId: string | undefined) {
   before.delete(k);
-  if (keepPutBack) savePutBack(userId);
+  if (keepsFor(userId)) savePutBack(userId, true);
 }
 
 // The refines a deleted chat or message held, taken off the list and off the
@@ -303,7 +325,7 @@ function dropKept(k: string, userId: string | undefined) {
 // text of a deleted chat is not kept. The saved copy is read in first, so an
 // entry from before a restart does not come back with the next save.
 async function forgetKept(userId: string | undefined, hit: (k: Kept) => boolean): Promise<void> {
-  const on = keepPutBack;
+  const on = keepsFor(userId);
   if (on) await readPutBack(userId, true);
   let n = 0;
   for (const [k, v] of Array.from(before.entries())) {
@@ -317,14 +339,18 @@ async function forgetKept(userId: string | undefined, hit: (k: Kept) => boolean)
 // Read once per account after a start, with the switch on, so an update or a
 // restart does not lose the list. Entries already in memory are newer and win.
 // Marked as read only once a read works, so a failed one is tried again, and
-// false while the saved copy has not been read.
+// false while the saved copy has not been read. With the switch off nothing is
+// read and nothing is marked: the switch can be this browser's older copy, and
+// the account's copy, with it on, arrives after. The next read with it on
+// still reads the file.
 async function readPutBack(userId: string | undefined, on: boolean = keepPutBack): Promise<boolean> {
   const who = userKey(userId);
   if (putBackRead.has(who)) return true;
-  if (!on || !hasUserStorage()) {
+  if (!hasUserStorage()) {
     putBackRead.add(who);
     return true;
   }
+  if (!on) return true;
   let list: any = null;
   try {
     list = await spindle.userStorage.getJson(PUTBACK_FILE, { fallback: [], userId: userId });
@@ -341,8 +367,7 @@ async function readPutBack(userId: string | undefined, on: boolean = keepPutBack
     if (!one || typeof one.text !== 'string' || one.chatId == null || one.messageId == null) continue;
     const k = key(one.chatId, one.messageId);
     if (before.has(k)) continue;
-    remember(
-      before,
+    keep(
       k,
       {
         text: one.text,
@@ -355,7 +380,6 @@ async function readPutBack(userId: string | undefined, on: boolean = keepPutBack
         kind: one.kind === 'swap' ? 'swap' : undefined,
         what: readWrote(one.what),
       },
-      BEFORE_MAX,
     );
   }
   return true;
@@ -8198,7 +8222,7 @@ function keepBefore(
     if (addedAt >= 0) kept.swipeAt = addedAt;
     // Swaps on their own. Stacked on a refine, it is undone as the refine.
     if (kind === 'swap' && !(stacks && earlier && earlier.kind !== 'swap')) kept.kind = 'swap';
-    remember(before, k, kept, BEFORE_MAX);
+    keep(k, kept);
     if (keepPutBack) savePutBack(userId);
   }
   return { from: from, stacks: stacks, onRefine: onRefine };
@@ -9913,6 +9937,9 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
         replyTo(userId, { type: 'undo_result', requestId: payload.requestId, ...about, ok: false, gone: true, why: 'nothing was kept for that message' });
         return;
       }
+      // Whether the reply still holds the write is read from the mark of
+      // it. After a restart the mark is gone, and the text the write left
+      // answers instead. An older entry saved without it is let through.
       try {
         const msgs = await spindle.chat.getMessages(payload.chatId);
         const m = Array.isArray(msgs) ? msgs.find((x: any) => x && x.id === payload.messageId) : null;
@@ -9929,7 +9956,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
         // back from that: the text this was holding is the only copy.
         const mark = refined.get(String(payload.messageId));
         const holds = String(m.content == null ? '' : m.content);
-        if (mark != null ? markOf(holds) !== mark : kept.kind === 'swap' && holds !== kept.after) {
+        if (mark != null ? markOf(holds) !== mark : (kept.after !== '' || kept.kind === 'swap') && holds !== kept.after) {
           dropKept(k, userId);
           refined.delete(String(payload.messageId));
           replyTo(userId, {
