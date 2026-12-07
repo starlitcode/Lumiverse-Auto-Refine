@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.68.0';
+const VERSION = '1.68.1';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -2687,11 +2687,17 @@ function snipSpan(raw: string, start: number, end: number): string {
     const keep = Math.max(lNl, rNl) > 1 ? '\n\n' : '\n';
     return lTrim.replace(/\n+$/, '') + keep + rTrim.replace(/^\n+/, '');
   }
-  // Nothing on one side means the span ran to an edge, so no space is owed.
-  if (!lTrim || !rTrim) return lTrim + rTrim;
-  // A space before a comma or a period is not how the sentence read before.
-  if (/^[,.!?;:)\]]/.test(rTrim)) return lTrim + rTrim;
-  return lTrim + (hadSpace ? ' ' : '') + rTrim;
+  // Nothing after it means the span ran to the end, so no space is owed.
+  if (!rTrim) return lTrim;
+  // Otherwise the two halves are joined the same way as words a swap takes
+  // out: no space in front of punctuation, no comma left in front of a
+  // period or beside another comma, and a capital for the next word when
+  // the words taken out started a sentence.
+  // A passage that already holds the mark for words taken out, which no
+  // reply should, is joined with a space and nothing more.
+  if (/[\uE002\uE003]/.test(raw)) return /^[,.!?;:)\]]/.test(rTrim) ? lTrim + rTrim : lTrim + (hadSpace ? ' ' : '') + rTrim;
+  const gone = /^[\s"'\u201c\u2018*_(]*\p{Lu}/u.test(raw.slice(start, end)) ? SW_GONE_CAP : SW_GONE;
+  return tidyGone(lTrim + (hadSpace ? ' ' : '') + gone + rTrim);
 }
 
 // What the model thought before it wrote a reply: the thinking Lumiverse keeps

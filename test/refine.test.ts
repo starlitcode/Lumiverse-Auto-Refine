@@ -8486,11 +8486,34 @@ describe("taking out what you selected", () => {
     expect(h.body("m2")).toBe("She counted the coins.");
   });
 
-  test("taking the front off does not leave the line starting with a space", async () => {
+  test("taking the front off does not leave the line starting with a space, and the next word gets a capital", async () => {
     const h = await armed([], {}, reply("Even so, the door held."));
     await cut(h, "Even so, ");
     await wait(50);
-    expect(h.body("m2")).toBe("the door held.");
+    expect(h.body("m2")).toBe("The door held.");
+  });
+
+  // The words after the last comma of a sentence, selected without the
+  // comma, as a double click or a drag over them hands them over.
+  test("the last words after a comma take the comma with them", async () => {
+    const text = "Pell scraped the frost off the step, slow and careful, methodical. Then he went in.";
+    for (const picked of ["methodical", " methodical"]) {
+      const h = await armed([], {}, reply(text));
+      await cut(h, picked, picked[0] === " " ? "Pell scraped the frost off the step, slow and careful," : "Pell scraped the frost off the step, slow and careful, ");
+      await wait(50);
+      expect(h.body("m2")).toBe("Pell scraped the frost off the step, slow and careful. Then he went in.");
+    }
+  });
+
+  test("words between two commas leave one comma, and words before a first comma take it", async () => {
+    let h = await armed([], {}, reply("The loft was dark, cold, and empty."));
+    await cut(h, "cold", "The loft was dark, ");
+    await wait(50);
+    expect(h.body("m2")).toBe("The loft was dark, and empty.");
+    h = await armed([], {}, reply("Pell nodded. Without a word, he took the lamp."));
+    await cut(h, "Without a word", "Pell nodded. ");
+    await wait(50);
+    expect(h.body("m2")).toBe("Pell nodded. He took the lamp.");
   });
 
   test("a whole paragraph out leaves one blank line, not two", async () => {

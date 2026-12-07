@@ -132,6 +132,8 @@ Lumiverse shows curly quotes and apostrophes as straight ones. Your selection is
 **Take out what I selected** appears in the same places. It deletes the selection without calling a model, so it costs nothing.
 
 - It tidies the gap. It leaves one space where a phrase was cut, and one blank line where a paragraph was.
+- It tidies the punctuation the same way as a word swap. A comma left in front of a period goes, so "slow and careful, methodical." becomes "slow and careful." Two commas left side by side become one.
+- Words taken out at the start of a sentence take the comma after them, and the next word gets a capital.
 - It will not delete the whole message.
 - **Put it back** undoes it.
 
