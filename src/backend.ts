@@ -7909,11 +7909,18 @@ async function fillerCut(text: string, userId: string | undefined): Promise<{ te
 // ---- fresh names ----
 // Fresh names: a name from the reader's list of stock names that a reply
 // gives someone or somewhere new is changed to a real name that fits them.
-// The Decision model is asked, in one call, what each new name is and which
-// naming tradition fits it. The new name is picked here, from NAME_POOL, and
+// What each new name is, and which naming tradition fits it, is worked out
+// here from the list and the story, or asked of the Decision model in one
+// call, as namesBy says. The new name is picked here, from NAME_POOL, and
 // put in with the word swaps, so Put it back, Ask before swapping and the
 // picks kept for each chat work the same way.
 let namesOn = false;
+// How each name is worked out:
+//   free    no model is asked. A name whose kind the list does not give, or
+//           that may not be a name here, is left alone.
+//   hybrid  the Decision model is asked only what could not be worked out.
+//   model   the Decision model is asked about every new name.
+let namesBy: 'free' | 'hybrid' | 'model' = 'hybrid';
 // The reader's own list, one name per line. Null until the panel sends it,
 // which leaves NAMES_LIST in use.
 let namesList: string[] | null = null;
@@ -7926,15 +7933,20 @@ let namesWhere: string | null = null;
 let namesFrom: string[] | null = null;
 
 // The list when the reader has not written their own. The same text as the
-// panel's box.
+// panel's box. The word in brackets says what kind of name it is, so it can
+// be changed with no model call.
 const NAMES_LIST = [
-  'Voss', 'Vance', 'Vane', 'Vex', 'Chen', 'Sharma', 'Finch', 'Blackwood', 'Blackbriar', 'Lockwood', 'Kincaid', 'Kowalski',
-  'Vasquez', 'Okafor', 'Lindqvist', 'Sovalenko', 'Ogawa', 'Tachibana', 'Mori', 'Thorne', 'Vale', 'Valerius', 'Elara', 'Elena',
-  'Eleanor', 'Elias', 'Elian', 'Elric', 'Aris', 'Aldric', 'Alric', 'Asher', 'Adrian', 'Julian', 'Damien', 'Seraphina', 'Lyra',
-  'Lysandra', 'Morwenna', 'Vesper', 'Aria', 'Anya', 'Luna', 'Nova', 'Mara', 'Maren', 'Maya', 'Mila', 'Clara', 'Valentina',
-  'Priya', 'Beatriz', 'Beatrix', 'Trix', 'Shiori', 'Kai', 'Kael', 'Kaelen', 'Kaela', 'Kalen', 'Kane', 'Kenji', 'Ren', 'Kira',
-  'Raven', 'Kestrel', 'Zara', 'Cassian', 'Caius', 'Kieran', 'Nikolai', 'Silas', 'Sylas', 'Marcus', 'Matteo', 'Zeke', 'Aiden',
-  'Sofia', 'Sarah', 'Eldoria', 'Alyria', 'Oakhaven', 'Oakwood', 'Whispering Woods',
+  'Voss (family)', 'Vance (family)', 'Vane (family)', 'Vex (person)', 'Chen (family)', 'Sharma (family)', 'Finch (family)', 'Blackwood (family)',
+  'Blackbriar (family)', 'Lockwood (family)', 'Kincaid (family)', 'Kowalski (family)', 'Vasquez (family)', 'Okafor (family)', 'Lindqvist (family)', 'Sovalenko (family)',
+  'Ogawa (family)', 'Tachibana (family)', 'Mori (family)', 'Thorne (family)', 'Vale (family)', 'Valerius (man)', 'Elara (woman)', 'Elena (woman)',
+  'Eleanor (woman)', 'Elias (man)', 'Elian (man)', 'Elric (man)', 'Aris (man)', 'Aldric (man)', 'Alric (man)', 'Asher (man)',
+  'Adrian (man)', 'Julian (man)', 'Damien (man)', 'Seraphina (woman)', 'Lyra (woman)', 'Lysandra (woman)', 'Morwenna (woman)', 'Vesper (person)',
+  'Aria (woman)', 'Anya (woman)', 'Luna (woman)', 'Nova (woman)', 'Mara (woman)', 'Maren (woman)', 'Maya (woman)', 'Mila (woman)',
+  'Clara (woman)', 'Valentina (woman)', 'Priya (woman)', 'Beatriz (woman)', 'Beatrix (woman)', 'Trix (woman)', 'Shiori (woman)', 'Kai (person)',
+  'Kael (man)', 'Kaelen (person)', 'Kaela (woman)', 'Kalen (man)', 'Kane (man)', 'Kenji (man)', 'Ren (person)', 'Kira (woman)',
+  'Raven (person)', 'Kestrel (person)', 'Zara (woman)', 'Cassian (man)', 'Caius (man)', 'Kieran (man)', 'Nikolai (man)', 'Silas (man)',
+  'Sylas (man)', 'Marcus (man)', 'Matteo (man)', 'Zeke (man)', 'Aiden (man)', 'Sofia (woman)', 'Sarah (woman)', 'Eldoria (place)',
+  'Alyria (place)', 'Oakhaven (place)', 'Oakwood (place)', 'Whispering Woods (place)',
 ].join('\n');
 
 // What is asked about each name, and the answers it may give. The same text
@@ -8015,21 +8027,38 @@ function namesQuestion(check: string, name: string): string {
   return check.indexOf('{{name}}') >= 0 ? check.split('{{name}}').join(quoted) : check + '\n' + quoted;
 }
 
+// The kinds a line of the stock list may give in brackets after the name,
+// such as "Elara (woman)".
+const STOCK_KINDS = ['woman', 'man', 'person', 'family', 'place'];
+
 // The stock names in use: the reader's list, or the built-in one. Each is a
-// name or a phrase, one per line.
-function stockNames(): string[] {
+// name or a phrase, one per line, and may give its kind in brackets. A word
+// in brackets that is not a kind is left out, and the kind is not known.
+function stockEntries(): Array<{ name: string; kind: string }> {
   const raw = namesList == null ? NAMES_LIST.split('\n') : namesList;
   const seen = new Set<string>();
-  const out: string[] = [];
+  const out: Array<{ name: string; kind: string }> = [];
   for (const line of raw) {
-    const n = String(line).replace(/\s+/g, ' ').trim().slice(0, 60);
+    let n = String(line).replace(/\s+/g, ' ').trim();
+    let kind = '';
+    const m = /^(.*?)\s*\(([^()]*)\)$/.exec(n);
+    if (m) {
+      n = m[1];
+      const k = m[2].trim().toLowerCase();
+      if (STOCK_KINDS.indexOf(k) >= 0) kind = k;
+    }
+    n = n.slice(0, 60);
     const k = swapKey(n);
     if (!n || seen.has(k) || !/\p{L}/u.test(n)) continue;
     seen.add(k);
-    out.push(n);
+    out.push({ name: n, kind: kind });
     if (out.length >= 500) break;
   }
   return out;
+}
+
+function stockNames(): string[] {
+  return stockEntries().map((e) => e.name);
 }
 
 // One tradition's lists, read from NAME_POOL the first time they are needed.
@@ -8110,6 +8139,114 @@ function capitalWords(text: string): Set<string> {
   const out = new Set<string>();
   for (const m of String(text).matchAll(/\p{Lu}[\p{L}\p{M}'’-]*/gu)) out.add(m[0].toLowerCase().replace(/['’]s$/, ''));
   return out;
+}
+
+// Words written before a name that are not part of it. Some also say
+// whether the person is a woman or a man.
+const NAME_TITLES = new Set([
+  'mr', 'mrs', 'ms', 'miss', 'mx', 'dr', 'doctor', 'sir', 'lady', 'lord', 'dame', 'madam', 'madame', 'master', 'mistress',
+  'captain', 'capt', 'commander', 'general', 'colonel', 'major', 'lieutenant', 'sergeant', 'officer', 'detective',
+  'inspector', 'professor', 'prof', 'father', 'mother', 'sister', 'brother', 'aunt', 'uncle', 'king', 'queen', 'prince',
+  'princess', 'duke', 'duchess', 'count', 'countess', 'baron', 'baroness', 'emperor', 'empress', 'saint', 'st', 'grandma',
+  'grandpa', 'chief', 'elder', 'mayor', 'judge', 'nurse', 'agent', 'old', 'young', 'little',
+]);
+const TITLE_WOMAN = new Set(['mrs', 'ms', 'miss', 'lady', 'dame', 'madam', 'madame', 'mistress', 'mother', 'sister', 'aunt', 'queen', 'princess', 'duchess', 'countess', 'baroness', 'empress', 'grandma']);
+const TITLE_MAN = new Set(['mr', 'sir', 'lord', 'master', 'father', 'brother', 'uncle', 'king', 'prince', 'duke', 'count', 'baron', 'emperor', 'grandpa']);
+
+// The word with a capital letter straight before a name, with a space and
+// at most a period between, and whether that word starts a sentence.
+function wordBefore(text: string, start: number): { word: string; dot: boolean; opens: boolean } | null {
+  const m = /(\p{Lu}[\p{L}\p{M}'’-]*)(\.?) $/u.exec(text.slice(Math.max(0, start - 40), start));
+  if (!m) return null;
+  const at = start - m[0].length;
+  const head = text.slice(Math.max(0, at - 6), at);
+  const gap = /[\s"“”'‘’*_(\[]*$/.exec(head)![0];
+  const opens = at - gap.length <= 0 || /[.!?…:]$/.test(head.slice(0, head.length - gap.length)) || /[\n“(\[*"]/.test(gap);
+  return { word: m[1], dot: !!m[2], opens: opens };
+}
+
+// Whether a name found in a reply may not be a name here, or may be part of
+// a longer one, so the code cannot be sure of it:
+//   - the same word is written with no capital letter in the reply or the
+//     story, as "raven" is when a raven is in the scene
+//   - a word with a capital letter that is not on the stock list sits right
+//     before or after it, as in "Nova Scotia" or "Port Raven". A title, such
+//     as Captain, and a word that starts a sentence do not count.
+function nameDoubt(text: string, story: string, name: string, start: number, end: number, stock: Set<string>): boolean {
+  if (name.indexOf(' ') < 0) {
+    const low = name.toLowerCase();
+    const re = new RegExp('(^|[^\\p{L}\\p{M}])' + low.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{M}])', 'u');
+    if (low !== name && (re.test(text) || re.test(story))) return true;
+  }
+  const after = /^ (\p{Lu}[\p{L}\p{M}'’-]*)/u.exec(text.slice(end, end + 40));
+  if (after && !stock.has(swapKey(after[1])) && !NAME_TITLES.has(after[1].toLowerCase())) return true;
+  const before = wordBefore(text, start);
+  if (before && !before.opens && !before.dot && !stock.has(swapKey(before.word)) && !NAME_TITLES.has(before.word.toLowerCase())) return true;
+  return false;
+}
+
+// Whether a title before a name says it is a woman or a man: 'woman', 'man',
+// or '' when no title says, or two say different things.
+function titleSex(text: string, starts: number[]): string {
+  let sex = '';
+  for (const at of starts) {
+    const b = wordBefore(text, at);
+    if (!b) continue;
+    const w = b.word.toLowerCase();
+    const got = TITLE_WOMAN.has(w) ? 'woman' : TITLE_MAN.has(w) ? 'man' : '';
+    if (!got) continue;
+    if (sex && sex !== got) return '';
+    sex = got;
+  }
+  return sex;
+}
+
+// Every name in NAME_POOL, in small letters, with the traditions that hold
+// it. Made the first time it is needed.
+let poolIndex: Map<string, string[]> | null = null;
+function poolTraditions(word: string): string[] {
+  if (!poolIndex) {
+    const index = new Map<string, string[]>();
+    for (const t of NAME_TRADITIONS) {
+      const pool = poolOf(t[0]);
+      if (!pool) continue;
+      const seen = new Set<string>();
+      for (const list of [pool.f, pool.m, pool.u, pool.ff, pool.fm, pool.places])
+        for (const n of list) {
+          const k = n.toLowerCase();
+          if (k.indexOf(' ') >= 0 || seen.has(k)) continue;
+          seen.add(k);
+          const had = index.get(k);
+          if (had) had.push(t[0]);
+          else index.set(k, [t[0]]);
+        }
+    }
+    poolIndex = index;
+  }
+  return poolIndex.get(word) || [];
+}
+
+// Which naming tradition the names in the story sound like, with no model
+// call. Each word with a capital letter inside a sentence counts once, and
+// a name held by fewer traditions counts for more: one held by one
+// tradition adds 1, one held by four adds a quarter to each. sure is when
+// the top tradition has at least 2 and twice the next one. best is the top
+// one, or null when no name in the story is in any list.
+function storyTradition(story: string, allowed: string[], skip: Set<string>): { best: string | null; sure: boolean } {
+  const words = new Set<string>();
+  for (const m of String(story).matchAll(/(?<=[\p{L}\p{N},;)] )\p{Lu}[\p{L}\p{M}'’-]*/gu)) words.add(m[0].toLowerCase().replace(/['’]s$/, ''));
+  const score: Record<string, number> = {};
+  for (const w of words) {
+    if (skip.has(w)) continue;
+    const ts = poolTraditions(w);
+    if (!ts.length) continue;
+    for (const t of ts) if (allowed.indexOf(t) >= 0) score[t] = (score[t] || 0) + 1 / ts.length;
+  }
+  const ranked = allowed.filter((t) => score[t] > 0).sort((a, b) => score[b] - score[a]);
+  if (!ranked.length) return { best: null, sure: false };
+  const top = score[ranked[0]];
+  const next = ranked.length > 1 ? score[ranked[1]] : 0;
+  return { best: ranked[0], sure: top >= 2 && top >= 2 * next };
 }
 
 // How many cards, books and entries Fresh names reads to see which names the
@@ -8380,17 +8517,18 @@ async function freshNames(
   // Names given in this chat before get the same name again.
   for (const f of fresh) if (picks[pickKey(f.name)] && !choices[swapKey(f.name)]) choices[swapKey(f.name)] = picks[pickKey(f.name)];
 
-  // The rest are asked about. Two stock names side by side, such as a first
-  // and a family name, are one person, asked about once, with one tradition.
-  type Ask = { names: string[]; shown: string };
+  // The rest are worked out, or asked about. Two stock names side by side,
+  // such as a first and a family name, are one person, with one tradition.
+  type Ask = { names: string[]; shown: string; starts: number[]; kind: string; doubt: boolean };
   const asks: Ask[] = [];
   const inAsk = new Set<string>();
   const open = (n: string) => !choices[swapKey(n)] && !inAsk.has(swapKey(n));
+  const startsOf = (n: string) => finds.filter((f) => swapKey(f.name) === swapKey(n)).map((f) => f.start);
   for (let i = 0; i < fresh.length; i++) {
     const a = fresh[i];
     const b = fresh[i + 1];
     if (b && open(a.name) && open(b.name) && /^ $/.test(body.slice(a.end, b.start)) && a.name.indexOf(' ') < 0 && b.name.indexOf(' ') < 0) {
-      asks.push({ names: [a.name, b.name], shown: body.slice(a.start, b.end) });
+      asks.push({ names: [a.name, b.name], shown: body.slice(a.start, b.end), starts: [a.start], kind: '', doubt: false });
       inAsk.add(swapKey(a.name));
       inAsk.add(swapKey(b.name));
       i++;
@@ -8398,60 +8536,122 @@ async function freshNames(
   }
   for (const f of fresh) {
     if (!open(f.name)) continue;
-    asks.push({ names: [f.name], shown: body.slice(f.start, f.end) });
+    asks.push({ names: [f.name], shown: body.slice(f.start, f.end), starts: startsOf(f.name), kind: '', doubt: false });
     inAsk.add(swapKey(f.name));
+  }
+
+  // What the code can tell with no model: the kind from the stock list, a
+  // title such as Lady before the name, and whether it may not be a name
+  // here. See nameDoubt.
+  const entries = stockEntries();
+  const kindOf = new Map(entries.map((e) => [swapKey(e.name), e.kind] as [string, string]));
+  const stockKeys = new Set(entries.map((e) => swapKey(e.name)));
+  for (const a of asks) {
+    const kinds = a.names.map((n) => kindOf.get(swapKey(n)) || '');
+    const sex = titleSex(body, a.starts);
+    if (a.names.length === 2) {
+      // One person: the kind is the first name's. A pair with no first name
+      // the list gives a kind for, or with a place in it, is not known.
+      const firstKind = kinds.find((k) => k === 'woman' || k === 'man' || k === 'person') || '';
+      a.kind = kinds.indexOf('place') >= 0 ? '' : firstKind;
+      if (a.kind === 'person' && sex) a.kind = sex;
+      const end = a.starts[0] + a.shown.length;
+      a.doubt = nameDoubt(body, story, a.shown, a.starts[0], end, stockKeys);
+    } else {
+      const k = kinds[0];
+      a.kind = k === 'family' ? (sex ? sex + '_family' : 'family') : k === 'person' && sex ? sex : k;
+      a.doubt = finds.some((f) => swapKey(f.name) === swapKey(a.names[0]) && nameDoubt(body, story, a.names[0], f.start, f.end, stockKeys));
+    }
   }
 
   let failed: string | undefined;
   const allowed = NAME_TRADITIONS.filter((t) => !namesFrom || namesFrom.indexOf(t[0]) >= 0);
+  const allowedKeys = allowed.map((t) => t[0]);
+  const skip = new Set<string>();
+  for (const n of stockNames()) for (const w of n.split(' ')) skip.add(w.toLowerCase());
+  const guess = allowedKeys.length ? storyTradition(story, allowedKeys, skip) : { best: null, sure: false };
+  // A family name for someone whose gender is not known, in a tradition
+  // that writes family names one way for women and another for men, or in
+  // a tradition not known yet.
+  const twoForms = (a: Ask, from: string | null) =>
+    (a.kind === 'family' || (a.kind === 'person' && a.names.length === 2)) && (!from || ((poolOf(from) || { fm: [] }).fm.length > 0));
+  const kindSure = (a: Ask) => !!a.kind && !a.doubt && !twoForms(a, guess.sure ? guess.best : null);
+
   if (asks.length && !allowed.length) {
     failed = 'Fresh names has no naming tradition to pick from, so no new name was given. Pick at least one under Naming traditions';
   } else if (asks.length) {
-    const asked = asks.slice(0, NAMES_ASK_MAX);
-    if (asks.length > asked.length) say('info', 'Fresh names asked about the first ' + asked.length + ' new names in a reply with ' + asks.length);
-    const what = (namesWhat == null ? NAMES_WHAT : namesWhat).trim() || NAMES_WHAT;
-    const where = (namesWhere == null ? NAMES_WHERE : namesWhere).trim() || NAMES_WHERE;
-    const kinds: Record<string, null> = {};
-    for (const k of NAMES_KINDS) kinds[k] = null;
-    const traditions: Record<string, string> = {};
-    for (const t of allowed) traditions[t[0]] = t[1];
-    const questions: Record<string, any> = {};
-    asked.forEach((a, i) => {
-      questions['what_' + i] = { type: CHOICE, instructions: namesQuestion(what, a.shown), criteria: kinds };
-      questions['from_' + i] = { type: CHOICE, instructions: namesQuestion(where, a.shown), criteria: traditions };
-    });
-    const got = await askJev(userId, { reply: withoutOthersBlocks(String(text)).slice(0, JEV_REPLY_MAX) }, questions);
-    if (got.error) failed = 'Fresh names could not ask the Decision model, so no new name was given: ' + got.error;
-    else {
-      if (got.cost) say('info', 'Fresh names cost ' + got.cost);
-      const choiceOf = (id: string, list: string[]): string => {
-        const ans = got.answers && got.answers[id];
-        const c = String((ans && ans.choice) || '');
-        return list.indexOf(c) >= 0 ? c : '';
-      };
+    // The questions each name needs: none in Free, only what the code could
+    // not tell in Hybrid, both with Always ask.
+    const needWhat = (a: Ask) => namesBy === 'model' || (namesBy === 'hybrid' && !kindSure(a));
+    const needFrom = (_a: Ask) => namesBy === 'model' || (namesBy === 'hybrid' && !guess.sure);
+    const wanted = asks.filter((a) => needWhat(a) || needFrom(a));
+    const asked = wanted.slice(0, NAMES_ASK_MAX);
+    if (wanted.length > asked.length) say('info', 'Fresh names asked about the first ' + asked.length + ' new names in a reply with ' + wanted.length);
+    let got: any = { answers: {} };
+    if (asked.length) {
+      const what = (namesWhat == null ? NAMES_WHAT : namesWhat).trim() || NAMES_WHAT;
+      const where = (namesWhere == null ? NAMES_WHERE : namesWhere).trim() || NAMES_WHERE;
+      const kinds: Record<string, null> = {};
+      for (const k of NAMES_KINDS) kinds[k] = null;
+      const traditions: Record<string, string> = {};
+      for (const t of allowed) traditions[t[0]] = t[1];
+      const questions: Record<string, any> = {};
       asked.forEach((a, i) => {
-        const kind = choiceOf('what_' + i, NAMES_KINDS);
-        const from = choiceOf('from_' + i, allowed.map((t) => t[0]));
-        if (!kind || kind === 'other' || !from) {
-          say('info', 'Fresh names left "' + a.shown + '" as it is: ' + (kind === 'other' ? 'the Decision model said it is not a name here' : 'the Decision model gave no answer for it'));
-          return;
-        }
-        const label = (NAME_TRADITIONS.find((t) => t[0] === from) || ['', from])[1].split(':')[0];
-        a.names.forEach((n, j) => {
-          // Of two names side by side, one is a first name and the other a
-          // family name, in the order the tradition's lists show.
-          const flip = a.names.length === 2 && familyFirst(a.names[0], a.names[1], from);
-          const role = a.names.length === 2 ? ((j === 0) !== flip ? 'first' : 'family') : 'any';
-          const newName = freshName(n, kind, role, from, taken);
-          if (!newName) return;
-          for (const w of newName.split(' ')) taken.add(w.toLowerCase());
-          choices[swapKey(n)] = newName;
-          made[pickKey(n)] = newName;
-          const said = role === 'first' ? kindWords(kind.replace(/_family$/, '')) : role === 'family' ? kindWords(/^(wo)?man/.test(kind) ? kind.replace(/_family$/, '') + '_family' : 'family') : kindWords(kind);
-          notes[swapKey(n)] = 'Fresh names: ' + said + ', new in this chat, from ' + label + ' names';
-        });
+        if (needWhat(a)) questions['what_' + i] = { type: CHOICE, instructions: namesQuestion(what, a.shown), criteria: kinds };
+        if (needFrom(a)) questions['from_' + i] = { type: CHOICE, instructions: namesQuestion(where, a.shown), criteria: traditions };
       });
+      got = await askJev(userId, { reply: withoutOthersBlocks(String(text)).slice(0, JEV_REPLY_MAX) }, questions);
+      if (got.error) {
+        failed =
+          namesBy === 'model' || asked.length === asks.length
+            ? 'Fresh names could not ask the Decision model, so no new name was given: ' + got.error
+            : 'Fresh names could not ask the Decision model, so the names it could not work out alone were left as they are: ' + got.error;
+      } else if (got.cost) say('info', 'Fresh names cost ' + got.cost);
     }
+    const choiceOf = (id: string, list: string[]): string => {
+      const ans = got.answers && got.answers[id];
+      const c = String((ans && ans.choice) || '');
+      return list.indexOf(c) >= 0 ? c : '';
+    };
+    let alone = 0;
+    asks.forEach((a) => {
+      const i = asked.indexOf(a);
+      const wantedHere = wanted.indexOf(a) >= 0;
+      // Past the most asked about in one reply, or the call failed.
+      if (wantedHere && (i < 0 || got.error)) return;
+      const askedWhat = i >= 0 && needWhat(a);
+      const askedFrom = i >= 0 && needFrom(a);
+      const kind = askedWhat ? choiceOf('what_' + i, NAMES_KINDS) : a.kind;
+      const from = askedFrom ? choiceOf('from_' + i, allowedKeys) : guess.best || allowedKeys[0];
+      if (!askedWhat && (!a.kind || a.doubt)) {
+        // Free only. Hybrid asks about these.
+        say('info', 'Fresh names left "' + a.shown + '" as it is: ' + (!a.kind ? 'its line in Stock names does not say what kind of name it is' : 'it may not be a name here, or may be part of a longer name') + ', and Free asks no model');
+        return;
+      }
+      if (!kind || kind === 'other' || !from) {
+        say('info', 'Fresh names left "' + a.shown + '" as it is: ' + (kind === 'other' ? 'the Decision model said it is not a name here' : 'the Decision model gave no answer for it'));
+        return;
+      }
+      const label = (NAME_TRADITIONS.find((t) => t[0] === from) || ['', from])[1].split(':')[0];
+      const free = !askedWhat && !askedFrom;
+      let gave = false;
+      a.names.forEach((n, j) => {
+        // Of two names side by side, one is a first name and the other a
+        // family name, in the order the tradition's lists show.
+        const flip = a.names.length === 2 && familyFirst(a.names[0], a.names[1], from);
+        const role = a.names.length === 2 ? ((j === 0) !== flip ? 'first' : 'family') : 'any';
+        const newName = freshName(n, kind, role, from, taken);
+        if (!newName) return;
+        gave = true;
+        for (const w of newName.split(' ')) taken.add(w.toLowerCase());
+        choices[swapKey(n)] = newName;
+        made[pickKey(n)] = newName;
+        const said = role === 'first' ? kindWords(kind.replace(/_family$/, '')) : role === 'family' ? kindWords(/^(wo)?man/.test(kind) ? kind.replace(/_family$/, '') + '_family' : 'family') : kindWords(kind);
+        notes[swapKey(n)] = 'Fresh names: ' + said + ', new in this chat, from ' + label + ' names' + (free ? ', with no model call' : '');
+      });
+      if (gave && free) alone++;
+    });
+    if (alone) say('info', 'Fresh names worked out ' + alone + (alone === 1 ? ' name' : ' names') + ' with no model call');
   }
   if (failed) {
     say('warn', failed);
@@ -9613,6 +9813,7 @@ function applyRules(s: any): void {
   swapList = swapRulesFrom(s.swaps);
   fillerOn = s.fillerOn === true;
   namesOn = s.namesOn === true;
+  namesBy = s.namesBy === 'free' || s.namesBy === 'model' ? s.namesBy : 'hybrid';
   namesList = typeof s.namesList === 'string' ? s.namesList.split('\n') : null;
   namesWhat = typeof s.namesWhat === 'string' ? s.namesWhat.trim().slice(0, 2000) : null;
   namesWhere = typeof s.namesWhere === 'string' ? s.namesWhere.trim().slice(0, 2000) : null;

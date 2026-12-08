@@ -195,7 +195,7 @@ const PARTS = [
         id: "swaps",
         label: "Word swaps, Cut filler and Fresh names",
         what: "The words and phrases swapped in each reply, Cut filler and Fresh names. The names already picked in each chat stay on your account and are not in a file.",
-        keys: ["swapOn", "swapAsk", "swapCutMax", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndCheck", "namesOn", "namesList", "namesWhat", "namesWhere", "namesFrom"],
+        keys: ["swapOn", "swapAsk", "swapCutMax", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndCheck", "namesOn", "namesBy", "namesList", "namesWhat", "namesWhere", "namesFrom"],
     },
     {
         id: "switches",
@@ -330,15 +330,20 @@ const FILLER_END_CHECK = "The end of this sentence from `reply` is filler: {{end
     "The whole sentence is {{sentence}}\n" +
     "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw. The sentence reads the same without its end.";
 // Fresh names: the stock names it looks for when the reader has not written
-// their own, the same list as the backend's.
+// their own, the same list as the backend's. The word in brackets says what
+// kind of name it is.
 const NAMES_LIST = [
-    "Voss", "Vance", "Vane", "Vex", "Chen", "Sharma", "Finch", "Blackwood", "Blackbriar", "Lockwood", "Kincaid", "Kowalski",
-    "Vasquez", "Okafor", "Lindqvist", "Sovalenko", "Ogawa", "Tachibana", "Mori", "Thorne", "Vale", "Valerius", "Elara", "Elena",
-    "Eleanor", "Elias", "Elian", "Elric", "Aris", "Aldric", "Alric", "Asher", "Adrian", "Julian", "Damien", "Seraphina", "Lyra",
-    "Lysandra", "Morwenna", "Vesper", "Aria", "Anya", "Luna", "Nova", "Mara", "Maren", "Maya", "Mila", "Clara", "Valentina",
-    "Priya", "Beatriz", "Beatrix", "Trix", "Shiori", "Kai", "Kael", "Kaelen", "Kaela", "Kalen", "Kane", "Kenji", "Ren", "Kira",
-    "Raven", "Kestrel", "Zara", "Cassian", "Caius", "Kieran", "Nikolai", "Silas", "Sylas", "Marcus", "Matteo", "Zeke", "Aiden",
-    "Sofia", "Sarah", "Eldoria", "Alyria", "Oakhaven", "Oakwood", "Whispering Woods",
+    "Voss (family)", "Vance (family)", "Vane (family)", "Vex (person)", "Chen (family)", "Sharma (family)", "Finch (family)", "Blackwood (family)",
+    "Blackbriar (family)", "Lockwood (family)", "Kincaid (family)", "Kowalski (family)", "Vasquez (family)", "Okafor (family)", "Lindqvist (family)", "Sovalenko (family)",
+    "Ogawa (family)", "Tachibana (family)", "Mori (family)", "Thorne (family)", "Vale (family)", "Valerius (man)", "Elara (woman)", "Elena (woman)",
+    "Eleanor (woman)", "Elias (man)", "Elian (man)", "Elric (man)", "Aris (man)", "Aldric (man)", "Alric (man)", "Asher (man)",
+    "Adrian (man)", "Julian (man)", "Damien (man)", "Seraphina (woman)", "Lyra (woman)", "Lysandra (woman)", "Morwenna (woman)", "Vesper (person)",
+    "Aria (woman)", "Anya (woman)", "Luna (woman)", "Nova (woman)", "Mara (woman)", "Maren (woman)", "Maya (woman)", "Mila (woman)",
+    "Clara (woman)", "Valentina (woman)", "Priya (woman)", "Beatriz (woman)", "Beatrix (woman)", "Trix (woman)", "Shiori (woman)", "Kai (person)",
+    "Kael (man)", "Kaelen (person)", "Kaela (woman)", "Kalen (man)", "Kane (man)", "Kenji (man)", "Ren (person)", "Kira (woman)",
+    "Raven (person)", "Kestrel (person)", "Zara (woman)", "Cassian (man)", "Caius (man)", "Kieran (man)", "Nikolai (man)", "Silas (man)",
+    "Sylas (man)", "Marcus (man)", "Matteo (man)", "Zeke (man)", "Aiden (man)", "Sofia (woman)", "Sarah (woman)", "Eldoria (place)",
+    "Alyria (place)", "Oakhaven (place)", "Oakwood (place)", "Whispering Woods (place)",
 ].join("\n");
 // What Fresh names asks the Decision model about each new name, and the
 // answers it may give, the same text as the backend's. {{name}} is where the
@@ -772,6 +777,10 @@ const CONFIG = {
     // Fresh names: a stock name that a reply gives someone or somewhere new is
     // changed to a real name that fits. Off by default.
     namesOn: false,
+    // How each name is worked out: "free" asks no model, "hybrid" asks the
+    // Decision model only what the code could not tell, "model" asks about
+    // every new name.
+    namesBy: "hybrid",
     // The stock names, one per line.
     namesList: NAMES_LIST,
     // What it asks about each name, and about the naming tradition.
@@ -2974,12 +2983,26 @@ const FILLER_FIELDS = [
 ];
 // The rows under Fresh names, on the Guardrails tab. Its connection row is
 // the same setting as Cut filler's and the Model tab's.
+const NAMES_BY = {
+    key: "namesBy",
+    label: "How it works out each name",
+    type: "pick",
+    options: [
+        { value: "free", label: "Free: from the list and the story, no model" },
+        { value: "hybrid", label: "Hybrid: asks the Decision model only when unsure" },
+        { value: "model", label: "Always ask the Decision model" },
+    ],
+    needs: { key: "namesOn" },
+    under: true,
+    hint: "Free costs nothing. Hybrid and Always ask cost one Decision call for a reply with a new name.",
+};
 const NAMES_CONNECTION = {
     key: "judgeConnection",
     label: "Which Decision connection",
     type: "pick",
     options: [],
     needs: { key: "namesOn" },
+    when: (c) => c.namesBy !== "free",
     under: true,
     hint: "Fresh names asks through it. The same one is used for two models and for Cut filler.",
 };
@@ -2991,7 +3014,7 @@ const NAMES_FIELDS = [
         rows: 8,
         needs: { key: "namesOn" },
         under: true,
-        hint: "One per line: a first name, a family name or a place. One the chat already uses is left alone.",
+        hint: "One per line, with its kind in brackets: woman, man, person, family or place. One the chat already uses is left alone.",
     },
     {
         key: "namesWhat",
@@ -2999,6 +3022,7 @@ const NAMES_FIELDS = [
         type: "lines",
         rows: 6,
         needs: { key: "namesOn" },
+        when: (c) => c.namesBy !== "free",
         under: true,
         hint: "{{name}} is where the name goes. The whole reply is sent with it, named reply.",
     },
@@ -3008,6 +3032,7 @@ const NAMES_FIELDS = [
         type: "lines",
         rows: 4,
         needs: { key: "namesOn" },
+        when: (c) => c.namesBy !== "free",
         under: true,
         hint: "{{name}} is where the name goes. The answers are the naming traditions ticked below.",
     },
@@ -13233,22 +13258,24 @@ export function setup(ctx, overrides) {
             key: "namesOn",
             label: "Give new characters fresh names",
             type: "bool",
-            hint: "Off by default. On, a reply with a new stock name in it costs one Decision call.",
+            hint: "Off by default. What it costs depends on How it works out each name.",
         }));
+        wrap.appendChild(fieldRow(NAMES_BY));
         wrap.appendChild(fieldRow(NAMES_CONNECTION));
-        const namesThen = " Until then, Fresh names changes no name.";
+        const asks = () => !!cfg.namesOn && cfg.namesBy !== "free";
+        const namesThen = " Until then, Fresh names changes only the names it can work out alone.";
         const namesProblem = bad(decisionProblem(namesThen) || " ");
         namesProblem.setAttribute("data-arf-decision", "names");
-        wrap.appendChild(hangsOff(namesProblem, () => !!cfg.namesOn && !!decisionProblem(namesThen), "names decision problem"));
+        wrap.appendChild(hangsOff(namesProblem, () => asks() && !!decisionProblem(namesThen), "names decision problem"));
         for (const f of NAMES_FIELDS) {
             wrap.appendChild(fieldRow(f));
             // Each box's button for the built-in text sits straight under it.
             if (f.key === "namesList")
                 wrap.appendChild(builtInRow("namesList", NAMES_LIST, "Stock names", "nameslist", () => !!cfg.namesOn));
             if (f.key === "namesWhat")
-                wrap.appendChild(builtInRow("namesWhat", NAMES_WHAT, "What it asks about each name", "nameswhat", () => !!cfg.namesOn));
+                wrap.appendChild(builtInRow("namesWhat", NAMES_WHAT, "What it asks about each name", "nameswhat", asks));
             if (f.key === "namesWhere")
-                wrap.appendChild(builtInRow("namesWhere", NAMES_WHERE, "What it asks about the naming tradition", "nameswhere", () => !!cfg.namesOn));
+                wrap.appendChild(builtInRow("namesWhere", NAMES_WHERE, "What it asks about the naming tradition", "nameswhere", asks));
         }
         wrap.appendChild(hangsOff(fold("Naming traditions", (body) => {
             body.appendChild(note("The answers it can give. A name is picked from the people of the places named."));

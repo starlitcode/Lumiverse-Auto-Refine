@@ -63,13 +63,13 @@ A sentence with dialogue in it is left out while **Leave dialogue alone** is on,
 
 ## Fresh names
 
-With **Give new characters fresh names** on, a reply with a new stock name in it is sent to the Decision connection in use, the same one two models and Cut filler use. It goes through Lumiverse to that connection's provider. It receives:
+With **Give new characters fresh names** on and **How it works out each name** set to Hybrid or Always ask, a reply with a new stock name to ask about is sent to the Decision connection in use, the same one two models and Cut filler use. It goes through Lumiverse to that connection's provider. It receives:
 
 - the reply, with its thinking taken out while **Keep the reply's own reasoning out of the refine** is on
-- two questions for each new name, made from **What it asks about each name** and **What it asks about the naming tradition**, with the name in them
+- up to two questions for each new name asked about, made from **What it asks about each name** and **What it asks about the naming tradition**, with the name in them
 - the naming traditions ticked under **Naming traditions**
 
-To see which names the story already uses, your server reads the rest of the chat, every card in it, your persona, what the chat keeps of its own, such as an author's note, and every entry of the chat's lorebooks. None of that is sent. A reply with no new stock name in it is not sent at all. See [Fresh names](names.md#what-it-sends).
+To see which names the story already uses, your server reads the rest of the chat, every card in it, your persona, what the chat keeps of its own, such as an author's note, and every entry of the chat's lorebooks. None of that is sent. A reply with no new stock name in it is not sent at all. With Free, nothing is sent, and with Hybrid, a reply whose new names Auto Refine is sure of is not sent. See [Fresh names](names.md#what-it-sends).
 
 The names it picks from are part of Auto Refine. No outside site is asked.
 
@@ -84,7 +84,7 @@ The names it picks from are part of Auto Refine. No outside site is asked.
 | `characters` | Reads the character card, so a rewrite keeps each character's voice. With Fresh names on, reads every card in the chat, to leave their names alone. | The card block is left out. Refining carries on. Fresh names says it cannot read the card. |
 | `world_books` | Reads the lorebook entries this chat has active, so a rewrite does not contradict them. With Fresh names on, reads every entry of the chat's lorebooks, to leave the names in them alone. | The lore block is left out. Refining carries on. Fresh names says it cannot read the lorebooks. |
 | `ui_panels` | The floating button, which is off by default. | Everything works except that button, and the panel says so. |
-| `decisions` | Asks your Decision connection, with two models, Cut filler or Fresh names on. All three are off by default. | Two-model mode refines every reply, like one model, Cut filler cuts nothing, and Fresh names gives no new name. Nothing else changes. |
+| `decisions` | Asks your Decision connection, with two models, Cut filler, or Fresh names set to Hybrid or Always ask. All three are off by default. | Two-model mode refines every reply, like one model, Cut filler cuts nothing, and Fresh names gives only the new names it works out alone, as with Free. Nothing else changes. |
 
 The ones that read your chat, card and lore make a rewrite sound like your characters. Refusing them lowers quality, but the extension still works.
 

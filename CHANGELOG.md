@@ -13,12 +13,14 @@ _2026-12-08_
 ### Added
 
 - **Fresh names.** Models give new characters the same few names, such as Elara, Kael or Thorne. A new card on the Guardrails tab, **Fresh names**, changes those names to real names that fit.
-  - It looks for the names on **Stock names**, a list you can read and change. The built-in list has 85 first names, family names and places.
+  - It looks for the names on **Stock names**, a list you can read and change. The built-in list has 84 first names, family names and places.
   - Only a name a model makes up as it goes is changed, such as a guard or a village on the way. A name already part of the story is left alone: in the chat, on any card in it, in your persona, in an author's note, or in any entry of the chat's lorebooks. So is one you wrote yourself, and the name a reply is posted under. If a card or a lorebook cannot be read, no name is changed.
-  - Your Decision model says what each new name is, such as the first name of a woman, a family name or a place, and which of 34 naming traditions fits it. Auto Refine then picks a real name of that kind, held by people of that tradition.
+  - For each new name it needs two things: what kind of name it is, such as the first name of a woman, a family name or a place, and which of 34 naming traditions fits it. Auto Refine then picks a real name of that kind, held by people of that tradition.
+  - **How it works out each name** says who decides those two things. **Free** works them out from the list and the story, with no model, so it costs nothing. **Hybrid**, the default, works out what it can and asks your Decision model only about the rest. **Always ask** asks your Decision model about every new name.
+  - Each line of **Stock names** says what kind of name it is, such as `Elara (woman)`, so Free and Hybrid know it with no model. The naming tradition is worked out from the names already in the story.
   - The names come from Wikidata and are part of Auto Refine, so no outside site is asked.
   - The same stock name gets the same new name for the rest of the chat. **Put it back** undoes it.
-  - A reply with a new stock name in it costs one Decision call. A reply with none costs nothing.
+  - With Hybrid or Always ask, a reply with a new stock name to ask about costs one Decision call. A reply with none costs nothing.
   - What it asks the model is in two boxes you can change, with **Use the built-in text**. **Naming traditions** sets which traditions it can pick from.
   - It is off by default. See [Fresh names](docs/names.md).
 - **Refine with an instruction.** It opens a box for an instruction, then refines the latest reply with it. It is in the floating button's menu. It is also in the **Extras** menu while **Refining the draft in your input box** is on and the floating button is off, like Auto Refine's other entries there. The box holds the same instruction and the same two choices as **An instruction for this refine**. Auto Retry has **Retry with a note** in the same places. See [Refine with an instruction](docs/prompt.md#refine-with-an-instruction).

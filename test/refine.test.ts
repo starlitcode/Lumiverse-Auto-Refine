@@ -10410,7 +10410,7 @@ describe("Fresh names", () => {
     return { status: 200, body: JSON.stringify({ answers: answers, model: "test-model" }) };
   };
   const run = async (messages: Msg[], jev: any, over: any = {}) => {
-    const h = await armed([], { refineOn: false, namesOn: true, ...over }, messages, { jev: jev });
+    const h = await armed([], { refineOn: false, namesOn: true, namesBy: "model", ...over }, messages, { jev: jev });
     await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
     await wait(80);
     return h;
@@ -10541,7 +10541,7 @@ describe("Fresh names", () => {
   // main character's name, and is left alone wherever it is written.
   describe("a name the story already holds is left alone", () => {
     const left = async (reply: string, opts: any, msgs?: any[], over: any = {}) => {
-      const h = await armed([], { refineOn: false, namesOn: true, ...over }, msgs || namesChat(reply), { jev: decide({ Kael: "man", Oakhaven: "place", Vesper: "woman", Thorne: "man_family", Lyra: "woman" }, { Kael: "irish", Oakhaven: "irish", Vesper: "irish", Thorne: "irish", Lyra: "irish" }), ...opts });
+      const h = await armed([], { refineOn: false, namesOn: true, namesBy: "model", ...over }, msgs || namesChat(reply), { jev: decide({ Kael: "man", Oakhaven: "place", Vesper: "woman", Thorne: "man_family", Lyra: "woman" }, { Kael: "irish", Oakhaven: "irish", Vesper: "irish", Thorne: "irish", Lyra: "irish" }), ...opts });
       await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
       await wait(80);
       return h;
@@ -10613,7 +10613,7 @@ describe("Fresh names", () => {
 
   test("by hand, a Fresh names call that failed says so in its own words", async () => {
     const limit = () => ({ status: 429, body: '{"error":"Rate limit exceeded: too many requests per minute"}' });
-    const h = await armed([], { refineOn: false, namesOn: true }, namesChat("Elara waved."), { jev: limit });
+    const h = await armed([], { refineOn: false, namesOn: true, namesBy: "model" }, namesChat("Elara waved."), { jev: limit });
     await h.front({ type: "swap_now", requestId: "s1", chatId: "c1" });
     await wait(80);
     const got = h.sent.find((m: any) => m.type === "swap_result" && m.requestId === "s1");
@@ -10623,7 +10623,7 @@ describe("Fresh names", () => {
 
   test("a refine of part of a reply changes no name, so one name never gets two", async () => {
     const msgs = namesChat("Elara smiled at the clerk. Elara walked to the door.");
-    const h = await armed(["<REFINED>Elara walked to the door, slow.</REFINED>"], { namesOn: true }, msgs, { jev: decide({ Elara: "woman" }, { Elara: "french" }) });
+    const h = await armed(["<REFINED>Elara walked to the door, slow.</REFINED>"], { namesOn: true, namesBy: "model" }, msgs, { jev: decide({ Elara: "woman" }, { Elara: "french" }) });
     await h.front({ type: "refine_selection", requestId: "s", chatId: "c1", messageId: "m2", picked: "Elara walked to the door.", ahead: "Elara smiled at the clerk. " });
     await wait(80);
     expect(h.body("m2")).toBe("Elara smiled at the clerk. Elara walked to the door, slow.");
@@ -10646,7 +10646,7 @@ describe("Fresh names", () => {
     const rest = POOL.french.f.slice(1);
     const swaps: any[] = [];
     for (let i = 0; i < rest.length; i += 40) swaps.push({ find: "Zqx" + i, put: rest.slice(i, i + 40).join("\n") });
-    const h = await armed([], { refineOn: false, namesOn: true, swapOn: true, swaps }, namesChat("Elara waved."), { jev: decide({ Elara: "woman" }, { Elara: "french" }) });
+    const h = await armed([], { refineOn: false, namesOn: true, namesBy: "model", swapOn: true, swaps }, namesChat("Elara waved."), { jev: decide({ Elara: "woman" }, { Elara: "french" }) });
     await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-own" });
     await wait(80);
     expect(h.body("m2")).toBe(POOL.french.f[0] + " waved.");
@@ -10662,7 +10662,7 @@ describe("Fresh names", () => {
     const words = new Set<string>();
     for (const p of places) if (p !== last) for (const w of p.split(" ")) words.add(w);
     const card = Array.from(words).map((w) => w[0].toUpperCase() + w.slice(1)).join(". ");
-    const h = await armed([], { refineOn: false, namesOn: true }, namesChat("They rode for Oakhaven."), { jev: decide({ Oakhaven: "place" }, { Oakhaven: "spanish" }), cards: { ch1: { ...CARD, description: card } } });
+    const h = await armed([], { refineOn: false, namesOn: true, namesBy: "model" }, namesChat("They rode for Oakhaven."), { jev: decide({ Oakhaven: "place" }, { Oakhaven: "spanish" }), cards: { ch1: { ...CARD, description: card } } });
     await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-place" });
     await wait(80);
     expect(h.body("m2")).toBe("They rode for " + last + ".");
@@ -10689,7 +10689,7 @@ describe("Fresh names", () => {
       { id: "m0", role: "assistant", content: "The ferry bell rang." },
       { id: "m2", role: "user", content: "Elara waves at me" },
     ];
-    const h = await armed([], { refineOn: false, namesOn: true, mineOn: true }, msgs, { jev: decide({ Elara: "woman" }, { Elara: "french" }) });
+    const h = await armed([], { refineOn: false, namesOn: true, namesBy: "model", mineOn: true }, msgs, { jev: decide({ Elara: "woman" }, { Elara: "french" }) });
     await h.front({ type: "swap_now", requestId: "s1", chatId: "c1", messageId: "m2" });
     await wait(60);
     expect(h.body("m2")).toBe("Elara waves at me");
@@ -10702,6 +10702,91 @@ describe("Fresh names", () => {
     const on = await run(namesChat("Elara waved."), decide({ Elara: "woman" }, { Elara: "french" }), { swapAsk: true, swapOn: true, swaps: [{ find: "lantern", put: "lamp", same: true }] });
     expect(on.body("m2")).toBe("Elara waved.");
     expect(on.sent.some((x: any) => x.type === "confirm_refine")).toBe(true);
+  });
+
+  // Free asks no model. Hybrid, the default, asks only what the code could
+  // not tell from the stock list and the story.
+  describe("Free and Hybrid", () => {
+    // Names held by one tradition only, so a card full of them points at it.
+    const held = new Map<string, Set<string>>();
+    for (const k of Object.keys(POOL)) for (const l of Object.values(POOL[k])) for (const x of l) held.set(x.toLowerCase(), (held.get(x.toLowerCase()) || new Set()).add(k));
+    const only = (t: string, list: string) => POOL[t][list].filter((n) => n.indexOf(" ") < 0 && held.get(n.toLowerCase())!.size === 1);
+    const setIn = (t: string) => {
+      const [a, b, c, d] = only(t, "f").slice(0, 2).concat(only(t, "m").slice(0, 2));
+      return "The inn belongs to " + a + ", and " + b + " and " + c + " work there with " + d + ".";
+    };
+    const go = async (reply: string, over: any, jev: any, opts: any = {}) => {
+      const h = await armed([], { refineOn: false, namesOn: true, ...over }, namesChat(reply), { jev: jev, ...opts });
+      await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
+      await wait(80);
+      return h;
+    };
+    const noCall = () => {
+      throw new Error("no Decision call was expected");
+    };
+
+    test("the built-in list gives a kind for every name", () => {
+      const at = SRC.indexOf("const NAMES_LIST = [");
+      const lines = SRC.slice(at, SRC.indexOf("].join(", at)).match(/'[^']+'/g) || [];
+      expect(lines.length).toBe(84);
+      for (const l of lines) expect(l).toMatch(/ \((woman|man|person|family|place)\)'$/);
+    });
+
+    test("Hybrid is the default, and with a story that shows its tradition, no model is asked", async () => {
+      const h = await go("A woman named Elara waved from the dock.", {}, noCall, { cards: { ch1: { ...CARD, description: setIn("japanese") } } });
+      expect(h.jevCalls.length).toBe(0);
+      const got = newName(h, "A woman named ", " waved from the dock.");
+      expect(POOL.japanese.f).toContain(got);
+      const said = h.sent.find((x: any) => x.type === "refined");
+      expect(said.swapped).toEqual(['"Elara" for "' + got + '". Fresh names: the first name of a woman, new in this chat, from Japanese names, with no model call']);
+    });
+
+    test("Hybrid asks only about the tradition when the story does not show it", async () => {
+      const h = await go("A woman named Elara waved from the dock.", {}, decide({}, { Elara: "finnish" }));
+      expect(h.jevCalls.length).toBe(1);
+      expect(Object.keys(h.jevCalls[0].body.questions)).toEqual(["from_0"]);
+      expect(POOL.finnish.f).toContain(newName(h, "A woman named ", " waved from the dock."));
+    });
+
+    test("Hybrid asks what a name is when it may be part of a longer name", async () => {
+      const h = await go("Nova Scotia was a long way off.", {}, decide({ Nova: "other" }, { Nova: "english" }), { cards: { ch1: { ...CARD, description: setIn("japanese") } } });
+      expect(Object.keys(h.jevCalls[0].body.questions)).toEqual(["what_0"]);
+      expect(h.body("m2")).toBe("Nova Scotia was a long way off.");
+    });
+
+    test("a title says whether a family name is a woman's, so its form needs no question", async () => {
+      const h = await go("Lady Voss bowed.", {}, noCall, { cards: { ch1: { ...CARD, description: setIn("east_slavic") } } });
+      expect(h.jevCalls.length).toBe(0);
+      expect(POOL.east_slavic.ff).toContain(newName(h, "Lady ", " bowed."));
+    });
+
+    test("with no title, a family name in a tradition with two forms is asked about", async () => {
+      const h = await go("Voss bowed.", {}, decide({ Voss: "woman_family" }, {}), { cards: { ch1: { ...CARD, description: setIn("east_slavic") } } });
+      expect(Object.keys(h.jevCalls[0].body.questions)).toEqual(["what_0"]);
+      expect(POOL.east_slavic.ff).toContain(newName(h, "", " bowed."));
+    });
+
+    test("Free asks no model, and with no names in the story takes the first tradition ticked", async () => {
+      const h = await go("A woman named Elara waved from the dock.", { namesBy: "free", namesFrom: { english: false } }, noCall);
+      expect(h.jevCalls.length).toBe(0);
+      expect(POOL.irish.f).toContain(newName(h, "A woman named ", " waved from the dock."));
+    });
+
+    test("Free leaves a name whose kind the list does not give, and one that may be a word here", async () => {
+      const h = await go("Quill saw a raven. Raven left.", { namesBy: "free", namesList: "Quill\nRaven (person)" }, noCall);
+      expect(h.body("m2")).toBe("Quill saw a raven. Raven left.");
+      expect(h.jevCalls.length).toBe(0);
+    });
+
+    test("when the call fails, Hybrid still gives the names it worked out alone", async () => {
+      const limit = () => ({ status: 429, body: '{"error":"Rate limit exceeded"}' });
+      const h = await go("Lady Voss met Nova Scotia's envoy.", {}, limit, { cards: { ch1: { ...CARD, description: setIn("east_slavic") } } });
+      const body = String(h.body("m2"));
+      expect(body.startsWith("Lady Voss")).toBe(false);
+      expect(body.endsWith(" met Nova Scotia's envoy.")).toBe(true);
+      const told = h.sent.filter((x: any) => x.type === "swap_trouble");
+      expect(told[0].why.startsWith("Fresh names could not ask the Decision model, so the names it could not work out alone were left as they are:")).toBe(true);
+    });
   });
 });
 

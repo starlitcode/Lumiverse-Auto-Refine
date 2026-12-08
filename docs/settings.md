@@ -107,7 +107,7 @@ The greeting is not refined unless **Refine the greeting** is on. Your own messa
 3. **The refine.** With **Refine every new reply automatically** on, and a refine needed, the refine model rewrites the reply. It uses the prompt on the Prompt tab, which is the preset you loaded last.
 4. **The checks.** [What it refuses to save](guardrails.md) looks at the rewrite. A rewrite that fails a check is dropped, and the reply is kept as it came in.
 5. **Cut filler.** With **Cut filler from each reply** on, the Decision model reads the rewrite, or the reply if there is no rewrite, and its sure filler sentences are taken out. See [Cut filler](filler.md).
-6. **Fresh names and word swaps.** With **Give new characters fresh names** on, new stock names get real names that fit, with one Decision call. With **Swap words in each reply** on, your swaps run too. Both are made on what is left, at the same time. See [Fresh names](names.md) and [Word swaps](swaps.md).
+6. **Fresh names and word swaps.** With **Give new characters fresh names** on, new stock names get real names that fit. With Hybrid, the default, the Decision model is asked only about names Auto Refine cannot work out. With **Swap words in each reply** on, your swaps run too. Both are made on what is left, at the same time. See [Fresh names](names.md) and [Word swaps](swaps.md).
 7. **Asking first.** With **Ask before saving a refine**, **Ask before cutting** or **Ask before swapping** on, the result waits for your yes. A rewrite with cuts or swaps in it asks once for all of it.
 8. **The write.** The result is saved over the reply in one write. In the chat, the new text fades in over the old text, unless **Reduce motion** is on. **Put it back** brings back the reply as it came in.
 
@@ -134,6 +134,7 @@ Theo has the automatic refine on, **Cut filler** on, and one word swap: **jaw ti
 | The refine | One call to the refine model, or more with several passes or rewrites at once |
 | The checks | None |
 | Cut filler | One Decision call |
+| Fresh names | None with Free. With Hybrid, one Decision call when a reply has a new name Auto Refine is unsure of. With Always ask, one for each reply with a new stock name. |
 | Word swaps | None |
 
 ## Every way to refine
