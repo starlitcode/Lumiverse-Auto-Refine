@@ -5996,6 +5996,16 @@ export function setup(ctx, overrides) {
     // pinWallpaper), and pulled out of the flow by its own margins, so the
     // rows sit where they would without it. The side and top margins match
     // the panel's padding, so the layer reaches its edges.
+    // The tab strip while it is held at the top: its own color, over the
+    // drawer's. With a pattern, the two layers of the raised color are laid
+    // over the drawer's color, so the pattern does not show through it there.
+    const STRIP_UNDER = "var(--lumiverse-bg-deep,rgb(10,8,18))";
+    const STRIP_FILL = "var(--lumiverse-fill-subtle,rgba(0,0,0,.1))";
+    const STRIP_HELD = "background-color:" + STRIP_UNDER + ";" +
+        "background-image:linear-gradient(" + STRIP_FILL + "," + STRIP_FILL + ");";
+    const PAT_HELD = "background-color:" + STRIP_UNDER + ";" +
+        "background-image:linear-gradient(" + PAT_RAISED + "," + PAT_RAISED + ");" +
+        "background-image:linear-gradient(" + PAT_MIX + "," + PAT_MIX + "),linear-gradient(" + PAT_MIX + "," + PAT_MIX + ");";
     const PATTERN_CSS = ".arf[data-arf-pattern]{min-height:100%;position:relative;isolation:isolate}" +
         '.arf[data-arf-pattern]::before{content:"";display:block;position:sticky;top:0;flex:none;' +
         "height:var(--arf-view,100vh);margin:-14px -14px calc(-1 * var(--arf-view,100vh));" +
@@ -6140,10 +6150,13 @@ export function setup(ctx, overrides) {
         ".arf{display:flex;flex-direction:column;gap:14px;padding:14px;box-sizing:border-box;" +
         "font:13px/1.5 var(--lumiverse-font-family,system-ui);color:var(--lumiverse-text,rgba(255,255,255,.9))}" +
         ".arf *{box-sizing:border-box}" +
-        // The tab strip's holder. The strip has the cards' own color, and blurs
-        // what is behind it, so the rows scrolling under it cannot be read
-        // through it and nothing about it changes color as you scroll. Held at
-        // the top, it gains a shadow along its lower edge, which fades in and out.
+        // The tab strip's holder. The strip has the cards' own color. Held at
+        // the top, it also has the drawer's own color under that, so the rows
+        // scrolling under it cannot be read through it, and a shadow along its
+        // lower edge, which fades in and out. Lumiverse draws the drawer in
+        // --lumiverse-bg-deep, so the held strip looks as it does at rest. No
+        // blur is used: a phone browser can stop drawing a sticky box with a
+        // backdrop-filter, and the strip then goes missing.
         //
         // A browser that can tell by itself that the strip is held does it here,
         // in the same frame as the scroll. arf-stuck is the script's fallback for
@@ -6152,10 +6165,11 @@ export function setup(ctx, overrides) {
         // room the strip has. The first line is for an engine that does not know
         // scroll-state, which drops the second line whole.
         ".arf-stick{position:sticky;top:0;z-index:4;container-type:inline-size;container-type:inline-size scroll-state}" +
-        ".arf-stick .arf-tabs{-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);" +
-        "transition:box-shadow .18s ease}" +
-        ".arf-stick.arf-stuck .arf-tabs{" + STRIP_SHADOW + "}" +
-        "@container scroll-state(stuck: top){.arf-stick .arf-tabs{" + STRIP_SHADOW + "}}" +
+        ".arf-stick .arf-tabs{transition:box-shadow .18s ease}" +
+        ".arf-stick.arf-stuck .arf-tabs{" + STRIP_SHADOW + STRIP_HELD + "}" +
+        ".arf[data-arf-pattern] .arf-stick.arf-stuck .arf-tabs{" + PAT_HELD + "}" +
+        "@container scroll-state(stuck: top){.arf-stick .arf-tabs{" + STRIP_SHADOW + STRIP_HELD + "}" +
+        ".arf[data-arf-pattern] .arf-stick .arf-tabs{" + PAT_HELD + "}}" +
         "@media (prefers-reduced-motion: reduce){.arf-stick .arf-tabs{transition:none}}" +
         ".arf-h{font-size:11px;letter-spacing:.05em;text-transform:uppercase;" +
         "color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +

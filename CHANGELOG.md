@@ -20,6 +20,7 @@ _2026-12-07_
 
 ### Fixed
 
+- **The tab strip no longer goes missing.** On some phones the tab strip under the search box was not drawn, and an empty gap was left in its place. The strip blurred the rows behind it, and some phone browsers stop drawing a box that blurs while it stays at the top. It no longer blurs. While it is held at the top, it has the drawer's own solid color under it, so the rows still do not show through.
 - **Refines you can put back are no longer lost after an update.** With **Keep them through an update** on, a browser that still held the switch off from an older visit could make the list skip the saved copy, and the next refine then saved over it. The saved copy is now read as soon as the account's settings say the switch is on.
 - **Put it back after an update leaves a changed reply alone.** After Lumiverse restarted, **Put it back** could write the old text over a reply that was edited or swiped since the refine. It now checks the reply against what the refine left, as it does before a restart, and says the message has changed.
 - **Each account keeps its own 30 refines to put back.** On a server with more than one account, one account's refines could push another account's off the list, and off its saved copy. The limit of 30 is now counted for each account.

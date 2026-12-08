@@ -86,7 +86,7 @@ Both chat buttons copy the look of the Lumiverse button next to them, so your th
 - The pattern is drawn in your theme's color.
 - With a pattern on, the cards and the tab strip have a color of their own over it. **How solid the boxes are (%)** sets how much of the pattern shows through them.
 - With no pattern, the tab strip has the same see-through color as the cards.
-- The tab strip stays at the top while you scroll. It blurs the rows that pass under it, so its names stay easy to read.
+- The tab strip stays at the top while you scroll. While it is held there, it has the drawer's own solid color under it, so the rows that pass under it do not show through.
 
 **How solid the boxes are (%)** is shown only while a pattern is picked. It is 60 by default.
 

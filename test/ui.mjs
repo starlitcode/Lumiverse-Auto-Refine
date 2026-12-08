@@ -15431,7 +15431,9 @@ console.log("\na pattern behind the panel");
   // cards and the tab strip are two layers of the theme's raised color over
   // it, together as solid as How solid the boxes are says: 60 by default,
   // so the pattern shows through. With no pattern, the tab strip has the
-  // cards' own color and blurs the rows that scroll under it.
+  // cards' own color. Held at the top, with or without a pattern, it has
+  // the drawer's opaque color under its own, so rows cannot be read through
+  // it.
   //
   // What a box covers, read the way it is drawn: its color, and the one
   // color its gradient lays on top. A color-mix is read back as
@@ -15470,11 +15472,18 @@ console.log("\na pattern behind the panel");
       }, COVER);
       ok("with a pattern, " + say + ", the cards cover " + want * 100 + "% of it", Math.abs(got.card.a - want) < 0.01, JSON.stringify(got.card));
       ok("with a pattern, " + say + ", the tab strip covers the same as the cards", Math.abs(got.tabs.a - got.card.a) < 0.01, JSON.stringify(got));
+      const held = await page.evaluate((COVER) => {
+        const cover = eval(COVER);
+        const stick = document.querySelector("#drawer [data-arf-stick]");
+        stick.classList.add("arf-stuck");
+        return cover(stick.querySelector(".arf-tabs"));
+      }, COVER);
+      ok("with a pattern, " + say + ", the tab strip held at the top is opaque, with no blur", held.a === 1 && !/blur/.test(held.blur), JSON.stringify(held));
       if (want > 0) ok("with a pattern, " + say + ", the cards take the theme's color, not a fixed gray", got.card.rgb === "40,0,60", JSON.stringify(got.card));
     });
   }
-  // With no pattern, the tab strip is the cards' own see-through color, and
-  // blurs what is behind it.
+  // With no pattern, the tab strip is the cards' own see-through color, with
+  // no blur.
   await inTab(browser, { saved: { enabled: true } }, async (page) => {
     await goTab(page, "Setup");
     await settle(page);
@@ -15484,7 +15493,7 @@ console.log("\na pattern behind the panel");
       return { card: cover(root.querySelector(".arf-card")), tabs: cover(root.querySelector(".arf-tabs")) };
     }, COVER);
     ok("with no pattern, the tab strip has the cards' color", got.tabs.bg === got.card.bg && got.tabs.a === got.card.a && got.tabs.a < 0.5, JSON.stringify(got));
-    ok("with no pattern, the tab strip blurs what scrolls under it", /blur\(12px\)/.test(got.tabs.blur), JSON.stringify(got.tabs));
+    ok("with no pattern, the tab strip has no blur", !/blur/.test(got.tabs.blur), JSON.stringify(got.tabs));
   });
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 800 }, false]]) {
     // How solid the boxes are is a row of its own, shown only while a
@@ -16574,11 +16583,12 @@ console.log("\nthe tabs stay at the top");
   // The drawer scrolls on its own, as it does in Lumiverse. The tab strip has
   // to stay at the top of it while the tab scrolls, and be back in its own
   // place once the tab is scrolled back up. The search box scrolls away with
-  // the rest. The strip has the cards' own color at all times, and blurs what
-  // passes under it, so it never changes color as you scroll and the rows
-  // under it cannot be read through it. Held at the top it gains a shadow
-  // along its lower edge.
-  const SCROLLS = "#drawer{height:520px;overflow-y:auto}";
+  // the rest. The strip has the cards' own color. Held at the top it has the
+  // drawer's color under that, so the rows under it cannot be read through
+  // it, and a shadow along its lower edge. It uses no blur, which a phone
+  // browser can stop drawing on a sticky box. Lumiverse draws the drawer in
+  // --lumiverse-bg-deep, and the drawer here does the same.
+  const SCROLLS = ":root{--lumiverse-bg-deep:rgb(26,22,38)}#drawer{height:520px;overflow-y:auto;background:var(--lumiverse-bg-deep)}";
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 760 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     await inTab(browser, { css: SCROLLS, viewport, touch, saved: { enabled: true } }, async (page) => {
       await goTab(page, "Prompt");
@@ -16590,17 +16600,25 @@ console.log("\nthe tabs stay at the top");
         const where = () => Math.round(bar().getBoundingClientRect().top - drawer.getBoundingClientRect().top);
         const pad = Math.round(parseFloat(getComputedStyle(drawer).paddingTop) || 0);
         const clear = (c) => c === "transparent" || /rgba\([^)]*,\s*0\)$/.test(c);
-        // The cards' own color, with what is behind it blurred.
+        // The cards' own color, with no blur. Held, it has an opaque color
+        // under that.
         const card = drawer.querySelector(".arf-card");
+        const noBlur = () => {
+          const cs = getComputedStyle(strip());
+          return !/blur/.test(cs.backdropFilter || "") && !/blur/.test(cs.webkitBackdropFilter || "");
+        };
         const solid = () => {
           const cs = getComputedStyle(strip());
-          return cs.backgroundColor === getComputedStyle(card).backgroundColor && /blur\(12px\)/.test(cs.backdropFilter || cs.webkitBackdropFilter || "");
+          return noBlur() && cs.backgroundColor === getComputedStyle(card).backgroundColor && cs.backgroundImage === "none";
+        };
+        const heldSolid = () => {
+          const cs = getComputedStyle(strip());
+          return noBlur() && /^rgb\(/.test(cs.backgroundColor) && /linear-gradient/.test(cs.backgroundImage);
         };
         const shadow = () => getComputedStyle(strip()).boxShadow !== "none";
         const rest = where();
         const restHolder = getComputedStyle(bar()).backgroundColor;
         const restStuck = bar().classList.contains("arf-stuck");
-        const restStrip = getComputedStyle(strip()).backgroundColor;
         const room = drawer.scrollHeight - drawer.clientHeight;
         const restSolid = solid();
         const restShadow = shadow();
@@ -16612,29 +16630,47 @@ console.log("\nthe tabs stay at the top");
         const r = strip().getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 2);
         const covers = !!hit && strip().contains(hit);
-        const heldSolid = solid();
+        const heldOpaque = heldSolid();
         const heldShadow = shadow();
         const heldStuck = bar().classList.contains("arf-stuck");
-        const heldStrip = getComputedStyle(strip()).backgroundColor;
         drawer.scrollTop = 0;
         await frame();
-        // While it scrolls back, the color does not change at all.
-        const goingStrip = getComputedStyle(strip()).backgroundColor;
         await new Promise((r) => setTimeout(r, 400));
         const back = where();
         const backStuck = bar().classList.contains("arf-stuck");
         const backShadow = shadow();
-        const backStrip = getComputedStyle(strip()).backgroundColor;
-        return { pad, rest, restHolder: clear(restHolder), restStuck, restSolid, restShadow, restStrip, room, atTop, hasTabs, covers, heldSolid, heldShadow, heldStuck, back, backStuck, backShadow, sameColor: heldStrip === restStrip && goingStrip === restStrip && backStrip === restStrip, sideways: document.documentElement.scrollWidth > window.innerWidth + 1 || drawer.scrollWidth > drawer.clientWidth + 1 };
+        const backSolid = solid();
+        return { pad, rest, restHolder: clear(restHolder), restStuck, restSolid, restShadow, room, atTop, hasTabs, covers, heldOpaque, heldShadow, heldStuck, back, backStuck, backShadow, backSolid, sideways: document.documentElement.scrollWidth > window.innerWidth + 1 || drawer.scrollWidth > drawer.clientWidth + 1 };
       });
       ok(label + ": the tab is long enough to scroll", got.room > 300, JSON.stringify(got));
-      ok(label + ": at rest nothing is drawn behind the strip, and the strip has the cards' color and a blur, with no shadow", got.restHolder && !got.restStuck && got.restSolid && !got.restShadow, JSON.stringify(got));
+      ok(label + ": at rest nothing is drawn behind the strip, and the strip has the cards' color, no blur and no shadow", got.restHolder && !got.restStuck && got.restSolid && !got.restShadow, JSON.stringify(got));
       ok(label + ": scrolled down, the strip sits at the top of the drawer", got.atTop === got.pad, JSON.stringify(got));
       ok(label + ": and it holds the tabs, not the search box", got.hasTabs, JSON.stringify(got));
-      ok(label + ": held there, the strip keeps the cards' color, blurs what is under it, and has a shadow", got.heldStuck && got.heldSolid && got.heldShadow && got.covers, JSON.stringify(got));
-      ok(label + ": the strip keeps one color the whole way, held, scrolling back and at rest", got.sameColor, JSON.stringify(got));
-      ok(label + ": scrolled back up, it is in its own place with no shadow", got.back === got.rest && got.rest > 0 && !got.backStuck && !got.backShadow, JSON.stringify(got));
+      ok(label + ": held there, the strip has an opaque color under its own, no blur, and a shadow", got.heldStuck && got.heldOpaque && got.heldShadow && got.covers, JSON.stringify(got));
+      ok(label + ": scrolled back up, it is in its own place with its rest color and no shadow", got.back === got.rest && got.rest > 0 && !got.backStuck && !got.backShadow && got.backSolid, JSON.stringify(got));
       ok(label + ": nothing scrolls sideways", !got.sideways, "");
+      // What is drawn, read from a screenshot: a spot inside the strip's
+      // edge, between its border and the first tab. Held over the rows, it
+      // is drawn the same as at rest, so nothing under it shows through.
+      const spot = async () => {
+        const at = await page.evaluate(() => {
+          const r = document.querySelector("#drawer [data-arf-stick] .arf-tabs").getBoundingClientRect();
+          return { x: Math.floor(r.left) + 2, y: Math.round(r.top + r.height / 2) };
+        });
+        const px = decodePixels(await page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } }));
+        return px ? px[0] : null;
+      };
+      await page.evaluate(() => { document.getElementById("drawer").scrollTop = 0; });
+      await page.waitForTimeout(400);
+      const restPx = await spot();
+      const shown = [];
+      for (const part of [0.25, 0.5, 1]) {
+        await page.evaluate((part) => { const d = document.getElementById("drawer"); d.scrollTop = (d.scrollHeight - d.clientHeight) * part; }, part);
+        await page.waitForTimeout(400);
+        shown.push(await spot());
+      }
+      const near = (a, b) => !!a && !!b && Math.abs(a.r - b.r) <= 2 && Math.abs(a.g - b.g) <= 2 && Math.abs(a.b - b.b) <= 2;
+      ok(label + ": held over the rows, the strip is drawn in its rest color", shown.every((p) => near(p, restPx)), JSON.stringify({ restPx, shown }));
     });
     // Away to another drawer tab and back. The host hides the panel and shows
     // it again with the scroll where it was, and no scroll event comes. A
