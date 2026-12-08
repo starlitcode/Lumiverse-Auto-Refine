@@ -32,6 +32,7 @@ _2026-12-08_
 
 ### Fixed
 
+- **A refine stops asking again once the reply is being replaced.** When an answer failed a check, Auto Refine asked again, up to **Ask again when a check fails**. It also waited out a busy provider, and asked the other connection. Before each of those asks, it did not check whether you had pressed regenerate, or whether Auto Retry was going to retry the reply. So it could pay for several more rewrites of a reply that was on its way out, and then throw them away. It now checks before every ask, and the Log says why it stopped.
 - **The message when Cut filler cannot ask no longer repeats itself.** When **Word swaps and Cut filler on the latest reply** could not ask the Decision model, the message started with "Cut filler could not ask the Decision model" twice.
 
 ---

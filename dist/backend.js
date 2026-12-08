@@ -6450,6 +6450,11 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
         return { ok: false, stood: true, why: 'this reply is being written again, so it was left' };
     if (!byHand && retryPending(chatId))
         return { ok: false, stood: true, why: whyLeftForRetry(chatId) };
+    // The same question, asked again before each later call: an ask again, a
+    // wait for a busy provider, the other connection, or a second refine. Each
+    // of those is a paid call on writing that is on its way out.
+    const leaving = () => replacing(chatId, m.id) || (!byHand && retryPending(chatId));
+    const leftWhy = () => 'the reply started again while the rewrite was being written, or Auto Retry is going to ' + retryWord(chatId) + ' it, so it was not asked again';
     let verdict = { ok: false, text: '', why: 'nothing was tried' };
     let notes = '';
     // A refine is allowed more than one call, so what it used is the run rather
@@ -6605,6 +6610,8 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
                 scene = { ...scene, jevFound: jevFoundText(after.scores, judgeOver, after.model) };
                 if (wantsFound(isUser, willSend))
                     tell(userId, { type: 'jev_found_sent', chatId: chatId, messageId: m.id, after: true, count: jevHits(after.scores, judgeOver).length });
+                if (leaving())
+                    return { ok: false, stood: true, notes: notes, why: leftWhy() };
                 tell(userId, { type: 'refine_progress', stage: 'again' });
                 const again = await runChain(carried);
                 if (stopped)
@@ -6635,6 +6642,8 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
         const got = await walkWith(pass, input, pass.model);
         if (got.ok || got.out.stood || run.stopped || !backupOn || !backupFits(got.out.why))
             return got;
+        if (leaving())
+            return { ok: false, out: { ok: false, stood: true, notes: notes, why: leftWhy() } };
         // The same connection is not asked twice. Empty on either side is the
         // connection the chat's replies use, worked out the way askModel does.
         const chatsOwn = async () => seenConnection.get(String(chatId)) || (await chatConnection(String(chatId), userId)).id || '';
@@ -6699,6 +6708,8 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
         while (true) {
             if (run.stopped)
                 return { ok: false, out: { ok: false, stood: true, notes: notes, why: 'stopped before the refine model was asked' } };
+            if ((asks > 0 || waits > 0) && leaving())
+                return { ok: false, out: { ok: false, stood: true, notes: notes, why: leftWhy() } };
             // The note for this ask, when it is asked again after a failure that has
             // one. The first ask never carries a note.
             const note = asks > 0 ? noteFor(verdict.why) : null;
