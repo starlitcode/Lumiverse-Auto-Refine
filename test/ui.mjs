@@ -17984,6 +17984,111 @@ for (const [label, viewport, touch, zoom] of [
   });
 }
 
+console.log("\nFresh names on the Guardrails tab");
+for (const [label, viewport, touch, zoom] of [
+  ["phone", { width: 390, height: 860 }, true, 1],
+  ["laptop", { width: 1280, height: 900 }, false, 1],
+  ["phone, zoom 1.25", { width: 390, height: 860 }, true, 1.25],
+  ["laptop, zoom 0.85", { width: 1280, height: 900 }, false, 0.85],
+]) {
+  await inTab(browser, { viewport, touch, css: zoom === 1 ? "" : "html{zoom:" + zoom + "}", saved: { enabled: true } }, async (page, errors) => {
+    await goTab(page, "Guardrails");
+    await settle(page);
+    const rows = ["namesList", "namesWhat", "namesWhere"];
+    const tags = ["nameslist", "nameswhat", "nameswhere"];
+    const seen = async () => {
+      const out = {};
+      for (const k of rows) out[k] = await onScreen(page, k);
+      Object.assign(out, await page.evaluate((tags) => {
+        const o = {};
+        // Which Decision connection is also on the Model tab and under Cut
+        // filler, so the one in this card is the one looked at.
+        const conn = document.querySelector('#drawer [data-arf-names] [data-arf-field="judgeConnection"]');
+        o.judgeConnection = !!conn && !!conn.offsetParent;
+        for (const t of tags) {
+          const b = document.querySelector('#drawer [data-arf-' + t + '="builtin"]');
+          o[t] = !!b && !!b.offsetParent && /Use the built-in text/.test(b.textContent);
+        }
+        const card = document.querySelector("#drawer [data-arf-names]");
+        const head = card && [...card.querySelectorAll(".arf-fold")].find((h) => /Naming traditions/.test(h.textContent));
+        o.fold = !!head && !!head.offsetParent;
+        return o;
+      }, tags));
+      return out;
+    };
+    ok(label + ": the Fresh names card is on the Guardrails tab, with its switch", !!(await page.$("#drawer [data-arf-names]")) && (await onScreen(page, "namesOn")));
+    const off = await seen();
+    ok(label + ": its settings are hidden while the switch is off", Object.values(off).every((v) => !v), JSON.stringify(off));
+    const heights = await page.evaluate(async () => {
+      const box = document.querySelector('#drawer [data-arf-field="namesOn"]');
+      box.scrollIntoView({ block: "center" });
+      box.click();
+      const out = [];
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        const row = document.querySelector('#drawer [data-arf-row="namesList"]') || document.querySelector('#drawer [data-arf-field="namesList"]');
+        out.push(row ? Math.round(row.getBoundingClientRect().height) : -1);
+      }
+      return out;
+    });
+    await page.waitForTimeout(400);
+    const steps = new Set(heights.filter((h) => h > 0)).size;
+    ok(label + ": turned on, its settings open over several frames", steps >= 3, heights.join(","));
+    const on = await seen();
+    ok(label + ": turned on, every one of its settings shows, each box with Use the built-in text", Object.values(on).every((v) => v), JSON.stringify(on));
+    const vals = await page.evaluate(() => {
+      const f = (k) => document.querySelector('#drawer [data-arf-field="' + k + '"]');
+      return { list: f("namesList").value, what: f("namesWhat").value, where: f("namesWhere").value };
+    });
+    ok(label + ": the stock names are in their box, one on each line", /^Voss\nVance\n/.test(vals.list) && /\nWhispering Woods/.test(vals.list), vals.list.slice(0, 40));
+    ok(label + ": both questions it sends are in their boxes, with {{name}}", /\{\{name\}\}/.test(vals.what) && /\{\{name\}\}/.test(vals.where), vals.where.slice(0, 80));
+    // The traditions fold opens to a box for each, all chosen.
+    const fold = await page.evaluate(async () => {
+      const card = document.querySelector("#drawer [data-arf-names]");
+      const head = [...card.querySelectorAll(".arf-fold")].find((h) => /Naming traditions/.test(h.textContent));
+      head.scrollIntoView({ block: "center" });
+      head.click();
+      await new Promise((r) => setTimeout(r, 500));
+      const boxes = [...document.querySelectorAll('#drawer [data-arf-part^="namesFrom:"]')];
+      const said = document.querySelector('#drawer [data-arf-picker="namesFrom"] .arf-note');
+      return { count: boxes.length, on: boxes.filter((b) => b.checked).length, shown: boxes.filter((b) => b.offsetParent).length, said: said ? said.textContent : "" };
+    });
+    ok(label + ": Naming traditions opens to 34 boxes, all chosen", fold.count === 34 && fold.on === 34 && fold.shown === 34 && fold.said === "34 of 34 chosen", JSON.stringify(fold));
+    await page.evaluate(() => {
+      const b = document.querySelector('#drawer [data-arf-part="namesFrom:korean"]');
+      b.scrollIntoView({ block: "center" });
+      b.click();
+    });
+    await page.waitForTimeout(500);
+    const saved = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").pop().settings);
+    ok(label + ": a tradition unticked is saved, and the switch with it", saved.namesOn === true && saved.namesFrom && saved.namesFrom.korean === false, JSON.stringify({ on: saved.namesOn, from: saved.namesFrom }));
+    const look = await page.evaluate((touch) => {
+      const out = { sideways: document.documentElement.scrollWidth > innerWidth + 1, small: [], over: [] };
+      const card = document.querySelector("#drawer [data-arf-names]");
+      const right = document.querySelector("#drawer").getBoundingClientRect().right;
+      for (const n of card.querySelectorAll("textarea, button, input, select")) {
+        const r = n.getBoundingClientRect();
+        if (!r.height) continue;
+        if (r.right > right + 1) out.over.push(n.tagName);
+        if (touch && n.type !== "checkbox" && n.offsetHeight < 32) out.small.push((n.textContent || n.tagName).slice(0, 20) + ":" + n.offsetHeight);
+      }
+      return out;
+    }, touch);
+    ok(label + ": nothing runs off the side", !look.sideways && !look.over.length, JSON.stringify(look));
+    if (touch) ok(label + ": every control is at least 32 pixels high", look.small.length === 0, JSON.stringify(look.small));
+    // Turned off, all of it closes again.
+    await page.evaluate(() => {
+      const box = document.querySelector('#drawer [data-arf-field="namesOn"]');
+      box.scrollIntoView({ block: "center" });
+      box.click();
+    });
+    await page.waitForTimeout(600);
+    const closed = await seen();
+    ok(label + ": turned off, its settings close again", Object.values(closed).every((v) => !v), JSON.stringify(closed));
+    ok(label + ": no console errors", !errors.length, errors.slice(0, 2).join("; "));
+  });
+}
+
 console.log("\nCut filler says when its Decision connection cannot be asked");
 for (const [label, viewport, touch] of [["phone", { width: 390, height: 860 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
   await inTab(browser, { viewport, touch, saved: { enabled: true, fillerOn: true, judgeConnection: "dc-9" } }, async (page, errors) => {

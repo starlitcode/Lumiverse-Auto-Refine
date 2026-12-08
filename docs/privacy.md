@@ -32,7 +32,7 @@ Two things are taken out of a message before it is sent:
 
 Your settings are never sent. Nothing from a chat you are not in is sent. [Word swaps](swaps.md) send nothing: they are made on your server with no model call.
 
-The extension has no networking of its own. It never contacts a server of mine. The one address it loads is a sound link you type yourself, which your browser loads to play the sound. You can check by searching the two source files for `fetch(`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource`. None of them appear. With two models or Cut filler on, the call to the Decision model goes through Lumiverse, with `spindle.decisions`, to the Decision connection in use.
+The extension has no networking of its own. It never contacts a server of mine. The one address it loads is a sound link you type yourself, which your browser loads to play the sound. You can check by searching the two source files for `fetch(`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource`. None of them appear. With two models, Cut filler or Fresh names on, the call to the Decision model goes through Lumiverse, with `spindle.decisions`, to the Decision connection in use.
 
 ## The second model
 
@@ -61,6 +61,18 @@ With **Cut filler from each reply** on, each new reply is sent to the Decision c
 
 A sentence with dialogue in it is left out while **Leave dialogue alone** is on, and a sentence with code, links or tags in it is always left out. Nothing else is sent. See [Cut filler](filler.md#what-it-sends).
 
+## Fresh names
+
+With **Give new characters fresh names** on, a reply with a new stock name in it is sent to the Decision connection in use, the same one two models and Cut filler use. It goes through Lumiverse to that connection's provider. It receives:
+
+- the reply, with its thinking taken out
+- two questions for each new name, made from **What it asks about each name** and **What it asks about the naming tradition**, with the name in them
+- the naming traditions ticked under **Naming traditions**
+
+To see which names the story already uses, your server reads the rest of the chat, the character card, your persona name and the lore active for the chat. None of that is sent. A reply with no new stock name in it is not sent at all. See [Fresh names](names.md#what-it-sends).
+
+The names it picks from are part of Auto Refine. No outside site is asked.
+
 ## The eight permissions
 
 | Permission | What it is for | Without it |
@@ -72,7 +84,7 @@ A sentence with dialogue in it is left out while **Leave dialogue alone** is on,
 | `characters` | Reads the character card, so a rewrite keeps each character's voice. | The card block is left out. Refining carries on. |
 | `world_books` | Reads the lorebook entries this chat has active, so a rewrite does not contradict them. | The lore block is left out. Refining carries on. |
 | `ui_panels` | The floating button, which is off by default. | Everything works except that button, and the panel says so. |
-| `decisions` | Asks your Decision connection, with two models or Cut filler on. Both are off by default. | Two-model mode refines every reply, like one model, and Cut filler cuts nothing. Nothing else changes. |
+| `decisions` | Asks your Decision connection, with two models, Cut filler or Fresh names on. All three are off by default. | Two-model mode refines every reply, like one model, Cut filler cuts nothing, and Fresh names gives no new name. Nothing else changes. |
 
 The ones that read your chat, card and lore make a rewrite sound like your characters. Refusing them lowers quality, but the extension still works.
 
@@ -98,7 +110,7 @@ The Auto Refine tab itself needs no permission. Every extension can add a drawer
 - **Your presets and model setups**, in your browser and your account, stored apart from your settings.
 - **A mark of whose copy this browser holds**, in your browser. It is a short code worked out from your account, not your account id. When two accounts use one browser, it keeps one account's settings, presets and chats switched off from being used for the other.
 - **Your own sound**, if you chose one. An attached file is saved with your settings. A link you type is loaded by your browser from that address each time the sound plays.
-- **The picks your word swaps made in each chat**, in your account, so a name swapped in a chat is the same on every device. Only the chat id, the word found and the word picked are kept. Up to 300 chats, and deleting a chat deletes its picks. See [Word swaps](swaps.md).
+- **The picks your word swaps and Fresh names made in each chat**, in your account, so a name swapped in a chat is the same on every device. Only the chat id, the word found and the word picked are kept, and for Fresh names the naming tradition picked. Up to 300 chats, and deleting a chat deletes its picks. See [Word swaps](swaps.md).
 - **The text from before and after each refine**, so you can put a refine back. Your server keeps the last 30 for each account at most.
   - It is held in your server's memory, so a reload keeps it. An update or a restart of Lumiverse clears it.
   - With **Keep them through an update** on, it is also saved on your server, in Lumiverse's storage for your account. It is off by default. Turning it off empties the saved copy.

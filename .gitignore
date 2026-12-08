@@ -30,3 +30,4 @@ Thumbs.db
 
 # What bun run test:ui:only writes while it runs
 test/_only.mjs
+scripts/names-cache/
