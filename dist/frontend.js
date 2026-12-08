@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.69.0";
+const VERSION = "1.69.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -5666,6 +5666,40 @@ export function setup(ctx, overrides) {
                 parts[k].style.animationDelay = at;
         }
         catch (_) { }
+    }
+    // A sweep that starts on its own is moved to where the others are. That
+    // covers a mark drawn already reading, such as the floating button's mark
+    // for a selected part, and a mark the page hid and showed again, such as
+    // the panel's after the drawer closes and opens on a phone. The browser
+    // starts the animation of each of these from nought, whatever its delay
+    // was meant to line it up with.
+    function joinSweep(e) {
+        try {
+            const name = e && e.animationName;
+            if (name !== "arf-read" && name !== "arf-blink")
+                return;
+            if (!busy)
+                return;
+            if (!readFrom)
+                readFrom = Date.now();
+            const el = e.target;
+            const list = el && typeof el.getAnimations === "function" ? el.getAnimations() : [];
+            for (const a of list) {
+                if (a.animationName !== name)
+                    continue;
+                const delay = Number((a.effect && a.effect.getTiming && a.effect.getTiming().delay) || 0);
+                // The time inside the animation is its current time less its delay.
+                let at = ((Date.now() - readFrom) % READ_MS) + delay;
+                while (at < 0)
+                    at += READ_MS;
+                a.currentTime = at;
+            }
+        }
+        catch (_) { }
+    }
+    if (typeof document !== "undefined") {
+        document.addEventListener("animationstart", joinSweep, true);
+        disposers.push(() => document.removeEventListener("animationstart", joinSweep, true));
     }
     // Every mark this extension has drawn, told the same thing at the same time.
     //

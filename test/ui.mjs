@@ -6220,6 +6220,11 @@ console.log("\nthe eye on the floating button");
 
     await page.evaluate(() => {
       document.querySelector("#float .arf-eye").setAttribute("data-arf-same-node", "1");
+      // A second mark elsewhere on the page, to compare the sweeps.
+      const other = document.createElement("div");
+      other.id = "other-eye";
+      other.innerHTML = '<svg class="arf-eye" viewBox="0 0 24 24" width="20" height="20"><g class="arf-eye-ball"><circle class="arf-eye-pupil" cx="12" cy="12" r="2" /></g><path class="arf-eye-lid" d="M5 12h14" /></svg>';
+      document.body.appendChild(other);
       const id = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
       window.__fromBackend({
         type: "active_chat", requestId: id, chatId: "c1",
@@ -6248,6 +6253,25 @@ console.log("\nthe eye on the floating button");
     const kept = await eye();
     ok("and it survives the repaints, so the reading is not restarted every tick",
       kept && kept.same === "1", JSON.stringify(kept));
+
+    // Where each reading pupil is in its sweep, in ms. The floating button is
+    // hidden and shown again first, which starts its animation from nought.
+    await page.evaluate(() => { document.querySelector("#float").style.display = "none"; });
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 450)));
+    await page.evaluate(() => { document.querySelector("#float").style.display = ""; });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const sweeps = await page.evaluate(() => Array.from(document.querySelectorAll(".arf-eye.arf-eye-read .arf-eye-pupil")).map((p) => {
+      const a = p.getAnimations().find((x) => x.animationName === "arf-read");
+      if (!a) return null;
+      const at = Number(a.currentTime) - Number(a.effect.getTiming().delay || 0);
+      return ((at % 1700) + 1700) % 1700;
+    }));
+    let gap = sweeps.length >= 2 && sweeps.every((x) => x !== null) ? 0 : -1;
+    if (gap >= 0)
+      for (const a of sweeps)
+        for (const b of sweeps) gap = Math.max(gap, Math.min(Math.abs(a - b), 1700 - Math.abs(a - b)));
+    ok("every reading eye is at the same point of its sweep, also one hidden and shown again",
+      gap >= 0 && gap < 50, JSON.stringify({ sweeps, gap }));
 
     // The refine lands. The lid does not just drop: the eye blinks once and
     // then shuts, which is the one moment the button has something to say.
