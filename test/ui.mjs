@@ -4423,10 +4423,12 @@ console.log("\nasking for a refine from the button's menu");
     ok("and does not offer starting another", mid.indexOf("now") < 0 && mid.indexOf("all") < 0, mid.join(","));
   });
 
-  // With the button on screen, the Extras rows stand down: one place at a time.
+  // With the button on screen, the Extras rows stand down: one place at a
+  // time. Refine with an instruction stays, the way Auto Retry's Retry with a
+  // note does, since it is a thing to do by the chat box.
   await inTab(browser, { saved: { widgetOn: true, enabled: true, inputRefine: true } }, async (page) => {
     const rows = await page.evaluate(() => Object.keys(window.__inputActions || {}));
-    ok("the button's menu takes the Extras rows over", rows.length === 0, JSON.stringify(rows));
+    ok("the button's menu takes the Extras rows over, all but Refine with an instruction", rows.join(",") === "auto-refine-instruction", JSON.stringify(rows));
   });
 }
 
@@ -18747,6 +18749,82 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
       return window.__sent.filter((m) => m.type === "refine_now").pop();
     });
     ok(size + ": the refine after it carries none", !next.instruction, JSON.stringify(next));
+    ok(size + ": no errors", errors.length === 0, errors.join(" | "));
+  });
+}
+
+// Refine with an instruction: a box opened from the Extras menu and from the
+// floating button's menu, the places Auto Retry offers Retry with a note. It
+// holds the same draft as the panel's fold, refines the latest reply with it,
+// and says in the box what stopped a refine. On a phone the box is not focused.
+console.log("\nrefine with an instruction");
+for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+  await inTab(browser, { viewport, touch, saved: { inputRefine: true, widgetOn: true } }, async (page, errors) => {
+    await page.evaluate(() => {
+      const id = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
+      window.__fromBackend({ type: "active_chat", requestId: id, chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
+    });
+    await settle(page);
+    const extras = await page.evaluate(() => Object.keys(window.__inputActions || {}));
+    ok(size + ": the Extras menu has Refine with an instruction while the floating button is up", extras.includes("auto-refine-instruction"), extras.join(","));
+    await page.evaluate(() => {
+      window.__menuPick = null;
+      document.querySelector("#float .arf-float").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    await settle(page);
+    const keys = await page.evaluate(() => ((window.__menu || {}).items || []).map((i) => i.key));
+    ok(size + ": so does the floating button's menu", keys.includes("instruction"), keys.join(","));
+    // The draft typed in the panel is in the box.
+    await page.evaluate(() => {
+      window.__inputClicks["auto-refine-instruction"]();
+    });
+    await settle(page);
+    const box = await page.evaluate(() => {
+      const root = document.querySelector("[data-arf-once-box]");
+      if (!root) return null;
+      const ta = root.querySelector("[data-arf-instruction]");
+      const role = root.querySelector('[data-arf-once-pick="instructionRole"]');
+      const place = root.querySelector('[data-arf-once-pick="instructionPlace"]');
+      const tall = Math.min(...Array.from(root.querySelectorAll("button, select")).filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().height));
+      const r = root.getBoundingClientRect();
+      return {
+        focused: document.activeElement === ta,
+        role: role && role.value,
+        placeShown: !!(place && place.closest("label").offsetParent),
+        arrow: !!(role && role.parentElement.classList.contains("arf-selwrap")),
+        tall,
+        fits: r.left >= -0.5 && r.right <= window.innerWidth + 0.5 && document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+    ok(size + ": choosing it opens the box", !!box, JSON.stringify(box));
+    if (!box) return;
+    ok(size + ": the box is " + (touch ? "not focused on a touch screen" : "focused after a mouse"), box.focused === !touch, JSON.stringify(box));
+    ok(size + ": it starts on At {{instruction}}, with no place to pick", box.role === "block" && !box.placeShown, JSON.stringify(box));
+    ok(size + ": its dropdowns have the drawn arrow, and everything is big enough to tap", box.arrow && box.tall >= 32, JSON.stringify(box));
+    ok(size + ": it fits the screen", box.fits, JSON.stringify(box));
+    const press = () => page.evaluate(() => document.querySelector("[data-arf-once-go]").click());
+    await press();
+    await settle(page);
+    const empty = await page.evaluate(() => ({ said: (document.querySelector("[data-arf-once-said]") || {}).textContent || "", sent: window.__sent.filter((m) => m.type === "refine_now").length }));
+    ok(size + ": with nothing typed it says so and refines nothing", /Write an instruction first/.test(empty.said) && empty.sent === 0, JSON.stringify(empty));
+    await page.locator("[data-arf-once-box] [data-arf-instruction]").fill("Keep the lamp unlit.");
+    await page.locator('[data-arf-once-box] [data-arf-once-pick="instructionRole"]').selectOption("system");
+    await settle(page);
+    const picked = await page.evaluate(() => ({
+      place: !!document.querySelector('[data-arf-once-box] [data-arf-once-pick="instructionPlace"]').closest("label").offsetParent,
+      saved: (window.__sent.filter((m) => m.type === "set_settings").pop() || { settings: {} }).settings.instructionRole,
+    }));
+    ok(size + ": picking System shows the place, and the pick is saved", picked.place && picked.saved === "system", JSON.stringify(picked));
+    await press();
+    await settle(page);
+    const sent = await page.evaluate(() => ({ ask: window.__sent.filter((m) => m.type === "refine_now").pop(), open: !!document.querySelector("[data-arf-once-box]") }));
+    ok(size + ": the refine carries the instruction, and the box closes", sent.ask && sent.ask.instruction === "Keep the lamp unlit." && !sent.open, JSON.stringify(sent));
+    // The panel's fold holds the same draft.
+    await goTab(page, "Log");
+    await page.locator("#drawer [data-arf-once] > .arf-fold").click();
+    await new Promise((r) => setTimeout(r, 400));
+    const fold = await page.evaluate(() => (document.querySelector("#drawer [data-arf-instruction]") || {}).value);
+    ok(size + ": the panel's box holds the same instruction", fold === "Keep the lamp unlit.", String(fold));
     ok(size + ": no errors", errors.length === 0, errors.join(" | "));
   });
 }

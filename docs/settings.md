@@ -71,7 +71,7 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 
 Below them:
 
-- **An instruction for this refine** is a fold with a box. What you type there goes with the next refine you start with a button, then the box empties. See [An instruction for one refine](prompt.md#an-instruction-for-one-refine).
+- **An instruction for this refine** is a fold with a box. What you type there goes with the next refine you start with a button, then the box empties. The same box opens from **Refine with an instruction**, in the Extras menu and the floating button's menu. See [An instruction for one refine](prompt.md#an-instruction-for-one-refine).
 - **Refines you can put back** lists the last 5 refines in this chat, each with **Put it back** and **Dismiss**. The tab shows a badge with the count.
   - **Put back one change at a time** is a fold under the before and after of a refine with two changes or more. See [One change at a time](guardrails.md#one-change-at-a-time).
   - Each refine also has **Expand**. It opens the before, the after and what changed in a large window. Press **Close**, press Escape, or tap outside it to close it.
@@ -164,7 +164,7 @@ What each kind uses:
 Where the buttons come from:
 
 - **The floating button** and **the button in the chat's row of controls** each have their own switch on the Setup tab.
-- **The Extras menu** is the menu in the chat's input bar. Auto Refine only adds entries to it while **Refining the draft in your input box** is on. While the floating button is on screen, its menu holds these entries instead, and Extras holds none. With the floating button off, they come back to Extras, which is how you reach them on a phone.
+- **The Extras menu** is the menu in the chat's input bar. Auto Refine only adds entries to it while **Refining the draft in your input box** is on. While the floating button is on screen, its menu holds these entries instead, and Extras holds only **Refine with an instruction**. With the floating button off, they come back to Extras, which is how you reach them on a phone.
 
 ---
 

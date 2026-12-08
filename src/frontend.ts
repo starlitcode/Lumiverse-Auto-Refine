@@ -9236,6 +9236,23 @@ export function setup(ctx: Ctx, overrides?: any) {
   // fold, so it costs one line until it is wanted. Opening it never focuses
   // the box: on a phone that would open the keyboard.
   const ONCE_TITLE = "An instruction for this refine";
+  const ONCE_ROLES: Array<[string, string]> = [["block", "At {{instruction}}"], ["system", "System"], ["user", "User"], ["assistant", "Assistant"]];
+  const ONCE_PLACES: Array<[string, string]> = [["end", "At the very end"], ["before_last", "Before the last message"], ["start", "At the very start"]];
+  const ONCE_NOTE =
+    "The default puts it where your prompt has {{instruction}}. An Assistant message at the very end is read as the start of the answer, and some models return an error for it.";
+  // What is said when the instruction would go at {{instruction}} and a
+  // prompt in use has no block with it, or an empty string.
+  function onceMissing(forReplies: boolean, forMine: boolean): string {
+    if (cfg.instructionRole !== "block") return "";
+    const replies = forReplies && !takesInstruction(blockList("blocks"));
+    const mine = forMine && !takesInstruction(blockList("userBlocks"));
+    if (!replies && !mine) return "";
+    return (
+      (replies && mine ? "Neither of your prompts has" : replies ? "Your prompt for replies has no" : "Your prompt for your messages has no") +
+      (replies && mine ? " a block with {{instruction}}" : " block with {{instruction}}") +
+      ", so a refine with an instruction is refused. Load a built-in prompt again, or add a block with {{instruction}} in it."
+    );
+  }
   function buildInstruction(): HTMLElement {
     const f = fold(ONCE_TITLE, (body) => {
       body.appendChild(note("Sent once, with the next refine you start with a button. Then the box empties."));
@@ -9278,24 +9295,16 @@ export function setup(ctx: Ctx, overrides?: any) {
         picks.appendChild(wrapRow);
         return wrapRow;
       };
-      pickOne("Send it as", "instructionRole", [["block", "At {{instruction}}"], ["system", "System"], ["user", "User"], ["assistant", "Assistant"]], () => reveal());
+      pickOne("Send it as", "instructionRole", ONCE_ROLES, () => reveal());
       // Only for a message of its own, so it opens and closes with that choice.
-      hangsOff(pickOne("Where it goes", "instructionPlace", [["end", "At the very end"], ["before_last", "Before the last message"], ["start", "At the very start"]], () => {}), () => cfg.instructionRole !== "block", "instructionOwn");
+      hangsOff(pickOne("Where it goes", "instructionPlace", ONCE_PLACES, () => {}), () => cfg.instructionRole !== "block", "instructionOwn");
       body.appendChild(picks);
-      body.appendChild(note("The default puts it where your prompt has {{instruction}}. An Assistant message at the very end is read as the start of the answer, and some models return an error for it."));
+      body.appendChild(note(ONCE_NOTE));
       // A prompt with no block to carry it. The backend refuses such a
       // refine rather than send it without the instruction, so it is said
       // here before anything is pressed.
-      const replies = refinesReplies() && !takesInstruction(blockList("blocks"));
-      const mine = refinesMine() && !takesInstruction(blockList("userBlocks"));
-      if ((replies || mine) && cfg.instructionRole === "block")
-        body.appendChild(
-          warn(
-            (replies && mine ? "Neither of your prompts has" : replies ? "Your prompt for replies has no" : "Your prompt for your messages has no") +
-              (replies && mine ? " a block with {{instruction}}" : " block with {{instruction}}") +
-              ", so a refine with an instruction is refused. Load a built-in prompt again, or add a block with {{instruction}} in it.",
-          ),
-        );
+      const missing = onceMissing(refinesReplies(), refinesMine());
+      if (missing) body.appendChild(warn(missing));
     });
     f.setAttribute("data-arf-once", "1");
     return f;
@@ -18837,6 +18846,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     // button does, and a menu entry for the thing the button already does is
     // the same action twice with a hold in front of one of them.
     else {
+      // It opens a box first, so nothing is refined by choosing it.
+      if (refinesReplies()) doing.push({ key: "instruction", label: ONCE_LABEL });
       if (refinesReplies()) doing.push({ key: "all", label: "Refine every reply in this chat" });
       // With only your messages refined, a tap on the button already refines
       // your latest message, so the menu does not offer it twice.
@@ -18915,6 +18926,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // too and says so when a refine is running or no chat is open.
     else if (picked === "all") askSweep();
     else if (picked === "mine") refineMineNow();
+    else if (picked === "instruction") openInstructionRefine();
     else if (picked === "allmine") askSweep(true);
     else if (picked === "cuts") swapOne(null);
     else if (picked === "cutsmine") swapOne(null, true);
@@ -18978,6 +18990,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     // fresh install either way.
     const inExtras = !!cfg.enabled && !!cfg.inputRefine && !widgetCarriesEntries();
     extra("auto-refine-now", "Refine the latest reply", inExtras && refinesReplies(), () => refineNow());
+    // Refine with an instruction stays while the floating button is on
+    // screen, the way Auto Retry's Retry with a note does: it is a thing to do
+    // in the chat, by the chat box where you type. The floating button's menu
+    // has it as well. It follows the row's switch like every entry here.
+    extra("auto-refine-instruction", ONCE_LABEL, !!cfg.enabled && !!cfg.inputRefine && refinesReplies(), () => openInstructionRefine());
     extra("auto-refine-mine", "Refine my latest message", inExtras && refinesMine(), () => refineMineNow());
     extra("auto-refine-input", "Refine what I am typing", inExtras && refinesMine(), () => refineInput());
     // On the row's terms, not its own. Somebody who switched the row off wants an
@@ -21658,6 +21675,122 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
     } catch (_) {}
     toast("This build cannot ask you first, and this is not something to start unasked.", true, "warning");
+  }
+
+  // Refine with an instruction: a box for an instruction, then one refine of
+  // the latest reply with it. Opened from the Extras menu and the floating
+  // button's menu, the places Auto Retry offers Retry with a note. The text is
+  // the same draft as the panel's An instruction for this refine, so what is
+  // typed in one is in the other. Its two choices are the same settings, and a
+  // change is saved at once. The box is focused by code only after a mouse
+  // press. On a touch screen, focus would open the keyboard.
+  const ONCE_LABEL = "Refine with an instruction";
+  function openInstructionRefine() {
+    if (tornDown || typeof document === "undefined") return;
+    let modal: any = null;
+    try {
+      if (ctx.ui && typeof (ctx.ui as any).showModal === "function") modal = (ctx.ui as any).showModal({ title: ONCE_LABEL });
+    } catch (_) {
+      modal = null;
+    }
+    if (!modal || !modal.root) {
+      // Without a box to type in, the panel's own box is the way.
+      toast("This version of Lumiverse cannot open the box. Type the instruction in the Auto Refine tab, under " + ONCE_TITLE + ".", true, "warning");
+      try {
+        tab && tab.activate && tab.activate();
+      } catch (_) {}
+      return;
+    }
+    const root = modal.root as HTMLElement;
+    root.innerHTML = "";
+    root.className = "arf";
+    root.setAttribute("data-arf-once-box", "1");
+    root.appendChild(note("Refines the latest reply in this chat once, with this instruction, sent the way picked below. It is not written to your chat."));
+    const ta = document.createElement("textarea");
+    ta.className = "arf-field";
+    ta.rows = 4;
+    ta.maxLength = INSTRUCTION_MAX;
+    ta.value = instruction;
+    ta.placeholder = "Sela has not met the harbor master yet. Keep his name out of her thoughts.";
+    ta.setAttribute("data-arf-instruction", "box");
+    ta.setAttribute("aria-label", "Your instruction for this refine");
+    // What stopped the refine, when something did. Said here, next to the
+    // instruction, since the box stays open for another try.
+    const said = el("div", "");
+    said.setAttribute("role", "status");
+    said.setAttribute("data-arf-once-said", "1");
+    const say = (t: string) => {
+      said.innerHTML = "";
+      if (t) said.appendChild(warn(t));
+    };
+    ta.addEventListener("input", () => {
+      instruction = ta.value;
+      say("");
+    });
+    root.appendChild(ta);
+    const picks = el("div", "arf-oncepicks");
+    const missing = el("div", "");
+    const paintMissing = () => {
+      missing.innerHTML = "";
+      const t = onceMissing(true, false);
+      if (t) missing.appendChild(warn(t));
+    };
+    let placeRow: HTMLElement | null = null;
+    const pickOne = (label: string, key: string, options: Array<[string, string]>) => {
+      const wrapRow = el("label", "arf-col");
+      wrapRow.appendChild(el("span", "arf-lab", label));
+      const sel = document.createElement("select");
+      sel.className = "arf-field";
+      sel.setAttribute("data-arf-once-pick", key);
+      for (const [v, t] of options) {
+        const o = document.createElement("option");
+        o.value = v;
+        o.textContent = t;
+        sel.appendChild(o);
+      }
+      sel.value = String((cfg as any)[key] || options[0][0]);
+      sel.addEventListener("change", () => {
+        (cfg as any)[key] = sel.value;
+        persist(true);
+        if (placeRow) placeRow.hidden = cfg.instructionRole === "block";
+        paintMissing();
+        reveal();
+      });
+      wrapRow.appendChild(selectBox(sel));
+      picks.appendChild(wrapRow);
+      return wrapRow;
+    };
+    pickOne("Send it as", "instructionRole", ONCE_ROLES);
+    placeRow = pickOne("Where it goes", "instructionPlace", ONCE_PLACES);
+    placeRow.hidden = cfg.instructionRole === "block";
+    root.appendChild(picks);
+    root.appendChild(note(ONCE_NOTE));
+    paintMissing();
+    root.appendChild(missing);
+    root.appendChild(said);
+    const bar = el("div", "arf-row");
+    const go = button("Refine with this instruction", true);
+    go.setAttribute("data-arf-once-go", "1");
+    const no = button("Cancel", false);
+    const shut = easeModal(modal);
+    go.addEventListener("click", () => {
+      instruction = ta.value;
+      if (!instruction.trim()) return say("Write an instruction first.");
+      if (busy) return say("A refine is already running. Stop it first, or wait for it to finish.");
+      const why = whyNot(false);
+      if (why) return say(why);
+      const gap = onceMissing(true, false);
+      if (gap) return say(gap);
+      shut();
+      refineNow();
+    });
+    no.addEventListener("click", shut);
+    bar.appendChild(go);
+    bar.appendChild(no);
+    root.appendChild(bar);
+    try {
+      if (fromMouse()) ta.focus();
+    } catch (_) {}
   }
 
   // Whether the Auto Refine tab is on screen: drawn, in a page that is in
