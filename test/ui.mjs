@@ -18025,7 +18025,7 @@ for (const [label, viewport, touch, zoom] of [
   await inTab(browser, { viewport, touch, css: zoom === 1 ? "" : "html{zoom:" + zoom + "}", saved: { enabled: true } }, async (page, errors) => {
     await goTab(page, "Guardrails");
     await settle(page);
-    const rows = ["namesList", "namesWhat", "namesWhere"];
+    const rows = ["namesBy", "namesList", "namesWhat", "namesWhere"];
     const tags = ["nameslist", "nameswhat", "nameswhere"];
     const seen = async () => {
       const out = {};
@@ -18071,7 +18071,20 @@ for (const [label, viewport, touch, zoom] of [
       const f = (k) => document.querySelector('#drawer [data-arf-field="' + k + '"]');
       return { list: f("namesList").value, what: f("namesWhat").value, where: f("namesWhere").value };
     });
-    ok(label + ": the stock names are in their box, one on each line", /^Voss\nVance\n/.test(vals.list) && /\nWhispering Woods/.test(vals.list), vals.list.slice(0, 40));
+    ok(label + ": the stock names are in their box, one on each line, each with its kind", /^Voss \(family\)\nVance \(family\)\n/.test(vals.list) && /\nWhispering Woods \(place\)$/.test(vals.list), vals.list.slice(0, 40));
+    // Free asks no model, so the connection and the two questions go, and
+    // come back with Hybrid.
+    const by = await page.evaluate(() => {
+      const s = document.querySelector('#drawer [data-arf-field="namesBy"]');
+      return { value: s.value, options: [...s.options].map((o) => o.value) };
+    });
+    ok(label + ": How it works out each name offers Free, Hybrid and Always ask, with Hybrid picked", by.value === "hybrid" && by.options.join() === "free,hybrid,model", JSON.stringify(by));
+    await page.locator('#drawer [data-arf-field="namesBy"]').selectOption("free");
+    await page.waitForTimeout(600);
+    const free = await seen();
+    ok(label + ": with Free, the connection and both questions are hidden, and the list stays", !free.judgeConnection && !free.namesWhat && !free.namesWhere && !free.nameswhat && !free.nameswhere && free.namesList && free.nameslist && free.fold, JSON.stringify(free));
+    await page.locator('#drawer [data-arf-field="namesBy"]').selectOption("hybrid");
+    await page.waitForTimeout(600);
     ok(label + ": both questions it sends are in their boxes, with {{name}}", /\{\{name\}\}/.test(vals.what) && /\{\{name\}\}/.test(vals.where), vals.where.slice(0, 80));
     // The traditions fold opens to a box for each, all chosen.
     const fold = await page.evaluate(async () => {
