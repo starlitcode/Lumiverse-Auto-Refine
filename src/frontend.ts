@@ -13617,7 +13617,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   function buildNamesCard(): HTMLElement {
     const wrap = card(
       "Fresh names",
-      "Stock names a model gives new characters and places are changed to real names that fit them. Nothing is rewritten.",
+      "Stock names a model gives the characters and places it makes up are changed to real names that fit. Names already in the story are kept.",
     );
     wrap.setAttribute("data-arf-names", "1");
     wrap.appendChild(

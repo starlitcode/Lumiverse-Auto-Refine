@@ -366,7 +366,7 @@ function host(
           .replace(/\{\{description\}\}/g, known ? card.description : "")
           .replace(/\{\{personality\}\}/g, known ? CARD.personality : "")
           .replace(/\{\{scenario\}\}/g, known ? CARD.scenario : "")
-          .replace(/\{\{persona\}\}/g, known ? "A traveler who arrived at night." : "")
+          .replace(/\{\{persona\}\}/g, known ? opts.personaText || "A traveler who arrived at night." : "")
           // The name the reader's own character goes by, which is what labels
           // their side of the chat history. noPersona is a chat with none set.
           .replace(/\{\{user\}\}/g, known && !opts.noPersona ? "Tam" : "")
@@ -378,7 +378,16 @@ function host(
         if (opts.loreFail) throw new Error(opts.loreFail);
         return opts.noLore ? [] : [{ id: "w1" }, { id: "w2" }];
       },
+      // The reader's global books, and every entry of a book, a page at a
+      // time, from opts.books: book id to its entries.
+      getGlobal: async () => opts.globalBooks || [],
       entries: {
+        list: async (bookId: string, o: any) => {
+          if (opts.booksFail) throw new Error(opts.booksFail);
+          const all = (opts.books || {})[bookId] || [];
+          const from = (o && o.offset) || 0;
+          return { data: all.slice(from, from + ((o && o.limit) || 50)), total: all.length };
+        },
         get: async (id: string) =>
           id === "w1"
             ? { name: "The crossing", content: "The ferry runs at dusk and never after." }
@@ -416,6 +425,7 @@ function host(
       get: async (id?: string) => {
         if (opts.cardReads) opts.cardReads.push(String(id));
         if (opts.cardFail) throw new Error(opts.cardFail);
+        if (opts.cards && opts.cards[String(id)]) return { ...opts.cards[String(id)] };
         return opts.group && id === "ch2" ? { ...OTHER_CARD } : { ...CARD };
       },
     },
@@ -10524,6 +10534,81 @@ describe("Fresh names", () => {
     expect(offered).not.toContain("japanese");
     expect(offered).toContain("finnish");
     expect(offered.length).toBe(33);
+  });
+
+  // A stock name the story already holds was given on purpose, such as a
+  // main character's name, and is left alone wherever it is written.
+  describe("a name the story already holds is left alone", () => {
+    const left = async (reply: string, opts: any, msgs?: any[], over: any = {}) => {
+      const h = await armed([], { refineOn: false, namesOn: true, ...over }, msgs || namesChat(reply), { jev: decide({ Kael: "man", Oakhaven: "place", Vesper: "woman", Thorne: "man_family", Lyra: "woman" }, { Kael: "irish", Oakhaven: "irish", Vesper: "irish", Thorne: "irish", Lyra: "irish" }), ...opts });
+      await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
+      await wait(80);
+      return h;
+    };
+    test("the name the reply is posted under, in its first reply", async () => {
+      const msgs = [
+        { id: "m1", role: "user", content: "i knock" },
+        { id: "m2", role: "assistant", name: "Lyra", content: "Lyra opened the door." },
+      ];
+      const h = await left("", {}, msgs);
+      expect(h.body("m2")).toBe("Lyra opened the door.");
+      expect(h.jevCalls.length).toBe(0);
+    });
+    test("a group member who has not spoken yet", async () => {
+      const h = await left("Thorne waits by the boats.", { group: true, cards: { ch2: { name: "Thorne", description: "A boatwright." } } });
+      expect(h.body("m2")).toBe("Thorne waits by the boats.");
+      expect(h.jevCalls.length).toBe(0);
+    });
+    test("a name far down a long card", async () => {
+      const h = await left("Kael waved.", { cards: { ch1: { ...CARD, description: "The river is wide. ".repeat(3000) + "Her brother Kael keeps the toll." } } });
+      expect(h.body("m2")).toBe("Kael waved.");
+      expect(h.jevCalls.length).toBe(0);
+    });
+    test("a name in the card's alternate greetings", async () => {
+      const h = await left("Kael waved.", { cards: { ch1: { ...CARD, alternate_greetings: ["Rain again.", "Kael is late with the boat."] } } });
+      expect(h.body("m2")).toBe("Kael waved.");
+    });
+    test("an entry of the chat's lorebook that is not active", async () => {
+      const h = await left("The road to Oakhaven is closed.", { chatMeta: { chat_world_book_ids: ["b1"] }, books: { b1: [{ key: ["river"], content: "Oakhaven sits where the river bends." }] } });
+      expect(h.body("m2")).toBe("The road to Oakhaven is closed.");
+    });
+    test("an entry of a global lorebook, as a key", async () => {
+      const h = await left("Vesper laughed.", { globalBooks: ["g1"], books: { g1: [{ key: ["Vesper"], content: "A singer in the old town." }] } });
+      expect(h.body("m2")).toBe("Vesper laughed.");
+    });
+    test("an entry of the card's own lorebook, past the first page", async () => {
+      const many = Array.from({ length: 450 }, (_, i) => ({ content: "Entry " + i }));
+      many.push({ content: "Thorne built the mill." });
+      const h = await left("Thorne waved.", { cards: { ch1: { ...CARD, extensions: { world_book_ids: ["cb"] } } }, books: { cb: many } });
+      expect(h.body("m2")).toBe("Thorne waved.");
+    });
+    test("the chat's own note", async () => {
+      const h = await left("Kael waved.", { chatMeta: { author_note: "Kael is the ferryman's son. Keep him shy." } });
+      expect(h.body("m2")).toBe("Kael waved.");
+    });
+    test("the persona's description", async () => {
+      const h = await left("Lyra waved.", { personaText: "Raised by an aunt, Lyra Hale." });
+      expect(h.body("m2")).toBe("Lyra waved.");
+    });
+    test("a card that cannot be read is said once, and the names the messages are posted under still count", async () => {
+      const msgs = [
+        { id: "m1", role: "user", content: "i knock" },
+        { id: "m2", role: "assistant", name: "Lyra", content: "Lyra waved at Kael." },
+      ];
+      const h = await left("", { cardFail: "Permission denied: characters" }, msgs);
+      const body = String(h.body("m2"));
+      expect(body.startsWith("Lyra waved at ")).toBe(true);
+      expect(body).not.toContain("Kael");
+      const told = h.sent.filter((x: any) => x.type === "swap_trouble");
+      expect(told.length).toBe(1);
+      expect(told[0].why).toBe("Fresh names could not read the character card, so a name written only there could be changed. Check that Auto Refine has the Characters and World Books permissions, under Extensions.");
+    });
+    test("a lorebook that cannot be read is said too", async () => {
+      const h = await left("Kael waved.", { chatMeta: { chat_world_book_ids: ["b1"] }, booksFail: "Permission denied: world_books" });
+      const told = h.sent.filter((x: any) => x.type === "swap_trouble");
+      expect(told.length).toBe(1);
+      expect(told[0].why.startsWith("Fresh names could not read the lorebooks, so a name written only there could be changed.")).toBe(true);
+    });
   });
 
   test("a Decision model that cannot be asked changes no name, and says why once", async () => {

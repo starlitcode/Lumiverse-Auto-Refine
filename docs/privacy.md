@@ -69,7 +69,7 @@ With **Give new characters fresh names** on, a reply with a new stock name in it
 - two questions for each new name, made from **What it asks about each name** and **What it asks about the naming tradition**, with the name in them
 - the naming traditions ticked under **Naming traditions**
 
-To see which names the story already uses, your server reads the rest of the chat, the character card, your persona name and the lore active for the chat. None of that is sent. A reply with no new stock name in it is not sent at all. See [Fresh names](names.md#what-it-sends).
+To see which names the story already uses, your server reads the rest of the chat, every card in it, your persona, what the chat keeps of its own, such as an author's note, and every entry of the chat's lorebooks. None of that is sent. A reply with no new stock name in it is not sent at all. See [Fresh names](names.md#what-it-sends).
 
 The names it picks from are part of Auto Refine. No outside site is asked.
 
@@ -81,8 +81,8 @@ The names it picks from are part of Auto Refine. No outside site is asked.
 | `chat_mutation` | Saves the rewrite over the message. | Refines run, but nothing can be saved. |
 | `chats` | Knows which chat you are in and which card it belongs to. On a server shared by several accounts, checks that a chat the panel names is on your account before it is read or refined. Reads what Lumiverse remembers of the chat, for `{{memories}}`. It only reads memories, never changes them. With **Refine using** left on its default, reads which connection and model the chat is set to. | It uses the last chat it saw a reply in, sends no card, and leaves out memories. A refine goes to your default connection. A chat the panel names cannot be checked to be yours. |
 | `interceptor` | Lets Auto Refine see which connection you chat with, so **The model I am chatting with** really uses it. It does not read, keep or change your prompt. | If you have not picked a model under **Refine using**, it uses the chat's own connection, or your default one if the chat has none. |
-| `characters` | Reads the character card, so a rewrite keeps each character's voice. | The card block is left out. Refining carries on. |
-| `world_books` | Reads the lorebook entries this chat has active, so a rewrite does not contradict them. | The lore block is left out. Refining carries on. |
+| `characters` | Reads the character card, so a rewrite keeps each character's voice. With Fresh names on, reads every card in the chat, to leave their names alone. | The card block is left out. Refining carries on. Fresh names says it cannot read the card. |
+| `world_books` | Reads the lorebook entries this chat has active, so a rewrite does not contradict them. With Fresh names on, reads every entry of the chat's lorebooks, to leave the names in them alone. | The lore block is left out. Refining carries on. Fresh names says it cannot read the lorebooks. |
 | `ui_panels` | The floating button, which is off by default. | Everything works except that button, and the panel says so. |
 | `decisions` | Asks your Decision connection, with two models, Cut filler or Fresh names on. All three are off by default. | Two-model mode refines every reply, like one model, Cut filler cuts nothing, and Fresh names gives no new name. Nothing else changes. |
 

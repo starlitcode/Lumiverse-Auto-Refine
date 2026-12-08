@@ -89,7 +89,7 @@ See [Cut filler](filler.md).
 
 See [Fresh names](names.md).
 
-- **Give new characters fresh names** is off by default. On, a stock name that a reply gives someone or somewhere new is changed to a real name that fits. A reply with a new stock name in it costs one Decision call.
+- **Give new characters fresh names** is off by default. On, a stock name that a reply gives someone or somewhere new is changed to a real name that fits. Names already in the story, such as main characters and your own, are kept. A reply with a new stock name in it costs one Decision call.
   - Under it: **Which Decision connection**, the same setting as on the Model tab and under Cut filler. If it cannot be asked, a line under it says why.
   - Under it: **Stock names**, **What it asks about each name** and **What it asks about the naming tradition**, each with **Use the built-in text**, and **Naming traditions**, all ticked to start. See [The settings](names.md#the-settings).
 

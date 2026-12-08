@@ -4,7 +4,7 @@
 
 - Models give new characters the same few names, such as Elara, Kael or Thorne. **Fresh names** changes those names to real names that fit.
 - It looks for the names on a list you can read and change. The built-in list has 85 first names, family names and places.
-- Only a name that is new in the chat is changed. A name the story already uses is left alone, and so is one you wrote yourself.
+- Only a name a model makes up as it goes is changed, such as a guard or a village on the way. Main characters, your own character, and anyone named before keep their names. See [When a name is left alone](#when-a-name-is-left-alone).
 - Your Decision model says what each new name is, such as the first name of a woman or a place, and which naming tradition fits it, such as Irish or Japanese.
 - Auto Refine then picks a real name of that kind, held by real people of that tradition.
 - The same stock name gets the same new name for the rest of the chat.
@@ -27,7 +27,7 @@
 For each new reply:
 
 1. Auto Refine looks for the stock names in the reply. Only a name that starts with a capital letter counts, so "a raven" is left alone when Raven is on the list.
-2. It reads the rest of the chat, the character card, your persona name and the active lore. A stock name found in any of them is already part of the story, and is left alone.
+2. It reads what the story already holds. A stock name found in any of it was given on purpose, such as a main character's name, and is left alone. See [When a name is left alone](#when-a-name-is-left-alone).
 3. A stock name changed earlier in the chat gets the same new name again, with no question asked.
 4. The rest are asked about, in one call to your Decision model. Two stock names side by side, such as "Elias Thorne", are one person and are asked about once.
 5. For each one, the model picks what it is, and which naming tradition fits.
@@ -70,7 +70,7 @@ A question of your own without `{{name}}` has the name added on a line of its ow
 
 These are not sent:
 
-- the rest of the chat, the card, your persona and the lore. They are read on your server, to see which names the story already uses.
+- the rest of the chat, the cards, your persona and the lorebooks. They are read on your server, to see which names the story already uses.
 - a reply with no new stock name in it
 
 See [Privacy](privacy.md#fresh-names) for who receives it.
@@ -86,7 +86,7 @@ The next reply is:
 > The harbor master, a broad woman named Maren Blackwood, waved Toril toward the ferry. "Last boat to Oakhaven," she said. "Kael will carry your bag."
 
 1. Auto Refine finds four stock names: Maren, Blackwood, Oakhaven and Kael. Toril is not on the list, so it is not looked at.
-2. None of the four is in an earlier message, the card, the persona name or the lore.
+2. None of the four is in an earlier message, a card, the persona or a lorebook.
 3. Maren and Blackwood are side by side, so they are asked about as one name, "Maren Blackwood".
 4. One call goes to the Decision model, with six questions: what each of the three names is, and which tradition fits each.
 5. The model answers:
@@ -167,11 +167,26 @@ A new name is made as a word swap, so the before and after card and the Log coun
 
 ## When a name is left alone
 
-- It is in an earlier message, from the model or from you.
-- It is on the character card, in your persona name, or in lore that is active for the chat.
+Fresh names is for the characters and places a model makes up as it goes, such as a guard, an innkeeper or a village on the way. A name that is already part of the story was given on purpose, and is never changed. That covers main characters, your own character, and side characters named before.
+
+A stock name is left alone when it is in any of these:
+
+- An earlier message, from the model or from you.
+- The name a message is posted under, including the reply being checked. So the character speaking keeps their name, even in their first reply.
+- Any field of the character card, such as the description, a greeting or the creator's notes. In a group chat, the card of every member, including one who has not spoken yet.
+- Your persona's name or description.
+- What the chat keeps of its own, such as an author's note.
+- Any entry of the chat's lorebooks, whether it is active or not: the cards' own books, the books set on the chat, and your global books. The entries of your persona's own book count while they are active.
+
+It is also left alone when:
+
 - One of your own [word swaps](swaps.md) finds it. Your swap is used instead.
 - The model answered `other`, or gave no answer for it.
 - It is written with no capital letter.
+
+Every card and entry is read whole, so a name at the end of a long description counts. Up to 24 lorebooks and 4,000 entries are read.
+
+If the card or the lorebooks cannot be read, such as when the **Characters** or **World Books** permission is off, a notification says so once. Names are still changed. The names the messages are posted under still keep the characters who speak.
 
 After **Put it back**, the stock name is back in the chat, so later replies leave it alone too.
 
