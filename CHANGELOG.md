@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.69.1
+
+_2026-12-08_
+
+### Fixed
+
+- **Every reading eye moves in step.** While a refine runs, each eye on the page looks across, then back, and blinks. An eye that was hidden and shown again started its own loop from the beginning, such as the floating button's eye or the one on the panel after the drawer closes and opens on a phone. So did the floating button's eye for a selected part. They then moved at different times from the other eyes. Each eye now joins the others where they are when its loop starts.
+
+---
+
 ## 1.69.0
 
 _2026-12-07_
