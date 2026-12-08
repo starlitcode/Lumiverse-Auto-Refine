@@ -3600,6 +3600,51 @@ console.log("\nsettings that follow the account");
     ok("and that copy is written, not only held", kept !== true, String(kept));
   });
 
+  // One browser, two accounts. This browser holds the first account's
+  // settings, presets and chats switched off, marked as that account's. The
+  // second account has nothing saved yet. None of the first account's copy is
+  // used for it or goes up into it.
+  const FIRST = {
+    "lv-auto-refine:presets:v1": JSON.stringify([{ name: "Harbor nights", at: 1, settings: {} }]),
+    "lv-auto-refine:chats-off:v1": JSON.stringify(["chat-first-account"]),
+    "lv-auto-refine:owner:v1": JSON.stringify({ settings: "acct1", presets: "acct1", setups: "acct1", state: "acct1" }),
+  };
+  const answerAs = (page, who) =>
+    page.evaluate((who) => {
+      const last = (t) => window.__sent.filter((m) => m.type === t).pop().requestId;
+      const ids = { s: last("load_settings"), p: last("load_presets"), st: last("load_state") };
+      window.__sent.length = 0;
+      window.__fromBackend({ type: "loaded_settings", requestId: ids.s, settings: null, who });
+      window.__fromBackend({ type: "loaded_presets", requestId: ids.p, presets: null, who });
+      window.__fromBackend({ type: "loaded_state", requestId: ids.st, state: null, who });
+    }, who);
+  const whatWent = (page) =>
+    page.evaluate(() => ({
+      written: window.__sent.filter((m) => m.type === "set_settings" && m.keep !== true).map((m) => m.settings.contextMessages),
+      held: ((window.__sent.filter((m) => m.type === "set_settings").pop() || {}).settings || {}).contextMessages,
+      presetsUp: window.__sent.filter((m) => m.type === "save_presets").map((m) => m.presets.map((x) => x.name).join()),
+      stateUp: ((window.__sent.filter((m) => m.type === "save_state").pop() || {}).state || {}).chatsOff || [],
+      owners: JSON.parse(localStorage.getItem("lv-auto-refine:owner:v1") || "{}"),
+    }));
+  await inTab(browser, { saved: { contextMessages: 7 }, storage: FIRST }, async (page) => {
+    await answerAs(page, "acct2");
+    await settle(page);
+    const got = await whatWent(page);
+    ok("another account's settings in this browser do not go up to an empty account", got.written.length === 0, JSON.stringify(got));
+    ok("and the backend is handed the defaults in their place", got.held !== undefined && got.held !== 7, JSON.stringify(got));
+    ok("nor do its presets", got.presetsUp.length === 0, JSON.stringify(got));
+    ok("nor its chats switched off", got.stateUp.indexOf("chat-first-account") < 0, JSON.stringify(got));
+    ok("and this browser's copy is marked as the second account's now", got.owners.settings === "acct2" && got.presets === undefined && got.owners.presets === "acct2", JSON.stringify(got.owners));
+  });
+  // The same account coming back to its own browser fills an empty account
+  // from it, as before.
+  await inTab(browser, { saved: { contextMessages: 7 }, storage: FIRST }, async (page) => {
+    await answerAs(page, "acct1");
+    await settle(page);
+    const got = await whatWent(page);
+    ok("its own copy still goes up to its own empty account", got.written.indexOf(7) >= 0 && got.presetsUp.join() === "Harbor nights", JSON.stringify(got));
+  });
+
   // This browser's copy can be older than the account's. Handed over at
   // start-up it is only held, or a phone opened after the prompt was changed
   // on a computer writes its old prompt over the new one on every device.
