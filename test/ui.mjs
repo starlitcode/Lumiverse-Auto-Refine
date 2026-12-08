@@ -8365,6 +8365,68 @@ console.log("\nthe theme engine's own colors, light and dark");
   }
 }
 
+console.log("\nthe readability repairs while the drawer is closed");
+{
+  // On a phone, Lumiverse takes a closed drawer off the page, and the panel
+  // can be drawn again there, such as when a reply is refined. A color read
+  // off the page is empty. The repairs, the edges on buttons among them, have
+  // to be there again in the first frame the panel is back, not at the next
+  // redraw. The same goes for a theme changed while the drawer is closed.
+  const ENGINE = JSON.parse(readFileSync(join(root, "test", "lumiverse-themes.json"), "utf8"));
+  const css = ENGINE.dark + "body{background:var(--lumiverse-bg-deep)}#drawer{background:var(--lumiverse-bg)}";
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    await inTab(browser, { css, viewport, touch, saved: { enabled: true } }, async (page) => {
+      const marks = () => page.evaluate(() => ({
+        edge: document.querySelectorAll('#drawer [data-arf-painted="edge"]').length,
+        ink: document.querySelectorAll('#drawer [data-arf-painted="ink"]').length,
+      }));
+      const open = await marks();
+      const back = await page.evaluate(async () => {
+        const frame = () => new Promise((r) => requestAnimationFrame(r));
+        const d = document.getElementById("drawer");
+        d.remove();
+        // Drawn again off the page.
+        const m = window.__sent.filter((m) => m.type === "active_chat").pop();
+        window.__fromBackend({ type: "active_chat", requestId: m.requestId, chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
+        await frame();
+        await frame();
+        document.body.appendChild(d);
+        // The frame it comes back in, then the start of the next one: by then
+        // the first frame has been painted.
+        await frame();
+        await frame();
+        const b = d.querySelector('[data-arf-painted="edge"]');
+        return {
+          edge: d.querySelectorAll('[data-arf-painted="edge"]').length,
+          ink: d.querySelectorAll('[data-arf-painted="ink"]').length,
+          border: b ? getComputedStyle(b).borderTopColor : "",
+        };
+      });
+      ok(label + ": the buttons have their edges in the first frame the drawer is back", open.edge > 10 && back.edge === open.edge && !/, 0\)$|transparent/.test(back.border), JSON.stringify({ open, back }));
+      ok(label + ": and the text repairs with them", back.ink === open.ink, JSON.stringify({ open, back }));
+      // A theme changed while the drawer is closed is measured once it is back.
+      const swapped = await page.evaluate(async (light) => {
+        const frame = () => new Promise((r) => requestAnimationFrame(r));
+        const d = document.getElementById("drawer");
+        d.remove();
+        const st = document.createElement("style");
+        st.textContent = light;
+        document.head.appendChild(st);
+        await new Promise((r) => setTimeout(r, 1300));
+        document.body.appendChild(d);
+        await frame();
+        await frame();
+        return { edge: d.querySelectorAll('[data-arf-painted="edge"]').length, scheme: (d.querySelector("[style*=\"color-scheme\"]") || d).style.colorScheme };
+      }, ENGINE.light);
+      const fresh = await page.evaluate(() => {
+        const d = document.getElementById("drawer");
+        return d.querySelectorAll('[data-arf-painted="edge"]').length;
+      });
+      ok(label + ": a theme changed while it was closed is measured once it is back", swapped.edge > 10 && /light/.test(swapped.scheme), JSON.stringify({ swapped, fresh }));
+    });
+  }
+}
+
 console.log("\nhow much it is told");
 {
   await inTab(browser, {}, async (page) => {
