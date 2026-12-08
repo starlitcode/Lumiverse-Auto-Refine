@@ -4083,6 +4083,47 @@ console.log("\naccepting or turning one down");
   });
 }
 
+console.log("\nthe drawer tab's eye drawn again during a refine");
+{
+  // Lumiverse writes the tab's icon out again on every change of tab. The
+  // new copy must show reading from its first frame: no shut frame, and no
+  // fade from shut to open. Lumiverse can read the page's layout in the same
+  // task as the redraw, which gives the copy a shut style before it is
+  // set reading, so that is done here too.
+  for (const [name, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    await inTab(browser, { viewport, touch, saved: { enabled: true, refineOn: true } }, async (page) => {
+      await page.evaluate(() => {
+        const b = document.createElement("button");
+        b.id = "tab-arf";
+        b.style.cssText = "width:48px;height:48px";
+        b.innerHTML = "<span>" + window.__tabSpec.iconSvg + "</span>";
+        document.body.prepend(b);
+        for (const f of window.__handlers.GENERATION_ENDED || []) f({ chatId: "c1", messageId: "m2" });
+      });
+      await page.waitForTimeout(600);
+      const seen = await page.evaluate(async () => {
+        const out = [];
+        for (let n = 0; n < 3; n++) {
+          const b = document.querySelector("#tab-arf");
+          b.innerHTML = "<span>" + window.__tabSpec.iconSvg + "</span>";
+          // Layout read in the same task, as a host can.
+          void b.getBoundingClientRect().width;
+          void getComputedStyle(b.querySelector(".arf-eye-ball")).opacity;
+          for (let f = 0; f < 6; f++) {
+            await new Promise((r) => requestAnimationFrame(r));
+            const ball = document.querySelector("#tab-arf .arf-eye-ball");
+            const lid = document.querySelector("#tab-arf .arf-eye-lid");
+            out.push([Number(getComputedStyle(ball).opacity), Number(getComputedStyle(lid).opacity)]);
+          }
+        }
+        return out;
+      });
+      const worst = seen.reduce((w, [ball, lid]) => Math.max(w, 1 - ball, lid), 0);
+      ok(name + ": a copy of the tab's eye drawn again shows reading from its first frame, with no fade", worst < 0.01, JSON.stringify(seen.slice(0, 6)));
+    });
+  }
+}
+
 console.log("\nevery eye shows the same state, with Keep the eye still on");
 {
   // While a refine runs, every eye is open, the drawer tab's included. A phone
