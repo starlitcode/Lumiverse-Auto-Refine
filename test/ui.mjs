@@ -4424,11 +4424,10 @@ console.log("\nasking for a refine from the button's menu");
   });
 
   // With the button on screen, the Extras rows stand down: one place at a
-  // time. Refine with an instruction stays, the way Auto Retry's Retry with a
-  // note does, since it is a thing to do by the chat box.
+  // time.
   await inTab(browser, { saved: { widgetOn: true, enabled: true, inputRefine: true } }, async (page) => {
     const rows = await page.evaluate(() => Object.keys(window.__inputActions || {}));
-    ok("the button's menu takes the Extras rows over, all but Refine with an instruction", rows.join(",") === "auto-refine-instruction", JSON.stringify(rows));
+    ok("the button's menu takes every Extras row over", rows.length === 0, JSON.stringify(rows));
   });
 }
 

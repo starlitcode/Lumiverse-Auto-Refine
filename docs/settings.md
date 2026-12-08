@@ -164,7 +164,7 @@ What each kind uses:
 Where the buttons come from:
 
 - **The floating button** and **the button in the chat's row of controls** each have their own switch on the Setup tab.
-- **The Extras menu** is the menu in the chat's input bar. Auto Refine only adds entries to it while **Refining the draft in your input box** is on. While the floating button is on screen, its menu holds these entries instead, and Extras holds only **Refine with an instruction**. With the floating button off, they come back to Extras, which is how you reach them on a phone.
+- **The Extras menu** is the menu in the chat's input bar. Auto Refine only adds entries to it while **Refining the draft in your input box** is on. While the floating button is on screen, its menu holds these entries instead. With the floating button off, they come back to Extras, which is how you reach them on a phone.
 
 ---
 

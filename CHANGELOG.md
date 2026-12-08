@@ -21,7 +21,7 @@ _2026-12-08_
   - A reply with a new stock name in it costs one Decision call. A reply with none costs nothing.
   - What it asks the model is in two boxes you can change, with **Use the built-in text**. **Naming traditions** sets which traditions it can pick from.
   - It is off by default. See [Fresh names](docs/names.md).
-- **Refine with an instruction.** It opens a box for an instruction, then refines the latest reply with it. It is in the **Extras** menu, while **Refining the draft in your input box** is on, and in the floating button's menu. The box holds the same instruction and the same two choices as **An instruction for this refine**. Auto Retry has **Retry with a note** in the same places. See [Refine with an instruction](docs/prompt.md#refine-with-an-instruction).
+- **Refine with an instruction.** It opens a box for an instruction, then refines the latest reply with it. It is in the floating button's menu. It is also in the **Extras** menu while **Refining the draft in your input box** is on and the floating button is off, like Auto Refine's other entries there. The box holds the same instruction and the same two choices as **An instruction for this refine**. Auto Retry has **Retry with a note** in the same places. See [Refine with an instruction](docs/prompt.md#refine-with-an-instruction).
 
 ### Changed
 

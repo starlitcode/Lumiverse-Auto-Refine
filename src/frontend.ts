@@ -18990,11 +18990,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // fresh install either way.
     const inExtras = !!cfg.enabled && !!cfg.inputRefine && !widgetCarriesEntries();
     extra("auto-refine-now", "Refine the latest reply", inExtras && refinesReplies(), () => refineNow());
-    // Refine with an instruction stays while the floating button is on
-    // screen, the way Auto Retry's Retry with a note does: it is a thing to do
-    // in the chat, by the chat box where you type. The floating button's menu
-    // has it as well. It follows the row's switch like every entry here.
-    extra("auto-refine-instruction", ONCE_LABEL, !!cfg.enabled && !!cfg.inputRefine && refinesReplies(), () => openInstructionRefine());
+    extra("auto-refine-instruction", ONCE_LABEL, inExtras && refinesReplies(), () => openInstructionRefine());
     extra("auto-refine-mine", "Refine my latest message", inExtras && refinesMine(), () => refineMineNow());
     extra("auto-refine-input", "Refine what I am typing", inExtras && refinesMine(), () => refineInput());
     // On the row's terms, not its own. Somebody who switched the row off wants an
