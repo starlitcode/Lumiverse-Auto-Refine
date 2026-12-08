@@ -8017,6 +8017,168 @@ function capitalWords(text) {
         out.add(m[0].toLowerCase().replace(/['’]s$/, ''));
     return out;
 }
+// How many cards, books and entries Fresh names reads to see which names the
+// story already holds. Each card and each page of entries is a host call.
+const STORY_BOOKS_MAX = 24;
+const STORY_ENTRIES_MAX = 4000;
+const STORY_CHARS_MAX = 2000000;
+// Every string in a card or an entry, at any depth, so a name in any field
+// counts: the description, a greeting, an alternate greeting, the creator's
+// notes or a lorebook inside the card.
+function allStrings(v, out, depth = 0) {
+    if (depth > 8 || v == null)
+        return;
+    if (typeof v === 'string') {
+        out.push(v);
+        return;
+    }
+    if (Array.isArray(v)) {
+        for (const x of v)
+            allStrings(x, out, depth + 1);
+        return;
+    }
+    if (typeof v === 'object')
+        for (const k of Object.keys(v))
+            allStrings(v[k], out, depth + 1);
+}
+// The lorebooks a card brings, as Lumiverse records them on it.
+function cardBooks(card) {
+    const ext = card && card.extensions;
+    if (!ext)
+        return [];
+    if (Array.isArray(ext.world_book_ids))
+        return ext.world_book_ids.filter((x) => typeof x === 'string' && x);
+    return typeof ext.world_book_id === 'string' && ext.world_book_id ? [ext.world_book_id] : [];
+}
+// What the story already holds, for Fresh names. A stock name found in any
+// of it was put there on purpose, and is left alone. Each part is read whole:
+// a name cut off the end of a long card is still the card's.
+//   - every other message, without its thinking
+//   - the name every message is posted under, this reply's included, so the
+//     character speaking counts even in the first reply
+//   - every card in the chat, each group member's too, every field
+//   - the persona's name and description
+//   - what the chat keeps of its own, such as an author's note
+//   - every entry of the chat's lorebooks: the cards' own, the chat's and the
+//     global ones, active or not, and the active lore besides
+// missed names each part that could not be read.
+async function storyText(chatId, userId, msgs, at) {
+    const parts = [];
+    const missed = [];
+    for (const m of msgs) {
+        if (!m)
+            continue;
+        parts.push(speakerOf(m));
+        if (at.messageId != null && m.id === at.messageId)
+            continue;
+        parts.push(splitThinking(String(m.content == null ? '' : m.content)).body);
+    }
+    let chat = null;
+    try {
+        if (spindle.chats && typeof spindle.chats.get === 'function')
+            chat = await spindle.chats.get(chatId, userId);
+    }
+    catch (_) {
+        chat = null;
+    }
+    const meta = (chat && chat.metadata) || {};
+    const cardIds = [];
+    const addCard = (x) => {
+        const id = x == null ? '' : String(x);
+        if (id && cardIds.indexOf(id) < 0)
+            cardIds.push(id);
+    };
+    if (chat)
+        addCard(chat.character_id);
+    if (Array.isArray(meta.character_ids))
+        for (const x of meta.character_ids)
+            addCard(x);
+    addCard(at.speakerId);
+    const books = [];
+    const addBook = (x) => {
+        if (typeof x === 'string' && x && books.indexOf(x) < 0)
+            books.push(x);
+    };
+    let cardsRead = 0;
+    for (const id of cardIds.slice(0, GROUP_CARDS_MAX + 1)) {
+        let card = null;
+        try {
+            if (spindle.characters && typeof spindle.characters.get === 'function')
+                card = await spindle.characters.get(id, userId);
+        }
+        catch (_) {
+            // A card deleted since, or no permission. Said below once for all.
+            card = null;
+        }
+        if (!card)
+            continue;
+        cardsRead++;
+        allStrings(card, parts);
+        for (const b of cardBooks(card))
+            addBook(b);
+    }
+    if (!cardsRead)
+        missed.push('the character card');
+    parts.push(await gatherPersonaName(chatId, cardIds[0] || '', userId));
+    try {
+        if (spindle.macros && typeof spindle.macros.resolve === 'function') {
+            const out = await spindle.macros.resolve('{{persona}}', { chatId: chatId, characterId: cardIds[0] || '', userId: userId });
+            const got = typeof out === 'string' ? out : out && typeof out.content === 'string' ? out.content : out && typeof out.text === 'string' ? out.text : '';
+            if (got.indexOf('{{') < 0)
+                parts.push(got);
+        }
+    }
+    catch (_) {
+        // A Lumiverse without the macro. The persona's name is still read above.
+    }
+    // What the chat keeps of its own, such as an author's note.
+    allStrings(meta, parts);
+    if (Array.isArray(meta.chat_world_book_ids))
+        for (const b of meta.chat_world_book_ids)
+            addBook(b);
+    const wb = spindle.world_books;
+    try {
+        if (wb && typeof wb.getGlobal === 'function') {
+            const global = await wb.getGlobal(userId);
+            if (Array.isArray(global))
+                for (const b of global)
+                    addBook(b);
+        }
+    }
+    catch (_) {
+        // No permission. The chat's and the cards' books are still read below.
+    }
+    let entries = 0;
+    let booksMissed = false;
+    for (const b of books.slice(0, STORY_BOOKS_MAX)) {
+        for (let offset = 0; entries < STORY_ENTRIES_MAX;) {
+            let page = null;
+            try {
+                page = wb && wb.entries && typeof wb.entries.list === 'function' ? await wb.entries.list(b, { limit: 200, offset: offset, userId: userId }) : null;
+            }
+            catch (_) {
+                page = null;
+            }
+            if (!page || !Array.isArray(page.data)) {
+                booksMissed = true;
+                break;
+            }
+            for (const e of page.data)
+                allStrings(e, parts);
+            entries += page.data.length;
+            offset += page.data.length;
+            if (!page.data.length || offset >= Number(page.total || 0))
+                break;
+        }
+    }
+    if (booksMissed)
+        missed.push('the lorebooks');
+    parts.push(await gatherLore(chatId, userId));
+    let text = parts.filter((x) => x).join('\n');
+    if (text.length > STORY_CHARS_MAX)
+        text = text.slice(0, STORY_CHARS_MAX);
+    return { text: text, missed: missed };
+}
 // Where a found name sits in a reply: the stock name, and where it starts
 // and ends. Only a find with a capital letter counts.
 function stockFinds(text, stock) {
@@ -8075,15 +8237,8 @@ async function freshNames(text, chatId, userId, all, at, covered) {
         replyTo(userId, { type: 'swap_trouble', why: why });
         return Object.assign({}, none, { failed: why });
     }
-    const parts = [];
-    for (const m of Array.isArray(msgs) ? msgs : []) {
-        if (!m || (at.messageId != null && m.id === at.messageId))
-            continue;
-        parts.push(splitThinking(String(m.content == null ? '' : m.content)).body);
-    }
-    const card = await gatherCard(chatId, userId, '', at.speakerId);
-    parts.push(card.text, card.name, await gatherPersonaName(chatId, card.id, userId), await gatherLore(chatId, userId));
-    const story = parts.join('\n');
+    const read = await storyText(chatId, userId, Array.isArray(msgs) ? msgs : [], at);
+    const story = read.text;
     const known = stockFinds(story, Array.from(new Set(finds.map((f) => f.name))));
     const established = new Set(known.map((f) => swapKey(f.name)));
     const picks = (all[chatId] && all[chatId].picks) || {};
@@ -8184,6 +8339,20 @@ async function freshNames(text, chatId, userId, all, at, covered) {
                     notes[swapKey(n)] = 'Fresh names: ' + said + ', new in this chat, from ' + label + ' names';
                 });
             });
+        }
+    }
+    // A part of the story that could not be read is said once, and the names
+    // are still changed: the names the messages are posted under still keep
+    // the characters who speak.
+    if (read.missed.length) {
+        const why = 'Fresh names could not read ' + read.missed.join(' or ') + ', so a name written only there could be changed. ' +
+            'Check that Auto Refine has the Characters and World Books permissions, under Extensions.';
+        say('warn', why);
+        const told = namesTold.get(userKey(userId)) || new Set();
+        if (!told.has(why)) {
+            told.add(why);
+            namesTold.set(userKey(userId), told);
+            replyTo(userId, { type: 'swap_trouble', why: why });
         }
     }
     if (failed) {

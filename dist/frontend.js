@@ -13214,7 +13214,7 @@ export function setup(ctx, overrides) {
     // name it is and which naming tradition fits, and the name is picked from
     // the backend's lists.
     function buildNamesCard() {
-        const wrap = card("Fresh names", "Stock names a model gives new characters and places are changed to real names that fit them. Nothing is rewritten.");
+        const wrap = card("Fresh names", "Stock names a model gives the characters and places it makes up are changed to real names that fit. Names already in the story are kept.");
         wrap.setAttribute("data-arf-names", "1");
         wrap.appendChild(fieldRow({
             key: "namesOn",
