@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.69.1";
+const VERSION = "1.70.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -193,9 +193,9 @@ const PARTS = [
     },
     {
         id: "swaps",
-        label: "Word swaps and Cut filler",
-        what: "The words and phrases swapped in each reply, and Cut filler. The names already picked in each chat stay on your account and are not in a file.",
-        keys: ["swapOn", "swapAsk", "swapCutMax", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndCheck"],
+        label: "Word swaps, Cut filler and Fresh names",
+        what: "The words and phrases swapped in each reply, Cut filler and Fresh names. The names already picked in each chat stay on your account and are not in a file.",
+        keys: ["swapOn", "swapAsk", "swapCutMax", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndCheck", "namesOn", "namesList", "namesWhat", "namesWhere", "namesFrom"],
     },
     {
         id: "switches",
@@ -329,6 +329,70 @@ const FILLER_CHECK = "This sentence from `reply` is filler: {{sentence}}\n" +
 const FILLER_END_CHECK = "The end of this sentence from `reply` is filler: {{end}}\n" +
     "The whole sentence is {{sentence}}\n" +
     "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw. The sentence reads the same without its end.";
+// Fresh names: the stock names it looks for when the reader has not written
+// their own, the same list as the backend's.
+const NAMES_LIST = [
+    "Voss", "Vance", "Vane", "Vex", "Chen", "Sharma", "Finch", "Blackwood", "Blackbriar", "Lockwood", "Kincaid", "Kowalski",
+    "Vasquez", "Okafor", "Lindqvist", "Sovalenko", "Ogawa", "Tachibana", "Mori", "Thorne", "Vale", "Valerius", "Elara", "Elena",
+    "Eleanor", "Elias", "Elian", "Elric", "Aris", "Aldric", "Alric", "Asher", "Adrian", "Julian", "Damien", "Seraphina", "Lyra",
+    "Lysandra", "Morwenna", "Vesper", "Aria", "Anya", "Luna", "Nova", "Mara", "Maren", "Maya", "Mila", "Clara", "Valentina",
+    "Priya", "Beatriz", "Beatrix", "Trix", "Shiori", "Kai", "Kael", "Kaelen", "Kaela", "Kalen", "Kane", "Kenji", "Ren", "Kira",
+    "Raven", "Kestrel", "Zara", "Cassian", "Caius", "Kieran", "Nikolai", "Silas", "Sylas", "Marcus", "Matteo", "Zeke", "Aiden",
+    "Sofia", "Sarah", "Eldoria", "Alyria", "Oakhaven", "Oakwood", "Whispering Woods",
+].join("\n");
+// What Fresh names asks the Decision model about each new name, and the
+// answers it may give, the same text as the backend's. {{name}} is where the
+// name goes.
+const NAMES_WHAT = "In `reply`, {{name}} is a name that has not come up before. What does it name?\n" +
+    "woman: the first name of a woman.\n" +
+    "man: the first name of a man.\n" +
+    "person: the first name of someone whose gender `reply` does not show.\n" +
+    "woman_family: a family name, used for a woman.\n" +
+    "man_family: a family name, used for a man.\n" +
+    "family: a family name, for someone whose gender `reply` does not show.\n" +
+    "place: a place, such as a town, a kingdom, a river or a forest.\n" +
+    "other: not a name here, such as a word at the start of a sentence, an animal or a thing.";
+// What it asks about which naming tradition fits, the same text as the
+// backend's.
+const NAMES_WHERE = "Which naming tradition fits {{name}} in `reply`? Go by where and when the story takes place, and where this person or place comes from. For an invented world, pick the tradition that its other names sound closest to.";
+// The naming traditions it may pick from, with the words sent for each, the
+// same list as the backend's. The reader ticks the ones it may use.
+const NAME_TRADITIONS = [
+    { id: "english", label: "English-speaking: Britain, the United States, Canada, Australia or New Zealand", what: "" },
+    { id: "irish", label: "Irish", what: "" },
+    { id: "french", label: "French", what: "" },
+    { id: "german", label: "German or Austrian", what: "" },
+    { id: "dutch", label: "Dutch", what: "" },
+    { id: "nordic", label: "Swedish, Norwegian or Danish", what: "" },
+    { id: "finnish", label: "Finnish", what: "" },
+    { id: "italian", label: "Italian", what: "" },
+    { id: "spanish", label: "Spanish, from Spain", what: "" },
+    { id: "latin_american", label: "Latin American", what: "" },
+    { id: "portuguese", label: "Portuguese or Brazilian", what: "" },
+    { id: "west_slavic", label: "Polish, Czech or Slovak", what: "" },
+    { id: "east_slavic", label: "Russian, Ukrainian or Belarusian", what: "" },
+    { id: "south_slavic", label: "Serbian, Croatian, Bosnian, Bulgarian, Slovenian or Macedonian", what: "" },
+    { id: "hungarian", label: "Hungarian", what: "" },
+    { id: "romanian", label: "Romanian", what: "" },
+    { id: "baltic", label: "Lithuanian, Latvian or Estonian", what: "" },
+    { id: "greek", label: "Greek", what: "" },
+    { id: "turkish", label: "Turkish", what: "" },
+    { id: "caucasus", label: "Armenian, Georgian or Azerbaijani", what: "" },
+    { id: "arabic", label: "Arabic, from North Africa or the Middle East", what: "" },
+    { id: "persian", label: "Persian or Afghan", what: "" },
+    { id: "hebrew", label: "Israeli", what: "" },
+    { id: "south_asian", label: "Indian, Pakistani, Bangladeshi, Sri Lankan or Nepali", what: "" },
+    { id: "chinese", label: "Chinese", what: "" },
+    { id: "japanese", label: "Japanese", what: "" },
+    { id: "korean", label: "Korean", what: "" },
+    { id: "vietnamese", label: "Vietnamese", what: "" },
+    { id: "filipino", label: "Filipino", what: "" },
+    { id: "malay_indonesian", label: "Malaysian or Indonesian", what: "" },
+    { id: "west_african", label: "West African", what: "" },
+    { id: "east_african", label: "East African", what: "" },
+    { id: "southern_african", label: "Southern African", what: "" },
+    { id: "medieval_european", label: "Medieval European, for a story set in the Middle Ages or a world like it", what: "" },
+];
 // What the refine model is told before the checks in {{checks_found}}.
 // {{second_model}} becomes the second model's name and {{checks_line}} the
 // reader's line, filled in by the backend, which holds the same text. It calls
@@ -705,6 +769,16 @@ const CONFIG = {
     fillerEndOver: 60,
     // What it asks about the end of a sentence.
     fillerEndCheck: FILLER_END_CHECK,
+    // Fresh names: a stock name that a reply gives someone or somewhere new is
+    // changed to a real name that fits. Off by default.
+    namesOn: false,
+    // The stock names, one per line.
+    namesList: NAMES_LIST,
+    // What it asks about each name, and about the naming tradition.
+    namesWhat: NAMES_WHAT,
+    namesWhere: NAMES_WHERE,
+    // The naming traditions it may pick from, by id. One missing is ticked.
+    namesFrom: {},
     // Phrases this chat has worn out. Off by default, since it reads the chat's
     // replies. The list goes wherever a block holds {{overused}}.
     wornOn: false,
@@ -2896,6 +2970,46 @@ const FILLER_FIELDS = [
         also: { key: "fillerEnds" },
         under: true,
         hint: "{{end}} is where the end goes, and {{sentence}} is the whole sentence.",
+    },
+];
+// The rows under Fresh names, on the Guardrails tab. Its connection row is
+// the same setting as Cut filler's and the Model tab's.
+const NAMES_CONNECTION = {
+    key: "judgeConnection",
+    label: "Which Decision connection",
+    type: "pick",
+    options: [],
+    needs: { key: "namesOn" },
+    under: true,
+    hint: "Fresh names asks through it. The same one is used for two models and for Cut filler.",
+};
+const NAMES_FIELDS = [
+    {
+        key: "namesList",
+        label: "Stock names",
+        type: "lines",
+        rows: 8,
+        needs: { key: "namesOn" },
+        under: true,
+        hint: "One per line: a first name, a family name or a place. One the chat already uses is left alone.",
+    },
+    {
+        key: "namesWhat",
+        label: "What it asks about each name",
+        type: "lines",
+        rows: 6,
+        needs: { key: "namesOn" },
+        under: true,
+        hint: "{{name}} is where the name goes. The whole reply is sent with it, named reply.",
+    },
+    {
+        key: "namesWhere",
+        label: "What it asks about the naming tradition",
+        type: "lines",
+        rows: 4,
+        needs: { key: "namesOn" },
+        under: true,
+        hint: "{{name}} is where the name goes. The answers are the naming traditions ticked below.",
     },
 ];
 const LIMIT_FIELDS = [
@@ -8408,7 +8522,7 @@ export function setup(ctx, overrides) {
         if (id === "model")
             return [buildConnectionCard(), buildSamplerCard(), buildSetupCard(), buildJudgeCard()];
         if (id === "limits")
-            return [buildProtectCard(), buildReadCard(), buildGuardCard(), buildSafetyCard(), buildSwapCard(), buildFillerCard()];
+            return [buildProtectCard(), buildReadCard(), buildGuardCard(), buildSafetyCard(), buildSwapCard(), buildFillerCard(), buildNamesCard()];
         if (id === "log") {
             const jev = cfg.judgeMode === "two" ? [buildJevCard()] : [];
             return [buildLiveCard(), buildNotesCard(), ...jev, buildActivityCard(), buildDebugCard()];
@@ -13094,6 +13208,42 @@ export function setup(ctx, overrides) {
         wrap.appendChild(hangsOff(where, "fillerOn", "filler connection note"));
         return wrap;
     }
+    // Fresh names: a stock name a reply gives someone or somewhere new is
+    // changed to a real name that fits. The Decision model says what kind of
+    // name it is and which naming tradition fits, and the name is picked from
+    // the backend's lists.
+    function buildNamesCard() {
+        const wrap = card("Fresh names", "Stock names a model gives new characters and places are changed to real names that fit them. Nothing is rewritten.");
+        wrap.setAttribute("data-arf-names", "1");
+        wrap.appendChild(fieldRow({
+            key: "namesOn",
+            label: "Give new characters fresh names",
+            type: "bool",
+            hint: "Off by default. On, a reply with a new stock name in it costs one Decision call.",
+        }));
+        wrap.appendChild(fieldRow(NAMES_CONNECTION));
+        const namesThen = " Until then, Fresh names changes no name.";
+        const namesProblem = bad(decisionProblem(namesThen) || " ");
+        namesProblem.setAttribute("data-arf-decision", "names");
+        wrap.appendChild(hangsOff(namesProblem, () => !!cfg.namesOn && !!decisionProblem(namesThen), "names decision problem"));
+        for (const f of NAMES_FIELDS) {
+            wrap.appendChild(fieldRow(f));
+            // Each box's button for the built-in text sits straight under it.
+            if (f.key === "namesList")
+                wrap.appendChild(builtInRow("namesList", NAMES_LIST, "Stock names", "nameslist", () => !!cfg.namesOn));
+            if (f.key === "namesWhat")
+                wrap.appendChild(builtInRow("namesWhat", NAMES_WHAT, "What it asks about each name", "nameswhat", () => !!cfg.namesOn));
+            if (f.key === "namesWhere")
+                wrap.appendChild(builtInRow("namesWhere", NAMES_WHERE, "What it asks about the naming tradition", "nameswhere", () => !!cfg.namesOn));
+        }
+        wrap.appendChild(hangsOff(fold("Naming traditions", (body) => {
+            body.appendChild(note("The answers it can give. A name is picked from the people of the places named."));
+            body.appendChild(partsPicker("namesFrom", NAME_TRADITIONS));
+        }), "namesOn", "names traditions"));
+        const where = note("The Log shows each name changed, and why.");
+        wrap.appendChild(hangsOff(where, "namesOn", "names log note"));
+        return wrap;
+    }
     // Word swaps: each one a box with what to find, what to put instead, and
     // whether a chat keeps the same pick, under the switch for all of them.
     function buildSwapCard() {
@@ -15731,7 +15881,8 @@ export function setup(ctx, overrides) {
             boxes.push(box);
             lab.appendChild(box);
             row.appendChild(lab);
-            row.appendChild(note(p.what));
+            if (p.what)
+                row.appendChild(note(p.what));
             wrap.appendChild(row);
         }
         return wrap;
@@ -19719,11 +19870,12 @@ export function setup(ctx, overrides) {
     function refineMineNow() {
         refineOne(null, true);
     }
-    // Word swaps or Cut filler, either of which can run on a message by hand.
+    // Word swaps, Cut filler or Fresh names, any of which can run on a message
+    // by hand.
     // A swap counts only with a word to find in it, as the backend reads them.
     function cutsOn() {
         const usable = Array.isArray(cfg.swaps) && cfg.swaps.some((r) => r && String(r.find == null ? "" : r.find).trim());
-        return (!!cfg.swapOn && usable) || !!cfg.fillerOn;
+        return (!!cfg.swapOn && usable) || !!cfg.fillerOn || !!cfg.namesOn;
     }
     // Why the swaps by hand cannot run now, or "" when they can. The prompt
     // does not matter to them, since they write nothing of a model's own.
@@ -19737,7 +19889,7 @@ export function setup(ctx, overrides) {
         if (chatIsOff(lastChatId))
             return "Auto Refine is switched off in this chat.";
         if (!cutsOn())
-            return "Word swaps and Cut filler are both switched off.";
+            return "Word swaps, Cut filler and Fresh names are all switched off.";
         return "";
     }
     // Word swaps and Cut filler on one message, with no refine. No id means
@@ -21315,6 +21467,11 @@ export const __testing = {
     FILLER_FIELDS,
     FILLER_CHECK,
     FILLER_END_CHECK,
+    NAMES_FIELDS,
+    NAMES_LIST,
+    NAMES_WHAT,
+    NAMES_WHERE,
+    NAME_TRADITIONS,
     MACROS,
     BUILT_IN_PROMPTS,
     DEFAULT_BLOCKS,

@@ -6,6 +6,28 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.70.0
+
+_2026-12-08_
+
+### Added
+
+- **Fresh names.** Models give new characters the same few names, such as Elara, Kael or Thorne. A new card on the Guardrails tab, **Fresh names**, changes those names to real names that fit.
+  - It looks for the names on **Stock names**, a list you can read and change. The built-in list has 85 first names, family names and places.
+  - Only a name that is new in the chat is changed. A name already in the chat, on the card, in your persona name or in the active lore is left alone. So is one you wrote yourself.
+  - Your Decision model says what each new name is, such as the first name of a woman, a family name or a place, and which of 34 naming traditions fits it. Auto Refine then picks a real name of that kind, held by people of that tradition.
+  - The names come from Wikidata and are part of Auto Refine, so no outside site is asked.
+  - The same stock name gets the same new name for the rest of the chat. **Put it back** undoes it.
+  - A reply with a new stock name in it costs one Decision call. A reply with none costs nothing.
+  - What it asks the model is in two boxes you can change, with **Use the built-in text**. **Naming traditions** sets which traditions it can pick from.
+  - It is off by default. See [Fresh names](docs/names.md).
+
+### Changed
+
+- **Word swaps and Cut filler is now Word swaps, Cut filler and Fresh names** in Import, Export and Reset. It holds the Fresh names settings too.
+
+---
+
 ## 1.69.1
 
 _2026-12-08_

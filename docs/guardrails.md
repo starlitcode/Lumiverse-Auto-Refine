@@ -85,6 +85,14 @@ See [Cut filler](filler.md).
   - Under **Trim the end of a sentence**: **Cut an end when it is at least this sure (%)**, 60 by default, and **What it asks about the end of a sentence**, with **Use the built-in text**. See [The settings](filler.md#the-settings).
   - Under it: **Which Decision connection**, the same setting as on the Model tab. Empty uses your default Decision connection. If it cannot be asked, a line under it says why.
 
+### Fresh names
+
+See [Fresh names](names.md).
+
+- **Give new characters fresh names** is off by default. On, a stock name that a reply gives someone or somewhere new is changed to a real name that fits. A reply with a new stock name in it costs one Decision call.
+  - Under it: **Which Decision connection**, the same setting as on the Model tab and under Cut filler. If it cannot be asked, a line under it says why.
+  - Under it: **Stock names**, **What it asks about each name** and **What it asks about the naming tradition**, each with **Use the built-in text**, and **Naming traditions**, all ticked to start. See [The settings](names.md#the-settings).
+
 ## The greeting
 
 The opening message is written by a person, so it is not refined. The automatic pass skips it, the buttons skip it, and asking for it by name is refused.

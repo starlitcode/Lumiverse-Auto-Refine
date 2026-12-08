@@ -9748,7 +9748,7 @@ describe("word swaps", () => {
     await wait(60);
     const said = off.sent.find((m: any) => m.type === "swap_result" && m.requestId === "s2");
     expect(said.ok).toBe(false);
-    expect(said.why).toBe("word swaps and Cut filler are both switched off");
+    expect(said.why).toBe("word swaps, Cut filler and Fresh names are all switched off");
     expect(off.body("m2")).toBe("A jolt.");
   });
 
@@ -10361,6 +10361,198 @@ describe("Cut filler", () => {
   test("a title such as Dr. does not end a sentence", async () => {
     const h = await run({}, "Dr. Vance lit the stove for Mrs. Ash, e.g. the small one. A long moment passed.");
     expect(askedAbout(h)).toEqual(["Dr. Vance lit the stove for Mrs. Ash, e.g. the small one.", "A long moment passed."]);
+  });
+});
+
+describe("Fresh names", () => {
+  // The pool the built backend picks from, read out of it, so a check can
+  // say which list a new name came from.
+  const POOL: Record<string, Record<string, string[]>> = (() => {
+    const at = SRC.indexOf("const NAME_POOL");
+    const end = SRC.indexOf("// NAME_POOL END", at);
+    if (at < 0 || end < 0) return {};
+    const raw = new Function(SRC.slice(at, end).replace(/^const NAME_POOL[^=]*=/, "return ") )() as Record<string, Record<string, string>>;
+    const out: Record<string, Record<string, string[]>> = {};
+    for (const k of Object.keys(raw)) {
+      out[k] = {};
+      for (const l of Object.keys(raw[k])) out[k][l] = String(raw[k][l]).split("|").filter(Boolean);
+    }
+    return out;
+  })();
+  const namesChat = (reply: string, before: Msg[] = []): Msg[] => [
+    { id: "m0", role: "assistant", content: "The ferry bell rang over the grey water." },
+    ...before,
+    { id: "m1", role: "user", content: "i buy a ticket" },
+    { id: "m2", role: "assistant", content: reply },
+  ];
+  // The Decision model's answers, by the name in each question: what it is,
+  // and which tradition fits it.
+  const decide = (what: Record<string, string>, from: Record<string, string>) => (_u: string, init: any) => {
+    const body = JSON.parse(init.body);
+    const answers: Record<string, any> = {};
+    for (const id of Object.keys(body.questions)) {
+      const q = String(body.questions[id].instructions);
+      const table = id.indexOf("what_") === 0 ? what : from;
+      const hit = Object.keys(table).find((k) => q.includes('"' + k + '"'));
+      answers[id] = { type: "choice", choice: hit ? table[hit] : "", probabilities: {}, confidence: 0.9 };
+    }
+    return { status: 200, body: JSON.stringify({ answers: answers, model: "test-model" }) };
+  };
+  const run = async (messages: Msg[], jev: any, over: any = {}) => {
+    const h = await armed([], { refineOn: false, namesOn: true, ...over }, messages, { jev: jev });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
+    await wait(80);
+    return h;
+  };
+  const newName = (h: any, before: string, after: string) => {
+    const body = String(h.body("m2"));
+    expect(body.startsWith(before)).toBe(true);
+    expect(body.endsWith(after)).toBe(true);
+    return body.slice(before.length, body.length - after.length);
+  };
+
+  test("the pool has every tradition, each with first names for women and men, family names and places", () => {
+    for (const k of Object.keys(POOL)) {
+      expect(POOL[k].f.length).toBeGreaterThan(30);
+      expect(POOL[k].m.length).toBeGreaterThan(30);
+      expect(POOL[k].ff.length).toBeGreaterThanOrEqual(30);
+      expect(POOL[k].places.length).toBeGreaterThan(30);
+    }
+    expect(Object.keys(POOL).length).toBe(34);
+  });
+
+  test("a new stock name gets a first name from the tradition and the kind the Decision model picked, in one call", async () => {
+    const h = await run(namesChat("A woman named Elara waved from the dock."), decide({ Elara: "woman" }, { Elara: "japanese" }));
+    const got = newName(h, "A woman named ", " waved from the dock.");
+    expect(POOL.japanese.f).toContain(got);
+    expect(h.jevCalls.length).toBe(1);
+    const body = h.jevCalls[0].body;
+    expect(body.state.reply).toBe("A woman named Elara waved from the dock.");
+    expect(Object.keys(body.questions)).toEqual(["what_0", "from_0"]);
+    expect(body.questions.what_0.type).toBe("choice");
+    expect(Object.keys(body.questions.what_0.criteria)).toEqual(["woman", "man", "person", "woman_family", "man_family", "family", "place", "other"]);
+    expect(body.questions.from_0.criteria.japanese).toBe("Japanese");
+    const said = h.sent.find((x: any) => x.type === "refined");
+    expect(said.swapped).toEqual(['"Elara" for "' + got + '". Fresh names: the first name of a woman, new in this chat, from Japanese names']);
+    // Kept for the chat, with the tradition it came from.
+    const picks = h.perUser["u1:swap-picks.json"].chats.c1.picks;
+    expect(picks["name:elara"]).toBe(got);
+    expect(picks["name-from:elara"]).toBe("japanese");
+  });
+
+  test("each question holds the name where {{name}} is", async () => {
+    const h = await run(namesChat("Kael lifted the rope."), decide({ Kael: "man" }, { Kael: "nordic" }));
+    const qs = h.jevCalls[0].body.questions;
+    expect(qs.what_0.instructions.split("\n")[0]).toBe('In `reply`, "Kael" is a name that has not come up before. What does it name?');
+    expect(qs.from_0.instructions.startsWith('Which naming tradition fits "Kael" in `reply`?')).toBe(true);
+  });
+
+  test("a stock name the chat already used is left alone, and nothing is asked", async () => {
+    const h = await run(
+      namesChat("Elara waved from the dock.", [{ id: "mx", role: "assistant", content: "Elara counted the coins twice." }]),
+      decide({ Elara: "woman" }, { Elara: "french" }),
+    );
+    expect(h.body("m2")).toBe("Elara waved from the dock.");
+    expect(h.jevCalls.length).toBe(0);
+  });
+
+  test("a stock name the reader wrote is theirs, and is left alone", async () => {
+    const h = await run(
+      namesChat("Lyra waved from the dock.", [{ id: "mu", role: "user", content: "my sister Lyra comes too" }]),
+      decide({ Lyra: "woman" }, { Lyra: "french" }),
+    );
+    expect(h.body("m2")).toBe("Lyra waved from the dock.");
+    expect(h.jevCalls.length).toBe(0);
+  });
+
+  test("the same stock name later in the chat gets the same new name, with no new call", async () => {
+    const h = await run(namesChat("Elara waved."), decide({ Elara: "woman" }, { Elara: "italian" }));
+    const got = newName(h, "", " waved.");
+    // The model writes the stock name again, in a reply of its own.
+    h.edit("m2", "Elara laughed.");
+    await h.front({ type: "swap_now", requestId: "s1", chatId: "c1", messageId: "m2" });
+    await wait(60);
+    expect(h.body("m2")).toBe(got + " laughed.");
+    expect(h.jevCalls.length).toBe(1);
+  });
+
+  test("a word with no capital letter is not a name, and stays", async () => {
+    const h = await run(namesChat("A raven sat on the rail, and Raven watched it."), decide({ Raven: "woman" }, { Raven: "english" }));
+    const body = String(h.body("m2"));
+    expect(body.startsWith("A raven sat on the rail, and ")).toBe(true);
+    expect(body).not.toContain("Raven ");
+  });
+
+  test("a name the Decision model says is not a name here stays", async () => {
+    const h = await run(namesChat("Nova Scotia was a long way off."), decide({ Nova: "other" }, { Nova: "english" }));
+    expect(h.body("m2")).toBe("Nova Scotia was a long way off.");
+    expect(h.jevCalls.length).toBe(1);
+  });
+
+  test("a first and a family name side by side are one person: one tradition, a first name and a family name", async () => {
+    const h = await run(namesChat("Elias Thorne tipped his hat. Thorne was late."), decide({ "Elias Thorne": "man" }, { "Elias Thorne": "german" }));
+    const qs = h.jevCalls[0].body.questions;
+    expect(Object.keys(qs)).toEqual(["what_0", "from_0"]);
+    const body = String(h.body("m2"));
+    const m = /^(\S+) (\S+) tipped his hat\. (\S+) was late\.$/.exec(body)!;
+    expect(m).toBeTruthy();
+    expect(POOL.german.m).toContain(m[1]);
+    expect(POOL.german.ff).toContain(m[2]);
+    expect(m[3]).toBe(m[2]);
+  });
+
+  test("a place keeps the word that says what kind of place it is", async () => {
+    const h = await run(namesChat("Past the Whispering Woods lay Eldoria."), decide({ "Whispering Woods": "place", Eldoria: "place" }, { "Whispering Woods": "irish", Eldoria: "irish" }));
+    const m = /^Past the (.+) Woods lay (.+)\.$/.exec(String(h.body("m2")))!;
+    expect(m).toBeTruthy();
+    expect(POOL.irish.places).toContain(m[1]);
+    expect(POOL.irish.places).toContain(m[2]);
+  });
+
+  test("a word swap of the reader's own for a stock name wins", async () => {
+    const h = await run(namesChat("Kira waved."), decide({ Kira: "woman" }, { Kira: "korean" }), {
+      swapOn: true,
+      swaps: [{ find: "Kira", put: "Odette", same: true }],
+    });
+    expect(h.body("m2")).toBe("Odette waved.");
+    expect(h.jevCalls.length).toBe(0);
+  });
+
+  test("the traditions not ticked are not offered", async () => {
+    const h = await run(namesChat("Kael waved."), decide({ Kael: "man" }, { Kael: "finnish" }), { namesFrom: { japanese: false, finnish: true } });
+    const offered = Object.keys(h.jevCalls[0].body.questions.from_0.criteria);
+    expect(offered).not.toContain("japanese");
+    expect(offered).toContain("finnish");
+    expect(offered.length).toBe(33);
+  });
+
+  test("a Decision model that cannot be asked changes no name, and says why once", async () => {
+    const limit = () => ({ status: 429, body: '{"error":"Rate limit exceeded: too many requests per minute"}' });
+    const h = await run(namesChat("Elara waved."), limit);
+    expect(h.body("m2")).toBe("Elara waved.");
+    const told = h.sent.filter((x: any) => x.type === "swap_trouble");
+    expect(told.length).toBe(1);
+    expect(told[0].why.startsWith("Fresh names could not ask the Decision model, so no new name was given:")).toBe(true);
+  });
+
+  test("your own message gets no fresh names", async () => {
+    const msgs: Msg[] = [
+      { id: "m0", role: "assistant", content: "The ferry bell rang." },
+      { id: "m2", role: "user", content: "Elara waves at me" },
+    ];
+    const h = await armed([], { refineOn: false, namesOn: true, mineOn: true }, msgs, { jev: decide({ Elara: "woman" }, { Elara: "french" }) });
+    await h.front({ type: "swap_now", requestId: "s1", chatId: "c1", messageId: "m2" });
+    await wait(60);
+    expect(h.body("m2")).toBe("Elara waves at me");
+    expect(h.jevCalls.length).toBe(0);
+  });
+
+  test("Ask before swapping holds a new name only while word swaps are on", async () => {
+    const off = await run(namesChat("Elara waved."), decide({ Elara: "woman" }, { Elara: "french" }), { swapAsk: true });
+    expect(off.body("m2")).not.toBe("Elara waved.");
+    const on = await run(namesChat("Elara waved."), decide({ Elara: "woman" }, { Elara: "french" }), { swapAsk: true, swapOn: true, swaps: [{ find: "lantern", put: "lamp", same: true }] });
+    expect(on.body("m2")).toBe("Elara waved.");
+    expect(on.sent.some((x: any) => x.type === "confirm_refine")).toBe(true);
   });
 });
 

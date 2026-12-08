@@ -117,6 +117,7 @@ All four change only a line the model could quote as breaking a rule. The two fo
 - [What it refuses to save](docs/guardrails.md): the checks on what comes back
 - [Word swaps](docs/swaps.md): words, phrases and sentences replaced or taken out in each reply, with no model call
 - [Cut filler](docs/filler.md): sentences your Decision model is sure are filler, taken out of each reply
+- [Fresh names](docs/names.md): the stock names a model gives new characters, changed to real names that fit
 - [Two models](docs/two-models.md): a second model picks which replies to refine
 
 **About it**
@@ -128,7 +129,7 @@ All four change only a line the model could quote as breaking a rule. The two fo
 ## How it works
 
 - The refining runs in the extension's backend, because editing a saved message is a backend job.
-- Every refine goes through Lumiverse to the provider you set up. With two models or Cut filler on, the call to the Decision model goes through Lumiverse to your Decision connection.
+- Every refine goes through Lumiverse to the provider you set up. With two models, Cut filler or Fresh names on, the call to the Decision model goes through Lumiverse to your Decision connection.
 - The extension has no networking of its own. Search the two source files for `fetch(`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource` and you will find nothing.
 - **Nothing is ever added to your chat.** It only edits messages that already exist.
 - **Refine what I am typing** reads and writes the input box on the page, because Lumiverse has no API for it. If an update moves the box, **Where the input box is** on the Setup tab points it at the new one.
@@ -145,7 +146,7 @@ It asks for eight permissions:
 | `characters` | reading the character card |
 | `world_books` | reading the lore the chat has active |
 | `ui_panels` | the floating button |
-| `decisions` | asking the Decision model, when two models or Cut filler are on |
+| `decisions` | asking the Decision model, when two models, Cut filler or Fresh names are on |
 
 [Privacy](docs/privacy.md) says what still works without each one.
 
