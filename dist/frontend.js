@@ -9374,10 +9374,11 @@ export function setup(ctx, overrides) {
             stop || "Goes through this chat oldest first, one model call per reply. It asks first.";
         every.addEventListener("click", () => askSweep());
         replies.appendChild(every);
-        // Word swaps and Cut filler on their own, with no refine. Shown while
-        // either is on.
-        const cutsStop = whyNoCuts();
+        // Word swaps, Cut filler and Fresh names on their own, with no refine.
+        // Shown while one of them is on. Fresh names never changes your own
+        // message, so it does not count for the button for your messages.
         const cutButton = (label, attr, mine, title) => {
+            const cutsStop = whyNoCuts(mine);
             const b = button(label, false);
             b.setAttribute(attr, "1");
             b.disabled = !!cutsStop;
@@ -9386,9 +9387,9 @@ export function setup(ctx, overrides) {
             b.title = cutsStop || title;
             b.addEventListener("click", () => swapOne(null, mine));
             b.className += " arf-wide";
-            return hangsOff(b, () => cutsOn(), "word swaps or Cut filler");
+            return hangsOff(b, () => cutsOn(mine), mine ? "word swaps or Cut filler on mine" : "word swaps, Cut filler or Fresh names");
         };
-        replies.appendChild(cutButton("Word swaps and Cut filler on the latest reply", "data-arf-cuts", false, "Makes your word swaps and asks Cut filler about the latest reply, with no refine."));
+        replies.appendChild(cutButton("Swaps, filler and names on the latest reply", "data-arf-cuts", false, "Makes your word swaps, Cut filler and Fresh names on the latest reply, with no refine."));
         // The same two for your own messages, in a group of their own under the
         // ones for replies, so each way of refining a reply has one for your
         // messages in the same place.
@@ -9410,7 +9411,7 @@ export function setup(ctx, overrides) {
             stopMine || "Goes through your messages in this chat oldest first, one model call each. It asks first.";
         mineAll.addEventListener("click", () => askSweep(true));
         mine.appendChild(mineAll);
-        mine.appendChild(cutButton("Word swaps and Cut filler on my latest message", "data-arf-cuts-mine", true, "Makes your word swaps and asks Cut filler about your latest message, with no refine."));
+        mine.appendChild(cutButton("Swaps and filler on my latest message", "data-arf-cuts-mine", true, "Makes your word swaps and asks Cut filler about your latest message, with no refine."));
         // A selection can be in a reply or in one of your messages, so this one
         // sits with whichever group is there, after the two that are always there.
         (refinesReplies() ? replies : mine).appendChild(part);
@@ -18312,9 +18313,9 @@ export function setup(ctx, overrides) {
             if (refinesMine())
                 doing.push({ key: "allmine", label: "Refine all my messages in this chat" });
             if (cutsOn() && refinesReplies())
-                doing.push({ key: "cuts", label: "Word swaps and Cut filler on the latest reply" });
-            if (cutsOn() && refinesMine())
-                doing.push({ key: "cutsmine", label: "Word swaps and Cut filler on my latest message" });
+                doing.push({ key: "cuts", label: "Swaps, filler and names on the latest reply" });
+            if (cutsOn(true) && refinesMine())
+                doing.push({ key: "cutsmine", label: "Swaps and filler on my latest message" });
         }
         const back = newestBack();
         if (back)
@@ -19873,13 +19874,14 @@ export function setup(ctx, overrides) {
     // Word swaps, Cut filler or Fresh names, any of which can run on a message
     // by hand.
     // A swap counts only with a word to find in it, as the backend reads them.
-    function cutsOn() {
+    // With mine set, for your own messages, which Fresh names never changes.
+    function cutsOn(mine = false) {
         const usable = Array.isArray(cfg.swaps) && cfg.swaps.some((r) => r && String(r.find == null ? "" : r.find).trim());
-        return (!!cfg.swapOn && usable) || !!cfg.fillerOn || !!cfg.namesOn;
+        return (!!cfg.swapOn && usable) || !!cfg.fillerOn || (!mine && !!cfg.namesOn);
     }
     // Why the swaps by hand cannot run now, or "" when they can. The prompt
     // does not matter to them, since they write nothing of a model's own.
-    function whyNoCuts() {
+    function whyNoCuts(mine = false) {
         if (!cfg.enabled)
             return "Auto Refine is switched off.";
         if (outsideAnyChat())
@@ -19888,11 +19890,11 @@ export function setup(ctx, overrides) {
             return "Waiting to be told which chat you are in.";
         if (chatIsOff(lastChatId))
             return "Auto Refine is switched off in this chat.";
-        if (!cutsOn())
-            return "Word swaps, Cut filler and Fresh names are all switched off.";
+        if (!cutsOn(mine))
+            return mine ? "Word swaps and Cut filler are both switched off." : "Word swaps, Cut filler and Fresh names are all switched off.";
         return "";
     }
-    // Word swaps and Cut filler on one message, with no refine. No id means
+    // Word swaps, Cut filler and Fresh names on one message, with no refine. No id means
     // the latest reply, or with mine set your latest message, which the backend
     // finds.
     function swapOne(messageId, mine = false) {
@@ -19900,7 +19902,7 @@ export function setup(ctx, overrides) {
             toast("A refine is already running. Stop it first, or wait for it to finish.", true, "warning");
             return;
         }
-        const why = whyNoCuts();
+        const why = whyNoCuts(mine);
         if (why) {
             toast(why, true, "warning");
             log("left", "no word swaps or Cut filler: " + why.toLowerCase().replace(/\.$/, ""));

@@ -10130,7 +10130,7 @@ async function onPanel(payload, userId) {
             });
             return;
         }
-        // Word swaps and Cut filler on one message, by hand, with no refine.
+        // Word swaps, Cut filler and Fresh names on one message, by hand, with no refine.
         // No id means the latest reply, or with mine set your latest message.
         if (payload.type === 'swap_now') {
             replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
