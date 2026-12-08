@@ -13,6 +13,7 @@ _2026-12-08_
 ### Fixed
 
 - **Every reading eye moves in step.** While a refine runs, each eye on the page looks across, then back, and blinks. An eye that was hidden and shown again started its own loop from the beginning, such as the floating button's eye or the one on the panel after the drawer closes and opens on a phone. So did the floating button's eye for a selected part. They then moved at different times from the other eyes. Each eye now joins the others where they are when its loop starts.
+- **The drawer tab's eye no longer shuts on a change of tab.** Lumiverse draws the tab's icon again each time you change tab. During a refine, the new copy showed shut for a moment, then faded open. It now shows open and reading from its first frame.
 
 ---
 

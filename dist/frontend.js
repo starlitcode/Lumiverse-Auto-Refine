@@ -5617,7 +5617,7 @@ export function setup(ctx, overrides) {
                         try {
                             if ((node.matches && node.matches(".arf-eye")) ||
                                 (node.querySelector && node.querySelector(".arf-eye"))) {
-                                paintEyes(busy);
+                                paintEyes(busy, true);
                                 return;
                             }
                         }
@@ -5655,15 +5655,32 @@ export function setup(ctx, overrides) {
     // the pass over every mark and the floating button's own paint come through
     // here, because a mark set reading without a phase starts its own sweep and
     // is the one out of step with the rest.
-    function wearEye(eye, want) {
+    //
+    // instant is for a copy Lumiverse has just drawn again. The host can read
+    // the page's layout before this runs, which gives the copy its resting
+    // style first, and the change to reading would then play the opening fade
+    // on every change of tab. With the fade held off for that one change, the
+    // copy shows as it was before the redraw.
+    function wearEye(eye, want, instant) {
         try {
             if (String(eye.getAttribute("class") || "") === want)
                 return;
+            const moving = instant ? eye.querySelectorAll(".arf-eye-ball,.arf-eye-lid") : [];
+            for (let k = 0; k < moving.length; k++)
+                moving[k].style.transition = "none";
             eye.setAttribute("class", want);
             const at = want.indexOf("arf-eye-read") >= 0 ? readPhase() : "";
             const parts = eye.querySelectorAll(".arf-eye-pupil,.arf-eye-ball");
             for (let k = 0; k < parts.length; k++)
                 parts[k].style.animationDelay = at;
+            if (moving.length) {
+                // Reading the style takes the new state in with no fade. After that
+                // the fade is back for the next real change.
+                for (let k = 0; k < moving.length; k++)
+                    void getComputedStyle(moving[k]).opacity;
+                for (let k = 0; k < moving.length; k++)
+                    moving[k].style.transition = "";
+            }
         }
         catch (_) { }
     }
@@ -5715,7 +5732,7 @@ export function setup(ctx, overrides) {
     // The class each mark rests at is kept on the element, since they do not all
     // rest at the same one: the button under a message wakes and opens to a
     // pointer, the mark on the panel does neither.
-    function paintEyes(on) {
+    function paintEyes(on, redrawn) {
         if (typeof document === "undefined")
             return;
         try {
@@ -5725,6 +5742,8 @@ export function setup(ctx, overrides) {
                 if (eye.closest && eye.closest(".arf-float"))
                     continue;
                 let base = eye.getAttribute("data-arf-eyebase");
+                // A mark never painted before, found while a refine runs.
+                const fresh = !!redrawn && base == null;
                 if (base == null) {
                     // Every state stripped, not just the reading one. A mark drawn as
                     // shut kept that class in what it rests at, so switching it on gave
@@ -5739,7 +5758,7 @@ export function setup(ctx, overrides) {
                 }
                 // Only when it would change something. Writing the same class back on
                 // every repaint is what restarts an animation that was already running.
-                wearEye(eye, on ? base + " arf-eye-read" : base);
+                wearEye(eye, on ? base + " arf-eye-read" : base, fresh);
             }
         }
         catch (_) { }
