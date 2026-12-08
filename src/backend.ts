@@ -7146,8 +7146,9 @@ interface SwapRule {
   cut: 'words' | 'end' | 'sentence';
   // Found words inside quotation marks are left as they are.
   noTalk: boolean;
-  // Only a found word that starts with a capital letter is swapped. Fresh
-  // names sets it, so "raven" is left when "Raven" is a name.
+  // Only a found word that starts with a capital letter is swapped, and not
+  // one joined by a hyphen to a lowercase word. Fresh names sets it, so
+  // "raven" and "Raven-dark" are left when "Raven" is a name.
   caps?: boolean;
   // Said after the swap in the Log, such as why Fresh names gave the name.
   note?: string;
@@ -7647,7 +7648,7 @@ function swapWords(
     if (!re) continue;
     out = out.replace(re, (whole: string, before: string, found: string, offset: number, all: string) => {
       if (rule.noTalk && inTalk(all, offset + before.length)) return whole;
-      if (rule.caps && !capOf(found)) return whole;
+      if (rule.caps && (!capOf(found) || hyphenWord(all, offset + before.length, offset + before.length + found.length))) return whole;
       // No stand-in left for what would go in: this one and the rest stay.
       if (parts.length >= SW_TOKENS_MAX) {
         full = true;
@@ -8046,9 +8047,13 @@ function poolOf(key: string): PoolLists | null {
 }
 
 // A name from a list, more often one near the top, which is held by more
-// people, and never one in taken. Null when every name is taken.
+// people, and never one in taken. A name of more than one word, such as a
+// place, is taken when any of its words is. Null when every name is taken.
 function pickFrom(list: string[], taken: Set<string>, random: () => number = Math.random): string | null {
-  const free = list.filter((n) => !taken.has(n.toLowerCase()));
+  const free = list.filter((n) => {
+    const low = n.toLowerCase();
+    return !taken.has(low) && low.split(' ').every((w) => !taken.has(w));
+  });
   if (!free.length) return null;
   const weights = free.map((_n, i) => 1 / Math.sqrt(i + 10));
   let roll = random() * weights.reduce((a, b) => a + b, 0);
@@ -8082,6 +8087,21 @@ function freshName(found: string, kind: string, role: 'first' | 'family' | 'any'
   }
   const list = sex === 'f' ? pool.f : sex === 'm' ? pool.m : pool.u.length >= 10 ? pool.u : pool.f.concat(pool.m);
   return pickFrom(list, taken);
+}
+
+// Whether two names side by side are written family name first, as in many
+// Chinese, Japanese, Korean, Vietnamese and Hungarian names. It goes by the
+// tradition's own lists: a family name that is not also a first name in
+// front, or a first name that is not also a family name behind.
+function familyFirst(a: string, b: string, tradition: string): boolean {
+  const pool = poolOf(tradition);
+  if (!pool) return false;
+  const has = (list: string[], n: string) => list.some((x) => x.toLowerCase() === n.toLowerCase());
+  const fam = (n: string) => has(pool.ff, n) || has(pool.fm, n);
+  const first = (n: string) => has(pool.f, n) || has(pool.m, n) || has(pool.u, n);
+  const onlyFam = (n: string) => fam(n) && !first(n);
+  const onlyFirst = (n: string) => first(n) && !fam(n);
+  return Number(onlyFam(a)) + Number(onlyFirst(b)) - Number(onlyFirst(a)) - Number(onlyFam(b)) > 0;
 }
 
 // Every word with a capital letter in a text, in small letters, so a new
@@ -8168,7 +8188,7 @@ async function storyText(
   const addBook = (x: any) => {
     if (typeof x === 'string' && x && books.indexOf(x) < 0) books.push(x);
   };
-  let cardsRead = 0;
+  let cardsMissed = !cardIds.length;
   for (const id of cardIds.slice(0, GROUP_CARDS_MAX + 1)) {
     let card: any = null;
     try {
@@ -8177,12 +8197,14 @@ async function storyText(
       // A card deleted since, or no permission. Said below once for all.
       card = null;
     }
-    if (!card) continue;
-    cardsRead++;
+    if (!card) {
+      cardsMissed = true;
+      continue;
+    }
     allStrings(card, parts);
     for (const b of cardBooks(card)) addBook(b);
   }
-  if (!cardsRead) missed.push('the character card');
+  if (cardsMissed) missed.push(cardIds.length > 1 ? 'a character card in the chat' : 'the character card');
 
   parts.push(await gatherPersonaName(chatId, cardIds[0] || '', userId));
   try {
@@ -8199,16 +8221,18 @@ async function storyText(
   allStrings(meta, parts);
   if (Array.isArray(meta.chat_world_book_ids)) for (const b of meta.chat_world_book_ids) addBook(b);
   const wb = spindle.world_books;
+  let booksMissed = false;
   try {
     if (wb && typeof wb.getGlobal === 'function') {
       const global = await wb.getGlobal(userId);
       if (Array.isArray(global)) for (const b of global) addBook(b);
     }
   } catch (_) {
-    // No permission. The chat's and the cards' books are still read below.
+    // No permission. The global books cannot be listed, so a name in one
+    // could be missed.
+    booksMissed = true;
   }
   let entries = 0;
-  let booksMissed = false;
   for (const b of books.slice(0, STORY_BOOKS_MAX)) {
     for (let offset = 0; entries < STORY_ENTRIES_MAX; ) {
       let page: any = null;
@@ -8235,8 +8259,22 @@ async function storyText(
   return { text: text, missed: missed };
 }
 
+// Endings joined to a name by a hyphen that keep it a name, such as the
+// "san" in "Ogawa-san".
+const NAME_ENDINGS = new Set(['san', 'sama', 'kun', 'chan', 'dono', 'sensei', 'senpai', 'sempai', 'hime', 'ssi', 'nim', 'shi', 'ji', 'jan', 'ko']);
+
+// Whether the word from start to end is joined by a hyphen to a lowercase
+// word, as "Raven" is in "Raven-dark" and "pitch-Raven". Such a word is part
+// of a longer word, not a name.
+function hyphenWord(text: string, start: number, end: number): boolean {
+  const after = /^[-\u2010\u2011](\p{Ll}[\p{L}]*)/u.exec(text.slice(end, end + 30));
+  if (after && !NAME_ENDINGS.has(after[1].toLowerCase())) return true;
+  return /\p{Ll}[-\u2010\u2011]$/u.test(text.slice(Math.max(0, start - 2), start));
+}
+
 // Where a found name sits in a reply: the stock name, and where it starts
-// and ends. Only a find with a capital letter counts.
+// and ends. Only a find with a capital letter counts, and not one joined by
+// a hyphen to a lowercase word.
 function stockFinds(text: string, stock: string[]): Array<{ name: string; start: number; end: number }> {
   const out: Array<{ name: string; start: number; end: number }> = [];
   for (const name of stock) {
@@ -8247,6 +8285,7 @@ function stockFinds(text: string, stock: string[]): Array<{ name: string; start:
       const found = m[2];
       const first = Array.from(found).find((c) => /\p{L}/u.test(c)) || '';
       if (!first || first !== first.toUpperCase() || first === first.toLowerCase()) continue;
+      if (hyphenWord(text, start, start + found.length)) continue;
       out.push({ name: name, start: start, end: start + found.length });
     }
   }
@@ -8284,6 +8323,7 @@ async function freshNames(
   all: SwapPicks,
   at: SwapAt,
   covered: Set<string>,
+  used: string[] = [],
 ): Promise<{ rules: SwapRule[]; made: Record<string, string>; failed?: string }> {
   const made: Record<string, string> = {};
   const none = { rules: [] as SwapRule[], made: made };
@@ -8305,20 +8345,34 @@ async function freshNames(
     return Object.assign({}, none, { failed: why });
   }
   const read = await storyText(chatId, userId, Array.isArray(msgs) ? msgs : [], at);
+  // A part of the story that could not be read could hold a main character's
+  // name, so nothing is changed. Said once for each account.
+  if (read.missed.length) {
+    const why =
+      'Fresh names could not read ' + read.missed.join(' or ') + ', so no name was changed. ' +
+      'Check that Auto Refine has the Characters and World Books permissions, under Extensions.';
+    say('warn', why);
+    const told = namesTold.get(userKey(userId)) || new Set<string>();
+    if (!told.has(why)) {
+      told.add(why);
+      namesTold.set(userKey(userId), told);
+      replyTo(userId, { type: 'swap_trouble', why: why });
+    }
+    return Object.assign({}, none, { failed: why });
+  }
   const story = read.text;
   const known = stockFinds(story, Array.from(new Set(finds.map((f) => f.name))));
   const established = new Set(known.map((f) => swapKey(f.name)));
 
   const picks = (all[chatId] && all[chatId].picks) || {};
   const pickKey = (n: string) => 'name:' + swapKey(n);
-  const tradKey = (n: string) => 'name-from:' + swapKey(n);
   const fresh = finds.filter((f) => !established.has(swapKey(f.name)));
   if (!fresh.length) return none;
 
-  // A new name is none the chat, the reply or the stock list already uses,
-  // and none given in this chat before.
+  // A new name is none the chat, the reply, the stock list or the reader's
+  // own word swaps already use, and none given in this chat before.
   const taken = capitalWords(story + '\n' + body);
-  for (const n of stockNames()) for (const w of n.split(' ')) taken.add(w.toLowerCase());
+  for (const n of stockNames().concat(used)) for (const w of n.split(' ')) taken.add(w.toLowerCase());
   for (const k of Object.keys(picks)) if (k.indexOf('name:') === 0) for (const w of String(picks[k]).split(' ')) taken.add(w.toLowerCase());
 
   const choices: Record<string, string> = {};
@@ -8384,34 +8438,19 @@ async function freshNames(
         }
         const label = (NAME_TRADITIONS.find((t) => t[0] === from) || ['', from])[1].split(':')[0];
         a.names.forEach((n, j) => {
-          // Of two names side by side, the first is a first name and the
-          // second a family name.
-          const role = a.names.length === 2 ? (j === 0 ? 'first' : 'family') : 'any';
+          // Of two names side by side, one is a first name and the other a
+          // family name, in the order the tradition's lists show.
+          const flip = a.names.length === 2 && familyFirst(a.names[0], a.names[1], from);
+          const role = a.names.length === 2 ? ((j === 0) !== flip ? 'first' : 'family') : 'any';
           const newName = freshName(n, kind, role, from, taken);
           if (!newName) return;
           for (const w of newName.split(' ')) taken.add(w.toLowerCase());
           choices[swapKey(n)] = newName;
           made[pickKey(n)] = newName;
-          made[tradKey(n)] = from;
           const said = role === 'first' ? kindWords(kind.replace(/_family$/, '')) : role === 'family' ? kindWords(/^(wo)?man/.test(kind) ? kind.replace(/_family$/, '') + '_family' : 'family') : kindWords(kind);
           notes[swapKey(n)] = 'Fresh names: ' + said + ', new in this chat, from ' + label + ' names';
         });
       });
-    }
-  }
-  // A part of the story that could not be read is said once, and the names
-  // are still changed: the names the messages are posted under still keep
-  // the characters who speak.
-  if (read.missed.length) {
-    const why =
-      'Fresh names could not read ' + read.missed.join(' or ') + ', so a name written only there could be changed. ' +
-      'Check that Auto Refine has the Characters and World Books permissions, under Extensions.';
-    say('warn', why);
-    const told = namesTold.get(userKey(userId)) || new Set<string>();
-    if (!told.has(why)) {
-      told.add(why);
-      namesTold.set(userKey(userId), told);
-      replyTo(userId, { type: 'swap_trouble', why: why });
     }
   }
   if (failed) {
@@ -8541,8 +8580,10 @@ async function swapIn(
     failed = f.failed;
   }
   const own = swapOn ? swapList : [];
-  // Fresh names, on a reply only: a name the reader writes is theirs.
-  const wantNames = namesOn && !at.mine;
+  // Fresh names, on a whole reply only: a name the reader writes is theirs,
+  // and a part of a reply would give one name two new names, one inside the
+  // part and one outside it.
+  const wantNames = namesOn && !at.mine && whole;
   if (!own.length && !wantNames) return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, failed: failed };
   const all = await readSwapPicks(userId);
   const chat = String(chatId);
@@ -8551,7 +8592,9 @@ async function swapIn(
     // A name the reader swaps with a word swap of their own is theirs to swap.
     const covered = new Set<string>();
     for (const r of own) for (const f of r.finds) covered.add(swapKey(f));
-    const named = await freshNames(text, chat, userId, all, at, covered);
+    const used: string[] = [];
+    for (const r of own) for (const p of r.puts) used.push(p);
+    const named = await freshNames(text, chat, userId, all, at, covered, used);
     Object.assign(made, named.made);
     if (named.failed && !failed) failed = named.failed;
     rules = named.rules.concat(own);
@@ -8663,10 +8706,10 @@ async function swapMessage(chatId: string, messageId: any, userId?: string): Pro
   if (!split.body.trim()) return { ok: false, why: 'the message has no text', same: true };
   const hold = swapAsk || fillerAsk;
   const sw = await swapIn(split.body, chatId, userId, hold, true, { messageId: m.id, mine: m.role === 'user', speakerId: speakerIdOf(m) });
-  // A Cut filler call that failed is said in the result each time, for a
-  // run by hand. The warning sent for a new reply is given only once.
+  // A Cut filler or Fresh names call that failed is said in the result each
+  // time, for a run by hand. The warning sent for a new reply is given only once.
   const nothing = sw.failed && !sw.swapped.length
-    ? { ok: false, why: 'Cut filler could not ask the Decision model: ' + sw.failed }
+    ? { ok: false, why: sw.failed }
     : { ok: false, why: 'there was nothing to swap or cut', same: true };
   if (!sw.swapped.length) return nothing;
   const next = split.head + sw.text + split.tail;

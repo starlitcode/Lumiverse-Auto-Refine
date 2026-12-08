@@ -9771,7 +9771,8 @@ describe("word swaps", () => {
       const got = h.sent.find((m: any) => m.type === "swap_result" && m.requestId === id);
       expect(got.ok).toBe(false);
       expect(got.same).toBeFalsy();
-      expect(got.why).toContain("Cut filler could not ask the Decision model");
+      expect(got.why).toMatch(/^Cut filler could not ask the Decision model, so the reply was left as it was: /);
+      expect(got.why.split("could not ask").length).toBe(2);
     }
     await h.front({ type: "run_check", requestId: "k" });
     await wait(20);
@@ -10444,10 +10445,10 @@ describe("Fresh names", () => {
     expect(body.questions.from_0.criteria.japanese).toBe("Japanese");
     const said = h.sent.find((x: any) => x.type === "refined");
     expect(said.swapped).toEqual(['"Elara" for "' + got + '". Fresh names: the first name of a woman, new in this chat, from Japanese names']);
-    // Kept for the chat, with the tradition it came from.
+    // Kept for the chat, one pick for each name.
     const picks = h.perUser["u1:swap-picks.json"].chats.c1.picks;
     expect(picks["name:elara"]).toBe(got);
-    expect(picks["name-from:elara"]).toBe("japanese");
+    expect(Object.keys(picks)).toEqual(["name:elara"]);
   });
 
   test("each question holds the name where {{name}} is", async () => {
@@ -10590,25 +10591,88 @@ describe("Fresh names", () => {
       const h = await left("Lyra waved.", { personaText: "Raised by an aunt, Lyra Hale." });
       expect(h.body("m2")).toBe("Lyra waved.");
     });
-    test("a card that cannot be read is said once, and the names the messages are posted under still count", async () => {
+    test("a card that cannot be read changes no name, and is said once", async () => {
       const msgs = [
         { id: "m1", role: "user", content: "i knock" },
         { id: "m2", role: "assistant", name: "Lyra", content: "Lyra waved at Kael." },
       ];
       const h = await left("", { cardFail: "Permission denied: characters" }, msgs);
-      const body = String(h.body("m2"));
-      expect(body.startsWith("Lyra waved at ")).toBe(true);
-      expect(body).not.toContain("Kael");
+      expect(h.body("m2")).toBe("Lyra waved at Kael.");
       const told = h.sent.filter((x: any) => x.type === "swap_trouble");
       expect(told.length).toBe(1);
-      expect(told[0].why).toBe("Fresh names could not read the character card, so a name written only there could be changed. Check that Auto Refine has the Characters and World Books permissions, under Extensions.");
+      expect(told[0].why).toBe("Fresh names could not read the character card, so no name was changed. Check that Auto Refine has the Characters and World Books permissions, under Extensions.");
     });
-    test("a lorebook that cannot be read is said too", async () => {
+    test("a lorebook that cannot be read changes no name either", async () => {
       const h = await left("Kael waved.", { chatMeta: { chat_world_book_ids: ["b1"] }, booksFail: "Permission denied: world_books" });
+      expect(h.body("m2")).toBe("Kael waved.");
       const told = h.sent.filter((x: any) => x.type === "swap_trouble");
       expect(told.length).toBe(1);
-      expect(told[0].why.startsWith("Fresh names could not read the lorebooks, so a name written only there could be changed.")).toBe(true);
+      expect(told[0].why.startsWith("Fresh names could not read the lorebooks, so no name was changed.")).toBe(true);
     });
+  });
+
+  test("by hand, a Fresh names call that failed says so in its own words", async () => {
+    const limit = () => ({ status: 429, body: '{"error":"Rate limit exceeded: too many requests per minute"}' });
+    const h = await armed([], { refineOn: false, namesOn: true }, namesChat("Elara waved."), { jev: limit });
+    await h.front({ type: "swap_now", requestId: "s1", chatId: "c1" });
+    await wait(80);
+    const got = h.sent.find((m: any) => m.type === "swap_result" && m.requestId === "s1");
+    expect(got.ok).toBe(false);
+    expect(got.why).toMatch(/^Fresh names could not ask the Decision model, so no new name was given: /);
+  });
+
+  test("a refine of part of a reply changes no name, so one name never gets two", async () => {
+    const msgs = namesChat("Elara smiled at the clerk. Elara walked to the door.");
+    const h = await armed(["<REFINED>Elara walked to the door, slow.</REFINED>"], { namesOn: true }, msgs, { jev: decide({ Elara: "woman" }, { Elara: "french" }) });
+    await h.front({ type: "refine_selection", requestId: "s", chatId: "c1", messageId: "m2", picked: "Elara walked to the door.", ahead: "Elara smiled at the clerk. " });
+    await wait(80);
+    expect(h.body("m2")).toBe("Elara smiled at the clerk. Elara walked to the door, slow.");
+    expect(h.jevCalls.length).toBe(0);
+  });
+
+  test("a name joined to a lowercase word by a hyphen is part of that word, and an ending such as -san stays with the name", async () => {
+    const h = await run(namesChat("Raven shouted from the bow. Raven-dark sails filled above pitch-Raven decks."), decide({ Raven: "woman" }, { Raven: "english" }));
+    const body = String(h.body("m2"));
+    expect(body.endsWith(" shouted from the bow. Raven-dark sails filled above pitch-Raven decks.")).toBe(true);
+    expect(body.startsWith("Raven ")).toBe(false);
+    const k = await run(namesChat("Kenji bowed. Kenji-san was polite."), decide({ Kenji: "man" }, { Kenji: "japanese" }));
+    const name = newName(k, "", " was polite.").split(" bowed. ")[0];
+    expect(String(k.body("m2"))).toBe(name + " bowed. " + name + "-san was polite.");
+  });
+
+  test("a new name is never one the reader's own word swaps put in", async () => {
+    // Every French name for a woman but the first is put in by a swap of the
+    // reader's own, so the first is the only one left to give.
+    const rest = POOL.french.f.slice(1);
+    const swaps: any[] = [];
+    for (let i = 0; i < rest.length; i += 40) swaps.push({ find: "Zqx" + i, put: rest.slice(i, i + 40).join("\n") });
+    const h = await armed([], { refineOn: false, namesOn: true, swapOn: true, swaps }, namesChat("Elara waved."), { jev: decide({ Elara: "woman" }, { Elara: "french" }) });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-own" });
+    await wait(80);
+    expect(h.body("m2")).toBe(POOL.french.f[0] + " waved.");
+  });
+
+  test("a place of more than one word is not given when any of its words is already in the story", async () => {
+    // The card holds every word of every Spanish place but one, so that one
+    // is the only place left to give.
+    const places = POOL.spanish.places;
+    const word = (w: string) => w.toLowerCase();
+    const last = places.find((p) => p.indexOf(" ") < 0 && places.filter((q) => q !== p).every((q) => q.split(" ").every((w) => word(w) !== word(p))));
+    expect(last).toBeTruthy();
+    const words = new Set<string>();
+    for (const p of places) if (p !== last) for (const w of p.split(" ")) words.add(w);
+    const card = Array.from(words).map((w) => w[0].toUpperCase() + w.slice(1)).join(". ");
+    const h = await armed([], { refineOn: false, namesOn: true }, namesChat("They rode for Oakhaven."), { jev: decide({ Oakhaven: "place" }, { Oakhaven: "spanish" }), cards: { ch1: { ...CARD, description: card } } });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-place" });
+    await wait(80);
+    expect(h.body("m2")).toBe("They rode for " + last + ".");
+  });
+
+  test("two names written family name first keep that order", async () => {
+    const h = await run(namesChat("Ogawa Kenji bowed low."), decide({ "Ogawa Kenji": "man" }, { "Ogawa Kenji": "japanese" }));
+    const [fam, first] = newName(h, "", " bowed low.").split(" ");
+    expect(POOL.japanese.ff.concat(POOL.japanese.fm)).toContain(fam);
+    expect(POOL.japanese.m).toContain(first);
   });
 
   test("a Decision model that cannot be asked changes no name, and says why once", async () => {

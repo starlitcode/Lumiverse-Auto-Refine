@@ -27,7 +27,7 @@
 
 One call for each reply, through Lumiverse, to the Decision connection in use. It holds:
 
-- the reply, with its thinking taken out, named `reply`
+- the reply, named `reply`, with its thinking taken out while **Keep the reply's own reasoning out of the refine** is on
 - one question for each sentence, made from **What it asks about each sentence**, with the sentence in quotation marks where `{{sentence}}` is
 - with **Trim the end of a sentence** on, one more question for each sentence that has an end, made from **What it asks about the end of a sentence**
 
