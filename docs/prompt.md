@@ -342,6 +342,17 @@ A model that thinks writes a plan before its reply. The **Writers Plan** block s
 4. The instruction goes with that refine. The Log says it was sent, and how many characters it had.
 5. When the refine is saved, or waits for your yes, the box empties. When the refine fails, the box keeps it, so you can press the button again.
 
+### Refine with an instruction
+
+**Refine with an instruction** opens the same box on its own, then refines the latest reply with it. Choose it in either place:
+
+- The **Extras** menu, while **Refining the draft in your input box** is on. It stays there while the floating button is on screen.
+- The floating button's menu. Hold or right-click the button to open it.
+
+The box holds the same instruction as **An instruction for this refine**, and the same two choices, **Send it as** and **Where it goes**. A choice changed in the box is saved at once. Press **Refine with this instruction**. When something stops the refine, such as a refine already running, the box says so and stays open.
+
+Auto Retry has its own box in the same places, **Retry with a note**.
+
 ### What it sends
 
 The **This Time** block, under the passage and above **Hand It In**, sent as **User**. In the built-in prompts it says:
