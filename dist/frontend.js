@@ -4264,6 +4264,38 @@ export function setup(ctx, overrides) {
             if (unreadAgain[k])
                 clearTimeout(unreadAgain[k]);
     });
+    // Which account this browser's copy of each kind belongs to: the mark the
+    // backend sends with each answer, kept by kind. Two accounts can use one
+    // browser. A copy held for one of them is not used for the other, and it
+    // never goes up to an account that has nothing saved yet. A copy with no
+    // mark is from before marks were kept, and is taken as this account's,
+    // since that is the first load after an update. With no mark from the
+    // backend, as on a server with one account, every copy is this account's.
+    const OWNER_KEY = "lv-auto-refine:owner:v1";
+    function copyIsTheirs(what, who) {
+        const mark = typeof who === "string" ? who : "";
+        if (!mark)
+            return true;
+        let owners = {};
+        try {
+            if (typeof localStorage !== "undefined") {
+                const got = JSON.parse(localStorage.getItem(OWNER_KEY) || "{}");
+                if (got && typeof got === "object" && !Array.isArray(got))
+                    owners = got;
+            }
+        }
+        catch (_) { }
+        const was = typeof owners[what] === "string" ? owners[what] : "";
+        if (was !== mark) {
+            owners[what] = mark;
+            try {
+                if (typeof localStorage !== "undefined")
+                    localStorage.setItem(OWNER_KEY, JSON.stringify(owners));
+            }
+            catch (_) { }
+        }
+        return !was || was === mark;
+    }
     function loadFromAccount() {
         accountAsk = "arf-load-" + newId();
         send({ type: "load_settings", requestId: accountAsk });
@@ -4279,6 +4311,20 @@ export function setup(ctx, overrides) {
         if (msg.failed)
             return readFailed("settings", loadFromAccount);
         readWorked("settings");
+        // Another account's settings in this browser go back to the defaults
+        // first, so none of them is used here or sent up.
+        const notOurs = !copyIsTheirs("settings", msg.who);
+        if (notOurs) {
+            for (const k of Object.keys(cfg))
+                delete cfg[k];
+            Object.assign(cfg, CONFIG, overrides || {});
+            try {
+                if (typeof localStorage !== "undefined")
+                    localStorage.removeItem(STORE_KEY);
+            }
+            catch (_) { }
+            log("setup", "the settings in this browser are another account's, so they were not used", true);
+        }
         const s = msg.settings;
         if (s && typeof s === "object" && Object.keys(s).length) {
             Object.assign(cfg, coerceSaved(carryOldNames(s)));
@@ -4309,8 +4355,15 @@ export function setup(ctx, overrides) {
         // Nothing on the account and nothing here: a new install. It starts on
         // every default as it is now, so no moved default is about it. Kept in
         // memory and written with the first change.
-        if (!savedHere && !String(cfg.movedSeen || ""))
+        if ((!savedHere || notOurs) && !String(cfg.movedSeen || ""))
             cfg.movedSeen = allMovedMarks();
+        if (notOurs) {
+            // The backend was handed this browser's copy when the panel started.
+            stillEyes();
+            send({ type: "set_settings", settings: forBackend(), keep: true });
+            syncExtras();
+            paint();
+        }
     }
     // A tab left in the background holds the settings it had when it went
     // there. Coming back to it after a while, the account is asked again before
@@ -5796,6 +5849,18 @@ export function setup(ctx, overrides) {
         if (msg.failed)
             return readFailed("chats switched off", loadStateFromAccount);
         readWorked("chats switched off");
+        // Another account's chats switched off in this browser are not used or
+        // sent up. A temporary chat switched off here stays off while it is open.
+        if (!copyIsTheirs("state", msg.who)) {
+            chatsOff = chatsOff.filter((c) => cardless.has(c));
+            try {
+                if (typeof localStorage !== "undefined")
+                    localStorage.removeItem(CHATS_OFF_KEY);
+            }
+            catch (_) { }
+            send({ type: "set_chats_off", chats: chatsOff.slice() });
+            paint();
+        }
         const st = msg.state && typeof msg.state === "object" ? msg.state : null;
         if (st && Array.isArray(st.chatsOff)) {
             // A temporary chat switched off in this browser stays off while it is
@@ -15877,6 +15942,16 @@ export function setup(ctx, overrides) {
         if (msg.failed)
             return readFailed("model setups", loadSetupsFromAccount);
         readWorked("model setups");
+        // Another account's model setups in this browser are not used or sent up.
+        if (!copyIsTheirs("setups", msg.who) && setups.length) {
+            setups = [];
+            try {
+                if (typeof localStorage !== "undefined")
+                    localStorage.removeItem(SETUPS_KEY);
+            }
+            catch (_) { }
+            paint();
+        }
         const clean = Array.isArray(msg.setups) ? cleanSetups(msg.setups) : [];
         if (clean.length) {
             setups = clean;
@@ -15995,6 +16070,16 @@ export function setup(ctx, overrides) {
             return readFailed("presets", loadPresetsFromAccount);
         readWorked("presets");
         presetsHeard = true;
+        // Another account's presets in this browser are not used or sent up.
+        if (!copyIsTheirs("presets", msg.who) && presets.length) {
+            presets = [];
+            try {
+                if (typeof localStorage !== "undefined")
+                    localStorage.removeItem(PRESETS_KEY);
+            }
+            catch (_) { }
+            paint();
+        }
         const list = Array.isArray(msg.presets) ? msg.presets : null;
         const clean = list
             ? list

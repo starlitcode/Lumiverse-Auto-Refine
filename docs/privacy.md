@@ -96,6 +96,7 @@ The Auto Refine tab itself needs no permission. Every extension can add a drawer
 - **Your settings**, in your browser and in Lumiverse's storage for your account, so they follow you to other devices.
 - **The chats you switched it off in**, in your browser and your account, so every browser and device you use has the same chats switched off. Only the chat ids are kept. Chat titles and text are not.
 - **Your presets and model setups**, in your browser and your account, stored apart from your settings.
+- **A mark of whose copy this browser holds**, in your browser. It is a short code worked out from your account, not your account id. When two accounts use one browser, it keeps one account's settings, presets and chats switched off from being used for the other.
 - **Your own sound**, if you chose one. An attached file is saved with your settings. A link you type is loaded by your browser from that address each time the sound plays.
 - **The picks your word swaps made in each chat**, in your account, so a name swapped in a chat is the same on every device. Only the chat id, the word found and the word picked are kept. Up to 300 chats, and deleting a chat deletes its picks. See [Word swaps](swaps.md).
 - **The text from before and after each refine**, so you can put a refine back. Your server keeps the last 30 for each account at most.

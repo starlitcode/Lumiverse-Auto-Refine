@@ -242,6 +242,21 @@ const PUTBACK_FILE = 'putback.json';
 // Accounts whose kept file has been read since this backend started.
 const putBackRead = new Set();
 const userKey = (userId) => String(userId == null ? '' : userId);
+// A short mark of the account, sent with each copy the panel loads. The panel
+// keeps it next to the copy it holds in the browser, so two accounts that use
+// one browser can tell whose copy that is. It is a hash, so the account id is
+// not written in the browser. Empty with no account, as on a server with one.
+function whoMark(userId) {
+    const k = userKey(userId);
+    if (!k)
+        return '';
+    let h = 0x811c9dc5;
+    for (let i = 0; i < k.length; i++) {
+        h ^= k.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(36);
+}
 // This account's part of the list, oldest first.
 function keptFor(userId) {
     const who = userKey(userId);
@@ -9479,7 +9494,7 @@ async function onPanel(payload, userId) {
                 failed = true;
                 say('warn', (e && e.message) || 'the account could not be read');
             }
-            replyTo(userId, { type: 'loaded_settings', requestId: payload.requestId, settings: saved, failed: failed });
+            replyTo(userId, { type: 'loaded_settings', requestId: payload.requestId, settings: saved, failed: failed, who: whoMark(userId) });
             return;
         }
         // In the order they were sent, for the same reason as the settings: two
@@ -9510,7 +9525,7 @@ async function onPanel(payload, userId) {
                 failed = true;
                 say('warn', (e && e.message) || 'the account could not be read');
             }
-            replyTo(userId, { type: 'loaded_presets', requestId: payload.requestId, presets: saved, failed: failed });
+            replyTo(userId, { type: 'loaded_presets', requestId: payload.requestId, presets: saved, failed: failed, who: whoMark(userId) });
             return;
         }
         if (payload.type === 'save_setups') {
@@ -9550,7 +9565,7 @@ async function onPanel(payload, userId) {
                 failed = true;
                 say('warn', (e && e.message) || 'the account could not be read');
             }
-            replyTo(userId, { type: 'loaded_state', requestId: payload.requestId, state: saved, failed: failed });
+            replyTo(userId, { type: 'loaded_state', requestId: payload.requestId, state: saved, failed: failed, who: whoMark(userId) });
             return;
         }
         if (payload.type === 'load_setups') {
@@ -9566,7 +9581,7 @@ async function onPanel(payload, userId) {
                 failed = true;
                 say('warn', (e && e.message) || 'the account could not be read');
             }
-            replyTo(userId, { type: 'loaded_setups', requestId: payload.requestId, setups: saved, failed: failed });
+            replyTo(userId, { type: 'loaded_setups', requestId: payload.requestId, setups: saved, failed: failed, who: whoMark(userId) });
             return;
         }
         // Stopping whatever is in flight for this reader. Answered even when there

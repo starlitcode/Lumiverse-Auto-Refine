@@ -3909,6 +3909,27 @@ describe("settings that follow the account", () => {
     expect(b.settings.contextMessages).toBe(8);
   });
 
+  // Each answer carries a mark of its account, so a browser two accounts use
+  // can tell whose copy it holds. The mark is not the account id.
+  test("each account's answers carry a mark of their own", async () => {
+    const h = host(chat(), ["<refined>x</refined>"]);
+    for (const t of ["load_settings", "load_presets", "load_state", "load_setups"]) {
+      await h.front({ type: t, requestId: t + "-a" }, "alice");
+      await h.front({ type: t, requestId: t + "-b" }, "bob");
+    }
+    await wait(10);
+    const marks = (who: string) =>
+      h.sent.filter((m: any) => typeof m.requestId === "string" && m.requestId.endsWith("-" + who)).map((m: any) => m.who);
+    const a = marks("a");
+    const b = marks("b");
+    expect(a.length).toBe(4);
+    expect(new Set(a).size).toBe(1);
+    expect(new Set(b).size).toBe(1);
+    expect(a[0]).toBeTruthy();
+    expect(a[0]).not.toBe(b[0]);
+    expect(a[0]).not.toContain("alice");
+  });
+
   test("presets are the same story", async () => {
     const h = host(chat(), ["<refined>x</refined>"]);
     await h.front({ type: "save_presets", presets: [{ name: "Alice's", at: 1, settings: {} }] }, "alice");
