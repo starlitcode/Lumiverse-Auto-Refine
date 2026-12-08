@@ -3457,6 +3457,10 @@ export function setup(ctx, overrides) {
     // Set once this copy has been shut down. An update made while the page stays
     // open can leave a button of this copy on the page after that.
     let tornDown = false;
+    // Parts the readability pass could not measure because they were off the
+    // page, and the observer that sees them come back. See owedInk.
+    const inkOwed = new Set();
+    let inkEye = null;
     const cfg = Object.assign({}, CONFIG);
     function loadSaved() {
         try {
@@ -7313,6 +7317,8 @@ export function setup(ctx, overrides) {
     // white block on a dark panel. Measured rather than assumed, so a light theme
     // still gets light controls.
     function setScheme(root) {
+        if (root && root.isConnected === false)
+            return;
         try {
             const back = backdropOf(root);
             root.style.colorScheme = relLuminance(back) > 0.5 ? "light" : "dark";
@@ -7327,10 +7333,50 @@ export function setup(ctx, overrides) {
         const mine = (v) => /^#[0-9a-f]{6}$/i.test(String(v || ""));
         return (list.contains("arf-cut") && mine(cfg.cutColor)) || (list.contains("arf-add") && mine(cfg.addColor));
     }
+    // On a phone, Lumiverse takes a closed drawer off the page, and the panel
+    // can be drawn again there, such as when a reply is refined. A color read
+    // off the page is empty, so a pass there would take every repair off, the
+    // edges on buttons with them, and they would stay off until the next
+    // redraw. The pass waits instead. The observer sees the part come back,
+    // before that frame is painted, and the pass runs then.
+    function owedInk(root) {
+        inkOwed.add(root);
+        try {
+            if (!inkEye)
+                inkEye = new ResizeObserver(() => payInk());
+            inkEye.observe(root);
+        }
+        catch (_) { }
+    }
+    function payInk() {
+        for (const root of Array.from(inkOwed)) {
+            if (!root.isConnected)
+                continue;
+            inkOwed.delete(root);
+            try {
+                if (inkEye)
+                    inkEye.unobserve(root);
+            }
+            catch (_) { }
+            clearInk(root);
+            setScheme(root);
+            sweepReadable(root);
+        }
+    }
+    disposers.push(() => {
+        if (inkEye)
+            inkEye.disconnect();
+        inkEye = null;
+        inkOwed.clear();
+    });
     // Walk the panel and repair only what genuinely fails. Elements with no text
     // yet are included: a status line waiting for something to say has already
     // been given its color, and it will not change when the text arrives.
     function sweepReadable(root) {
+        if (root && root.isConnected === false) {
+            owedInk(root);
+            return;
+        }
         // Document order, so a parent is measured before its children and the
         // cache is warm by the time they ask.
         backdropSeen = new Map();
@@ -7420,6 +7466,9 @@ export function setup(ctx, overrides) {
     // first is the whole point: leaving them on means the second measurement reads
     // the first one's answer and finds nothing wrong.
     function clearInk(root) {
+        // Taken off only where the pass can put them back. Off the page it waits.
+        if (root && root.isConnected === false)
+            return;
         try {
             const marked = root.querySelectorAll("[data-arf-painted]");
             for (let i = 0; i < marked.length; i++) {

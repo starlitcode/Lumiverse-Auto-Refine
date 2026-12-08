@@ -259,6 +259,8 @@ These are small habits. Each one fixes a way a prompt can go wrong without you n
 
 **Give it a bar to clear.** Without one, the model changes something every time. For a model that reasons, a score works well: "Score each area out of 100. Only change an area that scores under 85." For a model that does not reason, give the bar as a rule: "Only change a line that clearly breaks a rule. A line in doubt stays." The built-in prompts do this in the **Scorecard** block.
 
+**Say what a loose term means.** Terms like "show, do not tell" or "make it vivid" mean something different to every model. Add one line that says what you mean by it. For example: "Show, do not tell: write what a character does, like gripping the railing, in place of naming the feeling, like nervous."
+
 **Give the reason in one short sentence.** "Cut filter words" is a rule. "Cut filter words, so the reader sees the door and not the character seeing it" is a rule the model can apply to cases you did not list.
 
 **Put the thinking steps at the end, after the passage.** Thinking steps tell the model what to work through before it writes, and in what order. For example: score each area, quote the worst line, then say what to change. Put them after the passage, as close to the end of the prompt as you can. The two built-in prompts that think do this. Their steps are in **Hand It In**, the block after **Passage**.
