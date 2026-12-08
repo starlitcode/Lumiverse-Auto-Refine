@@ -25,6 +25,7 @@ _2026-12-08_
 ### Changed
 
 - **Word swaps and Cut filler is now Word swaps, Cut filler and Fresh names** in Import, Export and Reset. It holds the Fresh names settings too.
+- **The buttons by hand have shorter names.** **Word swaps and Cut filler on the latest reply** is now **Swaps, filler and names on the latest reply**, since it makes Fresh names too. **Word swaps and Cut filler on my latest message** is now **Swaps and filler on my latest message**. The same names are in the floating button's menu.
 
 ---
 

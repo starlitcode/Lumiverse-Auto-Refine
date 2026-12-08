@@ -158,7 +158,7 @@ Fresh names runs at the same time as the [word swaps](swaps.md), after [Cut fill
 
 - **A new reply**, whether or not the automatic refine is on.
 - **A refine.** The new names go into the rewrite, in the same write.
-- **By hand**, with **Word swaps and Cut filler on the latest reply**. See [By hand](swaps.md#by-hand).
+- **By hand**, with **Swaps, filler and names on the latest reply**. See [By hand](swaps.md#by-hand).
 - Never on your own messages. A name you write is yours.
 - Not on the greeting, unless **Refine the greeting** is on.
 - Not with Auto Refine off, or switched off in the chat.
@@ -179,7 +179,7 @@ After **Put it back**, the stock name is back in the chat, so later replies leav
 
 No new name is given, and the reason is said in plain words. A notification says it the first time, and the Log says it every time. While Fresh names is on, a line under **Which Decision connection** on the card says it too. The reasons are the same as for [Cut filler](filler.md#when-it-cannot-ask). A stock name already given a new name in the chat still gets it, since that needs no question.
 
-The stock name stays in that reply, so it is now part of the chat, and later replies leave it alone. To give it a new name, press **Word swaps and Cut filler on the latest reply** once the model can be asked again.
+The stock name stays in that reply, so it is now part of the chat, and later replies leave it alone. To give it a new name, press **Swaps, filler and names on the latest reply** once the model can be asked again.
 
 ## Limits
 

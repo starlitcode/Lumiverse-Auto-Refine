@@ -8653,7 +8653,7 @@ console.log("\nyour own messages are held up by their own prompt");
 
 console.log("\nswaps by hand");
 {
-  // Word swaps and Cut filler on a message by hand, with no refine: a button
+  // Word swaps, Cut filler and Fresh names on a message by hand, with no refine: a button
   // in each group while either is on, and the same in the floating button's
   // menu. Nothing to change says so, and a write that went through does not.
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
@@ -8716,6 +8716,36 @@ console.log("\nswaps by hand");
     ok("with word swaps and Cut filler off, the buttons are hidden", out.hidden, JSON.stringify(out));
     ok("and the menu does not offer them", out.keys.indexOf("cuts") < 0 && out.keys.indexOf("cutsmine") < 0, out.keys.join(","));
   });
+  // Fresh names never changes your own message, so with only Fresh names on
+  // there is a button for the latest reply and none for your message. Its
+  // label stays on one line, on a phone too.
+  for (const [label, viewport, touch] of [["phone", { width: 360, height: 800 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    await inTab(browser, { viewport, touch, saved: { widgetOn: true, enabled: true, refineSide: "both", swapOn: false, fillerOn: false, namesOn: true } }, async (page) => {
+      const out = await page.evaluate(async () => {
+        history.pushState({}, "", "/chat/c1");
+        for (const f of window.__handlers.CHAT_CHANGED || []) f({ chatId: "c1" });
+        await new Promise((r) => setTimeout(r, 400));
+        const reply = document.querySelector("#drawer [data-arf-cuts]");
+        const mine = document.querySelector("#drawer [data-arf-cuts-mine]");
+        const range = document.createRange();
+        range.selectNodeContents(reply);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        window.__menuPick = null;
+        document.querySelector("#float .arf-float").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 200));
+        return {
+          reply: !!reply && !reply.closest("[hidden]"),
+          mine: !!mine && !mine.closest("[hidden]"),
+          text: reply ? reply.textContent : "",
+          lines: lines,
+          keys: ((window.__menu || {}).items || []).map((i) => i.key),
+        };
+      });
+      ok(label + ": with only Fresh names on, the button for the latest reply shows, and none for your message", out.reply && !out.mine, JSON.stringify(out));
+      ok(label + ": it is called Swaps, filler and names on the latest reply, on one line", out.text === "Swaps, filler and names on the latest reply" && out.lines === 1, JSON.stringify(out));
+      ok(label + ": the menu offers it for the latest reply only", out.keys.indexOf("cuts") >= 0 && out.keys.indexOf("cutsmine") < 0, out.keys.join(","));
+    });
+  }
   // Word swaps on with only a row that has no word to find counts as off,
   // since there is nothing to swap.
   await inTab(browser, { saved: { widgetOn: true, enabled: true, refineSide: "both", swapOn: true, fillerOn: false, swaps: [{ find: "", put: "shiver", same: true }] } }, async (page) => {
