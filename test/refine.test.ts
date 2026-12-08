@@ -765,6 +765,19 @@ describe("a reply Auto Retry is going to retry", () => {
     expect(h.asked.length).toBe(1);
   }, 10000);
 
+  // A refine that is asked again after a failed answer checks first. The
+  // reply may be on its way out by then, and each ask is paid for.
+  test("Auto Retry deciding to retry while the first answer is out stops the asks again", async () => {
+    const h = await armed(["I won't write that, as it goes against my content policies.", "She stepped through and the cold hit her."], { retryRefine: 3 }, chat(), { delays: [150, 10] });
+    const ending = h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(50);
+    await h.front({ type: "retry_pending", chatId: "c1" });
+    await ending;
+    await wait(250);
+    expect(h.asked.length).toBe(1);
+    expect(h.stood().join(" ")).toMatch(/Auto Retry is going to retry it, so it was not asked again/);
+  });
+
   test("is left, with no model asked", async () => {
     const h = await armed(["She stepped through and the cold hit her."]);
     await h.front({ type: "retry_pending", chatId: "c1" });
