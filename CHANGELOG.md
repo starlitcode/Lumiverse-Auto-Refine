@@ -14,7 +14,7 @@ _2026-12-08_
 
 - **Fresh names.** Models give new characters the same few names, such as Elara, Kael or Thorne. A new card on the Guardrails tab, **Fresh names**, changes those names to real names that fit.
   - It looks for the names on **Stock names**, a list you can read and change. The built-in list has 85 first names, family names and places.
-  - Only a name a model makes up as it goes is changed, such as a guard or a village on the way. A name already part of the story is left alone: in the chat, on any card in it, in your persona, in an author's note, or in any entry of the chat's lorebooks. So is one you wrote yourself, and the name a reply is posted under.
+  - Only a name a model makes up as it goes is changed, such as a guard or a village on the way. A name already part of the story is left alone: in the chat, on any card in it, in your persona, in an author's note, or in any entry of the chat's lorebooks. So is one you wrote yourself, and the name a reply is posted under. If a card or a lorebook cannot be read, no name is changed.
   - Your Decision model says what each new name is, such as the first name of a woman, a family name or a place, and which of 34 naming traditions fits it. Auto Refine then picks a real name of that kind, held by people of that tradition.
   - The names come from Wikidata and are part of Auto Refine, so no outside site is asked.
   - The same stock name gets the same new name for the rest of the chat. **Put it back** undoes it.
@@ -26,6 +26,10 @@ _2026-12-08_
 
 - **Word swaps and Cut filler is now Word swaps, Cut filler and Fresh names** in Import, Export and Reset. It holds the Fresh names settings too.
 - **The buttons by hand have shorter names.** **Word swaps and Cut filler on the latest reply** is now **Swaps, filler and names on the latest reply**, since it makes Fresh names too. **Word swaps and Cut filler on my latest message** is now **Swaps and filler on my latest message**. The same names are in the floating button's menu.
+
+### Fixed
+
+- **The message when Cut filler cannot ask no longer repeats itself.** When **Word swaps and Cut filler on the latest reply** could not ask the Decision model, the message started with "Cut filler could not ask the Decision model" twice.
 
 ---
 

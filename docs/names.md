@@ -31,7 +31,7 @@ For each new reply:
 3. A stock name changed earlier in the chat gets the same new name again, with no question asked.
 4. The rest are asked about, in one call to your Decision model. Two stock names side by side, such as "Elias Thorne", are one person and are asked about once.
 5. For each one, the model picks what it is, and which naming tradition fits.
-6. Auto Refine picks a new name of that kind from that tradition. A name held by more people is picked more often. A name the chat already uses, or one on the stock list, is never picked.
+6. Auto Refine picks a new name of that kind from that tradition. A name held by more people is picked more often. A name the chat already uses, one on the stock list, or one your own word swaps put in, is never picked. A place of more than one word is not picked when any of its words is in the story.
 7. The new name goes in everywhere the stock name is in the reply, in the same write as the word swaps.
 8. The new name is kept for the chat on your account, so every later reply uses the same one.
 
@@ -39,7 +39,7 @@ For each new reply:
 
 One call for each reply that has a new stock name in it, through Lumiverse, to the Decision connection in use. It holds:
 
-- the reply, named `reply`, with its thinking taken out
+- the reply, named `reply`, with its thinking taken out while **Keep the reply's own reasoning out of the refine** is on
 - two questions for each new name, with the name in quotation marks where `{{name}}` is:
   - one made from **What it asks about each name**
   - one made from **What it asks about the naming tradition**, with the traditions ticked under **Naming traditions** as the answers it can give
@@ -119,7 +119,7 @@ If a later reply in the same chat says Kael again, it becomes Lennart again, wit
 | `place` | The name of a small real place. A last word that says what kind of place it is, such as Woods, River or Keep, stays. |
 | `other` | Nothing. The word is left as it is. |
 
-Two stock names side by side, such as "Elias Thorne", get a first name and a family name from the same tradition.
+Two stock names side by side, such as "Elias Thorne", get a first name and a family name from the same tradition. The order follows the names found. "Ogawa Kenji" has the family name first, since Ogawa is a family name and Kenji a first name in the Japanese lists, so its new name has the family name first too.
 
 ## Where the names come from
 
@@ -183,10 +183,12 @@ It is also left alone when:
 - One of your own [word swaps](swaps.md) finds it. Your swap is used instead.
 - The model answered `other`, or gave no answer for it.
 - It is written with no capital letter.
+- It is joined by a hyphen to a word in small letters, as in "Raven-dark". An ending such as "-san" stays with the name.
+- Only part of the reply is refined, such as a selection. The name could then change inside that part and stay outside it.
 
 Every card and entry is read whole, so a name at the end of a long description counts. Up to 24 lorebooks and 4,000 entries are read.
 
-If the card or the lorebooks cannot be read, such as when the **Characters** or **World Books** permission is off, a notification says so once. Names are still changed. The names the messages are posted under still keep the characters who speak.
+If a card or a lorebook cannot be read, such as when the **Characters** or **World Books** permission is off, no name is changed. A name written only there could belong to a main character. A notification says so once, and the Log says it every time.
 
 After **Put it back**, the stock name is back in the chat, so later replies leave it alone too.
 

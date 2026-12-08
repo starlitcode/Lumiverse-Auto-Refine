@@ -55,7 +55,7 @@ Older versions kept a key for the second model in Lumiverse's secure store. This
 
 With **Cut filler from each reply** on, each new reply is sent to the Decision connection in use, the same one two models use. It goes through Lumiverse to that connection's provider. It receives:
 
-- the reply, with its thinking taken out
+- the reply, with its thinking taken out while **Keep the reply's own reasoning out of the refine** is on
 - one question for each sentence, made from **What it asks about each sentence**, with the sentence in it
 - with **Trim the end of a sentence** on, one question for the end of each sentence that has one, made from **What it asks about the end of a sentence**, with the end and the sentence in it
 
@@ -65,7 +65,7 @@ A sentence with dialogue in it is left out while **Leave dialogue alone** is on,
 
 With **Give new characters fresh names** on, a reply with a new stock name in it is sent to the Decision connection in use, the same one two models and Cut filler use. It goes through Lumiverse to that connection's provider. It receives:
 
-- the reply, with its thinking taken out
+- the reply, with its thinking taken out while **Keep the reply's own reasoning out of the refine** is on
 - two questions for each new name, made from **What it asks about each name** and **What it asks about the naming tradition**, with the name in them
 - the naming traditions ticked under **Naming traditions**
 
