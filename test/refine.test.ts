@@ -10613,6 +10613,20 @@ describe("Fresh names", () => {
       expect(out).toContain("`" + first.toUpperCase() + " " + family.toUpperCase() + " ✨ Ferryman (Late)`");
       expect(out).toContain("\n\n" + family + " laughed.");
     });
+    test("is changed in a table, a tracker line and a drawn box too", async () => {
+      const out = await named("Kael Thorne waved from the dock.\n\n| Ferry | Pilot |\n| --- | --- |\n| Dawn run | Kael Thorne |\n\n📜 A note signed by Thorne\n\n║ PILOT: KAEL THORNE ║");
+      expect(out).not.toMatch(/kael|thorne/i);
+      const [, first, family] = out.match(/^(\S+) (\S+) waved/) || [];
+      expect(out).toContain("| Dawn run | " + first + " " + family + " |");
+      expect(out).toContain("📜 A note signed by " + family);
+      expect(out).toContain("║ PILOT: " + first.toUpperCase() + " " + family.toUpperCase() + " ║");
+    });
+    test("is not changed in a link or a tag", async () => {
+      const out = await named("Kael Thorne waved. [The ferry log](https://ferry.example.org/kael-thorne) <span title=\"Kael Thorne\">pilot</span>");
+      expect(out).toContain("https://ferry.example.org/kael-thorne");
+      expect(out).toContain('<span title="Kael Thorne">');
+      expect(out).not.toMatch(/^Kael Thorne waved/);
+    });
     test("with Ask before giving new names on, the new names wait for a yes", async () => {
       const h = await armed([], { refineOn: false, namesOn: true, namesAsk: true, namesBy: "model" }, namesChat("Kael Thorne waved from the dock."), { jev: decide({ "Kael Thorne": "man" }, { "Kael Thorne": "irish" }) });
       await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });

@@ -1275,12 +1275,17 @@ const TRACKER_SHAPES: RegExp[] = [
 ];
 // ---- end of tracker shapes ----
 
-// Code, which Fresh names still reads and changes names in, so a name in an
-// in-story profile or badge matches the rest of the reply. See CODE_SHAPES.
+// Shapes that hold story text, such as a letter in a code block, a table or
+// a tracker line. The refine and word swaps leave them alone, but Fresh names
+// changes a name in them, so the same person has one name all through a
+// reply. See STORY_SHAPES.
 const CODE_FENCE = /```[\s\S]*?```/g;
 const CODE_TILDE = /~~~[\s\S]*?~~~/g;
 const CODE_INLINE = /`[^`\n]+`/g;
-const CODE_SHAPES = [CODE_FENCE, CODE_TILDE, CODE_INLINE];
+const WIKI_BRACKETS = /\[\[[^\]\n]{1,120}\]\]/g;
+const TRACKER_BRACKET = /【[^】\n]{0,200}】/g;
+const SPOILER_BAR = /\|\|[^|\n]{1,200}\|\|/g;
+const TABLE_ROW = /^[ \t]*\|.*\|[ \t]*$/gm;
 const GUARDED: RegExp[] = [
   new RegExp(COLOR_MARK_SOURCE, 'gi'),    // color markup, before the entity rule below takes &lt; apart
   CODE_FENCE,                             // fenced code
@@ -1294,16 +1299,17 @@ const GUARDED: RegExp[] = [
   /!\[[^\]]*\]\([^)]*\)/g,                 // an image
   /\[[^\]]*\]\([^)\s]+\)/g,                 // a link, target and all
   /<!--[\s\S]*?-->/g,                     // a comment
-  /\[\[[^\]\n]{1,120}\]\]/g,               // wiki-style brackets
-  /【[^】\n]{0,200}】/g,                    // the bracket a lot of trackers use
-  /\|\|[^|\n]{1,200}\|\|/g,                 // a spoiler bar
-  /^[ \t]*\|.*\|[ \t]*$/gm,               // a table row, which is a grid and not prose
+  WIKI_BRACKETS,                          // wiki-style brackets
+  TRACKER_BRACKET,                        // the bracket a lot of trackers use
+  SPOILER_BAR,                            // a spoiler bar
+  TABLE_ROW,                              // a table row, which is a grid and not prose
   /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, // a divider line, such as --- above a tracker or * * * between scenes
   /&[a-zA-Z]{2,10};|&#\d{1,5};/g,         // an HTML entity, which models like to "fix"
   /\bhttps?:\/\/[^\s<>"')\]]+/g,           // a bare URL
   ...TRACKER_SHAPES,
   /<\/?[a-zA-Z][^<>]*>/g,                 // every other tag, checked below
 ];
+const STORY_SHAPES: RegExp[] = [CODE_FENCE, CODE_TILDE, CODE_INLINE, WIKI_BRACKETS, TRACKER_BRACKET, SPOILER_BAR, TABLE_ROW, ...TRACKER_SHAPES];
 
 // Blocks that belong to another extension, hidden whole with what is inside
 // them, whether or not the switch for the rest is on.
@@ -7206,9 +7212,9 @@ interface SwapRule {
   caps?: boolean;
   // Said after the swap in the Log, such as why Fresh names gave the name.
   note?: string;
-  // Also swapped inside code. Fresh names sets it, so a name in an in-story
-  // profile or badge matches the rest of the reply.
-  inCode?: boolean;
+  // Also swapped inside STORY_SHAPES. Fresh names sets it, so a name in an
+  // in-story letter, profile or table matches the rest of the reply.
+  inStory?: boolean;
 }
 let swapOn = false;
 let swapList: SwapRule[] = [];
@@ -7380,31 +7386,31 @@ function tidyGone(text: string): string {
 // full is set when the reply has more such parts than there are stand-ins,
 // and then no swap is made in it at all, since a part left showing could be
 // swapped.
-// code holds the parts that are code, by their place in parts.
-function swapMask(text: string): { text: string; parts: string[]; full: boolean; code: Set<number> } {
+// story holds the parts in STORY_SHAPES, by their place in parts.
+function swapMask(text: string): { text: string; parts: string[]; full: boolean; story: Set<number> } {
   const parts: string[] = [];
-  const code = new Set<number>();
+  const story = new Set<number>();
   let out = text;
   let full = false;
   for (const rule of OTHERS_BLOCKS.concat(protectOn ? shieldAdd : [], GUARDED)) {
-    const isCode = CODE_SHAPES.indexOf(rule) >= 0;
+    const isStory = STORY_SHAPES.indexOf(rule) >= 0;
     out = out.replace(rule, (hit) => {
       if (parts.length >= SW_TOKENS_MAX) {
         full = true;
         return hit;
       }
       parts.push(hit);
-      if (isCode) code.add(parts.length - 1);
+      if (isStory) story.add(parts.length - 1);
       return swToken(parts.length - 1);
     });
   }
-  return { text: out, parts: parts, full: full, code: code };
+  return { text: out, parts: parts, full: full, story: story };
 }
-// The masked text with its code put back, for Fresh names to read.
-function withCode(masked: { text: string; parts: string[]; code: Set<number> }): string {
+// The masked text with its story parts put back, for Fresh names to read.
+function withStory(masked: { text: string; parts: string[]; story: Set<number> }): string {
   return masked.text.replace(SW_TOKEN_ANY, (whole, c) => {
     const at = c.charCodeAt(0) - 0xe100;
-    return masked.code.has(at) ? masked.parts[at] : whole;
+    return masked.story.has(at) ? masked.parts[at] : whole;
   });
 }
 // Round after round, since a part can hold a stand-in put there first.
@@ -7711,14 +7717,14 @@ function swapWords(
     for (const find of rule.finds) finds.push({ rule: rule, find: find });
   }
   finds.sort((a, b) => b.find.length - a.find.length);
-  // Inside code, for the rules that reach it. The code is written in place,
-  // with no stand-in, since nothing is cut from it.
-  const codeAt = Array.from(masked.code);
+  // Inside the story parts, for the rules that reach them. They are written
+  // in place, with no stand-in, since nothing is cut from them.
+  const storyAt = Array.from(masked.story);
   for (const { rule, find } of finds) {
-    if (!rule.inCode || !rule.puts.length) continue;
+    if (!rule.inStory || !rule.puts.length) continue;
     const re = swapPattern(find);
     if (!re) continue;
-    for (const i of codeAt) {
+    for (const i of storyAt) {
       parts[i] = parts[i].replace(re, (whole: string, before: string, found: string, offset: number, all: string) => {
         if (rule.caps && (!capOf(found) || hyphenWord(all, offset + before.length, offset + before.length + found.length))) return whole;
         const put = keepCase(found, pick(rule, found));
@@ -8556,9 +8562,10 @@ async function freshNames(
   const none = { rules: [] as SwapRule[], made: made };
   const masked = swapMask(String(text));
   if (masked.full) return none;
-  // Names in code are read too, so one in an in-story profile is changed
-  // with the rest. Everything else that is protected stays hidden.
-  const body = withCode(masked);
+  // Names in story parts, such as code and tables, are read too, so one in
+  // an in-story letter is changed with the rest. Everything else that is
+  // protected, such as links and tags, stays hidden.
+  const body = withStory(masked);
   const finds = stockFinds(body, stockNames().filter((n) => !covered.has(swapKey(n))));
   if (!finds.length) return none;
 
@@ -8760,7 +8767,7 @@ async function freshNames(
   for (const k of Object.keys(choices)) {
     const name = fresh.find((f) => swapKey(f.name) === k);
     if (!name) continue;
-    rules.push({ finds: [name.name], puts: [choices[k]], same: false, cut: 'words', noTalk: false, caps: true, inCode: true, note: notes[k] || 'Fresh names: the name given in this chat before' });
+    rules.push({ finds: [name.name], puts: [choices[k]], same: false, cut: 'words', noTalk: false, caps: true, inStory: true, note: notes[k] || 'Fresh names: the name given in this chat before' });
   }
   return { rules: rules, made: made, failed: failed };
 }

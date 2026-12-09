@@ -255,8 +255,13 @@ The stock name stays in that reply, so it is now part of the chat, and later rep
 - Up to 12 new names in one reply are asked about. Names Auto Refine is sure of with Hybrid do not count. The rest are left as they are, and the Log says so.
 - Working out the kind and the tradition with no model can be wrong. A word that starts a sentence and is not a name here, such as "Raven feathers lay on the sill", is changed when nothing else in the story shows it is a word. **Put it back** undoes it, and **Always ask** catches it.
 - Only whole words are found, the same as a [word swap](swaps.md#how-a-swap-is-matched). "Kaelen" is not found by "Kael".
-- A name inside code is changed too, so a profile or a badge in a code block matches the rest of the reply. A name written in capitals gets its new name in capitals. Word swaps and Cut filler still leave code alone.
-- A name is not changed inside links or tags.
+- A name is changed in the parts of a reply that a refine and word swaps leave alone but that are still part of the story. So a letter, a profile or a badge gets the same new name as the rest of the reply. These parts are:
+  - code, in single or triple backticks, or between `~~~`;
+  - tables;
+  - tracker lines, such as `Location: ...`, a line that starts with an emoji, or a box drawn with lines such as ║;
+  - `[[...]]` and `【...】` brackets, and spoiler bars.
+- A name written in capitals gets its new name in capitals.
+- A name is not changed inside a link, a web address, an HTML tag, or another extension's block.
 - The model's own thinking keeps the stock name, while **Keep the reply's own reasoning out of the refine** is on.
 - The new names kept for each chat share the 300 picks each chat keeps for [word swaps](swaps.md#limits).
 
