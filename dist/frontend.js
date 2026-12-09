@@ -4953,7 +4953,10 @@ export function setup(ctx, overrides) {
         const now = Date.now();
         if (now - logPaintedAt >= LOG_PAINT_MS) {
             logPaintedAt = now;
-            paint();
+            // Each row is built the way it was and then opened or closed. A line
+            // written by the same message that shows or hides a note would
+            // otherwise draw that note at once, with no movement.
+            paint(rowsShowing());
             return;
         }
         if (logPaintSoon)
@@ -4961,7 +4964,7 @@ export function setup(ctx, overrides) {
         logPaintSoon = setTimeout(() => {
             logPaintSoon = null;
             logPaintedAt = Date.now();
-            paint();
+            paint(rowsShowing());
         }, LOG_PAINT_MS);
     }
     disposers.push(() => {
