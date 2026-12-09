@@ -1,9 +1,10 @@
 # Working on Auto Refine
 
-Auto Refine is a Lumiverse extension built on Spindle. Its sister extension is
-[Auto Retry](https://github.com/starlitcode/Lumiverse-Auto-Retry), and the two are
-kept in step: a fix to something they share, such as how a switch or a field row
-behaves, goes into both. Treat them as twins: the same thing has the same name,
+Auto Refine is a Lumiverse extension built on Spindle. Its sister extensions are
+[Auto Retry](https://github.com/starlitcode/Lumiverse-Auto-Retry) and
+[Auto Foley](https://github.com/starlitcode/Lumiverse-Auto-Foley), and the three
+are kept in step: a fix to something they share, such as how a switch or a
+field row behaves, goes into all of them. Auto Retry is the closest twin. Treat them as twins: the same thing has the same name,
 the same wording and the same behavior in both, such as **Extra thinking tag
 names**, the thinking formats, the put-back and replaced-reply storage, and the
 motion of bulk buttons.
@@ -122,6 +123,18 @@ Two skills are available. Load them before starting work.
 - A failed read of the account is not the same as nothing saved. A read that
   fails never leads to a write. A list or setting counts as read only after a
   read that worked. The panel warns once and tries the read again.
+- Lumiverse can drop a message from the panel to the backend with no error:
+  while the backend restarts for an update, while the page has no
+  connection, and in a tab that is not the active one. So:
+  - a save or a removal carries an id, and the backend answers once it is
+    kept;
+  - until then the panel keeps it in the browser and sends it again;
+  - at the next load, a change that never reached the account is sent up,
+    unless another device saved since;
+  - a request the panel waits on has a time limit, and says when it gives up.
+- Never swap `dist` for an old copy while a long suite runs on it. The suite
+  reads `dist` as it goes, and reports the old copy's failures as real. Run
+  a failure from a full run again on its own before treating it as a bug.
 
 ## The second model
 
@@ -170,6 +183,22 @@ Two skills are available. Load them before starting work.
 - **Most of a reply a cut may take out** counts only the sentence and
   end-of-sentence cuts, so word swaps that take out a few words work as they
   did before it.
+
+## Fresh names
+
+- Fresh names changes a stock name a model made up, from **Stock names**,
+  to a real name from `NAME_POOL`. It runs with word swaps, on a new reply
+  and on a refine's rewrite.
+- A name already in the story is never changed: in an earlier message, a
+  card, the persona, the chat's own notes or any lorebook entry, or the name
+  a reply is posted under. `docs/names.md` lists them under **When a name is
+  left alone**.
+- It changes a name in the story parts that word swaps skip, `STORY_SHAPES`:
+  code, tables, tracker lines and some brackets. So a letter or a profile in
+  a code block matches the prose. Links, tags and another extension's blocks
+  stay as they are. A name in capitals gets its new name in capitals.
+- Each chat keeps what each stock name became, so it stays the same.
+- **Ask before giving new names** (`namesAsk`) holds them for a yes.
 
 ## Thinking formats
 
