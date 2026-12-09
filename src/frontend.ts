@@ -391,7 +391,12 @@ const NAMES_LIST = [
   "Jeal (person)", "Vanya (person)", "Ashe (person)", "Hong (family)", "Chan (family)", "Lin (family)", "Patel (family)", "Herrera (family)",
   "Garcia (family)", "Gonzalez (family)", "Brennan (family)", "Torrino (family)", "DiMarco (family)", "Patterson (family)", "Morrison (family)", "Nakamura (family)",
   "Hendricks (family)", "Choi (family)", "Thompson (family)", "Maddox (family)", "Moreau (family)", "Hawke (family)", "Ashwell (family)", "Ashwood (family)",
-  "Eldoria (place)", "Alyria (place)", "Oakhaven (place)", "Oakwood (place)", "Whispering Woods (place)", "Veridian (place)", "Thornewake (place)", "Varidia (place)",
+  "Zephyr (man)", "Theron (man)", "Aeliana (woman)", "Reed (family)", "Ravenscroft (family)", "Holloway (family)", "Whitlock (family)", "Wren (person)",
+  "Lucian (man)", "Caspian (man)", "Draven (man)", "Malakar (man)", "Malachar (man)", "Morgath (man)", "Vexis (person)", "Malvoros (man)",
+  "Draxus (man)", "Necros (person)", "Evander (man)", "Corvin (man)", "Calloway (family)", "Albright (family)", "Seraphine (woman)", "Aurelia (woman)",
+  "Lucien (man)", "Eldrin (man)", "Edric (man)", "Brannoc (man)", "Galathiel (woman)", "Elandriel (person)", "Faeliel (person)", "Valen (man)",
+  "Merrick (man)", "Zanthar (man)", "Eldoria (place)", "Alyria (place)", "Oakhaven (place)", "Oakwood (place)", "Whispering Woods (place)", "Veridian (place)",
+  "Thornewake (place)", "Varidia (place)", "Aethelgard (place)", "Valoria (place)", "Aerthos (place)", "Sylvandell (place)",
 ].join("\n");
 // What Fresh names asks the Decision model about each new name, and the
 // answers it may give, the same text as the backend's. {{name}} is where the
