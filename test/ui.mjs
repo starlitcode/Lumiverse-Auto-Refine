@@ -15786,6 +15786,10 @@ console.log("\nyour own colors for cut and added words");
             open: !!edit && !edit.hidden && edit.getClientRects().length > 0,
             bad: (row.querySelector("[data-arf-colorbad]") || {}).textContent || "",
             backShown: !!back && !back.hidden && back.getClientRects().length > 0,
+            // Use the theme's color sits in the editor, on the line of the
+            // code box, so the row itself holds only the label, ? and swatch.
+            backInEditor: !!back && !!back.closest(".arf-coloredit") && Math.abs(back.getBoundingClientRect().top - code.getBoundingClientRect().top) < 24,
+            rowButtons: Array.from(row.querySelector(".arf-between").querySelectorAll("button")).filter((b) => b.getClientRects().length > 0).length,
             sliders: Array.from(row.querySelectorAll("[data-arf-colorpart]")).map((r) => r.value),
             heights: {
               swatch: tall(swatch),
@@ -15899,6 +15903,9 @@ console.log("\nyour own colors for cut and added words");
       ok(label + ": on screen, the Hue track starts red", px.trackStart[0] > 120 && px.trackStart[1] < 90 && px.trackStart[2] < 90, JSON.stringify(px));
       ok(label + ": the slider is its own height, not Lumiverse's 44 pixels", box.h < 44, JSON.stringify(box));
 
+      const before = await read("cutColor");
+      ok(label + ": Use the theme's color is in the editor, beside the code box", before.backShown && before.backInEditor, JSON.stringify(before));
+      ok(label + ": the color row holds only its ? and the swatch", before.rowButtons === 2, JSON.stringify(before));
       await page.evaluate(() => document.querySelector('#drawer [data-arf-colorback="cutColor"]').click());
       await settle(page);
       const back = await read("cutColor");
