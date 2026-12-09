@@ -25,6 +25,8 @@ _2026-12-08_
   - It is off by default. See [Fresh names](docs/names.md).
 - **Refine with an instruction.** It opens a box for an instruction, then refines the latest reply with it. It is in the floating button's menu. It is also in the **Extras** menu while **Refining the draft in your input box** is on and the floating button is off, like Auto Refine's other entries there. The box holds the same instruction and the same two choices as **An instruction for this refine**. Auto Retry has **Retry with a note** in the same places. See [Refine with an instruction](docs/prompt.md#refine-with-an-instruction).
 
+- **A page on what costs money.** [What costs money](docs/costs.md) lists what is free, what calls the refine model or the Decision model, how big a refine is, and how to spend less. It is linked from the README under **Start here**.
+
 ### Changed
 
 - **Word swaps and Cut filler is now Word swaps, Cut filler and Fresh names** in Import, Export and Reset. It holds the Fresh names settings too.

@@ -128,14 +128,7 @@ Theo has the automatic refine on, **Cut filler** on, and one word swap: **jaw ti
 
 ### Which costs what
 
-| Step | Model call |
-| --- | --- |
-| Two models | One Decision call |
-| The refine | One call to the refine model, or more with several passes or rewrites at once |
-| The checks | None |
-| Cut filler | One Decision call |
-| Fresh names | None with Free. With Hybrid, one Decision call when a reply has a new name Auto Refine is unsure of. With Always ask, one for each reply with a new stock name. |
-| Word swaps | None |
+See [What costs money](costs.md) for what is free and what calls a model.
 
 ## Every way to refine
 

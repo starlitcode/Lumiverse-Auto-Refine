@@ -18778,7 +18778,8 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
     });
     await settle(page);
     const extras = await page.evaluate(() => Object.keys(window.__inputActions || {}));
-    ok(size + ": the Extras menu has Refine with an instruction while the floating button is up", extras.includes("auto-refine-instruction"), extras.join(","));
+    // The floating button's menu holds it, so the Extras menu does not.
+    ok(size + ": the Extras menu leaves Refine with an instruction to the floating button", !extras.includes("auto-refine-instruction"), extras.join(","));
     await page.evaluate(() => {
       window.__menuPick = null;
       document.querySelector("#float .arf-float").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
@@ -18786,9 +18787,11 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
     await settle(page);
     const keys = await page.evaluate(() => ((window.__menu || {}).items || []).map((i) => i.key));
     ok(size + ": so does the floating button's menu", keys.includes("instruction"), keys.join(","));
-    // The draft typed in the panel is in the box.
+    // The draft typed in the panel is in the box. Opened from the floating
+    // button's menu.
     await page.evaluate(() => {
-      window.__inputClicks["auto-refine-instruction"]();
+      window.__menuPick = "instruction";
+      document.querySelector("#float .arf-float").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     });
     await settle(page);
     const box = await page.evaluate(() => {
