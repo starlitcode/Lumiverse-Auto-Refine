@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.71.0
+
+_2026-12-09_
+
+### Added
+
+- **Expand on every prompt block and list box.** At the bottom of each block on the Prompt tab, **Expand** opens its text at the size of the screen. A built-in prompt opens to read and copy only. Your own opens to edit, and **Done** saves it. Every list box has **Expand** beside its label too, such as **Stock names** and **What it asks about each sentence**. See [Reading one at full size](docs/prompt.md#reading-one-at-full-size).
+
+---
+
 ## 1.70.0
 
 _2026-12-09_

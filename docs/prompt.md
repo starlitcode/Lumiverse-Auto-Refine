@@ -25,6 +25,16 @@ How blocks are sent:
 - Two blocks in a row with the same role are joined into one message.
 - A block whose text comes out empty is not sent. So is a block that is only empty tags, like `<world></world>` in a chat with no lorebook. A block that is not sent costs nothing.
 
+### Reading one at full size
+
+**Expand**, at the bottom of a block, opens its text at the size of the screen.
+
+- On a built-in prompt, it opens to read and copy only, with **Close**.
+- On your own prompt, you can edit it there. **Done** saves the change, and **Cancel** keeps what was there.
+- Escape, or a tap outside it, closes it without saving.
+
+Every list box on the panel has **Expand** beside its label too, such as **Stock names** and **What it asks about each sentence**.
+
 ### Folding one shut
 
 Each block has an arrow beside its switch. A folded block shows only its switch and its name, so a long prompt fits on screen.

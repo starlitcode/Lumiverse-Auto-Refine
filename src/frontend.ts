@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.70.0";
+const VERSION = "1.71.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -11802,7 +11802,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       });
       wrap.appendChild(box);
     } else if (f.type === "lines") {
-      wrap.appendChild(labelRow(f));
+      const lab = labelRow(f);
+      wrap.appendChild(lab);
       const ta = document.createElement("textarea");
       ta.setAttribute("data-arf-field", f.key);
       ta.setAttribute("aria-label", f.label);
@@ -11844,6 +11845,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         cfg[f.key] = take();
         persist(true);
       });
+      lab.appendChild(expandButton(f.label, ta));
       wrap.appendChild(ta);
       if (said) {
         said.setAttribute("data-arf-passnote", f.key);
@@ -12704,6 +12706,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     // A gap that takes whatever is left, so Delete sits at the far edge of the
     // row rather than up against the picker.
     foot.appendChild(el("span", "arf-grow"));
+    // Expand opens the block's text at the size of the screen. A block of a
+    // built-in prompt opens to read and copy only, the same as its box.
+    foot.appendChild(expandButton(blockLabel(b), ta));
     const drop = button("Delete", false);
     drop.className += " arf-danger";
     drop.style.flex = "none";
@@ -16962,6 +16967,31 @@ export function setup(ctx: Ctx, overrides?: any) {
         shut();
         done(text);
       });
+  }
+
+  // An Expand button for a text box. It opens the box's text at full size,
+  // and Done writes it back through the box's own input and blur handlers,
+  // so it is saved the same way as typing. A read-only box opens read only.
+  function expandButton(label: string, ta: HTMLTextAreaElement): HTMLButtonElement {
+    const big = button("Expand", false);
+    big.className = "arf-btn arf-mini2";
+    big.style.flex = "none";
+    big.setAttribute("aria-label", "Open " + label + " at full size");
+    big.setAttribute("data-arf-expand", label);
+    big.addEventListener("click", () =>
+      openBig(
+        label,
+        ta.value,
+        ta.readOnly
+          ? undefined
+          : (text) => {
+              ta.value = text;
+              ta.dispatchEvent(new Event("input", { bubbles: true }));
+              ta.dispatchEvent(new Event("blur"));
+            },
+      ),
+    );
+    return big;
   }
 
   // Puts a full-size view on the page and answers the function that closes it.
