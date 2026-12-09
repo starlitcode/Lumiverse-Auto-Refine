@@ -13,7 +13,7 @@ _2026-12-08_
 ### Added
 
 - **Fresh names.** Models give new characters the same few names, such as Elara, Kael or Thorne. A new card on the Guardrails tab, **Fresh names**, changes those names to real names that fit.
-  - It looks for the names on **Stock names**, a list you can read and change. The built-in list has 266 first names, family names and places.
+  - It looks for the names on **Stock names**, a list you can read and change. The built-in list has 264 first names, family names and places.
   - Only a name a model makes up as it goes is changed, such as a guard or a village on the way. A name already part of the story is left alone: in the chat, on any card in it, in your persona, in an author's note, or in any entry of the chat's lorebooks. So is one you wrote yourself, and the name a reply is posted under. If a card or a lorebook cannot be read, no name is changed.
   - A name in code, a table or a tracker line, such as a letter or a profile in a code block, is changed with the rest of the reply. One written in capitals gets its new name in capitals. A name in a link, a web address or an HTML tag is left alone.
   - **Ask before giving new names**, off by default, holds the new names in a reply for your yes, the same way **Ask before saving a refine** holds a refine.
