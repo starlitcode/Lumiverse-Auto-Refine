@@ -155,6 +155,7 @@ const PARTS: Array<{ id: string; label: string; what: string; keys: string[] }> 
       "guardPreamble",
       "guardSoften",
       "guardStars",
+      "guardNames",
       "guardBroken",
       "softenPct",
       "softenWords",
@@ -374,8 +375,24 @@ const NAMES_LIST = [
   "Lysander (man)", "Caelum (man)", "Cael (man)", "Kaelan (man)", "Valerian (man)", "Aurelius (man)", "Garrick (man)", "Torren (man)",
   "Brenn (man)", "Veyl (man)", "Vaughn (man)", "Jax (man)", "Barnaby (man)", "Rowan (person)", "Nyx (person)", "Knox (person)",
   "Vos (family)", "Hale (family)", "Hartwell (family)", "Blackthorne (family)", "Blackwell (family)", "Mercer (family)", "Hawthorne (family)", "Hayes (family)",
-  "Ravenwood (family)", "Ironwood (family)", "Ashford (family)", "Thornwood (family)", "Pelham (family)", "Petrova (family)", "Eldoria (place)", "Alyria (place)",
-  "Oakhaven (place)", "Oakwood (place)", "Whispering Woods (place)", "Veridian (place)",
+  "Ravenwood (family)", "Ironwood (family)", "Ashford (family)", "Thornwood (family)", "Pelham (family)", "Petrova (family)", "Selene (woman)", "Amara (woman)",
+  "Margot (woman)", "Alaric (man)", "Alaris (man)", "Thane (man)", "Soren (man)", "Dmitri (man)", "Vox (family)", "Ashworth (family)",
+  "Moretti (family)", "Reyes (family)", "Rodriguez (family)", "Volkov (family)", "Whitmore (family)", "Sterling (family)", "Chloe (woman)", "Emma (woman)",
+  "Mia (woman)", "Emily (woman)", "Mary (woman)", "Alice (woman)", "Eva (woman)", "Ellen (woman)", "Helen (woman)", "Helena (woman)",
+  "Lydia (woman)", "Isabella (woman)", "Priyanka (woman)", "Jessica (woman)", "Nora (woman)", "Iris (woman)", "Rosalind (woman)", "Jolene (woman)",
+  "Beatrice (woman)", "Naomi (woman)", "Evelyn (woman)", "Elana (woman)", "Aurora (woman)", "Valeria (woman)", "Margaret (woman)", "Brenda (woman)",
+  "Karen (woman)", "Suzy (woman)", "Mags (woman)", "Hana (woman)", "Ginnia (woman)", "Ginny (woman)", "Astara (woman)", "Liria (woman)",
+  "Aelara (woman)", "Aetheria (woman)", "Xylia (woman)", "Lylia (woman)", "Sylia (woman)", "Vala (woman)", "Nyxeria (woman)", "Ellie (woman)",
+  "Lucius (man)", "Thomas (man)", "Ethan (man)", "Mike (man)", "Harrison (man)", "Daniel (man)", "Damian (man)", "Adrien (man)",
+  "Gareth (man)", "Tommy (man)", "Timmy (man)", "Lucas (man)", "Jake (man)", "Caleb (man)", "Erik (man)", "Arthur (man)",
+  "Alastair (man)", "Ben (man)", "Evan (man)", "Marvin (man)", "Rick (man)", "David (man)", "Vincent (man)", "Bertram (man)",
+  "Jaxson (man)", "Eli (man)", "Orion (man)", "Tiber (man)", "Kaeden (man)", "Lyrion (man)", "Lysias (man)", "Lyseas (man)",
+  "Velkan (man)", "Varric (man)", "Niro (man)", "Alex (person)", "Akira (person)", "Yuki (person)", "Aelwyn (person)", "Jeal (person)",
+  "Vanya (person)", "Ashe (person)", "Sato (family)", "Tanaka (family)", "Hong (family)", "Chan (family)", "Lin (family)", "Patel (family)",
+  "Herrera (family)", "Garcia (family)", "Gonzalez (family)", "Brennan (family)", "Torrino (family)", "DiMarco (family)", "Patterson (family)", "Morrison (family)",
+  "Nakamura (family)", "Hendricks (family)", "Choi (family)", "Thompson (family)", "Maddox (family)", "Moreau (family)", "Hawke (family)", "Ashwell (family)",
+  "Ashwood (family)", "Eldoria (place)", "Alyria (place)", "Oakhaven (place)", "Oakwood (place)", "Whispering Woods (place)", "Veridian (place)", "Thornewake (place)",
+  "Varidia (place)",
 ].join("\n");
 // What Fresh names asks the Decision model about each new name, and the
 // answers it may give, the same text as the backend's. {{name}} is where the
@@ -910,6 +927,7 @@ const CONFIG = {
   guardStars: false,
   // A rewrite that came back garbled, stuck in a loop, or running into the
   // prompt's own format. On, since none of these is ever worth saving.
+  guardNames: true,
   guardBroken: true,
   softenPct: 60,
   softenWords: "",
@@ -2642,6 +2660,12 @@ const GUARD_FIELDS: Field[] = [
     label: "Refuse a rewrite that loses * marks",
     type: "bool",
     hint: "Off by default. Refuses a rewrite with fewer * marks than the reply, so an action or a stressed word written between two * marks keeps them.",
+  },
+  {
+    key: "guardNames",
+    label: "Keep the reply's names",
+    type: "bool",
+    hint: "On by default. A rewrite that changes one name to a new one gets the old name back. Any other change of names is refused.",
   },
   {
     key: "guardBroken",
@@ -21005,6 +21029,12 @@ export function setup(ctx: Ctx, overrides?: any) {
           // What the edits in an answer came to. Each edit that could not be
           // made gets its own line, so a rewrite saved without one of them
           // says so.
+          if (msg.type === "name_put_back") {
+            const put = String(msg.put == null ? "" : msg.put).slice(0, 80);
+            const from = String(msg.from == null ? "" : msg.from).slice(0, 80);
+            log("refine", "the rewrite changed the name " + put + " to " + from + ", so " + put + " was put back", true);
+            return;
+          }
           if (msg.type === "edits_made") {
             const sent = Math.max(0, Number(msg.sent) || 0);
             const made = Math.max(0, Number(msg.made) || 0);
