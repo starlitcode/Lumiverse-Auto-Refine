@@ -35,6 +35,11 @@ _2026-12-08_
 
 ### Fixed
 
+- **Notes and warnings open and close smoothly.** Some notes appeared and went between two frames, so the rows under them jumped. They now open and close the way a row under a switch does. This covers:
+  - the warnings that a connection or a model setup is no longer on your account;
+  - the note under the prices, the warning that the floating button could not be created, and the warning that patterns could not be read;
+  - the note that the prompt has changed since loading a preset, and the note that a built-in prompt cannot hold a model setup;
+  - the warning in **An instruction for this refine** that the prompt has no block for it, and the same warning and **Where it goes** in the box that opens from the floating button.
 - **A refine stops asking again once the reply is being replaced.** When an answer failed a check, Auto Refine asked again, up to **Ask again when a check fails**. It also waited out a busy provider, and asked the other connection. Before each of those asks, it did not check whether you had pressed regenerate, or whether Auto Retry was going to retry the reply. So it could pay for several more rewrites of a reply that was on its way out, and then throw them away. It now checks before every ask, and the Log says why it stopped.
 - **The message when Cut filler cannot ask no longer repeats itself.** When **Word swaps and Cut filler on the latest reply** could not ask the Decision model, the message started with "Cut filler could not ask the Decision model" twice.
 

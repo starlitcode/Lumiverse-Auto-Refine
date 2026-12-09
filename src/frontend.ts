@@ -4283,7 +4283,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       return;
     }
     node.textContent = text;
+    // A line that was not showing opens into place. One built with the
+    // panel is drawn as it is.
+    const wasHidden = node.hidden;
     node.hidden = false;
+    if (wasHidden && node.isConnected) unfold(node, true);
     sayLine(slot, text, brief, forget);
   }
   function dropLine(slot: string) {
@@ -8889,7 +8893,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (settleTimer) clearTimeout(settleTimer);
     settleTimer = setTimeout(() => {
       settleTimer = null;
-      paint();
+      // Rows built as they stood, so a note that comes or goes with the
+      // change opens or closes rather than appearing with the rebuild.
+      paint(rowsShowing());
     }, ms);
   }
   disposers.push(() => {
@@ -8920,6 +8926,42 @@ export function setup(ctx: Ctx, overrides?: any) {
     node._arfShows = test;
     node.hidden = !test();
     return node;
+  }
+
+  // A note that comes and goes with what it says. It is built on every paint,
+  // shown or not, and hangs off its test, so it opens and closes the way a
+  // row under a switch does. Closing, it keeps the words it last said.
+  const saidLast = new Map<string, string>();
+  function noteWhile(name: string, shows: () => boolean, words: () => string, make: (text: string) => HTMLElement): HTMLElement {
+    const on = shows();
+    const text = on ? words() : saidLast.get(name) || "";
+    if (on) saidLast.set(name, text);
+    return hangsOff(make(text), shows, "note:" + name);
+  }
+
+  // A part outside the panel's rows, such as in the instruction box, that
+  // comes and goes. It opens and closes the way a row under a switch does.
+  // The first time it is set is how it is built, so it is drawn as it is.
+  function openShut(node: any, on: boolean) {
+    if (!node) return;
+    const first = node._arfGoing === undefined;
+    const going = first ? node.hidden : node._arfGoing;
+    node._arfGoing = !on;
+    if (first || !node.isConnected) {
+      node.hidden = !on;
+      return;
+    }
+    if (going === !on) return;
+    if (on) {
+      const wasHidden = node.hidden;
+      node.hidden = false;
+      unfold(node, wasHidden);
+      return;
+    }
+    if (node.hidden) return;
+    foldAway(node, () => {
+      if (node._arfGoing === true) node.hidden = true;
+    });
   }
 
   function reveal() {
@@ -9329,8 +9371,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       // A prompt with no block to carry it. The backend refuses such a
       // refine rather than send it without the instruction, so it is said
       // here before anything is pressed.
-      const missing = onceMissing(refinesReplies(), refinesMine());
-      if (missing) body.appendChild(warn(missing));
+      body.appendChild(
+        noteWhile("onceMissing", () => !!onceMissing(refinesReplies(), refinesMine()), () => onceMissing(refinesReplies(), refinesMine()) || "", warn),
+      );
     });
     f.setAttribute("data-arf-once", "1");
     return f;
@@ -11670,6 +11713,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         num.value = String(v);
         persist(true);
         if (f.key === "boxSolid") showBoxSolid(v);
+        // A note that hangs off a number, such as the one under the prices.
+        reveal();
       });
       // The boxes change as the number is typed, the same as in Auto Retry,
       // so the look can be judged before the box is left. It is saved when it
@@ -12489,8 +12534,9 @@ export function setup(ctx: Ctx, overrides?: any) {
         hint: "Optional. One regular expression per line, capitals ignored. What it matches is taken out of {{history}}. Your chat is not changed.",
       }),
     );
-    if (historyBad.length)
-      wrap.appendChild(bad("These patterns could not be read and are doing nothing: " + historyBad.join("; ")));
+    wrap.appendChild(
+      noteWhile("historyBad", () => historyBad.length > 0, () => "These patterns could not be read and are doing nothing: " + historyBad.join("; "), bad),
+    );
     wrap.appendChild(
       fieldRow({
         key: "maxLoreTokens",
@@ -12837,18 +12883,24 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Every cost on this panel is worked out here, so the one place to say what
     // it is worth is under the boxes that set it. Left off when no price is
     // typed, since nothing is being worked out to caveat.
-    if (hasPrices())
-      wrap.appendChild(
+    wrap.appendChild(
+      hangsOff(
         note(
           "Every cost here is an estimate, not your bill. It prices every token at the full rate, so a provider discount, such as for cached tokens, makes the real cost lower. It is worked out from the prompt this extension builds, so anything your provider adds around it is left out. Lumiverse counts the tokens with its own tokenizer for the model, and your provider may count them differently.",
         ),
-      );
-    if (lostConnection())
-      wrap.appendChild(
+        () => hasPrices(),
+        "note:prices",
+      ),
+    );
+    wrap.appendChild(
+      hangsOff(
         bad(
           "The connection this is pointed at is not on your account any more, so nothing can be refined until you pick another one above.",
         ),
-      );
+        () => lostConnection(),
+        "note:lostConnection",
+      ),
+    );
     return wrap;
   }
 
@@ -13025,8 +13077,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       // Picking loads it, the same as the presets above, so Update selected
       // cannot save one setup over another.
       const now = setups.find((x) => x.name === sel.value);
+      const rows = rowsShowing();
       if (now) loadSetup(now, was);
-      paint();
+      paint(rows);
     });
     wrap.appendChild(selectBox(sel));
 
@@ -13221,12 +13274,15 @@ export function setup(ctx: Ctx, overrides?: any) {
       );
       what.setAttribute("data-arf-setup-what", "1");
       wrap.appendChild(what);
-      if (setupLost(one))
-        wrap.appendChild(
+      wrap.appendChild(
+        hangsOff(
           warn(
             "The connection this setup names is not on your account any more. Loading it would leave the refine pointed at nothing, so pick another connection above and update the setup.",
           ),
-        );
+          () => setupLost(one),
+          "note:setupLost",
+        ),
+      );
     }
     if (setupSaid) {
       const said = note(setupSaid);
@@ -13427,12 +13483,9 @@ export function setup(ctx: Ctx, overrides?: any) {
         "protectOn",
       ),
     );
-    if (shieldBad.length)
-      wrap.appendChild(
-        bad(
-          "These patterns could not be read and are doing nothing: " + shieldBad.join("; "),
-        ),
-      );
+    wrap.appendChild(
+      noteWhile("shieldBad", () => shieldBad.length > 0, () => "These patterns could not be read and are doing nothing: " + shieldBad.join("; "), bad),
+    );
     // Built either way and hidden while protection is on, so the switch opens
     // and closes it where it stands.
     wrap.appendChild(
@@ -15823,12 +15876,15 @@ export function setup(ctx: Ctx, overrides?: any) {
         hint: "A round button over the chat. Tap it to refine the latest reply. Hold it, or right-click it, for the menu.",
       }),
     );
-    if (cfg.widgetOn && widgetFailed)
-      wrap.appendChild(
+    wrap.appendChild(
+      hangsOff(
         bad(
           "The floating button could not be created. Check that the UI panels permission (ui_panels) is granted.",
         ),
-      );
+        () => !!cfg.widgetOn && widgetFailed,
+        "note:widgetFailed",
+      ),
+    );
     // Its own settings, which are only shown while it is on. Built either way,
     // so switching the button on brings them out where they stand rather than
     // waiting for the panel to be built again around them.
@@ -17268,18 +17324,14 @@ export function setup(ctx: Ctx, overrides?: any) {
       "A built-in prompt cannot hold this. Press Save as new and the copy keeps it.",
     );
     builtInSaid.setAttribute("data-arf-builtin-setup", "1");
-    const sayBuiltIn = () => {
-      builtInSaid.hidden = !presetSetup || !isBuiltIn(currentPick());
-    };
+    hangsOff(builtInSaid, () => !!presetSetup && isBuiltIn(currentPick()), "note:builtInSetup");
 
     setupSel.value = presetSetup;
     setupSel.addEventListener("change", () => {
       presetSetup = setupSel.value;
-      sayBuiltIn();
+      reveal();
     });
     withSetup.appendChild(selectBox(setupSel));
-
-    sayBuiltIn();
     withSetup.appendChild(builtInSaid);
     wrap.appendChild(withSetup);
 
@@ -17287,8 +17339,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     // preset cannot be written over, so the way to keep a change is to save it
     // under a name of your own, and this is where somebody is told that while
     // it still matters.
-    if (driftedFromPick()) {
-      const drift = note(
+    {
+      const drift = noteWhile("presetDrift", () => driftedFromPick(), () => 
         isBuiltIn(currentPick())
           ? "You have changed the prompt since loading " +
             currentPick() +
@@ -17296,6 +17348,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           : "You have changed the prompt since loading " +
             currentPick() +
             ". Press Update selected to keep it, or Save as new for a second copy.",
+        note,
       );
       drift.setAttribute("data-arf-preset-drift", isBuiltIn(currentPick()) ? "built-in" : "yours");
       wrap.appendChild(drift);
@@ -21215,7 +21268,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             shieldBad = Array.isArray(msg.patterns) ? msg.patterns.map(String).slice(0, 10) : [];
             if (shieldBad.join("\n") === was) return;
             if (shieldBad.length) log("problem", "some shield patterns could not be read");
-            paint();
+            paint(rowsShowing());
             return;
           }
           if (msg.type === "history_bad") {
@@ -21223,7 +21276,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             historyBad = Array.isArray(msg.patterns) ? msg.patterns.map(String).slice(0, 10) : [];
             if (historyBad.join("\n") === was) return;
             if (historyBad.length) log("problem", "some patterns in Leave out of the chat history could not be read");
-            paint();
+            paint(rowsShowing());
             return;
           }
           if (msg.type === "refine_steps") {
@@ -21743,10 +21796,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     const said = el("div", "");
     said.setAttribute("role", "status");
     said.setAttribute("data-arf-once-said", "1");
+    // It opens and closes the way a row does, and keeps its words while it
+    // closes.
     const say = (t: string) => {
-      said.innerHTML = "";
-      if (t) said.appendChild(warn(t));
+      if (t) said.replaceChildren(warn(t));
+      openShut(said, !!t);
     };
+    openShut(said, false);
     ta.addEventListener("input", () => {
       instruction = ta.value;
       say("");
@@ -21755,9 +21811,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const picks = el("div", "arf-oncepicks");
     const missing = el("div", "");
     const paintMissing = () => {
-      missing.innerHTML = "";
       const t = onceMissing(true, false);
-      if (t) missing.appendChild(warn(t));
+      if (t) missing.replaceChildren(warn(t));
+      openShut(missing, !!t);
     };
     let placeRow: HTMLElement | null = null;
     const pickOne = (label: string, key: string, options: Array<[string, string]>) => {
@@ -21776,7 +21832,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       sel.addEventListener("change", () => {
         (cfg as any)[key] = sel.value;
         persist(true);
-        if (placeRow) placeRow.hidden = cfg.instructionRole === "block";
+        if (placeRow) openShut(placeRow, cfg.instructionRole !== "block");
         paintMissing();
         reveal();
       });
@@ -21786,7 +21842,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     };
     pickOne("Send it as", "instructionRole", ONCE_ROLES);
     placeRow = pickOne("Where it goes", "instructionPlace", ONCE_PLACES);
-    placeRow.hidden = cfg.instructionRole === "block";
+    openShut(placeRow, cfg.instructionRole !== "block");
     root.appendChild(picks);
     root.appendChild(note(ONCE_NOTE));
     paintMissing();

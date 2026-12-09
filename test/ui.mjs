@@ -1815,7 +1815,7 @@ console.log("\na preset loads into the list you are on");
             replies: text(s.blocks),
             mine: text(s.userBlocks),
             undo: !!document.querySelector('#drawer [data-arf-preset="undo"]'),
-            drift: !!document.querySelector("#drawer [data-arf-preset-drift]"),
+            drift: (() => { const n = document.querySelector("#drawer [data-arf-preset-drift]"); return !!n && !n.hidden; })(),
             pick: document.querySelector('#drawer [data-arf-field="presetPick"]').value,
           };
         });
@@ -5604,13 +5604,30 @@ console.log("\nleaving things out of the chat history, and the lorebook names");
       });
       ok(label + ": Leave out of the chat history is on the Context tab", rows.cut, JSON.stringify(rows));
       ok(label + ": Name each lorebook entry is there, and on", rows.names && rows.on, JSON.stringify(rows));
-      const note = () => page.evaluate(() => /These patterns could not be read and are doing nothing: \(\[unclosed/.test(document.querySelector("#drawer").textContent));
-      await page.evaluate(() => window.__fromBackend({ type: "history_bad", patterns: ["([unclosed (missing )"] }));
+      // innerText leaves out what is hidden, and a note closing keeps its words.
+      const note = () => page.evaluate(() => /These patterns could not be read and are doing nothing: \(\[unclosed/.test(document.querySelector("#drawer").innerText));
+      // The note's height over the frames after a message. A note that opens
+      // or closes smoothly passes through heights between its two ends.
+      const frames = (send) =>
+        page.evaluate(async (send) => {
+          window.__fromBackend(send);
+          const out = [];
+          for (let i = 0; i < 24; i++) {
+            await new Promise((r) => requestAnimationFrame(r));
+            const n = document.querySelector('#drawer [data-arf-hangs="note:historyBad"]');
+            out.push(!n || n.hidden ? 0 : Math.round(n.getBoundingClientRect().height));
+          }
+          return out;
+        }, send);
+      const moved = (hs) => hs.filter((h) => h > 1 && h < Math.max(...hs) - 1).length >= 3;
+      const opening = await frames({ type: "history_bad", patterns: ["([unclosed (missing )"] });
       await settle(page);
       ok(label + ": a pattern that cannot be read is named", await note(), "");
-      await page.evaluate(() => window.__fromBackend({ type: "history_bad", patterns: [] }));
+      ok(label + ": the note opens over several frames", moved(opening), opening.join(","));
+      const closing = await frames({ type: "history_bad", patterns: [] });
       await settle(page);
       ok(label + ": and the note goes once it is fixed", !(await note()), "");
+      ok(label + ": closing over several frames", moved(closing), closing.join(","));
       // The note arriving while somebody is still typing in the box redraws
       // the panel. The cursor stays in the box, where it was.
       await page.click('#drawer [data-arf-field="historyCut"]');
@@ -12242,7 +12259,7 @@ console.log("\nwhen the prompt stops matching the preset named in the box");
     const out = await page.evaluate(async () => {
       const seen = () => {
         const n = document.querySelector("#drawer [data-arf-preset-drift]");
-        return n ? { kind: n.getAttribute("data-arf-preset-drift"), text: n.textContent } : null;
+        return n && !n.hidden ? { kind: n.getAttribute("data-arf-preset-drift"), text: n.textContent } : null;
       };
       const pick = document.querySelector('#drawer [data-arf-field="presetPick"]');
       const builtIn = Array.from(pick.options).find((o) => /^A judge$/.test(o.textContent.trim()));
@@ -18830,7 +18847,20 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
     const empty = await page.evaluate(() => ({ said: (document.querySelector("[data-arf-once-said]") || {}).textContent || "", sent: window.__sent.filter((m) => m.type === "refine_now").length }));
     ok(size + ": with nothing typed it says so and refines nothing", /Write an instruction first/.test(empty.said) && empty.sent === 0, JSON.stringify(empty));
     await page.locator("[data-arf-once-box] [data-arf-instruction]").fill("Keep the lamp unlit.");
-    await page.locator('[data-arf-once-box] [data-arf-once-pick="instructionRole"]').selectOption("system");
+    // The place opens over several frames rather than between two.
+    const opening = await page.evaluate(async () => {
+      const sel = document.querySelector('[data-arf-once-box] [data-arf-once-pick="instructionRole"]');
+      const row = document.querySelector('[data-arf-once-box] [data-arf-once-pick="instructionPlace"]').closest("label");
+      sel.value = "system";
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      const out = [];
+      for (let i = 0; i < 24; i++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        out.push(row.hidden ? 0 : Math.round(row.getBoundingClientRect().height));
+      }
+      return out;
+    });
+    ok(size + ": the place opens over several frames", opening.filter((h) => h > 1 && h < Math.max(...opening) - 1).length >= 3, opening.join(","));
     await settle(page);
     const picked = await page.evaluate(() => ({
       place: !!document.querySelector('[data-arf-once-box] [data-arf-once-pick="instructionPlace"]').closest("label").offsetParent,
