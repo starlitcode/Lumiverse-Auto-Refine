@@ -193,7 +193,7 @@ Word swaps and [Cut filler](filler.md) can be made on a message with no refine.
 ## What it leaves alone
 
 - The reply's thinking, in any format Auto Refine recognizes, while **Keep the reply's own reasoning out of the refine** is on. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
-- Code, links, tags, HTML entities, tables and divider lines. The words between two tags are still swapped. The tags themselves are not. [Fresh names](names.md#limits) is the one exception: it changes a name inside code too.
+- Code, links, tags, HTML entities, tables and divider lines. The words between two tags are still swapped. The tags themselves are not. [Fresh names](names.md#limits) is the one exception: it changes a name inside code, tables and trackers too.
 - Another extension's blocks inside a reply.
 - Text that matches one of your **Patterns of your own to hide**, while **Hide markup from the model** is on.
 
