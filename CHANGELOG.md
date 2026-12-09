@@ -35,6 +35,7 @@ _2026-12-08_
 
 - **Use the theme's color is in the color editor.** On the Setup tab, **Color of cut words** and **Color of added words** show only the swatch on their row. Tap the swatch, and **Use the theme's color** is beside the color code. It still shows only while a color of your own is set.
 - **Word swaps and Cut filler is now Word swaps, Cut filler and Fresh names** in Import, Export and Reset. It holds the Fresh names settings too.
+- **Each Extras entry has a mark of its own.** Before, every Auto Refine entry in the Extras menu showed the same eye. Now only **Refine the latest reply** does. **Refine my latest message** shows a speech bubble, **Refine what I am typing** a text box with a cursor, and **Refine the part I selected** and **Take out what I selected** the same marks as their buttons on the message. **Refine with an instruction** shows a pencil. See [Setup](docs/setup.md).
 - **The buttons by hand have shorter names.** **Word swaps and Cut filler on the latest reply** is now **Swaps, filler and names on the latest reply**, since it makes Fresh names too. **Word swaps and Cut filler on my latest message** is now **Swaps and filler on my latest message**. The same names are in the floating button's menu.
 
 ### Fixed

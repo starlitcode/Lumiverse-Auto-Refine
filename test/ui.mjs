@@ -14657,6 +14657,9 @@ console.log("\nreaching a selection refine without the floating button");
       await new Promise((r2) => setTimeout(r2, 420));
       const after = { panel: shownOnPanel(), extras: extrasKeys().includes("auto-refine-part"),
                       cut: extrasKeys().includes("auto-refine-snip") };
+      // Every entry's mark, while all six are up.
+      const marks = {};
+      for (const k of extrasKeys()) marks[k] = window.__inputActions[k].iconSvg;
 
       // And pressing the panel one sends it.
       window.__sent.length = 0;
@@ -14670,8 +14673,15 @@ console.log("\nreaching a selection refine without the floating button");
       await new Promise((r2) => setTimeout(r2, 420));
       const gone = { panel: shownOnPanel(), extras: extrasKeys().includes("auto-refine-part"),
                      cut: extrasKeys().includes("auto-refine-snip") };
-      return { before, after, gone, fired };
+      return { before, after, gone, fired, marks };
     }, BUBBLE);
+
+    // Auto Retry's entries share the Extras menu, so each entry has a mark of
+    // its own. Only Refine the latest reply carries the plain eye.
+    const ids = Object.keys(out.marks);
+    ok("all six Extras entries are up to compare",
+      ["auto-refine-now", "auto-refine-instruction", "auto-refine-mine", "auto-refine-input", "auto-refine-part", "auto-refine-snip"].every((k) => ids.includes(k)), ids.join(","));
+    ok("no two Extras entries share a mark", new Set(ids.map((k) => out.marks[k])).size === ids.length, ids.join(","));
 
     ok("the panel button is not there with nothing selected", !out.before.panel, JSON.stringify(out.before));
     ok("selecting part of a reply brings it up on the panel", out.after.panel, JSON.stringify(out.after));
