@@ -101,7 +101,7 @@ Both chat buttons copy the look of the Lumiverse button next to them, so your th
   - a box for a color code, such as `#ff0040`, with or without the `#`, or the short form such as `#f04`
   - sliders for **Hue**, **Saturation** and **Lightness**. Each track shows the colors its slider can reach, and each knob shows the color in use.
   - a line showing the words in the color
-- A color you set is used instead of the theme's. **Use the theme's color** puts the theme's color back.
+- A color you set is used instead of the theme's. **Use the theme's color**, beside the code box in the editor, puts the theme's color back. It shows only while a color of your own is set.
 - With a dark theme, Lumiverse makes custom danger and success colors lighter before any extension sees them. To use the exact color you picked in Lumiverse's theme editor, copy its code from there into the code box here.
 - Cut words keep the line through them whatever the color, so they can be told apart without color.
 - A color you pick is shown exactly as you picked it, everywhere, even where it is hard to read on your theme.

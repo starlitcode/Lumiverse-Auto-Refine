@@ -15066,8 +15066,10 @@ export function setup(ctx, overrides) {
     // rather than the browser's color input, which on a phone often has no
     // way to type a color code. The swatch opens the editor under the row: a
     // box for a code such as #ff0040, sliders for hue, saturation and
-    // lightness, and a preview. Use the theme's color clears it. A color picked here is shown exactly as it was
-    // picked, everywhere, so the preview matches what the card shows.
+    // lightness, and a preview. Use the theme's color, beside the code, clears
+    // it. It sits in the editor so the row stays one line on a phone. A color
+    // picked here is shown exactly as it was picked, everywhere, so the
+    // preview matches what the card shows.
     function colorRow(key, label, themeVar, fallback, cut) {
         const wrap = el("div", "arf-col");
         wrap.setAttribute("data-arf-row", key);
@@ -15076,7 +15078,7 @@ export function setup(ctx, overrides) {
         const lab = el("span", "arf-lab", label);
         lab.id = nextId() + "-name";
         left.appendChild(lab);
-        const q = hintButton("Empty uses your theme's color. Tap the swatch to type a color code or pick one.", label);
+        const q = hintButton("Empty uses your theme's color. Tap the swatch to type a color code, pick one, or go back to the theme's color.", label);
         if (q)
             left.appendChild(q);
         row.appendChild(left);
@@ -15107,10 +15109,7 @@ export function setup(ctx, overrides) {
         const back = button("Use the theme's color", false);
         back.classList.add("arf-mini2");
         back.setAttribute("data-arf-colorback", key);
-        const tools = el("div", "arf-row");
-        tools.appendChild(back);
-        tools.appendChild(swatch);
-        row.appendChild(tools);
+        row.appendChild(swatch);
         wrap.appendChild(row);
         // The editor, built once and shown or hidden.
         const editor = el("div", "arf-col arf-under arf-coloredit");
@@ -15127,6 +15126,7 @@ export function setup(ctx, overrides) {
         code.autocomplete = "off";
         code.setAttribute("autocapitalize", "off");
         codeRow.appendChild(code);
+        codeRow.appendChild(back);
         // Says when the code typed is not a color. Not an arf-note: that class is
         // a description under a row, and this row's description is behind its ?.
         // It goes at the next press or edit in the editor.
