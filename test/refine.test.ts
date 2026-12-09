@@ -10888,7 +10888,7 @@ describe("Fresh names", () => {
     test("the built-in list gives a kind for every name", () => {
       const at = SRC.indexOf("const NAMES_LIST = [");
       const lines = SRC.slice(at, SRC.indexOf("].join(", at)).match(/'[^']+'/g) || [];
-      expect(lines.length).toBe(266);
+      expect(lines.length).toBe(264);
       for (const l of lines) expect(l).toMatch(/ \((woman|man|person|family|place)\)'$/);
     });
 
