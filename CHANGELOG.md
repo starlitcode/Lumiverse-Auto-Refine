@@ -13,7 +13,7 @@ _2026-12-08_
 ### Added
 
 - **Fresh names.** Models give new characters the same few names, such as Elara, Kael or Thorne. A new card on the Guardrails tab, **Fresh names**, changes those names to real names that fit.
-  - It looks for the names on **Stock names**, a list you can read and change. The built-in list has 140 first names, family names and places.
+  - It looks for the names on **Stock names**, a list you can read and change. The built-in list has 265 first names, family names and places.
   - Only a name a model makes up as it goes is changed, such as a guard or a village on the way. A name already part of the story is left alone: in the chat, on any card in it, in your persona, in an author's note, or in any entry of the chat's lorebooks. So is one you wrote yourself, and the name a reply is posted under. If a card or a lorebook cannot be read, no name is changed.
   - A name in code, a table or a tracker line, such as a letter or a profile in a code block, is changed with the rest of the reply. One written in capitals gets its new name in capitals. A name in a link, a web address or an HTML tag is left alone.
   - **Ask before giving new names**, off by default, holds the new names in a reply for your yes, the same way **Ask before saving a refine** holds a refine.
@@ -26,6 +26,8 @@ _2026-12-08_
   - What it asks the model is in two boxes you can change, with **Use the built-in text**. **Naming traditions** sets which traditions it can pick from.
   - It is off by default. See [Fresh names](docs/names.md).
 - **Refine with an instruction.** It opens a box for an instruction, then refines the latest reply with it. It is in the floating button's menu. It is also in the **Extras** menu while **Refining the draft in your input box** is on and the floating button is off, like Auto Refine's other entries there. The box holds the same instruction and the same two choices as **An instruction for this refine**. Auto Retry has **Retry with a note** in the same places. See [Refine with an instruction](docs/prompt.md#refine-with-an-instruction).
+
+- **Keep the reply's names.** A new switch on the Guardrails tab, on by default. A refine that changes one name to a new one gets the old name back, and the Log says so. Any other change of names, such as a side character given a main character's name, refuses the rewrite and leaves the reply as it was. See [A rewrite that changes a name](docs/guardrails.md#a-rewrite-that-changes-a-name).
 
 - **A page on what costs money.** [What costs money](docs/costs.md) lists what is free, what calls the refine model or the Decision model, how big a refine is, and how to spend less. It is linked from the README under **Start here**.
 

@@ -34,6 +34,7 @@ Each check is described further down this page, from [The greeting](#the-greetin
 - **Longest a rewrite may get** and **Shortest a rewrite may get** are the two length limits. See [The rewrite is the wrong size](#the-rewrite-is-the-wrong-size).
 - **Refuse an answer that declines the job**, **Refuse an answer that talks about the edit** and **Refuse a rewrite that sanitized the reply** each have a switch. If all three are off, the panel warns you.
 - **Refuse a rewrite that loses \* marks** is off by default. See [The \* marks around actions](#the--marks-around-actions).
+- **Keep the reply's names** is on by default. See [A rewrite that changes a name](#a-rewrite-that-changes-a-name).
 - **Leave a refusal as it is** is on by default. See [A reply that is a refusal](#a-reply-that-is-a-refusal).
 
 ### Before it writes
@@ -141,6 +142,37 @@ Many replies use \* marks around an action or a stressed word, such as \*she tur
 It is off by default. Cutting a sentence that held an \*action\* also takes its marks, so this check also refuses some good edits.
 
 Another way to keep them is to add `\*+` to **Patterns of your own to hide**. Each run of \* marks is then hidden behind a token the model has to copy back. Only 60 pieces are hidden in one reply, so a reply with many \*actions\* is only partly covered.
+
+## A rewrite that changes a name
+
+A refine fixes the writing. It never gives anyone a new name. A model can still change one, such as a side character's name, or give a side character the name of a main character.
+
+With **Keep the reply's names** on, which is the default:
+
+- One name changed to one new name gets the old name back. The Log says which name was put back.
+- Any other change of names refuses the rewrite, and the reply is left as it was. This covers a name changed to a name already in the reply, and two names changed at once.
+
+### What counts as a name
+
+- A word written with a capital letter inside a sentence, at least once, such as "Bram" in "she nods at Bram".
+- A name on **Stock names**, wherever it is. See [Fresh names](names.md).
+
+A word in capitals, such as a shout, does not count. Neither does a word in code.
+
+### What counts as a change
+
+Both of these have to happen:
+
+1. A name in the reply is gone from the rewrite.
+2. Another name is new in the rewrite, or a name already in the reply is used more often.
+
+So a rewrite that only takes a name out, such as "Bram nods" becoming "He nods", is saved. So is one that only gives a word a capital letter.
+
+### Turning it off
+
+Turn it off when your own prompt asks the model to change names. Otherwise each name it changes comes back, or the rewrite is refused.
+
+To give new characters better names, use [Fresh names](names.md). It runs after the refine, so a stock name put back by this check still gets its new name.
 
 ## The model answered the wrong question
 

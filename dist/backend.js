@@ -1033,6 +1033,8 @@ function readEdits(answer, passage) {
 // that held edits, so a refine with edits that could not be made says which
 // and why, even when the rest were saved.
 function tellEdits(userId, v) {
+    if (v && v.named)
+        tell(userId, { type: 'name_put_back', put: v.named.put, from: v.named.from });
     if (!v || !v.edits)
         return;
     tell(userId, { type: 'edits_made', sent: v.edits.sent, made: v.edits.made, failed: v.edits.failed.slice() });
@@ -3420,6 +3422,9 @@ let guardSoften = true;
 // Off by default. A rewrite with fewer * marks than the reply, or with a * left
 // unpaired, has lost or broken some of the reply's *actions* or emphasis.
 let guardStars = false;
+// On by default. A refine fixes the writing, and never gives anyone another
+// name. See namesChanged.
+let guardNames = true;
 // How many of the strong words may go before it counts as softening. A
 // refine legitimately cuts a word or two, so this is a fraction rather than a
 // count, and it is the reader's to set.
@@ -4036,7 +4041,7 @@ function judgeTagged(got, original, worn, exact) {
 }
 function judgeInner(answer, original, worn, exact) {
     const raw = String(answer == null ? '' : answer);
-    const text = exact ? raw.trim() : unwrapQuotes(unfence(stripControlTokens(stripThinkingFrom(raw)))).trim();
+    let text = exact ? raw.trim() : unwrapQuotes(unfence(stripControlTokens(stripThinkingFrom(raw)))).trim();
     const orig = original.trim();
     if (!text)
         return { ok: false, text: '', why: 'the model sent nothing back' };
@@ -4102,6 +4107,25 @@ function judgeInner(answer, original, worn, exact) {
         if (had % 2 === 0 && has % 2 === 1)
             return { ok: false, text: '', why: 'the rewrite left a * mark without its pair' };
     }
+    // A name the rewrite changed. One name changed to one new name is put back.
+    // Any other change of names refuses the rewrite.
+    let named;
+    if (guardNames) {
+        const ch = namesChanged(orig, text);
+        if (ch.gone.length && ch.added.length === 1 && ch.gone.length === 1 && !ch.grew.length) {
+            text = putNameBack(text, ch.added[0], ch.gone[0]);
+            named = { put: ch.gone[0], from: ch.added[0] };
+        }
+        else if (ch.gone.length && (ch.added.length || ch.grew.length)) {
+            const to = ch.added.concat(ch.grew);
+            return {
+                ok: false,
+                text: '',
+                why: 'the rewrite changed a name: ' + ch.gone.slice(0, 3).join(', ') + ' went, and ' +
+                    to.slice(0, 3).join(', ') + (to.length === 1 && !ch.added.length ? ' was used more' : ch.added.length ? ' came in' : ' were used more'),
+            };
+        }
+    }
     // Length. A refine that doubles a reply has written new scene, and one that
     // halves it has thrown writing away. Both are judged against what the reader
     // set, and both leave the reply as it was.
@@ -4129,7 +4153,80 @@ function judgeInner(answer, original, worn, exact) {
             text: '',
             why: 'the rewrite was ' + Math.round(-grew) + '% shorter, over the limit you set',
         };
-    return { ok: true, text: text, why: '' };
+    return named ? { ok: true, text: text, why: '', named: named } : { ok: true, text: text, why: '' };
+}
+// ---- names in a rewrite ----
+// The words a text uses as names, keyed in small letters, with the form
+// first seen. A word counts when it is written with a capital letter inside
+// a sentence at least once, or is on Stock names. A word in capitals, such as
+// a shout, does not count. Code, links and tags are left out.
+function nameWords(text) {
+    const t = withoutCode(text).replace(/https?:\/\/\S+/g, ' ').replace(/<[^>\n]*>/g, ' ');
+    const stock = new Set();
+    for (const n of stockNames())
+        for (const w of n.split(' '))
+            stock.add(w.toLowerCase());
+    const out = new Map();
+    for (const m of t.matchAll(/(^|[^\p{L}\p{M}\p{N}'’])(\p{Lu}[\p{L}\p{M}]*)/gu)) {
+        const w = m[2];
+        if (w.length < 2 || w === w.toUpperCase())
+            continue;
+        const low = w.toLowerCase();
+        if (out.has(low))
+            continue;
+        let i = (m.index || 0) + m[1].length - 1;
+        while (i >= 0 && /[\s"“”'‘’*_(\[]/.test(t[i]))
+            i--;
+        const inside = i >= 0 && /[\p{L}\p{M}\p{N},;]/u.test(t[i]);
+        if (inside || stock.has(low))
+            out.set(low, w);
+    }
+    return out;
+}
+// How many times each word is in a text, in small letters, whatever its case.
+function wordCounts(text) {
+    const out = new Map();
+    for (const m of withoutCode(text).matchAll(/[\p{L}\p{M}]+/gu)) {
+        const low = m[0].toLowerCase();
+        out.set(low, (out.get(low) || 0) + 1);
+    }
+    return out;
+}
+// The names a rewrite changed. gone: a name in the passage that the rewrite
+// does not have at all. added: a name in the rewrite that the passage does
+// not have. grew: a name in both that the rewrite uses more often, by at
+// least as many times as the names that went were used. A change counts only
+// when a name went and another came in or grew, so a rewrite that only drops
+// a name, or only adds one, is not a change of name.
+function namesChanged(original, rewrite) {
+    const was = nameWords(original);
+    const now = nameWords(rewrite);
+    const wasCount = wordCounts(original);
+    const nowCount = wordCounts(rewrite);
+    const gone = [];
+    let goneTimes = 0;
+    for (const [low, form] of was)
+        if (!nowCount.get(low)) {
+            gone.push(form);
+            goneTimes += wasCount.get(low) || 0;
+        }
+    const added = [];
+    const grew = [];
+    for (const [low, form] of now) {
+        const before = wasCount.get(low) || 0;
+        if (!before)
+            added.push(form);
+        else if (goneTimes && (nowCount.get(low) || 0) - before >= goneTimes)
+            grew.push(form);
+    }
+    return { gone: gone, added: added, grew: grew };
+}
+// The rewrite with every whole-word use of put changed back to name, in the
+// same case.
+function putNameBack(text, put, name) {
+    const esc = put.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp('(^|[^\\p{L}\\p{M}\\p{N}])(' + esc + ')(?![\\p{L}\\p{M}\\p{N}])', 'giu');
+    return text.replace(re, (_all, before, found) => before + keepCase(found, name));
 }
 // ---- a broken rewrite ----
 // A model can break down while it rewrites, the same ways it breaks down while
@@ -7984,8 +8081,24 @@ const NAMES_LIST = [
     'Lysander (man)', 'Caelum (man)', 'Cael (man)', 'Kaelan (man)', 'Valerian (man)', 'Aurelius (man)', 'Garrick (man)', 'Torren (man)',
     'Brenn (man)', 'Veyl (man)', 'Vaughn (man)', 'Jax (man)', 'Barnaby (man)', 'Rowan (person)', 'Nyx (person)', 'Knox (person)',
     'Vos (family)', 'Hale (family)', 'Hartwell (family)', 'Blackthorne (family)', 'Blackwell (family)', 'Mercer (family)', 'Hawthorne (family)', 'Hayes (family)',
-    'Ravenwood (family)', 'Ironwood (family)', 'Ashford (family)', 'Thornwood (family)', 'Pelham (family)', 'Petrova (family)', 'Eldoria (place)', 'Alyria (place)',
-    'Oakhaven (place)', 'Oakwood (place)', 'Whispering Woods (place)', 'Veridian (place)',
+    'Ravenwood (family)', 'Ironwood (family)', 'Ashford (family)', 'Thornwood (family)', 'Pelham (family)', 'Petrova (family)', 'Selene (woman)', 'Amara (woman)',
+    'Margot (woman)', 'Alaric (man)', 'Alaris (man)', 'Thane (man)', 'Soren (man)', 'Dmitri (man)', 'Vox (family)', 'Ashworth (family)',
+    'Moretti (family)', 'Reyes (family)', 'Rodriguez (family)', 'Volkov (family)', 'Whitmore (family)', 'Sterling (family)', 'Chloe (woman)', 'Emma (woman)',
+    'Mia (woman)', 'Emily (woman)', 'Mary (woman)', 'Alice (woman)', 'Eva (woman)', 'Ellen (woman)', 'Helen (woman)', 'Helena (woman)',
+    'Lydia (woman)', 'Isabella (woman)', 'Priyanka (woman)', 'Jessica (woman)', 'Nora (woman)', 'Iris (woman)', 'Rosalind (woman)', 'Jolene (woman)',
+    'Beatrice (woman)', 'Naomi (woman)', 'Evelyn (woman)', 'Elana (woman)', 'Aurora (woman)', 'Valeria (woman)', 'Margaret (woman)', 'Brenda (woman)',
+    'Karen (woman)', 'Suzy (woman)', 'Mags (woman)', 'Hana (woman)', 'Ginnia (woman)', 'Ginny (woman)', 'Astara (woman)', 'Liria (woman)',
+    'Aelara (woman)', 'Aetheria (woman)', 'Xylia (woman)', 'Lylia (woman)', 'Sylia (woman)', 'Vala (woman)', 'Nyxeria (woman)', 'Ellie (woman)',
+    'Lucius (man)', 'Thomas (man)', 'Ethan (man)', 'Mike (man)', 'Harrison (man)', 'Daniel (man)', 'Damian (man)', 'Adrien (man)',
+    'Gareth (man)', 'Tommy (man)', 'Timmy (man)', 'Lucas (man)', 'Jake (man)', 'Caleb (man)', 'Erik (man)', 'Arthur (man)',
+    'Alastair (man)', 'Ben (man)', 'Evan (man)', 'Marvin (man)', 'Rick (man)', 'David (man)', 'Vincent (man)', 'Bertram (man)',
+    'Jaxson (man)', 'Eli (man)', 'Orion (man)', 'Tiber (man)', 'Kaeden (man)', 'Lyrion (man)', 'Lysias (man)', 'Lyseas (man)',
+    'Velkan (man)', 'Varric (man)', 'Niro (man)', 'Alex (person)', 'Akira (person)', 'Yuki (person)', 'Aelwyn (person)', 'Jeal (person)',
+    'Vanya (person)', 'Ashe (person)', 'Sato (family)', 'Tanaka (family)', 'Hong (family)', 'Chan (family)', 'Lin (family)', 'Patel (family)',
+    'Herrera (family)', 'Garcia (family)', 'Gonzalez (family)', 'Brennan (family)', 'Torrino (family)', 'DiMarco (family)', 'Patterson (family)', 'Morrison (family)',
+    'Nakamura (family)', 'Hendricks (family)', 'Choi (family)', 'Thompson (family)', 'Maddox (family)', 'Moreau (family)', 'Hawke (family)', 'Ashwell (family)',
+    'Ashwood (family)', 'Eldoria (place)', 'Alyria (place)', 'Oakhaven (place)', 'Oakwood (place)', 'Whispering Woods (place)', 'Veridian (place)', 'Thornewake (place)',
+    'Varidia (place)',
 ].join('\n');
 // What is asked about each name, and the answers it may give. The same text
 // as the panel's box. {{name}} is where the name goes, in quotation marks.
@@ -9849,6 +9962,7 @@ function applyRules(s) {
     guardPreamble = s.guardPreamble !== false;
     guardSoften = s.guardSoften !== false;
     guardStars = s.guardStars === true;
+    guardNames = s.guardNames === undefined ? true : !!s.guardNames;
     guardBroken = s.guardBroken !== false;
     softenPct = Number(s.softenPct);
     softenPct = Number.isFinite(softenPct) ? softenPct : 60;

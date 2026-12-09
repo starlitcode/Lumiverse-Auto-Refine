@@ -4894,6 +4894,60 @@ describe("reasoning formats that are not a matched pair of tags", () => {
   });
 });
 
+// A refine never gives anyone another name. One name changed to one new
+// name is put back. Any other change of names refuses the rewrite.
+describe("the names in a reply", () => {
+  const named = (): Msg[] => [
+    { id: "m0", role: "assistant", content: "The ferry docks late, and the harbor lamps are already lit." },
+    { id: "m1", role: "user", content: "i wave at the ferryman" },
+    { id: "m2", role: "assistant", content: "The ferryman, Tobiah, waves back slowly. Tobiah ties the rope and calls to Wenna on the pier." },
+  ];
+
+  test("one name changed to a new one is put back", async () => {
+    const h = await armed(["<REFINED>The ferryman, Corvin, waves back. Corvin ties the rope and calls to Wenna on the pier.</REFINED>"], {}, named());
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toBe("The ferryman, Tobiah, waves back. Tobiah ties the rope and calls to Wenna on the pier.");
+  });
+
+  test("a name changed to one already in the reply is refused", async () => {
+    const h = await armed(["<REFINED>The ferryman, Wenna, waves back. Wenna ties the rope and calls to Wenna on the pier.</REFINED>"], {}, named());
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toBe("The ferryman, Tobiah, waves back slowly. Tobiah ties the rope and calls to Wenna on the pier.");
+    expect(h.skipped().some((w: string) => /changed a name: Tobiah went, and Wenna was used more/.test(w))).toBe(true);
+  });
+
+  test("two names changed is refused", async () => {
+    const h = await armed(["<REFINED>The ferryman, Corvin, waves back. Corvin ties the rope and calls to Isaura on the pier.</REFINED>"], {}, named());
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toBe("The ferryman, Tobiah, waves back slowly. Tobiah ties the rope and calls to Wenna on the pier.");
+    expect(h.skipped().some((w: string) => /changed a name/.test(w))).toBe(true);
+  });
+
+  test("a name only taken out, or a word only given a capital, is saved", async () => {
+    const h = await armed(["<REFINED>The ferryman waves back. He ties the rope and calls to Wenna on the pier.</REFINED>"], {}, named());
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toBe("The ferryman waves back. He ties the rope and calls to Wenna on the pier.");
+  });
+
+  test("a shout in capitals and a name at the start of a sentence are not new names", async () => {
+    const h = await armed(["<REFINED>Tobiah waves back. Tobiah ties the rope and yells WAIT to Wenna on the pier.</REFINED>"], {}, named());
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toBe("Tobiah waves back. Tobiah ties the rope and yells WAIT to Wenna on the pier.");
+  });
+
+  test("with the check off, a changed name is saved", async () => {
+    const h = await armed(["<REFINED>The ferryman, Corvin, waves back. Corvin ties the rope and calls to Wenna on the pier.</REFINED>"], { guardNames: false }, named());
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toBe("The ferryman, Corvin, waves back. Corvin ties the rope and calls to Wenna on the pier.");
+  });
+});
+
 // The * marks around an action or a stressed word. With the check on, a
 // rewrite that has fewer of them, or one left without its pair, is refused.
 describe("the * marks in a reply", () => {
@@ -10834,7 +10888,7 @@ describe("Fresh names", () => {
     test("the built-in list gives a kind for every name", () => {
       const at = SRC.indexOf("const NAMES_LIST = [");
       const lines = SRC.slice(at, SRC.indexOf("].join(", at)).match(/'[^']+'/g) || [];
-      expect(lines.length).toBe(140);
+      expect(lines.length).toBe(265);
       for (const l of lines) expect(l).toMatch(/ \((woman|man|person|family|place)\)'$/);
     });
 
