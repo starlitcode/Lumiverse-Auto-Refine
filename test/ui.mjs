@@ -1902,6 +1902,16 @@ for (const scale of [0.9, 1, 1.25, 1.5]) {
       const all = prompt.concat(model);
       ok("UI Scale " + scale + ": every Delete shares its line", all.length >= 3 && all.every((x) => x.same >= 1), JSON.stringify(all));
       ok("UI Scale " + scale + ": no Delete runs off the side", all.every((x) => x.over <= 1), JSON.stringify(all));
+      await goTab(page, "Prompt");
+      await settle(page);
+      const wide = await page.evaluate(() =>
+        [...document.querySelectorAll("#drawer [data-arf-block] [data-arf-expand]")].map((x) => {
+          const row = x.closest("[data-arf-block]").querySelector(".arf-between");
+          const r = x.getBoundingClientRect();
+          return { over: Math.round(r.right - row.getBoundingClientRect().right), spill: row.scrollWidth - row.clientWidth };
+        }),
+      );
+      ok("UI Scale " + scale + ": no block's Expand runs off the side", wide.length > 0 && wide.every((x) => x.over <= 1 && x.spill <= 1), JSON.stringify(wide.slice(0, 3)));
     },
   );
 }
@@ -19229,7 +19239,7 @@ console.log("\nexpand on prompt blocks and list boxes");
         const blocks = [...document.querySelectorAll("#drawer [data-arf-block]")];
         const b = document.querySelector(sel);
         const r = b ? b.getBoundingClientRect() : null;
-        const foot = b ? b.parentElement : null;
+        const foot = b ? b.closest("[data-arf-block]").querySelector(".arf-between") : null;
         const drawer = document.getElementById("drawer");
         return {
           blocks: blocks.length,
@@ -19241,7 +19251,7 @@ console.log("\nexpand on prompt blocks and list boxes");
         };
       }, SEL);
       ok(label + ": every prompt block has an Expand", look.blocks > 0 && look.withExpand === look.blocks, JSON.stringify(look));
-      ok(label + ": the block's bottom row still fits", look.footFits && look.inside, JSON.stringify(look));
+      ok(label + ": the block's top row still fits", look.footFits && look.inside, JSON.stringify(look));
       if (mode.touch) ok(label + ": Expand is big enough to tap", look.height >= 32, JSON.stringify(look));
 
       // Your own prompt: Done writes the change back, Cancel does not.
