@@ -8043,7 +8043,13 @@ const NAMES_LIST = [
   'Raven (person)', 'Kestrel (person)', 'Zara (woman)', 'Cassian (man)', 'Caius (man)', 'Kieran (man)', 'Nikolai (man)', 'Silas (man)',
   'Sylas (man)', 'Marcus (man)', 'Matteo (man)', 'Zeke (man)', 'Aiden (man)', 'Sofia (woman)', 'Sarah (woman)', 'Sara (woman)',
   'Alara (woman)', 'Elysia (woman)', 'Eliza (woman)', 'Elise (woman)', 'Lena (woman)', 'Lily (woman)', 'Cyrus (man)', 'Leo (man)',
-  'Vax (person)', 'Rostova (family)', 'Martinez (family)', 'Eldoria (place)', 'Alyria (place)', 'Oakhaven (place)', 'Oakwood (place)', 'Whispering Woods (place)',
+  'Vax (person)', 'Rostova (family)', 'Martinez (family)', 'Mira (woman)', 'Lila (woman)', 'Lirael (woman)', 'Lira (woman)', 'Elira (woman)',
+  'Elaria (woman)', 'Elera (woman)', 'Lyriel (woman)', 'Elowen (woman)', 'Isolde (woman)', 'Astra (woman)', 'Marisol (woman)', 'Kyra (woman)',
+  'Lysander (man)', 'Caelum (man)', 'Cael (man)', 'Kaelan (man)', 'Valerian (man)', 'Aurelius (man)', 'Garrick (man)', 'Torren (man)',
+  'Brenn (man)', 'Veyl (man)', 'Vaughn (man)', 'Jax (man)', 'Barnaby (man)', 'Rowan (person)', 'Nyx (person)', 'Knox (person)',
+  'Vos (family)', 'Hale (family)', 'Hartwell (family)', 'Blackthorne (family)', 'Blackwell (family)', 'Mercer (family)', 'Hawthorne (family)', 'Hayes (family)',
+  'Ravenwood (family)', 'Ironwood (family)', 'Ashford (family)', 'Thornwood (family)', 'Pelham (family)', 'Petrova (family)', 'Eldoria (place)', 'Alyria (place)',
+  'Oakhaven (place)', 'Oakwood (place)', 'Whispering Woods (place)', 'Veridian (place)',
 ].join('\n');
 
 // What is asked about each name, and the answers it may give. The same text
