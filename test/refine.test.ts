@@ -2473,6 +2473,16 @@ describe("refines you can put back, after a reload or an update", () => {
     expect(listed(third)).toEqual([]);
   });
 
+  test("a dismiss is answered once it is kept, so the panel can stop sending it", async () => {
+    const h = await armed(["She stepped through and the cold hit her."], { keepPutBack: true });
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(80);
+    await h.front({ type: "forget_undo", items: [{ chatId: "c1", messageId: "m2" }], saveId: "f1" });
+    await wait(40);
+    expect(h.sent.filter((m: any) => m.type === "forget_done").map((m: any) => m.saveId)).toEqual(["f1"]);
+    expect(h.perUser["u1:putback.json"]).toEqual([]);
+  });
+
   test("after a restart, a reply changed since the refine is not put back over", async () => {
     const h = await armed(["She stepped through and the cold hit her."], { keepPutBack: true });
     await h.ended({ chatId: "c1", messageId: "m2" });

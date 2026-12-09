@@ -4787,6 +4787,10 @@ export function setup(ctx, overrides) {
     function armBackend() {
         send({ type: "set_settings", settings: forBackend(), keep: true });
         send({ type: "set_chats_off", chats: chatsOff.slice() });
+        // Before the list is asked for, so a dismiss the backend never got is
+        // there before it answers.
+        forgetTries = 0;
+        sendForgets();
         askUndoable();
     }
     // The refines that can still be put back, asked of the backend, which holds
@@ -4797,10 +4801,72 @@ export function setup(ctx, overrides) {
         send({ type: "list_undoable", requestId: newId() });
     }
     // Tells the backend a refine was dismissed, so it does not come back on
-    // the next reload.
+    // the next reload. Lumiverse drops a message to a backend that is
+    // restarting, so a dismiss is kept in this browser until the backend
+    // answers, sent again after a while and when the backend comes up, and a
+    // refine still waiting for that answer is not shown again.
+    const FORGET_KEY = "lv-auto-refine:forget:v1";
+    let forgetWaiting = [];
+    try {
+        const got = typeof localStorage !== "undefined" ? JSON.parse(localStorage.getItem(FORGET_KEY) || "[]") : [];
+        if (Array.isArray(got))
+            forgetWaiting = got.filter((x) => x && x.chatId != null && x.messageId != null).slice(-200);
+    }
+    catch (_) { }
+    let forgetId = "";
+    let forgetTimer = null;
+    let forgetTries = 0;
+    disposers.push(() => {
+        if (forgetTimer)
+            clearTimeout(forgetTimer);
+        forgetTimer = null;
+    });
+    function keepForgets() {
+        try {
+            if (typeof localStorage === "undefined")
+                return;
+            if (forgetWaiting.length)
+                localStorage.setItem(FORGET_KEY, JSON.stringify(forgetWaiting));
+            else
+                localStorage.removeItem(FORGET_KEY);
+        }
+        catch (_) { }
+    }
+    function forgetting(chatId, messageId) {
+        const k = undoKey(chatId, messageId);
+        return forgetWaiting.some((x) => undoKey(x.chatId, x.messageId) === k);
+    }
+    function sendForgets() {
+        if (forgetTimer)
+            clearTimeout(forgetTimer);
+        forgetTimer = null;
+        if (!forgetWaiting.length || tornDown)
+            return;
+        forgetId = newId();
+        send({ type: "forget_undo", items: forgetWaiting.slice(), saveId: forgetId });
+        if (++forgetTries > UNSENT_TRIES)
+            return;
+        forgetTimer = setTimeout(sendForgets, UNSENT_AGAIN_MS);
+    }
     function forgetUndo(items) {
-        if (items.length)
-            send({ type: "forget_undo", items: items.map((x) => ({ chatId: x.chatId, messageId: x.messageId })) });
+        if (!items.length)
+            return;
+        for (const x of items)
+            if (!forgetting(x.chatId, x.messageId))
+                forgetWaiting.push({ chatId: x.chatId, messageId: x.messageId });
+        forgetWaiting = forgetWaiting.slice(-200);
+        keepForgets();
+        forgetTries = 0;
+        sendForgets();
+    }
+    function forgetsDone(msg) {
+        if (!msg || msg.saveId !== forgetId)
+            return;
+        forgetWaiting = [];
+        keepForgets();
+        if (forgetTimer)
+            clearTimeout(forgetTimer);
+        forgetTimer = null;
     }
     // ---- state the tab shows ----
     const LOG_MAX = 20;
@@ -5653,6 +5719,29 @@ export function setup(ctx, overrides) {
         if (ackTimer)
             clearTimeout(ackTimer);
         ackTimer = null;
+    }
+    // An ask that gets no answer, such as Put it back or See what gets sent.
+    // The backend runs this account's work one piece at a time, so an ask can
+    // wait behind a refine. The wait starts again while one runs.
+    const ANSWER_MS = 20000;
+    const answerTimers = new Set();
+    disposers.push(() => {
+        answerTimers.forEach((t) => clearTimeout(t));
+        answerTimers.clear();
+    });
+    function whenNoAnswer(waiting, gaveUp) {
+        const arm = () => {
+            const t = setTimeout(() => {
+                answerTimers.delete(t);
+                if (tornDown || !waiting())
+                    return;
+                if (busy || sweep)
+                    return arm();
+                gaveUp();
+            }, ANSWER_MS);
+            answerTimers.add(t);
+        };
+        arm();
     }
     // A sweep says which message it is on before starting it, so silence for
     // longer than one message could take means the run itself went missing rather
@@ -10665,6 +10754,12 @@ export function setup(ctx, overrides) {
         while (undoAsked.size > 20)
             undoAsked.delete(undoAsked.keys().next().value);
         send({ type: "undo_refine", requestId: id, chatId: chatId, messageId: messageId });
+        whenNoAnswer(() => undoAsked.has(id), () => {
+            undoAsked.delete(id);
+            log("problem", "the backend did not answer, so the reply was not put back");
+            toast("Auto Refine's backend did not answer, so the reply was not put back. Try again in a moment.", true, "warning");
+            paint();
+        });
     }
     // Takes a card or a dim off the page, fading it out first unless motion is
     // off or `now` is set. The timer removes it even if the fade never reports
@@ -12563,6 +12658,13 @@ export function setup(ctx, overrides) {
                 messageId: lastMessageId,
                 // What the next refine by hand would send with it.
                 instruction: instruction.trim(),
+            });
+            whenNoAnswer(() => previewWaiting === id, () => {
+                previewWaiting = null;
+                previewBusy = false;
+                preview = { ok: false, why: "Auto Refine's backend did not answer, so the prompt could not be built. Try again in a moment." };
+                log("problem", "the backend did not answer, so the prompt could not be built");
+                paint();
             });
             paint();
         });
@@ -21024,6 +21126,10 @@ export function setup(ctx, overrides) {
                         savedUp(msg);
                         return;
                     }
+                    if (msg.type === "forget_done") {
+                        forgetsDone(msg);
+                        return;
+                    }
                     if (msg.type === "account_save_failed") {
                         // Settings that look saved and are not is the worst shape this can
                         // take, so it is said plainly rather than only logged.
@@ -21312,6 +21418,8 @@ export function setup(ctx, overrides) {
                                 continue;
                             if (undoable.has(undoKey(one.chatId, one.messageId)))
                                 continue;
+                            if (forgetting(one.chatId, one.messageId))
+                                continue;
                             all.push({
                                 chatId: one.chatId,
                                 messageId: one.messageId,
@@ -21424,6 +21532,8 @@ export function setup(ctx, overrides) {
                                         setBadge(null);
                                     toast("That reply has moved on, so there is nothing to put back.", true, "warning");
                                 }
+                                else
+                                    toast("The reply was not put back: " + why, true, "warning");
                             }
                             paint();
                         }
