@@ -3716,6 +3716,57 @@ console.log("\nsettings that follow the account");
     ok("a change made while the account's answer is on the way is not written", heldBack.length > 0 && heldBack.every((k) => k), JSON.stringify(heldBack));
   });
 
+  // Lumiverse drops a message to the backend while the page has lost its
+  // connection or the backend restarts for an update. A change sent then is
+  // in this browser and not on the account. At the next load the account's
+  // copy is the one this browser last saw there, so the change goes up rather
+  // than being replaced. A copy another device saved since wins.
+  let unsentStore = null;
+  await inTab(browser, { saved: { contextMessages: 3 } }, async (page) => {
+    await page.evaluate(() => {
+      const id = window.__sent.filter((m) => m.type === "load_settings").pop().requestId;
+      window.__fromBackend({ type: "loaded_settings", requestId: id, settings: { contextMessages: 9 } });
+    });
+    await settle(page);
+    await goTab(page, "Context");
+    await page.evaluate(() => {
+      window.__sent.length = 0;
+      const box = document.querySelector('#drawer [data-arf-field="contextMessages"]');
+      box.value = "5";
+      box.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await page.waitForTimeout(500);
+    const sent = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings" && !m.keep).map((m) => typeof m.saveId));
+    ok("a change sent to the account carries an id to be answered", sent.length > 0 && sent.every((t) => t === "string"), JSON.stringify(sent));
+    unsentStore = await page.evaluate(() => {
+      const all = {};
+      for (let i = 0; i < localStorage.length; i++) all[localStorage.key(i)] = localStorage.getItem(localStorage.key(i));
+      return all;
+    });
+  });
+  const reload = async (account) => {
+    let got = null;
+    await inTab(browser, { storage: unsentStore }, async (page) => {
+      await page.evaluate((account) => {
+        const id = window.__sent.filter((m) => m.type === "load_settings").pop().requestId;
+        window.__sent.length = 0;
+        window.__fromBackend({ type: "loaded_settings", requestId: id, settings: account });
+      }, account);
+      await settle(page);
+      got = await page.evaluate(() => ({
+        up: window.__sent.filter((m) => m.type === "set_settings" && !m.keep).map((m) => m.settings.contextMessages),
+        here: JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1") || "{}").contextMessages,
+      }));
+    });
+    return got || {};
+  };
+  const notArrived = await reload({ contextMessages: 9 });
+  ok("a change that never reached the account is sent up at the next load, not replaced",
+    notArrived.up.indexOf(5) >= 0 && notArrived.here === 5, JSON.stringify(notArrived));
+  const savedElsewhere = await reload({ contextMessages: 4 });
+  ok("a copy saved by another device since then is used instead",
+    savedElsewhere.up.length === 0 && savedElsewhere.here === 4, JSON.stringify(savedElsewhere));
+
   // An ask sent before the backend was listening gets no answer. The backend
   // announcing itself is the cue to ask again, or the panel runs on this
   // browser's copy for the whole visit.
