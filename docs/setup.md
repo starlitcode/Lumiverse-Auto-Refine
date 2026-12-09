@@ -141,6 +141,14 @@ Lumiverse shows curly quotes and apostrophes as straight ones. Your selection is
 
 While the floating button is on screen, its menu holds **Refine the latest reply**, **Refine my latest message**, **Refine what I am typing**, **Refine the part I selected** and **Take out what I selected**. With the button off, they are in the chat input's Extras menu instead, while **Refining the draft in your input box** is on. That is how you reach them on a phone.
 
+In the Extras menu, each entry has a mark of its own, so it is not mistaken for another one, Auto Retry's among them:
+
+- **Refine the latest reply**: Auto Refine's eye.
+- **Refine with an instruction**: a pencil over a line.
+- **Refine my latest message**: a speech bubble with its tail on the right.
+- **Refine what I am typing**: a text box with the typing cursor in it.
+- **Refine the part I selected** and **Take out what I selected**: the same marks as the buttons on the message.
+
 **Where the input box is** is under **Refining the draft in your input box**, and shows while that switch is on. It is only needed if a Lumiverse update moves the input box.
 
 - The box is the list of selectors it tries, in order, separated by commas.

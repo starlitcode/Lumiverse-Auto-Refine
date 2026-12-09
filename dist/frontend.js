@@ -3618,6 +3618,27 @@ function snipIcon() {
 function refineIcon() {
     return eyeIcon();
 }
+// The marks of the Extras entries that are not the plain refine. Each has its
+// own, so it is not taken for another entry in the same menu, Auto Retry's
+// among them. Still, like the scissors: the host draws them.
+function lineIcon(body) {
+    return ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" ' +
+        'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
+        'stroke-linejoin="round" aria-hidden="true">' + body + "</svg>");
+}
+// Refine with an instruction: a pencil over a line, for the words you write.
+function instructionIcon() {
+    return lineIcon('<path d="M12 20h8"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7.5 18.5 4 19.5l1-3.5Z"/>');
+}
+// Refine my latest message: a speech bubble with its tail on the right, the
+// side a chat puts your own messages on, holding two lines of writing.
+function mineIcon() {
+    return lineIcon('<path d="M4 15a2 2 0 0 0 2 2h9l5 4V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2Z"/><path d="M8 8.5h8"/><path d="M8 12h5"/>');
+}
+// Refine what I am typing: a text box with the typing cursor in it.
+function typingIcon() {
+    return lineIcon('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M12 9v6"/><path d="M10.4 9h3.2"/><path d="M10.4 15h3.2"/>');
+}
 export function setup(ctx, overrides) {
     // How many leaves are running, and whether a paint waited for them. Set
     // first, since anything can paint.
@@ -18898,17 +18919,18 @@ export function setup(ctx, overrides) {
         // fresh install either way.
         const inExtras = !!cfg.enabled && !!cfg.inputRefine && !widgetCarriesEntries();
         extra("auto-refine-now", "Refine the latest reply", inExtras && refinesReplies(), () => refineNow());
-        extra("auto-refine-instruction", ONCE_LABEL, inExtras && refinesReplies(), () => openInstructionRefine());
-        extra("auto-refine-mine", "Refine my latest message", inExtras && refinesMine(), () => refineMineNow());
-        extra("auto-refine-input", "Refine what I am typing", inExtras && refinesMine(), () => refineInput());
+        extra("auto-refine-instruction", ONCE_LABEL, inExtras && refinesReplies(), () => openInstructionRefine(), instructionIcon);
+        extra("auto-refine-mine", "Refine my latest message", inExtras && refinesMine(), () => refineMineNow(), mineIcon);
+        extra("auto-refine-input", "Refine what I am typing", inExtras && refinesMine(), () => refineInput(), typingIcon);
         // On the row's terms, not its own. Somebody who switched the row off wants an
         // empty Extras menu, and letting one entry back in would undo that for them.
         // Nobody is shut out by it either: the panel offers this whatever the row and
         // the floating button are doing, which is the point of it being there.
         //
         // Only while there is a selection, so it is never an entry that does nothing.
-        extra("auto-refine-part", "Refine the part I selected", inExtras && !!pickedHere(), () => refinePicked());
-        extra("auto-refine-snip", "Take out what I selected", inExtras && !!pickedHere(), () => snipPicked());
+        // The same marks as the buttons on the message.
+        extra("auto-refine-part", "Refine the part I selected", inExtras && !!pickedHere(), () => refinePicked(), partIcon);
+        extra("auto-refine-snip", "Take out what I selected", inExtras && !!pickedHere(), () => snipPicked(), snipIcon);
         // The two that live in the host's own slots. Last, because putting them up
         // means starting to watch the page, and that is the one thing here worth
         // not doing for somebody who has them off.
@@ -18917,12 +18939,12 @@ export function setup(ctx, overrides) {
     // One Extras entry, put up or taken down to match. Registered by id, so the
     // host is never handed two of the same one.
     const extras = new Map();
-    function extra(id, label, want, run) {
+    function extra(id, label, want, run, art) {
         const had = extras.get(id);
         if (want && !had) {
             try {
                 if (ctx.ui && typeof ctx.ui.registerInputBarAction === "function") {
-                    const made = ctx.ui.registerInputBarAction({ id: id, label: label, iconSvg: refineIcon() });
+                    const made = ctx.ui.registerInputBarAction({ id: id, label: label, iconSvg: (art || refineIcon)() });
                     if (made && typeof made.onClick === "function")
                         made.onClick(run);
                     extras.set(id, made);
