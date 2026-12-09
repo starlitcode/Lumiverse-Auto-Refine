@@ -27,7 +27,7 @@ How blocks are sent:
 
 ### Reading one at full size
 
-**Expand**, at the bottom of a block, opens its text at the size of the screen.
+**Expand**, at the top of a block beside the arrows, opens its text at the size of the screen.
 
 - On a built-in prompt, it opens to read and copy only, with **Close**.
 - On your own prompt, you can edit it there. **Done** saves the change, and **Cancel** keeps what was there.

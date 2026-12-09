@@ -12481,6 +12481,22 @@ export function setup(ctx, overrides) {
             });
             return btn;
         };
+        // Expand opens the block's text at the size of the screen. A block of a
+        // built-in prompt opens to read and copy only, the same as its box. It is
+        // on this row, where the name gives way, since the row under the text has
+        // no room left for it at a high UI Scale. It reads the box when pressed,
+        // and the box is made further down.
+        let textBox = null;
+        const big = button("Expand", false);
+        big.className = "arf-btn arf-mini2";
+        big.style.flex = "none";
+        big.setAttribute("aria-label", "Open " + blockLabel(b) + " at full size");
+        big.setAttribute("data-arf-expand", blockLabel(b));
+        big.addEventListener("click", () => {
+            if (textBox)
+                expandBox(blockLabel(b), textBox);
+        });
+        moves.appendChild(big);
         moves.appendChild(move(i - 1, "Move up", "\u2191"));
         moves.appendChild(move(i + 1, "Move down", "\u2193"));
         top.appendChild(moves);
@@ -12492,6 +12508,7 @@ export function setup(ctx, overrides) {
         rest.hidden = shut;
         wrap.appendChild(rest);
         const ta = document.createElement("textarea");
+        textBox = ta;
         ta.rows = Math.min(12, Math.max(3, String(b.text || "").split("\n").length + 1));
         ta.className = "arf-field arf-mono";
         ta.value = b.text || "";
@@ -12559,9 +12576,6 @@ export function setup(ctx, overrides) {
         // A gap that takes whatever is left, so Delete sits at the far edge of the
         // row rather than up against the picker.
         foot.appendChild(el("span", "arf-grow"));
-        // Expand opens the block's text at the size of the screen. A block of a
-        // built-in prompt opens to read and copy only, the same as its box.
-        foot.appendChild(expandButton(blockLabel(b), ta));
         const drop = button("Delete", false);
         drop.className += " arf-danger";
         drop.style.flex = "none";
@@ -16419,14 +16433,17 @@ export function setup(ctx, overrides) {
         big.style.flex = "none";
         big.setAttribute("aria-label", "Open " + label + " at full size");
         big.setAttribute("data-arf-expand", label);
-        big.addEventListener("click", () => openBig(label, ta.value, ta.readOnly
+        big.addEventListener("click", () => expandBox(label, ta));
+        return big;
+    }
+    function expandBox(label, ta) {
+        openBig(label, ta.value, ta.readOnly
             ? undefined
             : (text) => {
                 ta.value = text;
                 ta.dispatchEvent(new Event("input", { bubbles: true }));
                 ta.dispatchEvent(new Event("blur"));
-            }));
-        return big;
+            });
     }
     // Puts a full-size view on the page and answers the function that closes it.
     // Escape and a tap on the dark part close it too, the way every sheet on a
