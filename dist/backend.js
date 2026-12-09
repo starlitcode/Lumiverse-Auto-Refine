@@ -1196,16 +1196,22 @@ const TRACKER_SHAPES = [
     /^[ \t]*[(\[][^()[\]\n]{1,40}[+\-\u2212]\d+[^()[\]\n]{0,20}[)\]][ \t]*$/gm,
 ];
 // ---- end of tracker shapes ----
+// Code, which Fresh names still reads and changes names in, so a name in an
+// in-story profile or badge matches the rest of the reply. See CODE_SHAPES.
+const CODE_FENCE = /```[\s\S]*?```/g;
+const CODE_TILDE = /~~~[\s\S]*?~~~/g;
+const CODE_INLINE = /`[^`\n]+`/g;
+const CODE_SHAPES = [CODE_FENCE, CODE_TILDE, CODE_INLINE];
 const GUARDED = [
     new RegExp(COLOR_MARK_SOURCE, 'gi'), // color markup, before the entity rule below takes &lt; apart
-    /```[\s\S]*?```/g, // fenced code
-    /~~~[\s\S]*?~~~/g, // the other fence some cards use
+    CODE_FENCE, // fenced code
+    CODE_TILDE, // the other fence some cards use
     // Braces are on purpose left alone. A macro in a reply is already safe,
     // because ours are filled in after the host's pass, so it reaches the model
     // as the characters somebody typed. Hiding it as well would take a visible
     // thing out of the prose for no gain, and anyone who wants it hidden can add
     // the pattern themselves.
-    /`[^`\n]+`/g, // inline code
+    CODE_INLINE, // inline code
     /!\[[^\]]*\]\([^)]*\)/g, // an image
     /\[[^\]]*\]\([^)\s]+\)/g, // a link, target and all
     /<!--[\s\S]*?-->/g, // a comment
@@ -6916,12 +6922,12 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     // The reader's word swaps, on the rewrite only. For a selection, only the
     // part that was rewritten.
     // Held back while a yes may be asked for, and kept below if none is.
-    const sw = await swapIn(back.text, chatId, userId, confirmBeforeSave || swapAsk || fillerAsk, !pickAt, {
+    const sw = await swapIn(back.text, chatId, userId, confirmBeforeSave || swapAsk || fillerAsk || namesAsk, !pickAt, {
         messageId: m.id,
         mine: m.role === 'user',
         speakerId: speakerIdOf(m),
     });
-    const askFirst = confirmBeforeSave || (swapAsk && sw.words > 0) || (fillerAsk && sw.cuts > 0);
+    const askFirst = confirmBeforeSave || (swapAsk && sw.words > 0) || (fillerAsk && sw.cuts > 0) || (namesAsk && sw.names > 0);
     const whole = (pickAt
         ? split.head + split.body.slice(0, pickAt.start) + sw.text + split.body.slice(pickAt.end)
         : split.head + sw.text) + split.tail;
@@ -7268,21 +7274,33 @@ function tidyGone(text) {
 // full is set when the reply has more such parts than there are stand-ins,
 // and then no swap is made in it at all, since a part left showing could be
 // swapped.
+// code holds the parts that are code, by their place in parts.
 function swapMask(text) {
     const parts = [];
+    const code = new Set();
     let out = text;
     let full = false;
     for (const rule of OTHERS_BLOCKS.concat(protectOn ? shieldAdd : [], GUARDED)) {
+        const isCode = CODE_SHAPES.indexOf(rule) >= 0;
         out = out.replace(rule, (hit) => {
             if (parts.length >= SW_TOKENS_MAX) {
                 full = true;
                 return hit;
             }
             parts.push(hit);
+            if (isCode)
+                code.add(parts.length - 1);
             return swToken(parts.length - 1);
         });
     }
-    return { text: out, parts: parts, full: full };
+    return { text: out, parts: parts, full: full, code: code };
+}
+// The masked text with its code put back, for Fresh names to read.
+function withCode(masked) {
+    return masked.text.replace(SW_TOKEN_ANY, (whole, c) => {
+        const at = c.charCodeAt(0) - 0xe100;
+        return masked.code.has(at) ? masked.parts[at] : whole;
+    });
 }
 // Round after round, since a part can hold a stand-in put there first.
 function swapUnmask(text, parts) {
@@ -7616,6 +7634,29 @@ function swapWords(text, rules, pick, cutMax = 100) {
             finds.push({ rule: rule, find: find });
     }
     finds.sort((a, b) => b.find.length - a.find.length);
+    // Inside code, for the rules that reach it. The code is written in place,
+    // with no stand-in, since nothing is cut from it.
+    const codeAt = Array.from(masked.code);
+    for (const { rule, find } of finds) {
+        if (!rule.inCode || !rule.puts.length)
+            continue;
+        const re = swapPattern(find);
+        if (!re)
+            continue;
+        for (const i of codeAt) {
+            parts[i] = parts[i].replace(re, (whole, before, found, offset, all) => {
+                if (rule.caps && (!capOf(found) || hyphenWord(all, offset + before.length, offset + before.length + found.length)))
+                    return whole;
+                const put = keepCase(found, pick(rule, found));
+                if (!put)
+                    return whole;
+                any = true;
+                if (swapped.length < 40)
+                    swapped.push('"' + found.replace(/\s+/g, ' ') + '" for "' + put + '"' + (rule.note ? '. ' + rule.note : ''));
+                return before + put;
+            });
+        }
+    }
     for (const { rule, find } of finds) {
         const re = swapPattern(find);
         if (!re)
@@ -7904,6 +7945,9 @@ let namesOn = false;
 //   hybrid  the Decision model is asked only what could not be worked out.
 //   model   the Decision model is asked about every new name.
 let namesBy = 'hybrid';
+// Ask before giving new names: the new names in a reply wait for a yes, the
+// same way Ask before swapping holds word swaps.
+let namesAsk = false;
 // The reader's own list, one name per line. Null until the panel sends it,
 // which leaves NAMES_LIST in use.
 let namesList = null;
@@ -8456,7 +8500,9 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
     const masked = swapMask(String(text));
     if (masked.full)
         return none;
-    const body = masked.text;
+    // Names in code are read too, so one in an in-story profile is changed
+    // with the rest. Everything else that is protected stays hidden.
+    const body = withCode(masked);
     const finds = stockFinds(body, stockNames().filter((n) => !covered.has(swapKey(n))));
     if (!finds.length)
         return none;
@@ -8674,7 +8720,7 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
         const name = fresh.find((f) => swapKey(f.name) === k);
         if (!name)
             continue;
-        rules.push({ finds: [name.name], puts: [choices[k]], same: false, cut: 'words', noTalk: false, caps: true, note: notes[k] || 'Fresh names: the name given in this chat before' });
+        rules.push({ finds: [name.name], puts: [choices[k]], same: false, cut: 'words', noTalk: false, caps: true, inCode: true, note: notes[k] || 'Fresh names: the name given in this chat before' });
     }
     return { rules: rules, made: made, failed: failed };
 }
@@ -8787,7 +8833,7 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
     // part and one outside it.
     const wantNames = namesOn && !at.mine && whole;
     if (!own.length && !wantNames)
-        return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, failed: failed };
+        return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, names: 0, failed: failed };
     const all = await readSwapPicks(userId);
     const chat = String(chatId);
     let rules = own;
@@ -8807,7 +8853,7 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
             failed = named.failed;
         rules = named.rules.concat(own);
         if (!rules.length)
-            return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, failed: failed };
+            return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, names: 0, failed: failed };
     }
     const pick = (rule, found) => {
         if (!rule.puts.length)
@@ -8857,7 +8903,9 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
     // room for at least one, so the list still shows the write holds swaps.
     const words = wroteCounts(done.swapped).words;
     const swapped = cutSaid.slice(0, words ? 39 : 40).concat(done.swapped).slice(0, 40);
-    return { text: done.text, swapped: swapped, picks: made, cuts: cuts, words: words, failed: failed };
+    // The new names among the swaps, which Ask before giving new names holds.
+    const names = done.swapped.filter((x) => x.indexOf('. Fresh names: ') >= 0).length;
+    return { text: done.text, swapped: swapped, picks: made, cuts: cuts, words: words, names: names, failed: failed };
 }
 // New picks kept for a chat and saved to the account.
 function keepPicks(chatId, userId, made, all) {
@@ -8932,7 +8980,7 @@ async function swapMessage(chatId, messageId, userId) {
     const split = splitThinking(original);
     if (!split.body.trim())
         return { ok: false, why: 'the message has no text', same: true };
-    const hold = swapAsk || fillerAsk;
+    const hold = swapAsk || fillerAsk || namesAsk;
     const sw = await swapIn(split.body, chatId, userId, hold, true, { messageId: m.id, mine: m.role === 'user', speakerId: speakerIdOf(m) });
     // A Cut filler or Fresh names call that failed is said in the result each
     // time, for a run by hand. The warning sent for a new reply is given only once.
@@ -8945,7 +8993,7 @@ async function swapMessage(chatId, messageId, userId) {
     if (next === original)
         return nothing;
     const swapsMade = sw.words > 0;
-    if ((swapAsk && swapsMade) || (fillerAsk && sw.cuts > 0)) {
+    if ((swapAsk && swapsMade) || (fillerAsk && sw.cuts > 0) || (namesAsk && sw.names > 0)) {
         const k = key(chatId, m.id);
         heldPicks.delete(k);
         if (Object.keys(sw.picks).length)
@@ -9844,6 +9892,7 @@ function applyRules(s) {
     swapList = swapRulesFrom(s.swaps);
     fillerOn = s.fillerOn === true;
     namesOn = s.namesOn === true;
+    namesAsk = s.namesAsk === true && namesOn;
     namesBy = s.namesBy === 'free' || s.namesBy === 'model' ? s.namesBy : 'hybrid';
     namesList = typeof s.namesList === 'string' ? s.namesList.split('\n') : null;
     namesWhat = typeof s.namesWhat === 'string' ? s.namesWhat.trim().slice(0, 2000) : null;

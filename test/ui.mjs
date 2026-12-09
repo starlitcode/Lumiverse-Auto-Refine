@@ -18149,7 +18149,7 @@ for (const [label, viewport, touch, zoom] of [
   await inTab(browser, { viewport, touch, css: zoom === 1 ? "" : "html{zoom:" + zoom + "}", saved: { enabled: true } }, async (page, errors) => {
     await goTab(page, "Guardrails");
     await settle(page);
-    const rows = ["namesBy", "namesList", "namesWhat", "namesWhere"];
+    const rows = ["namesAsk", "namesBy", "namesList", "namesWhat", "namesWhere"];
     const tags = ["nameslist", "nameswhat", "nameswhere"];
     const seen = async () => {
       const out = {};

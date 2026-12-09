@@ -10596,6 +10596,39 @@ describe("Fresh names", () => {
     expect(offered.length).toBe(33);
   });
 
+  // Models write in-story profiles and badges in code. A name there is the
+  // same person as in the prose, so it gets the same new name, in capitals
+  // where it was written in capitals.
+  describe("a name inside code", () => {
+    const named = async (reply: string) => {
+      const h = await armed([], { refineOn: false, namesOn: true, namesBy: "model" }, namesChat(reply), { jev: decide({ "Kael Thorne": "man", "Lyra Thorne": "woman" }, { "Kael Thorne": "irish", "Lyra Thorne": "irish" }) });
+      await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
+      await wait(80);
+      return h.body("m2");
+    };
+    test("is changed with the rest of the reply, in capitals where it was in capitals", async () => {
+      const out = await named("Kael Thorne waved from the dock.\n\n`KAEL THORNE ✨ Ferryman (Late)`\n\nThorne laughed.");
+      expect(out).not.toMatch(/kael|thorne/i);
+      const [, first, family] = out.match(/^(\S+) (\S+) waved/) || [];
+      expect(out).toContain("`" + first.toUpperCase() + " " + family.toUpperCase() + " ✨ Ferryman (Late)`");
+      expect(out).toContain("\n\n" + family + " laughed.");
+    });
+    test("with Ask before giving new names on, the new names wait for a yes", async () => {
+      const h = await armed([], { refineOn: false, namesOn: true, namesAsk: true, namesBy: "model" }, namesChat("Kael Thorne waved from the dock."), { jev: decide({ "Kael Thorne": "man" }, { "Kael Thorne": "irish" }) });
+      await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
+      await wait(80);
+      expect(h.body("m2")).toBe("Kael Thorne waved from the dock.");
+      const ask = h.sent.find((x: any) => x.type === "confirm_refine");
+      expect(ask.kind).toBe("swap");
+      expect(ask.after).not.toMatch(/Kael|Thorne/);
+    });
+    test("is changed when it is only inside code", async () => {
+      const out = await named("She slid the card across.\n\n```\nNAME: Lyra Thorne\nROLE: Archivist\n```");
+      expect(out).not.toMatch(/lyra|thorne/i);
+      expect(out).toMatch(/```\nNAME: \S+ \S+\nROLE: Archivist\n```$/);
+    });
+  });
+
   // A stock name the story already holds was given on purpose, such as a
   // main character's name, and is left alone wherever it is written.
   describe("a name the story already holds is left alone", () => {
