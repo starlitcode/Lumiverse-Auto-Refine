@@ -4348,8 +4348,14 @@ export function setup(ctx, overrides) {
             }
             catch (_) { }
             // Held and not written while the account copy could not be read, or
-            // while its answer is still on the way. That answer replaces these.
-            send(unread.settings || accountAsk ? { type: "set_settings", settings: forBackend(), keep: true } : { type: "set_settings", settings: forBackend() });
+            // while its answer is still on the way. That answer decides, with
+            // oursIsNewer, whether this change goes up or the account's copy wins.
+            if (unread.settings || accountAsk) {
+                sentUp("settings", "", null);
+                send({ type: "set_settings", settings: forBackend(), keep: true });
+            }
+            else
+                settingsUp();
             // The floating button and the Extras row follow the settings that turn
             // them on, and this is the one place every change passes through. Off
             // this frame, so a switch is not paying for the host's render.
@@ -4412,6 +4418,153 @@ export function setup(ctx, overrides) {
             if (unreadAgain[k])
                 clearTimeout(unreadAgain[k]);
     });
+    // ---- saves the account has not confirmed ----
+    // Lumiverse drops a message to the backend, and says nothing, while the
+    // page has lost its connection, while the backend restarts for an update,
+    // and in a tab that is not the active one. A change sent then is kept in
+    // this browser and is not on the account, and the account's older copy
+    // would replace it at the next load. So each save carries an id, the
+    // backend answers it once written, and a save with no answer is sent again.
+    //
+    // At the next load, the account's copy is compared with the one this
+    // browser last saw there. When they match, nobody has saved since, and the
+    // change made here goes up. When they differ, another device saved after,
+    // and the account's copy is used.
+    const UNSENT_KEY = "lv-auto-refine:unsent:v1";
+    const UNSENT_AGAIN_MS = 10000;
+    // Sent again this many times, then left for the next load to decide.
+    const UNSENT_TRIES = 6;
+    const seenOnAccount = {};
+    const waitingOn = {};
+    try {
+        const got = typeof localStorage !== "undefined" ? JSON.parse(localStorage.getItem(UNSENT_KEY) || "{}") : {};
+        if (got && typeof got === "object") {
+            const seen = got.seen && typeof got.seen === "object" ? got.seen : {};
+            for (const k of Object.keys(seen))
+                if (typeof seen[k] === "string")
+                    seenOnAccount[k] = seen[k];
+            const wait = got.waiting && typeof got.waiting === "object" ? got.waiting : {};
+            for (const k of Object.keys(wait)) {
+                const w = wait[k];
+                if (w && typeof w.base === "string")
+                    waitingOn[k] = { id: String(w.id || ""), base: w.base, sent: String(w.sent || "") };
+            }
+        }
+    }
+    catch (_) { }
+    function keepUnsent() {
+        try {
+            if (typeof localStorage !== "undefined")
+                localStorage.setItem(UNSENT_KEY, JSON.stringify({ seen: seenOnAccount, waiting: waitingOn }));
+        }
+        catch (_) { }
+    }
+    // A short stand-in for a saved copy, to tell two apart. Empty for nothing
+    // saved.
+    function copyMark(v) {
+        if (v == null)
+            return "";
+        if (Array.isArray(v) && !v.length)
+            return "";
+        if (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length)
+            return "";
+        let text = "";
+        try {
+            text = JSON.stringify(v);
+        }
+        catch (_) {
+            return "";
+        }
+        let h = 0x811c9dc5;
+        for (let i = 0; i < text.length; i++) {
+            h ^= text.charCodeAt(i);
+            h = Math.imul(h, 0x01000193) >>> 0;
+        }
+        return text.length.toString(36) + "." + h.toString(36);
+    }
+    // A change made here, waiting for the account to have it. The id is empty
+    // for a change held back while the account is not read: nothing answers
+    // it, and the load decides.
+    function sentUp(what, id, value) {
+        const w = waitingOn[what];
+        waitingOn[what] = { id: id, base: w ? w.base : seenOnAccount[what] || "", sent: id ? copyMark(value) : "" };
+        keepUnsent();
+        unsentTries = 0;
+        unsentSoon();
+    }
+    function savedUp(msg) {
+        const what = String(msg && msg.what || "");
+        const w = waitingOn[what];
+        if (!w || !w.id || w.id !== msg.saveId)
+            return;
+        seenOnAccount[what] = w.sent;
+        delete waitingOn[what];
+        keepUnsent();
+    }
+    // At a load: true when a change made here never reached the account and
+    // nobody has saved there since. The caller then sends it up. Otherwise the
+    // account's copy is the one to use.
+    function oursIsNewer(what, value) {
+        const now = copyMark(value);
+        const w = waitingOn[what];
+        if (w && now === w.base)
+            return true;
+        seenOnAccount[what] = now;
+        delete waitingOn[what];
+        keepUnsent();
+        return false;
+    }
+    // Another account's copy in this browser: nothing of it is sent up.
+    function dropUnsent(what) {
+        delete waitingOn[what];
+        delete seenOnAccount[what];
+        keepUnsent();
+    }
+    const resend = {};
+    let unsentTimer = null;
+    let unsentTries = 0;
+    function unsentSoon() {
+        if (unsentTimer)
+            clearTimeout(unsentTimer);
+        unsentTimer = setTimeout(sendUnsent, UNSENT_AGAIN_MS);
+    }
+    function sendUnsent() {
+        unsentTimer = null;
+        if (tornDown)
+            return;
+        if (++unsentTries > UNSENT_TRIES) {
+            // Left for the next load, which sends it up if nobody saved since.
+            const what = Object.keys(waitingOn).filter((k) => waitingOn[k].id);
+            if (what.length) {
+                log("problem", "your " + what.join(" and ") + " did not reach your account. They are saved in this browser, and are sent up the next time the panel loads.");
+                toast("Your " + what.join(" and ") + " did not reach your account yet. They are saved in this browser, and are sent up the next time Lumiverse loads.", true, "warning");
+            }
+            return;
+        }
+        let left = false;
+        for (const what of Object.keys(waitingOn)) {
+            if (!waitingOn[what].id || !resend[what])
+                continue;
+            left = true;
+            log("setup", "your " + what + " had no answer from your account, so they were sent again");
+            resend[what]();
+        }
+        if (left)
+            unsentSoon();
+    }
+    disposers.push(() => {
+        if (unsentTimer)
+            clearTimeout(unsentTimer);
+        unsentTimer = null;
+    });
+    // The settings, sent to be written to the account.
+    function settingsUp() {
+        const id = newId();
+        const settings = forBackend();
+        sentUp("settings", id, settings);
+        send({ type: "set_settings", settings: settings, saveId: id });
+    }
+    resend.settings = () => persist(true);
     // Which account this browser's copy of each kind belongs to: the mark the
     // backend sends with each answer, kept by kind. Two accounts can use one
     // browser. A copy held for one of them is not used for the other, and it
@@ -4463,6 +4616,7 @@ export function setup(ctx, overrides) {
         // first, so none of them is used here or sent up.
         const notOurs = !copyIsTheirs("settings", msg.who);
         if (notOurs) {
+            dropUnsent("settings");
             for (const k of Object.keys(cfg))
                 delete cfg[k];
             Object.assign(cfg, CONFIG, overrides || {});
@@ -4474,6 +4628,13 @@ export function setup(ctx, overrides) {
             log("setup", "the settings in this browser are another account's, so they were not used", true);
         }
         const s = msg.settings;
+        if (!notOurs && oursIsNewer("settings", s)) {
+            settingsUp();
+            syncExtras();
+            log("setup", "a change made here had not reached your account, so it was sent up", true);
+            paint();
+            return;
+        }
         if (s && typeof s === "object" && Object.keys(s).length) {
             Object.assign(cfg, coerceSaved(carryOldNames(s)));
             // What the page itself carries: the colors for cut and added words, and
@@ -4495,7 +4656,7 @@ export function setup(ctx, overrides) {
         }
         try {
             if (typeof localStorage !== "undefined" && localStorage.getItem(STORE_KEY)) {
-                send({ type: "set_settings", settings: forBackend() });
+                settingsUp();
                 log("setup", "settings moved up to your account", true);
             }
         }
@@ -6034,9 +6195,13 @@ export function setup(ctx, overrides) {
     let stateAsk = "";
     function saveStateToAccount() {
         if (!stateLoaded)
-            return;
-        send({ type: "save_state", state: { chatsOff: chatsOff.filter((c) => !cardless.has(c)) } });
+            return sentUp("chats switched off", "", null);
+        const id = newId();
+        const state = { chatsOff: chatsOff.filter((c) => !cardless.has(c)) };
+        sentUp("chats switched off", id, state);
+        send({ type: "save_state", state: state, saveId: id });
     }
+    resend["chats switched off"] = () => saveStateToAccount();
     function loadStateFromAccount() {
         stateAsk = "arf-state-" + newId();
         send({ type: "load_state", requestId: stateAsk });
@@ -6052,7 +6217,9 @@ export function setup(ctx, overrides) {
         readWorked("chats switched off");
         // Another account's chats switched off in this browser are not used or
         // sent up. A temporary chat switched off here stays off while it is open.
-        if (!copyIsTheirs("state", msg.who)) {
+        const mine = copyIsTheirs("state", msg.who);
+        if (!mine) {
+            dropUnsent("chats switched off");
             chatsOff = chatsOff.filter((c) => cardless.has(c));
             try {
                 if (typeof localStorage !== "undefined")
@@ -6063,6 +6230,12 @@ export function setup(ctx, overrides) {
             paint();
         }
         const st = msg.state && typeof msg.state === "object" ? msg.state : null;
+        if (mine && oursIsNewer("chats switched off", st)) {
+            stateLoaded = true;
+            saveStateToAccount();
+            log("setup", "a change made here had not reached your account, so it was sent up");
+            return;
+        }
         if (st && Array.isArray(st.chatsOff)) {
             // A temporary chat switched off in this browser stays off while it is
             // open. It was never written down, so the account cannot know it.
@@ -16215,11 +16388,13 @@ export function setup(ctx, overrides) {
         catch (_) { }
         // And up to the account, so a preset saved on a phone is there on a laptop.
         // Not while the account's presets could not be read.
-        try {
-            if (!unread.presets)
-                send({ type: "save_presets", presets: presets });
+        if (unread.presets)
+            sentUp("presets", "", null);
+        else {
+            const id = newId();
+            sentUp("presets", id, presets);
+            send({ type: "save_presets", presets: presets, saveId: id });
         }
-        catch (_) { }
         passesMoved();
     }
     // The passes are sent as the presets and setups they name, resolved. When
@@ -16272,13 +16447,17 @@ export function setup(ctx, overrides) {
                 localStorage.setItem(SETUPS_KEY, JSON.stringify(setups));
         }
         catch (_) { }
-        try {
-            if (!unread["model setups"])
-                send({ type: "save_setups", setups: setups });
+        if (unread["model setups"])
+            sentUp("model setups", "", null);
+        else {
+            const id = newId();
+            sentUp("model setups", id, setups);
+            send({ type: "save_setups", setups: setups, saveId: id });
         }
-        catch (_) { }
         passesMoved();
     }
+    resend.presets = () => savePresets();
+    resend["model setups"] = () => saveSetups();
     let setupAsk = "";
     function loadSetupsFromAccount() {
         setupAsk = "arf-setups-" + newId();
@@ -16292,7 +16471,10 @@ export function setup(ctx, overrides) {
             return readFailed("model setups", loadSetupsFromAccount);
         readWorked("model setups");
         // Another account's model setups in this browser are not used or sent up.
-        if (!copyIsTheirs("setups", msg.who) && setups.length) {
+        const mine = copyIsTheirs("setups", msg.who);
+        if (!mine)
+            dropUnsent("model setups");
+        if (!mine && setups.length) {
             setups = [];
             try {
                 if (typeof localStorage !== "undefined")
@@ -16300,6 +16482,11 @@ export function setup(ctx, overrides) {
             }
             catch (_) { }
             paint();
+        }
+        if (mine && oursIsNewer("model setups", Array.isArray(msg.setups) ? msg.setups : null)) {
+            saveSetups();
+            log("setup", "a change made here had not reached your account, so it was sent up", true);
+            return;
         }
         const clean = Array.isArray(msg.setups) ? cleanSetups(msg.setups) : [];
         if (clean.length) {
@@ -16420,7 +16607,10 @@ export function setup(ctx, overrides) {
         readWorked("presets");
         presetsHeard = true;
         // Another account's presets in this browser are not used or sent up.
-        if (!copyIsTheirs("presets", msg.who) && presets.length) {
+        const mine = copyIsTheirs("presets", msg.who);
+        if (!mine)
+            dropUnsent("presets");
+        if (!mine && presets.length) {
             presets = [];
             try {
                 if (typeof localStorage !== "undefined")
@@ -16430,6 +16620,11 @@ export function setup(ctx, overrides) {
             paint();
         }
         const list = Array.isArray(msg.presets) ? msg.presets : null;
+        if (mine && oursIsNewer("presets", list)) {
+            savePresets();
+            log("setup", "a change made here had not reached your account, so it was sent up", true);
+            return;
+        }
         const clean = list
             ? list
                 .filter((x) => x && typeof x === "object" && x.name)
@@ -20823,6 +21018,10 @@ export function setup(ctx, overrides) {
                         const why = String(msg.why || "your word swaps ran into a problem");
                         log("problem", why);
                         toast(why.charAt(0).toUpperCase() + why.slice(1) + ".", true, "warning");
+                        return;
+                    }
+                    if (msg.type === "account_saved") {
+                        savedUp(msg);
                         return;
                     }
                     if (msg.type === "account_save_failed") {

@@ -41,6 +41,13 @@ _2026-12-08_
   - the note that the prompt has changed since loading a preset, and the note that a built-in prompt cannot hold a model setup;
   - the warning in **An instruction for this refine** that the prompt has no block for it, and the same warning and **Where it goes** in the box that opens from the floating button.
 - **A refine stops asking again once the reply is being replaced.** When an answer failed a check, Auto Refine asked again, up to **Ask again when a check fails**. It also waited out a busy provider, and asked the other connection. Before each of those asks, it did not check whether you had pressed regenerate, or whether Auto Retry was going to retry the reply. So it could pay for several more rewrites of a reply that was on its way out, and then throw them away. It now checks before every ask, and the Log says why it stopped.
+- **A change you make is no longer undone by an update.** Lumiverse drops a message to Auto Refine's server side without saying so in three cases: while the page has lost its connection, while the server side restarts for an update, and in a tab that is not the active one. A change sent then was saved in this browser only. At the next load the older copy on your account replaced it, so a word swap or a setting went back to what it was. Now:
+  - each save to your account is answered once it is written;
+  - a save with no answer is sent again, and after a minute a warning says it is saved in this browser only;
+  - at the next load, a change that never reached your account is sent up, unless another device has saved since.
+
+  This covers settings, presets, model setups and the chats switched off.
+- **A refine you dismissed no longer comes back after an update.** With **Keep them through an update** on, a refine dismissed just after an update, before Auto Refine had read its saved list back in, was read back in and shown again.
 - **The message when Cut filler cannot ask no longer repeats itself.** When **Word swaps and Cut filler on the latest reply** could not ask the Decision model, the message started with "Cut filler could not ask the Decision model" twice.
 
 ---

@@ -241,6 +241,19 @@ function keep(k, v) {
 const PUTBACK_FILE = 'putback.json';
 // Accounts whose kept file has been read since this backend started.
 const putBackRead = new Set();
+// The refines each account dismissed, by key. A dismiss can arrive before the
+// saved copy has been read after a restart, and the read would then bring the
+// dismissed refine back. The read skips these.
+const putBackGone = new Map();
+function goneFor(userId) {
+    const who = userKey(userId);
+    let set = putBackGone.get(who);
+    if (!set) {
+        set = new Set();
+        putBackGone.set(who, set);
+    }
+    return set;
+}
 const userKey = (userId) => String(userId == null ? '' : userId);
 // A short mark of the account, sent with each copy the panel loads. The panel
 // keeps it next to the copy it holds in the browser, so two accounts that use
@@ -362,12 +375,17 @@ async function readPutBack(userId, on = keepPutBack) {
     putBackRead.add(who);
     if (!Array.isArray(list))
         return true;
+    let skipped = 0;
     for (const one of list) {
         if (!one || typeof one.text !== 'string' || one.chatId == null || one.messageId == null)
             continue;
         const k = key(one.chatId, one.messageId);
         if (before.has(k))
             continue;
+        if (goneFor(userId).has(k)) {
+            skipped++;
+            continue;
+        }
         keep(k, {
             text: one.text,
             at: Number(one.at) || 0,
@@ -380,6 +398,9 @@ async function readPutBack(userId, on = keepPutBack) {
             what: readWrote(one.what),
         });
     }
+    // A refine dismissed before this read is taken off the saved copy as well.
+    if (skipped)
+        savePutBack(userId, true);
     return true;
 }
 // Messages this run has already refined, each against a mark of the text the
@@ -561,6 +582,15 @@ async function writeUserJson(file, value, userId) {
         return;
     }
     await spindle.storage.write(file, JSON.stringify(value));
+}
+// Tells the panel a save reached the account. The panel keeps a change it
+// sent until this comes back, and sends it again if it does not: Lumiverse
+// drops a message to a backend that is restarting, or sent while the page has
+// lost its connection, and says nothing.
+function savedTo(userId, what, saveId) {
+    if (typeof saveId !== 'string' || !saveId)
+        return;
+    replyTo(userId, { type: 'account_saved', what: what, saveId: saveId });
 }
 // Replying with no userId broadcasts to every connected reader on an operator
 // scoped install, so every reply carries the id of whoever asked. A user scoped
@@ -10314,6 +10344,7 @@ async function onPanel(payload, userId) {
             await inTurn(settingsWrites, userId, async () => {
                 try {
                     await writeUserJson(SETTINGS_FILE, s, userId);
+                    savedTo(userId, 'settings', payload.saveId);
                 }
                 catch (e) {
                     say('warn', 'settings could not be saved to the account: ' + ((e && e.message) || String(e)));
@@ -10348,6 +10379,7 @@ async function onPanel(payload, userId) {
             await inTurn(presetWrites, userId, async () => {
                 try {
                     await writeUserJson(PRESETS_FILE, payload.presets, userId);
+                    savedTo(userId, 'presets', payload.saveId);
                 }
                 catch (e) {
                     say('warn', 'presets could not be saved to the account: ' + ((e && e.message) || String(e)));
@@ -10376,6 +10408,7 @@ async function onPanel(payload, userId) {
             await inTurn(setupWrites, userId, async () => {
                 try {
                     await writeUserJson(SETUPS_FILE, payload.setups, userId);
+                    savedTo(userId, 'model setups', payload.saveId);
                 }
                 catch (e) {
                     say('warn', 'model setups could not be saved to the account: ' + ((e && e.message) || String(e)));
@@ -10388,6 +10421,7 @@ async function onPanel(payload, userId) {
             await inTurn(stateWrites, userId, async () => {
                 try {
                     await writeUserJson(STATE_FILE, payload.state, userId);
+                    savedTo(userId, 'chats switched off', payload.saveId);
                 }
                 catch (e) {
                     say('warn', 'the chats switched off could not be saved to the account: ' + ((e && e.message) || String(e)));
@@ -10725,18 +10759,26 @@ async function onPanel(payload, userId) {
             return;
         }
         // Dismissed in the panel, so it does not come back on the next reload.
+        //
+        // Marked as dismissed first, so a read of the saved copy that has not
+        // happened yet, or is still on its way, does not bring it back. After a
+        // restart the dismiss can come before that read.
         if (payload.type === 'forget_undo') {
-            const items = Array.isArray(payload.items) ? payload.items.slice(0, 60) : [];
+            const items = Array.isArray(payload.items) ? payload.items.slice(0, 200) : [];
+            const gone = goneFor(userId);
             for (const one of items) {
                 if (!one)
                     continue;
                 const k = key(one.chatId, one.messageId);
+                gone.add(k);
                 const v = before.get(k);
                 if (v && v.user === userKey(userId))
                     before.delete(k);
             }
-            if (keepPutBack)
-                savePutBack(userId);
+            while (gone.size > 400)
+                gone.delete(gone.values().next().value);
+            if (keepsFor(userId))
+                savePutBack(userId, true);
             return;
         }
         if (payload.type === 'undo_refine') {

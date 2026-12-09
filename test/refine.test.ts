@@ -2451,6 +2451,28 @@ describe("refines you can put back, after a reload or an update", () => {
     expect(h.perUser["u1:putback.json"].map((k: any) => k.messageId)).toEqual(["m7", "m2"]);
   });
 
+  // After an update the panel can dismiss a refine before the backend has
+  // read the saved list back in. The read then brought it back.
+  test("a dismiss that comes before the saved list is read stays dismissed", async () => {
+    const h = await armed(["She stepped through and the cold hit her."], { keepPutBack: true });
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(80);
+    const msgs = chat();
+    msgs[2].content = h.body("m2");
+    const again = host(msgs, [], { perUser: h.perUser } as any);
+    await again.front({ type: "set_settings", settings: { ...RULES, keepPutBack: true }, keep: true });
+    await again.front({ type: "forget_undo", items: [{ chatId: "c1", messageId: "m2" }] });
+    await again.front({ type: "list_undoable", requestId: "g1" });
+    await wait(40);
+    expect(listed(again)).toEqual([]);
+    expect(again.perUser["u1:putback.json"]).toEqual([]);
+    const third = host(msgs, [], { perUser: again.perUser } as any);
+    await third.front({ type: "set_settings", settings: { ...RULES, keepPutBack: true }, keep: true });
+    await third.front({ type: "list_undoable", requestId: "g2" });
+    await wait(30);
+    expect(listed(third)).toEqual([]);
+  });
+
   test("after a restart, a reply changed since the refine is not put back over", async () => {
     const h = await armed(["She stepped through and the cold hit her."], { keepPutBack: true });
     await h.ended({ chatId: "c1", messageId: "m2" });
@@ -3906,6 +3928,20 @@ describe("settings that follow the account", () => {
     const h = await armed(["<refined>x</refined>"]);
     expect(h.perUser["u1:settings.json"]).toBeTruthy();
     expect(h.perUser["u1:settings.json"].contextMessages).toBe(RULES.contextMessages);
+  });
+
+  // Lumiverse drops a message to a backend that is restarting, so the panel
+  // keeps a save until this answer comes back.
+  test("each save is answered once it is on the account, and only then", async () => {
+    const h = host(chat(), ["<refined>x</refined>"]);
+    await h.front({ type: "set_settings", settings: { ...RULES }, saveId: "s1" });
+    await h.front({ type: "save_presets", presets: [{ name: "A", settings: {} }], saveId: "s2" });
+    await h.front({ type: "save_setups", setups: [], saveId: "s3" });
+    await h.front({ type: "save_state", state: { chatsOff: ["c9"] }, saveId: "s4" });
+    await h.front({ type: "set_settings", settings: { ...RULES }, keep: true, saveId: "s5" });
+    await wait(20);
+    const saved = h.sent.filter((m: any) => m.type === "account_saved").map((m: any) => m.what + ":" + m.saveId);
+    expect(saved).toEqual(["settings:s1", "presets:s2", "model setups:s3", "chats switched off:s4"]);
   });
 
   test("loading gives back what that account saved", async () => {
