@@ -186,14 +186,14 @@ Word swaps and [Cut filler](filler.md) can be made on a message with no refine.
 - Or hold the floating button, or right click it, and pick the same from its menu.
 - The button for the latest reply shows while Word swaps, Cut filler or [Fresh names](names.md) is on. The one for your message shows while Word swaps or Cut filler is on, since Fresh names never changes your own message. **What to refine**, on the Setup tab, says which of the two show.
 - No model is asked for a rewrite. Only Cut filler asks its Decision connection about each sentence.
-- **Ask before swapping** and **Ask before cutting** still ask first.
+- **Ask before swapping**, **Ask before cutting** and **Ask before giving new names** still ask first.
 - One **Put it back** undoes them, the same as after a new reply.
 - If there is nothing to swap or cut, a notice says so.
 
 ## What it leaves alone
 
 - The reply's thinking, in any format Auto Refine recognizes, while **Keep the reply's own reasoning out of the refine** is on. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
-- Code, links, tags, HTML entities, tables and divider lines. The words between two tags are still swapped. The tags themselves are not.
+- Code, links, tags, HTML entities, tables and divider lines. The words between two tags are still swapped. The tags themselves are not. [Fresh names](names.md#limits) is the one exception: it changes a name inside code too.
 - Another extension's blocks inside a reply.
 - Text that matches one of your **Patterns of your own to hide**, while **Hide markup from the model** is on.
 

@@ -195,7 +195,7 @@ const PARTS = [
         id: "swaps",
         label: "Word swaps, Cut filler and Fresh names",
         what: "The words and phrases swapped in each reply, Cut filler and Fresh names. The names already picked in each chat stay on your account and are not in a file.",
-        keys: ["swapOn", "swapAsk", "swapCutMax", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndCheck", "namesOn", "namesBy", "namesList", "namesWhat", "namesWhere", "namesFrom"],
+        keys: ["swapOn", "swapAsk", "swapCutMax", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndCheck", "namesOn", "namesAsk", "namesBy", "namesList", "namesWhat", "namesWhere", "namesFrom"],
     },
     {
         id: "switches",
@@ -780,6 +780,7 @@ const CONFIG = {
     // How each name is worked out: "free" asks no model, "hybrid" asks the
     // Decision model only what the code could not tell, "model" asks about
     // every new name.
+    namesAsk: false,
     namesBy: "hybrid",
     // The stock names, one per line.
     namesList: NAMES_LIST,
@@ -2983,6 +2984,14 @@ const FILLER_FIELDS = [
 ];
 // The rows under Fresh names, on the Guardrails tab. Its connection row is
 // the same setting as Cut filler's and the Model tab's.
+const NAMES_ASK = {
+    key: "namesAsk",
+    label: "Ask before giving new names",
+    type: "bool",
+    needs: { key: "namesOn" },
+    under: true,
+    hint: "Off by default. On, the new names wait for your yes, the same way Ask before saving a refine does.",
+};
 const NAMES_BY = {
     key: "namesBy",
     label: "How it works out each name",
@@ -13577,6 +13586,7 @@ export function setup(ctx, overrides) {
             type: "bool",
             hint: "Off by default. What it costs depends on How it works out each name.",
         }));
+        wrap.appendChild(fieldRow(NAMES_ASK));
         wrap.appendChild(fieldRow(NAMES_BY));
         wrap.appendChild(fieldRow(NAMES_CONNECTION));
         const asks = () => !!cfg.namesOn && cfg.namesBy !== "free";

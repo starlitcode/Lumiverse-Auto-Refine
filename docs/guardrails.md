@@ -90,6 +90,7 @@ See [Cut filler](filler.md).
 See [Fresh names](names.md).
 
 - **Give new characters fresh names** is off by default. On, a stock name that a reply gives someone or somewhere new is changed to a real name that fits. Names already in the story, such as main characters and your own, are kept.
+  - Under it: **Ask before giving new names**, off by default. On, the new names in a reply wait for your yes.
   - Under it: **How it works out each name**. **Free** asks no model and costs nothing. **Hybrid**, the default, asks your Decision model only about names it cannot work out. **Always ask** asks about every new name. See [Free, Hybrid and Always ask](names.md#free-hybrid-and-always-ask).
   - Under it, with Hybrid or Always ask: **Which Decision connection**, the same setting as on the Model tab and under Cut filler. If it cannot be asked, a line under it says why.
   - Under it: **Stock names**, and with Hybrid or Always ask, **What it asks about each name** and **What it asks about the naming tradition**, each with **Use the built-in text**, and **Naming traditions**, all ticked to start. See [The settings](names.md#the-settings).

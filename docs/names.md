@@ -191,6 +191,7 @@ All of these are under **Give new characters fresh names**, and show only while 
 
 | Setting | Starts at | What it does |
 | --- | --- | --- |
+| **Ask before giving new names** | Off | The new names in a reply wait for your yes, the same way **Ask before saving a refine** holds a refine. |
 | **How it works out each name** | Hybrid | Free, Hybrid or Always ask. See [Free, Hybrid and Always ask](#free-hybrid-and-always-ask). |
 | **Which Decision connection** | Your default | The connection asked. The same setting as for two models and for Cut filler. Hidden with Free. |
 | **Stock names** | The built-in list | The names looked for, one per line. A name can be a first name, a family name or a place, such as Whispering Woods. Its kind goes after it in brackets, such as `Whispering Woods (place)`. **Use the built-in text** puts the built-in list back. |
@@ -198,7 +199,7 @@ All of these are under **Give new characters fresh names**, and show only while 
 | **What it asks about the naming tradition** | The built-in text | **Use the built-in text** puts the built-in one back. Hidden with Free. |
 | **Naming traditions** | All ticked | The traditions the model can pick from. With none ticked, no name is changed. |
 
-[Ask before swapping](swaps.md#asking-first) holds the new names too, while **Swap words in each reply** is on.
+[Ask before swapping](swaps.md#asking-first) holds the new names too, while **Swap words in each reply** is on. **Ask before giving new names** holds them with word swaps off.
 
 ## When it runs
 
@@ -254,7 +255,8 @@ The stock name stays in that reply, so it is now part of the chat, and later rep
 - Up to 12 new names in one reply are asked about. Names Auto Refine is sure of with Hybrid do not count. The rest are left as they are, and the Log says so.
 - Working out the kind and the tradition with no model can be wrong. A word that starts a sentence and is not a name here, such as "Raven feathers lay on the sill", is changed when nothing else in the story shows it is a word. **Put it back** undoes it, and **Always ask** catches it.
 - Only whole words are found, the same as a [word swap](swaps.md#how-a-swap-is-matched). "Kaelen" is not found by "Kael".
-- A name is not changed inside code, links or tags.
+- A name inside code is changed too, so a profile or a badge in a code block matches the rest of the reply. A name written in capitals gets its new name in capitals. Word swaps and Cut filler still leave code alone.
+- A name is not changed inside links or tags.
 - The model's own thinking keeps the stock name, while **Keep the reply's own reasoning out of the refine** is on.
 - The new names kept for each chat share the 300 picks each chat keeps for [word swaps](swaps.md#limits).
 
