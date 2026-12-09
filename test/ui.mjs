@@ -19262,6 +19262,19 @@ console.log("\nexpand on prompt blocks and list boxes");
       ok(label + ": every prompt block has an Expand", look.blocks > 0 && look.withExpand === look.blocks, JSON.stringify(look));
       ok(label + ": Expand sits beside Delete, not on the row with the name", look.notInTop && look.besideDelete, JSON.stringify(look));
       ok(label + ": the row under the text still fits", look.footFits && look.inside, JSON.stringify(look));
+      // The mark sits in the middle of its button, even with a theme whose
+      // buttons have tall lines and text set to one side.
+      const mid = await page.evaluate((sel) => {
+        const style = document.createElement("style");
+        style.textContent = "button{font:22px/2.4 serif !important;text-align:left !important}";
+        document.head.appendChild(style);
+        const b = document.querySelector(sel);
+        const r = b.getBoundingClientRect();
+        const i = b.querySelector("svg").getBoundingClientRect();
+        style.remove();
+        return { dx: Math.round(Math.abs(i.left + i.width / 2 - (r.left + r.width / 2))), dy: Math.round(Math.abs(i.top + i.height / 2 - (r.top + r.height / 2))) };
+      }, SEL);
+      ok(label + ": the Expand mark is centered in its button", mid.dx <= 1 && mid.dy <= 1, JSON.stringify(mid));
       if (mode.touch) ok(label + ": Expand is big enough to tap", look.height >= 32, JSON.stringify(look));
 
       // Your own prompt: Done writes the change back, Cancel does not.

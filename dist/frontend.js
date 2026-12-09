@@ -7149,6 +7149,11 @@ export function setup(ctx, overrides) {
         // then put back, which reads as the words shivering.
         ".arf-block.arf-hushed{opacity:.55}" +
         ".arf-mini{min-height:28px;width:32px;padding:0;font-size:13px;line-height:1}" +
+        // A button that holds only a mark centers it with flex. Drawn as inline
+        // text, the mark sat on the font's baseline and followed the theme's text
+        // alignment, so it landed low and to one side.
+        ".arf-btn.arf-iconbtn{display:inline-flex;align-items:center;justify-content:center;padding:0}" +
+        ".arf-iconbtn>svg{display:block;flex:none}" +
         ".arf-btn.arf-mini2{min-height:26px;padding:3px 10px;font-size:11.5px}" +
         // The head of the block list: how many there are on the left, and the one
         // press that folds or opens them all on the right. The button keeps to one
@@ -12566,7 +12571,7 @@ export function setup(ctx, overrides) {
         // a mark with no word, so it fits beside Delete at every UI Scale and
         // leaves the row with the name alone.
         const big = button("", false);
-        big.className = "arf-btn arf-mini";
+        big.className = "arf-btn arf-mini arf-iconbtn";
         big.style.flex = "none";
         big.innerHTML = EXPAND_ICON;
         big.title = "Expand";
