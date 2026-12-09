@@ -283,6 +283,8 @@ function keptFor(userId) {
 // Written to the account's storage with the switch on, and emptied with it
 // off, so turning it off takes the copies away too.
 const putBackWrites = new Map();
+// The accounts already told that a save of the list failed.
+const putBackSaveSaid = new Set();
 // What each account's switch was at its last settings save, so the file is
 // emptied once when it goes off and not written at all while it stays off.
 const putBackWas = new Map();
@@ -300,12 +302,20 @@ async function savePutBack(userId, on = keepPutBack) {
     return inTurn(putBackWrites, userId, async () => {
         try {
             await spindle.userStorage.setJson(PUTBACK_FILE, list, { userId: userId });
+            putBackSaveSaid.delete(userKey(userId));
         }
         catch (e) {
+            const why = 'the replies you can put back could not be saved to your account, so an update or a restart would clear them: ' + ((e && e.message) || 'no reason given');
             try {
-                spindle.log.warn('the replies you can put back could not be saved: ' + ((e && e.message) || e));
+                spindle.log.warn(why);
             }
             catch (_) { }
+            // Said once until a save works again, since nothing else shows it.
+            if (on && !putBackSaveSaid.has(userKey(userId))) {
+                putBackSaveSaid.add(userKey(userId));
+                say('warn', why);
+                notify('warning', why.charAt(0).toUpperCase() + why.slice(1) + '.', userId);
+            }
         }
     });
 }
@@ -10100,6 +10110,7 @@ try {
         catch (_) { }
     });
     spindle.on('GENERATION_ENDED', async (p) => {
+        let who;
         try {
             if (!p || !p.chatId)
                 return;
@@ -10107,11 +10118,19 @@ try {
             // The account this pass is for, and so whose settings it runs with.
             // Read once, so the refine and anything it has to say afterwards go to
             // the same place.
-            const who = await ownerOf(p);
+            who = await ownerOf(p);
             await asAccount(who, () => autoPass(p, who), sayQueued(who));
         }
         catch (e) {
-            say('warn', 'a reply could not be refined: ' + ((e && e.message) || String(e)));
+            const why = 'something went wrong before the refine could start (' + ((e && e.message) || String(e)) + ')';
+            say('warn', 'a reply could not be refined: ' + why);
+            // The panel's spinner is waiting on this pass. Without an answer it
+            // would say the refine never came back.
+            try {
+                if (p && p.chatId)
+                    replyTo(who, { type: 'refine_stood_down', chatId: p.chatId, messageId: null, why: why });
+            }
+            catch (_) { }
         }
     });
 }
@@ -10777,8 +10796,15 @@ async function onPanel(payload, userId) {
             }
             while (gone.size > 400)
                 gone.delete(gone.values().next().value);
-            if (keepsFor(userId))
-                savePutBack(userId, true);
+            // Answered once it is kept: on the account with Keep them through an
+            // update on, in memory with it off. The panel sends it again until then.
+            if (keepsFor(userId)) {
+                await savePutBack(userId, true);
+                if (!putBackRead.has(userKey(userId)))
+                    return;
+            }
+            if (typeof payload.saveId === 'string' && payload.saveId)
+                replyTo(userId, { type: 'forget_done', saveId: payload.saveId });
             return;
         }
         if (payload.type === 'undo_refine') {
@@ -10868,7 +10894,7 @@ async function onPanel(payload, userId) {
                 replyTo(userId, { type: 'undo_result', requestId: payload.requestId, ...about, ok: true, text: kept.text });
             }
             catch (e) {
-                replyTo(userId, { type: 'undo_result', requestId: payload.requestId, ...about, ok: false, why: (e && e.message) || 'it could not be put back' });
+                replyTo(userId, { type: 'undo_result', requestId: payload.requestId, ...about, ok: false, why: 'Lumiverse could not save the message (' + ((e && e.message) || 'no reason given') + ')' });
             }
             return;
         }

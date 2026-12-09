@@ -3767,6 +3767,55 @@ console.log("\nsettings that follow the account");
   ok("a copy saved by another device since then is used instead",
     savedElsewhere.up.length === 0 && savedElsewhere.here === 4, JSON.stringify(savedElsewhere));
 
+  // A dismiss sent while the backend restarts is dropped by Lumiverse. It is
+  // kept in this browser until the backend answers it, sent again when the
+  // panel starts, and the refine is not shown again while it waits.
+  let forgetStore = null;
+  const listOne = (page) =>
+    page.evaluate(() => {
+      const id = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
+      window.__fromBackend({ type: "active_chat", requestId: id, chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
+      window.__fromBackend({
+        type: "undoable_list",
+        list: [{ chatId: "c1", messageId: "m2", at: Date.now() - 30000, held: "",
+          before: "The gate stood open and, honestly, nobody really cared.", after: "The gate stood open and nobody cared." }],
+      });
+    });
+  await inTab(browser, { saved: { enabled: true } }, async (page) => {
+    await listOne(page);
+    await settle(page);
+    await goTab(page, "Log");
+    await settle(page);
+    await page.evaluate(() => {
+      window.__sent.length = 0;
+      document.querySelector('#drawer [data-arf-undo="dismiss"]').click();
+    });
+    await settle(page);
+    const asked = await page.evaluate(() => window.__sent.filter((m) => m.type === "forget_undo").map((m) => typeof m.saveId));
+    ok("a dismiss carries an id to be answered", asked.length > 0 && asked.every((t) => t === "string"), JSON.stringify(asked));
+    forgetStore = await page.evaluate(() => {
+      const all = {};
+      for (let i = 0; i < localStorage.length; i++) all[localStorage.key(i)] = localStorage.getItem(localStorage.key(i));
+      return all;
+    });
+  });
+  await inTab(browser, { storage: forgetStore }, async (page) => {
+    const resent = await page.evaluate(() => window.__sent.filter((m) => m.type === "forget_undo").map((m) => (m.items || []).map((x) => x.messageId).join()));
+    ok("a dismiss with no answer is sent again when the panel starts", resent.indexOf("m2") >= 0, JSON.stringify(resent));
+    await listOne(page);
+    await settle(page);
+    await goTab(page, "Log");
+    await settle(page);
+    const shown = await page.evaluate(() => document.querySelectorAll('#drawer [data-arf-undo="dismiss"]').length);
+    ok("and the refine is not shown again while it waits", shown === 0, String(shown));
+    const left = await page.evaluate(() => {
+      const id = window.__sent.filter((m) => m.type === "forget_undo").pop().saveId;
+      window.__fromBackend({ type: "forget_done", saveId: id });
+      return localStorage.getItem("lv-auto-refine:forget:v1");
+    });
+    ok("once answered, it is no longer kept", left === null, String(left));
+  });
+
   // An ask sent before the backend was listening gets no answer. The backend
   // announcing itself is the cue to ask again, or the panel runs on this
   // browser's copy for the whole visit.
@@ -5084,7 +5133,7 @@ console.log("\nthe notice under the buttons comes and goes with the main switch"
               await new Promise((r) => requestAnimationFrame(r));
               tops.push(tall() - start);
               times.push(performance.now());
-              const n = head().querySelector(".arf-warn");
+              const n = head().querySelector('.arf-warn[data-arf-hangs="headerWhy"]');
               const cs = n ? getComputedStyle(n) : null;
               looks.push(n ? { o: n.hidden ? 0 : parseFloat(cs.opacity), h: n.getBoundingClientRect().height, t: cs.transform } : null);
             }
@@ -5099,7 +5148,7 @@ console.log("\nthe notice under the buttons comes and goes with the main switch"
               biggest = Math.max(biggest, Math.abs(t - prev));
               prev = t;
             }
-            const last = head().querySelector(".arf-warn");
+            const last = head().querySelector('.arf-warn[data-arf-hangs="headerWhy"]');
             return { travel: Math.round(tops[tops.length - 1]), biggest: Math.round(biggest), steps: paced, tops, looks, hidden: !last || last.hidden };
           });
         const shut = await watch();

@@ -47,7 +47,15 @@ _2026-12-08_
   - at the next load, a change that never reached your account is sent up, unless another device has saved since.
 
   This covers settings, presets, model setups and the chats switched off.
-- **A refine you dismissed no longer comes back after an update.** With **Keep them through an update** on, a refine dismissed just after an update, before Auto Refine had read its saved list back in, was read back in and shown again.
+- **A refine you dismissed no longer comes back after an update.** With **Keep them through an update** on, it could come back two ways:
+  - a refine dismissed just after an update, before Auto Refine had read its saved list back in, was read back in;
+  - a dismiss pressed while the update restarted Auto Refine's server side was dropped by Lumiverse.
+
+  Now a dismiss is kept in this browser until the server side answers it, and sent again until it does. A refine still waiting for that answer is not shown again.
+- **Put it back says when it fails.** When a reply could not be put back, only the Log said so. Now a warning says why as well. When Auto Refine's server side does not answer within 20 seconds, the panel stops waiting and says so.
+- **See what gets sent stops waiting.** When Auto Refine's server side did not answer, the preview kept waiting. Now it says after 20 seconds that the server side did not answer, and you can try again.
+- **A failed save of the replies you can put back is said.** With **Keep them through an update** on, a save of that list that failed was written only to the server's own log. Now the Log and a warning say so, once, until a save works again.
+- **An automatic refine that fails before it starts says why.** The panel kept waiting, and then said the refine never came back. It now says what went wrong.
 - **The message when Cut filler cannot ask no longer repeats itself.** When **Word swaps and Cut filler on the latest reply** could not ask the Decision model, the message started with "Cut filler could not ask the Decision model" twice.
 
 ---
