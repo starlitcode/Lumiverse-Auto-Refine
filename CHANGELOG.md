@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.71.1
+
+_2026-12-09_
+
+### Fixed
+
+- **Expand no longer squeezes a block's name.** In 1.71.0, **Expand** sat beside the arrows on a block's top row, so on a phone the name showed only a few letters. It is now a small button with two arrows pointing out, beside **Delete**, under the text. It shows while the block is open.
+
+---
+
 ## 1.71.0
 
 _2026-12-09_

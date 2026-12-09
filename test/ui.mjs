@@ -1905,8 +1905,8 @@ for (const scale of [0.9, 1, 1.25, 1.5]) {
       await goTab(page, "Prompt");
       await settle(page);
       const wide = await page.evaluate(() =>
-        [...document.querySelectorAll("#drawer [data-arf-block] [data-arf-expand]")].map((x) => {
-          const row = x.closest("[data-arf-block]").querySelector(".arf-between");
+        [...document.querySelectorAll("#drawer [data-arf-block] [data-arf-expand]")].filter((x) => x.getClientRects().length).map((x) => {
+          const row = x.closest(".arf-row");
           const r = x.getBoundingClientRect();
           return { over: Math.round(r.right - row.getBoundingClientRect().right), spill: row.scrollWidth - row.clientWidth };
         }),
@@ -19234,24 +19234,34 @@ console.log("\nexpand on prompt blocks and list boxes");
     await inTab(browser, { viewport: mode.viewport, touch: mode.touch, saved: { fillerOn: true } }, async (page) => {
       const label = mode.name;
       await goTab(page, "Prompt");
+      // Expand is under the text, so it shows while a block is open.
+      await page.evaluate(() => {
+        const body = document.querySelector("#drawer [data-arf-block] [data-arf-blockbody]");
+        if (body && body.hidden) body.closest("[data-arf-block]").querySelector('[aria-expanded]').click();
+      });
+      await settle(page);
       const SEL = "#drawer [data-arf-block] [data-arf-expand]";
       const look = await page.evaluate((sel) => {
         const blocks = [...document.querySelectorAll("#drawer [data-arf-block]")];
         const b = document.querySelector(sel);
         const r = b ? b.getBoundingClientRect() : null;
-        const foot = b ? b.closest("[data-arf-block]").querySelector(".arf-between") : null;
+        const foot = b ? b.closest(".arf-row") : null;
+        const top = b ? b.closest("[data-arf-block]").querySelector(".arf-between") : null;
         const drawer = document.getElementById("drawer");
         return {
           blocks: blocks.length,
           withExpand: blocks.filter((n) => n.querySelector("[data-arf-expand]")).length,
           height: r ? r.height : 0,
           footFits: !!foot && foot.scrollWidth <= foot.clientWidth + 1,
+          notInTop: !!top && !top.contains(b),
+          besideDelete: !!foot && [...foot.querySelectorAll("button")].some((x) => x.textContent.trim() === "Delete"),
           inside: !!r && r.right <= drawer.getBoundingClientRect().right + 1,
           text: b ? b.closest("[data-arf-block]").querySelector("textarea").value : null,
         };
       }, SEL);
       ok(label + ": every prompt block has an Expand", look.blocks > 0 && look.withExpand === look.blocks, JSON.stringify(look));
-      ok(label + ": the block's top row still fits", look.footFits && look.inside, JSON.stringify(look));
+      ok(label + ": Expand sits beside Delete, not on the row with the name", look.notInTop && look.besideDelete, JSON.stringify(look));
+      ok(label + ": the row under the text still fits", look.footFits && look.inside, JSON.stringify(look));
       if (mode.touch) ok(label + ": Expand is big enough to tap", look.height >= 32, JSON.stringify(look));
 
       // Your own prompt: Done writes the change back, Cancel does not.
