@@ -19187,6 +19187,123 @@ await inTab(browser, { viewport: { width: 1280, height: 900 } }, async (page, er
 // its before and after lists each change with Put this back. Pressing one
 // sends the whole text with that change undone and the rest kept, and the
 // card is drawn again from what the backend wrote.
+console.log("\nexpand on prompt blocks and list boxes");
+{
+  const TABS = ["Prompt", "Guardrails", "Setup", "Context", "Model", "Log"];
+  // Opens the full-size editor from a button by its selector, with a real
+  // tap on a phone and a real click with a mouse.
+  const openFrom = async (page, touch, sel) => {
+    await page.locator(sel).first().scrollIntoViewIfNeeded();
+    if (touch) await page.tap(sel);
+    else await page.click(sel);
+    await page.waitForTimeout(300);
+    return page.evaluate(() => {
+      const ta = document.querySelector("textarea.arf-bigta");
+      const box = document.querySelector(".arf-bigbox");
+      return {
+        open: !!ta,
+        value: ta ? ta.value : null,
+        readOnly: ta ? ta.readOnly : null,
+        buttons: box ? [...box.querySelectorAll("button")].map((b) => b.textContent.trim()) : [],
+      };
+    });
+  };
+  const press = (page, label) =>
+    page.evaluate((label) => {
+      const b = [...document.querySelectorAll(".arf-bigbox button")].find((n) => n.textContent.trim() === label);
+      b.click();
+    }, label);
+  const type = (page, text) =>
+    page.evaluate((text) => {
+      document.querySelector("textarea.arf-bigta").value = text;
+    }, text);
+  for (const mode of [
+    { name: "phone", viewport: { width: 380, height: 760 }, touch: true },
+    { name: "laptop", viewport: { width: 1280, height: 900 }, touch: false },
+  ]) {
+    await inTab(browser, { viewport: mode.viewport, touch: mode.touch, saved: { fillerOn: true } }, async (page) => {
+      const label = mode.name;
+      await goTab(page, "Prompt");
+      const SEL = "#drawer [data-arf-block] [data-arf-expand]";
+      const look = await page.evaluate((sel) => {
+        const blocks = [...document.querySelectorAll("#drawer [data-arf-block]")];
+        const b = document.querySelector(sel);
+        const r = b ? b.getBoundingClientRect() : null;
+        const foot = b ? b.parentElement : null;
+        const drawer = document.getElementById("drawer");
+        return {
+          blocks: blocks.length,
+          withExpand: blocks.filter((n) => n.querySelector("[data-arf-expand]")).length,
+          height: r ? r.height : 0,
+          footFits: !!foot && foot.scrollWidth <= foot.clientWidth + 1,
+          inside: !!r && r.right <= drawer.getBoundingClientRect().right + 1,
+          text: b ? b.closest("[data-arf-block]").querySelector("textarea").value : null,
+        };
+      }, SEL);
+      ok(label + ": every prompt block has an Expand", look.blocks > 0 && look.withExpand === look.blocks, JSON.stringify(look));
+      ok(label + ": the block's bottom row still fits", look.footFits && look.inside, JSON.stringify(look));
+      if (mode.touch) ok(label + ": Expand is big enough to tap", look.height >= 32, JSON.stringify(look));
+
+      // Your own prompt: Done writes the change back, Cancel does not.
+      let big = await openFrom(page, mode.touch, SEL);
+      ok(label + ": Expand opens the block's text", big.open && big.value === look.text, JSON.stringify(big));
+      ok(label + ": a block you can edit opens to edit, with Done", big.readOnly === false && big.buttons.includes("Done"), JSON.stringify(big));
+      await type(page, "<shelf_rule>Keep the jars in the order they were found.</shelf_rule>");
+      await press(page, "Done");
+      await settle(page);
+      const kept = await page.evaluate((sel) => document.querySelector(sel).closest("[data-arf-block]").querySelector("textarea").value, SEL);
+      ok(label + ": Done puts the text in the block", /order they were found/.test(kept), JSON.stringify(kept));
+      big = await openFrom(page, mode.touch, SEL);
+      await type(page, "something that is thrown away");
+      await press(page, "Cancel");
+      await settle(page);
+      const still = await page.evaluate((sel) => document.querySelector(sel).closest("[data-arf-block]").querySelector("textarea").value, SEL);
+      ok(label + ": Cancel leaves the block as it was", /order they were found/.test(still), JSON.stringify(still));
+
+      // A built-in prompt opens to read only.
+      await page.evaluate(async () => {
+        const pick = document.querySelector('#drawer [data-arf-field="presetPick"]');
+        const one = [...pick.options].find((o) => /^A judge$/.test(o.textContent.trim()));
+        pick.value = one.value;
+        pick.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 250));
+      });
+      await settle(page);
+      const lockedText = await page.evaluate((sel) => document.querySelector(sel).closest("[data-arf-block]").querySelector("textarea").value, SEL);
+      big = await openFrom(page, mode.touch, SEL);
+      ok(label + ": a built-in block opens its full text", big.open && big.value === lockedText && lockedText.length > 0, JSON.stringify({ len: lockedText.length, open: big.open }));
+      ok(label + ": and only to read, with Close and no Done", big.readOnly === true && big.buttons.includes("Close") && !big.buttons.includes("Done"), JSON.stringify(big));
+      await press(page, "Close");
+      await settle(page);
+
+      // A list box: the label row has Expand, and Done saves it.
+      let found = false;
+      for (const tab of TABS) {
+        await goTab(page, tab);
+        found = await page.evaluate(() => !!document.querySelector('#drawer textarea[data-arf-field="fillerCheck"]'));
+        if (found) break;
+      }
+      ok(label + ": the Cut filler question is on a tab", found, "");
+      const LSEL = '#drawer [data-arf-expand="What it asks about each sentence"]';
+      const lineLook = await page.evaluate((sel) => {
+        const b = document.querySelector(sel);
+        const r = b ? b.getBoundingClientRect() : null;
+        const row = b ? b.parentElement : null;
+        return { there: !!b, height: r ? r.height : 0, fits: !!row && row.scrollWidth <= row.clientWidth + 1 };
+      }, LSEL);
+      ok(label + ": a list box has Expand beside its label", lineLook.there && lineLook.fits, JSON.stringify(lineLook));
+      if (mode.touch) ok(label + ": and it is big enough to tap", lineLook.height >= 32, JSON.stringify(lineLook));
+      big = await openFrom(page, mode.touch, LSEL);
+      ok(label + ": it opens the question to edit", big.open && big.readOnly === false && /\{\{sentence\}\}/.test(big.value), JSON.stringify(big));
+      await type(page, "Is this line about the weather and nothing else? {{sentence}}");
+      await press(page, "Done");
+      await settle(page);
+      const q = await page.evaluate(() => document.querySelector('#drawer textarea[data-arf-field="fillerCheck"]').value);
+      ok(label + ": Done puts the question in the box", /about the weather/.test(q), JSON.stringify(q));
+    });
+  }
+}
+
 console.log("\nputting back one change");
 for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
   await inTab(browser, { viewport, touch, saved: { enabled: true, popup: true } }, async (page, errors) => {
