@@ -4904,7 +4904,7 @@ describe("the names in a reply", () => {
   ];
 
   test("one name changed to a new one is put back", async () => {
-    const h = await armed(["<REFINED>The ferryman, Corvin, waves back. Corvin ties the rope and calls to Wenna on the pier.</REFINED>"], {}, named());
+    const h = await armed(["<REFINED>The ferryman, Hollis, waves back. Hollis ties the rope and calls to Wenna on the pier.</REFINED>"], {}, named());
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
     expect(h.body("m2")).toBe("The ferryman, Tobiah, waves back. Tobiah ties the rope and calls to Wenna on the pier.");
@@ -4919,7 +4919,7 @@ describe("the names in a reply", () => {
   });
 
   test("two names changed is refused", async () => {
-    const h = await armed(["<REFINED>The ferryman, Corvin, waves back. Corvin ties the rope and calls to Isaura on the pier.</REFINED>"], {}, named());
+    const h = await armed(["<REFINED>The ferryman, Hollis, waves back. Hollis ties the rope and calls to Isaura on the pier.</REFINED>"], {}, named());
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
     expect(h.body("m2")).toBe("The ferryman, Tobiah, waves back slowly. Tobiah ties the rope and calls to Wenna on the pier.");
@@ -4941,10 +4941,10 @@ describe("the names in a reply", () => {
   });
 
   test("with the check off, a changed name is saved", async () => {
-    const h = await armed(["<REFINED>The ferryman, Corvin, waves back. Corvin ties the rope and calls to Wenna on the pier.</REFINED>"], { guardNames: false }, named());
+    const h = await armed(["<REFINED>The ferryman, Hollis, waves back. Hollis ties the rope and calls to Wenna on the pier.</REFINED>"], { guardNames: false }, named());
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
-    expect(h.body("m2")).toBe("The ferryman, Corvin, waves back. Corvin ties the rope and calls to Wenna on the pier.");
+    expect(h.body("m2")).toBe("The ferryman, Hollis, waves back. Hollis ties the rope and calls to Wenna on the pier.");
   });
 });
 
@@ -10888,7 +10888,7 @@ describe("Fresh names", () => {
     test("the built-in list gives a kind for every name", () => {
       const at = SRC.indexOf("const NAMES_LIST = [");
       const lines = SRC.slice(at, SRC.indexOf("].join(", at)).match(/'[^']+'/g) || [];
-      expect(lines.length).toBe(264);
+      expect(lines.length).toBe(302);
       for (const l of lines) expect(l).toMatch(/ \((woman|man|person|family|place)\)'$/);
     });
 

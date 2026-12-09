@@ -18195,7 +18195,7 @@ for (const [label, viewport, touch, zoom] of [
       const f = (k) => document.querySelector('#drawer [data-arf-field="' + k + '"]');
       return { list: f("namesList").value, what: f("namesWhat").value, where: f("namesWhere").value };
     });
-    ok(label + ": the stock names are in their box, one on each line, each with its kind", /^Voss \(family\)\nVance \(family\)\n/.test(vals.list) && /\nVaridia \(place\)$/.test(vals.list), vals.list.slice(0, 40));
+    ok(label + ": the stock names are in their box, one on each line, each with its kind", /^Voss \(family\)\nVance \(family\)\n/.test(vals.list) && /\nSylvandell \(place\)$/.test(vals.list), vals.list.slice(0, 40));
     // Free asks no model, so the connection and the two questions go, and
     // come back with Hybrid.
     const by = await page.evaluate(() => {

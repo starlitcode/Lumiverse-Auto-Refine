@@ -3,7 +3,7 @@
 ## In short
 
 - Models give new characters the same few names, such as Elara, Kael or Thorne. **Fresh names** changes those names to real names that fit.
-- It looks for the names on a list you can read and change. The built-in list has 264 first names, family names and places. Each line says what kind of name it is, such as `Elara (woman)`.
+- It looks for the names on a list you can read and change. The built-in list has 302 first names, family names and places. Each line says what kind of name it is, such as `Elara (woman)`.
 - Only a name a model makes up as it goes is changed, such as a guard or a village on the way. Main characters, your own character, and anyone named before keep their names. See [When a name is left alone](#when-a-name-is-left-alone).
 - For each new name, it needs two things: what kind of name it is, such as the first name of a woman or a place, and which naming tradition fits it, such as Irish or Japanese.
 - Auto Refine then picks a real name of that kind, held by real people of that tradition.
