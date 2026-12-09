@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.71.0";
+const VERSION = "1.71.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -3621,6 +3621,8 @@ function refineIcon() {
 // The marks of the Extras entries that are not the plain refine. Each has its
 // own, so it is not taken for another entry in the same menu, Auto Retry's
 // among them. Still, like the scissors: the host draws them.
+// Two arrows pointing out to the corners, for opening a box at full size.
+const EXPAND_ICON = lineIcon('<path d="M14 4h6v6"/><path d="M20 4l-7 7"/><path d="M10 20H4v-6"/><path d="M4 20l7-7"/>');
 function lineIcon(body) {
     return ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" ' +
         'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
@@ -12481,22 +12483,6 @@ export function setup(ctx, overrides) {
             });
             return btn;
         };
-        // Expand opens the block's text at the size of the screen. A block of a
-        // built-in prompt opens to read and copy only, the same as its box. It is
-        // on this row, where the name gives way, since the row under the text has
-        // no room left for it at a high UI Scale. It reads the box when pressed,
-        // and the box is made further down.
-        let textBox = null;
-        const big = button("Expand", false);
-        big.className = "arf-btn arf-mini2";
-        big.style.flex = "none";
-        big.setAttribute("aria-label", "Open " + blockLabel(b) + " at full size");
-        big.setAttribute("data-arf-expand", blockLabel(b));
-        big.addEventListener("click", () => {
-            if (textBox)
-                expandBox(blockLabel(b), textBox);
-        });
-        moves.appendChild(big);
         moves.appendChild(move(i - 1, "Move up", "\u2191"));
         moves.appendChild(move(i + 1, "Move down", "\u2193"));
         top.appendChild(moves);
@@ -12508,7 +12494,6 @@ export function setup(ctx, overrides) {
         rest.hidden = shut;
         wrap.appendChild(rest);
         const ta = document.createElement("textarea");
-        textBox = ta;
         ta.rows = Math.min(12, Math.max(3, String(b.text || "").split("\n").length + 1));
         ta.className = "arf-field arf-mono";
         ta.value = b.text || "";
@@ -12576,6 +12561,19 @@ export function setup(ctx, overrides) {
         // A gap that takes whatever is left, so Delete sits at the far edge of the
         // row rather than up against the picker.
         foot.appendChild(el("span", "arf-grow"));
+        // Expand opens the block's text at the size of the screen. A block of a
+        // built-in prompt opens to read and copy only, the same as its box. It is
+        // a mark with no word, so it fits beside Delete at every UI Scale and
+        // leaves the row with the name alone.
+        const big = button("", false);
+        big.className = "arf-btn arf-mini";
+        big.style.flex = "none";
+        big.innerHTML = EXPAND_ICON;
+        big.title = "Expand";
+        big.setAttribute("aria-label", "Open " + blockLabel(b) + " at full size");
+        big.setAttribute("data-arf-expand", blockLabel(b));
+        big.addEventListener("click", () => expandBox(blockLabel(b), ta));
+        foot.appendChild(big);
         const drop = button("Delete", false);
         drop.className += " arf-danger";
         drop.style.flex = "none";
