@@ -109,6 +109,7 @@ The Auto Refine tab itself needs no permission. Every extension can add a drawer
 - **The chats you switched it off in**, in your browser and your account, so every browser and device you use has the same chats switched off. Only the chat ids are kept. Chat titles and text are not.
 - **Your presets and model setups**, in your browser and your account, stored apart from your settings.
 - **A mark of whose copy this browser holds**, in your browser. It is a short code worked out from your account, not your account id. When two accounts use one browser, it keeps one account's settings, presets and chats switched off from being used for the other.
+- **A mark of the copy last seen on your account**, in your browser, and of a change that has not reached it yet. These are short codes worked out from your settings, not the settings. They let a change that never arrived be sent up at the next load.
 - **Your own sound**, if you chose one. An attached file is saved with your settings. A link you type is loaded by your browser from that address each time the sound plays.
 - **The picks your word swaps and Fresh names made in each chat**, in your account, so a name swapped in a chat is the same on every device. Only the chat id, the word found and the word picked are kept, and for Fresh names the naming tradition picked. Up to 300 chats, and deleting a chat deletes its picks. See [Word swaps](swaps.md).
 - **The text from before and after each refine**, so you can put a refine back. Your server keeps the last 30 for each account at most.
