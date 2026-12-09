@@ -7977,8 +7977,9 @@ const NAMES_LIST = [
     'Clara (woman)', 'Valentina (woman)', 'Priya (woman)', 'Beatriz (woman)', 'Beatrix (woman)', 'Trix (woman)', 'Shiori (woman)', 'Kai (person)',
     'Kael (man)', 'Kaelen (person)', 'Kaela (woman)', 'Kalen (man)', 'Kane (man)', 'Kenji (man)', 'Ren (person)', 'Kira (woman)',
     'Raven (person)', 'Kestrel (person)', 'Zara (woman)', 'Cassian (man)', 'Caius (man)', 'Kieran (man)', 'Nikolai (man)', 'Silas (man)',
-    'Sylas (man)', 'Marcus (man)', 'Matteo (man)', 'Zeke (man)', 'Aiden (man)', 'Sofia (woman)', 'Sarah (woman)', 'Eldoria (place)',
-    'Alyria (place)', 'Oakhaven (place)', 'Oakwood (place)', 'Whispering Woods (place)',
+    'Sylas (man)', 'Marcus (man)', 'Matteo (man)', 'Zeke (man)', 'Aiden (man)', 'Sofia (woman)', 'Sarah (woman)', 'Sara (woman)',
+    'Alara (woman)', 'Elysia (woman)', 'Eliza (woman)', 'Elise (woman)', 'Lena (woman)', 'Lily (woman)', 'Cyrus (man)', 'Leo (man)',
+    'Vax (person)', 'Rostova (family)', 'Martinez (family)', 'Eldoria (place)', 'Alyria (place)', 'Oakhaven (place)', 'Oakwood (place)', 'Whispering Woods (place)',
 ].join('\n');
 // What is asked about each name, and the answers it may give. The same text
 // as the panel's box. {{name}} is where the name goes, in quotation marks.

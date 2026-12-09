@@ -367,8 +367,9 @@ const NAMES_LIST = [
   "Clara (woman)", "Valentina (woman)", "Priya (woman)", "Beatriz (woman)", "Beatrix (woman)", "Trix (woman)", "Shiori (woman)", "Kai (person)",
   "Kael (man)", "Kaelen (person)", "Kaela (woman)", "Kalen (man)", "Kane (man)", "Kenji (man)", "Ren (person)", "Kira (woman)",
   "Raven (person)", "Kestrel (person)", "Zara (woman)", "Cassian (man)", "Caius (man)", "Kieran (man)", "Nikolai (man)", "Silas (man)",
-  "Sylas (man)", "Marcus (man)", "Matteo (man)", "Zeke (man)", "Aiden (man)", "Sofia (woman)", "Sarah (woman)", "Eldoria (place)",
-  "Alyria (place)", "Oakhaven (place)", "Oakwood (place)", "Whispering Woods (place)",
+  "Sylas (man)", "Marcus (man)", "Matteo (man)", "Zeke (man)", "Aiden (man)", "Sofia (woman)", "Sarah (woman)", "Sara (woman)",
+  "Alara (woman)", "Elysia (woman)", "Eliza (woman)", "Elise (woman)", "Lena (woman)", "Lily (woman)", "Cyrus (man)", "Leo (man)",
+  "Vax (person)", "Rostova (family)", "Martinez (family)", "Eldoria (place)", "Alyria (place)", "Oakhaven (place)", "Oakwood (place)", "Whispering Woods (place)",
 ].join("\n");
 // What Fresh names asks the Decision model about each new name, and the
 // answers it may give, the same text as the backend's. {{name}} is where the
