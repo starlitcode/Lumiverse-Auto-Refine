@@ -5269,6 +5269,33 @@ describe("a refine is called off by what happens to its reply", () => {
     });
   }
 
+  // Lumiverse deletes the empty swipe it set up for a reply that failed,
+  // stalled or was stopped. The swipe being refined is still there, so the
+  // refine goes on.
+  test("an empty swipe cleared after a failed reply leaves the refine alone", async () => {
+    const h = await armed(better, {}, chat(), slow);
+    const going = h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(120);
+    h.fire("MESSAGE_SWIPED", { chatId: "c1", action: "deleted", swipeId: 1, message: { id: "m2", swipes: [before] } }, "u1");
+    await going;
+    await wait(60);
+    expect(h.stoppedCalls).toEqual([]);
+    expect(h.stood().join(" ")).not.toMatch(/swipe of that message was deleted/);
+    expect(h.body("m2")).toBe(better[0]);
+  });
+
+  test("the swipe being refined deleted still calls it off", async () => {
+    const h = await armed(better, {}, chat(), slow);
+    const going = h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(120);
+    h.fire("MESSAGE_SWIPED", { chatId: "c1", action: "deleted", swipeId: 0, message: { id: "m2", swipes: ["The door stayed shut all night."] } }, "u1");
+    await going;
+    await wait(60);
+    expect(h.stoppedCalls).toEqual([0]);
+    expect(h.writes.length).toBe(0);
+    expect(h.stood().join(" ")).toMatch(/swipe of that message was deleted/);
+  });
+
   test("another reply deleted in the chat leaves the refine alone", async () => {
     const h = await armed(better, {}, chat(), slow);
     const going = h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });

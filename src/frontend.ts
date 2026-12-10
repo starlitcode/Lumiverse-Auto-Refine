@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.72.0";
+const VERSION = "1.72.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -20823,8 +20823,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     });
   }
 
+  // No id, so the backend names the latest reply as the chat holds it now.
+  // The id of the last reply the panel saw finish goes stale when that reply
+  // is deleted, and a refine sent with it was refused as not in the chat.
   function refineNow() {
-    refineOne(lastMessageId);
+    refineOne(null);
   }
 
   // One message, by id. No id means the latest reply, which is what the backend

@@ -450,7 +450,7 @@ A refine in progress is called off when what it is working on goes away. The mod
 A refine is called off when:
 
 - the message being refined is deleted
-- a swipe of that message is deleted
+- the swipe being refined is deleted. Deleting another swipe of the same message does not call it off. Neither does the empty swipe Lumiverse clears away after a reply fails, stalls or is stopped.
 - its chat is deleted
 - a reply in the same chat is stopped, with the stop button or Escape, while a reply is being refined
 
