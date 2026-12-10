@@ -15815,9 +15815,17 @@ export function setup(ctx, overrides) {
                 return;
             }
             const ok = downloadText("auto-refine-settings.json", JSON.stringify(body, null, 2));
+            const behind = body.presets && body.presets.length ? presetsWithUnsavedChanges() : [];
+            const behindSaid = behind.length
+                ? " " + behind.join(" and ") +
+                    (behind.length === 1
+                        ? " has changes in use that are not saved to it, so the file holds it as last saved."
+                        : " have changes in use that are not saved to them, so the file holds them as last saved.") +
+                    " Press Update selected first to include the changes."
+                : "";
             transferSaid = sayLine("transfer", ok
-                ? "Exported " + body.parts.length + " part" + (body.parts.length === 1 ? "" : "s") + "."
-                : "The browser would not save the file. Some private windows block downloads.", ok, () => (transferSaid = null));
+                ? "Exported " + body.parts.length + " part" + (body.parts.length === 1 ? "" : "s") + "." + behindSaid
+                : "The browser would not save the file. Some private windows block downloads.", ok && !behindSaid, () => (transferSaid = null));
             paint();
         });
         const picker = document.createElement("input");
@@ -15965,6 +15973,9 @@ export function setup(ctx, overrides) {
         // just their prompt.
         const wanted = keysFor("importParts");
         let took = 0;
+        // The prompt lists the file's own settings set. A replaced preset is not
+        // loaded over one of these: the file's prompt was asked for by name.
+        const tookLists = [];
         for (const key of Object.keys(CONFIG)) {
             if (wanted.indexOf(key) < 0)
                 continue;
@@ -15985,6 +15996,7 @@ export function setup(ctx, overrides) {
                     text: blockText(b.text),
                     name: b.name == null ? "" : String(b.name),
                 }));
+                tookLists.push(key);
                 took++;
             }
             else if (key === "samplers") {
@@ -16034,6 +16046,8 @@ export function setup(ctx, overrides) {
         }
         // The two that are not settings.
         const extra = [];
+        // Replaced presets that a list was using, and now loaded into it.
+        const inUse = [];
         // Anything in the file that matched what is already here. Importing the
         // same file twice is a thing people do, and "nothing happened" is a worse
         // answer than saying it was already in.
@@ -16060,6 +16074,7 @@ export function setup(ctx, overrides) {
                 let took = 0;
                 let over = 0;
                 let same = 0;
+                const replaced = [];
                 for (const one of clean) {
                     const at = presets.findIndex((x) => x.name === one.name);
                     if (at < 0) {
@@ -16074,6 +16089,7 @@ export function setup(ctx, overrides) {
                     }
                     presets[at] = one;
                     over++;
+                    replaced.push(one);
                 }
                 if (took || over) {
                     presets = presets.slice(-60);
@@ -16084,6 +16100,23 @@ export function setup(ctx, overrides) {
                         extra.push(over + (over === 1 ? " preset replaced" : " presets replaced") + " by the same name");
                 }
                 alreadyHad += same;
+                // A replaced preset that a list's picker names is loaded into that
+                // list, as a pick would. Left alone, the list keeps the old prompt
+                // while the picker names the new one, and Update selected then saves
+                // the old prompt over what was just imported. The list on screen goes
+                // last, so the settings both lists share come from its preset.
+                const lists = editing === "blocks" ? ["userBlocks", "blocks"] : ["blocks", "userBlocks"];
+                for (const list of lists) {
+                    if (tookLists.indexOf(list) >= 0)
+                        continue;
+                    const pick = String(cfg[list === "blocks" ? "presetPick" : "presetPickYours"] || "");
+                    const p = replaced.find((x) => x.name === pick);
+                    if (!p || !applyPreset(p, list))
+                        continue;
+                    presetUndo = null;
+                    if (inUse.indexOf(p.name) < 0)
+                        inUse.push(p.name);
+                }
             }
         }
         if (partOn("importParts", PART_SETUPS) && Array.isArray(body.setups)) {
@@ -16147,7 +16180,10 @@ export function setup(ctx, overrides) {
         const skipped = alreadyHad
             ? " " + alreadyHad + (alreadyHad === 1 ? " was" : " were") + " already here and left alone."
             : "";
-        return "Imported " + [said].concat(extra).filter(Boolean).join(", ") + "." + skipped;
+        const loaded = inUse.length
+            ? " " + inUse.join(" and ") + (inUse.length === 1 ? " was" : " were") + " in use, so the prompt now holds the new version."
+            : "";
+        return "Imported " + [said].concat(extra).filter(Boolean).join(", ") + "." + loaded + skipped;
     }
     // Save text as a file. False if the browser refused, which some private
     // windows do, and which is worth saying rather than looking like nothing
@@ -16882,6 +16918,31 @@ export function setup(ctx, overrides) {
                 out.samplers = Object.assign({}, cfg.samplers || {});
             else
                 out[k] = cfg[k];
+        }
+        return out;
+    }
+    // Presets of yours that a list's picker names and that the panel has moved
+    // away from since. An export writes a preset as it was last saved, so these
+    // go into the file without the changes in use.
+    function presetsWithUnsavedChanges() {
+        const out = [];
+        const now = presetFromNow();
+        for (const list of ["blocks", "userBlocks"]) {
+            const pick = String(cfg[list === "blocks" ? "presetPick" : "presetPickYours"] || "");
+            if (!pick || isBuiltIn(pick) || out.indexOf(pick) >= 0)
+                continue;
+            const p = presets.find((x) => x.name === pick);
+            if (!p || !p.settings)
+                continue;
+            const other = list === "blocks" ? "userBlocks" : "blocks";
+            for (const k of Object.keys(p.settings)) {
+                if (k === other || !(k in now))
+                    continue;
+                if (steady(now[k]) !== steady(p.settings[k])) {
+                    out.push(pick);
+                    break;
+                }
+            }
         }
         return out;
     }
