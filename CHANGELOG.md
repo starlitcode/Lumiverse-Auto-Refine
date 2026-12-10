@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.71.2
+
+_2026-12-10_
+
+### Fixed
+
+- **Cut filler no longer leaves a comma before the period.** When the end of a sentence it took out started with "and" or "but", the comma in front of it stayed, so "the ledger, and her hands went still." became "the ledger,." The comma, semicolon or dash just before the "and" or "but" now goes with the end. The same holds for a word swap set to **The end of the sentence**.
+
+---
+
 ## 1.71.1
 
 _2026-12-09_

@@ -10417,6 +10417,14 @@ describe("Cut filler", () => {
     expect(qs.e0.instructions).toContain('filler: "and his pulse quickened"');
   });
 
+  // An end that starts at "and" takes the comma in front of it, so no
+  // comma is left before the period.
+  test("a comma before and or but goes with the end", async () => {
+    const h = await run({ fillerCutMax: 100 }, "Wren shut the ledger, and her hands went still for a moment. The lamp hissed.", byKind({}, { "shut the ledger": 0.9 }));
+    expect(h.body("m2")).toBe("Wren shut the ledger. The lamp hissed.");
+    expect(h.jevCalls[0].body.questions.e0.instructions).toContain('filler: "and her hands went still for a moment"');
+  });
+
   test("the panel's built-in questions are the ones the backend sends", async () => {
     // The panel shows its own copy of each built-in question, so a reader
     // who never opens the box is still sent the text the box shows.
@@ -10978,6 +10986,11 @@ describe("word swaps that take out a sentence or its end", () => {
     const reply = '"Is the rope dry?" asked Tamsin. She coiled it.';
     const h = await run(reply, whole("asked Tamsin"));
     expect(h.body("m2")).toBe(reply);
+  });
+
+  test("an end that starts at and takes the comma in front of it", async () => {
+    const h = await run("Tamsin tied off the rope, and her pulse skipped. She looked at the water.", end("pulse skipped"));
+    expect(h.body("m2")).toBe("Tamsin tied off the rope. She looked at the water.");
   });
 
   test("a sentence at the start of a line takes the space after it", async () => {

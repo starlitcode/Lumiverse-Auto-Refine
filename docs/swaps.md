@@ -96,7 +96,7 @@ A swap with nothing under **Put instead** takes the words out, and tidies what i
 **What to take out** shows when **Put instead** is empty. It has three choices.
 
 - **Only the words**, the default. The words are taken out, as in [Taking out words](#taking-words-out).
-- **The end of the sentence.** The words go, and so does the part of the sentence before them, back to the last comma, semicolon, dash, "and" or "but". "Tamsin leaned on the post, knuckles white." becomes "Tamsin leaned on the post."
+- **The end of the sentence.** The words go, and so does the part of the sentence before them, back to the last comma, semicolon, dash, "and" or "but". "Tamsin leaned on the post, knuckles white." becomes "Tamsin leaned on the post." A comma, semicolon or dash just before an "and" or "but" goes with the end, so no comma is left before the period.
 - **The whole sentence.** The sentence that holds the words goes. "Her pulse skipped a beat." is taken out whole, with the space next to it.
 
 ### When the end of a sentence cannot be taken
