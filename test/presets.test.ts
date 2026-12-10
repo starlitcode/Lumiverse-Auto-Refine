@@ -149,7 +149,7 @@ describe("the prompts that come with it", () => {
       const t = String(p.blocks.find((x: any) => x.id === "cast").text);
       expect({
         prompt: p.name,
-        tags: /a name or a plain speech tag/.test(t),
+        tags: /a name or a speech tag/.test(t),
         pronouns: /could mean two people, use the name/.test(t),
         present: /still in it when you are done/.test(t),
       }).toEqual({ prompt: p.name, tags: true, pronouns: true, present: true });
@@ -163,6 +163,16 @@ describe("the prompts that come with it", () => {
       const all = p.blocks.map((b: any) => String(b.text)).join("\n");
       expect({ prompt: p.name, keeps: /tag that only says who is talking stays/.test(all) })
         .toEqual({ prompt: p.name, keeps: true });
+    }
+  });
+
+  // A model left to itself trades a tag's verb, such as admitted, for said,
+  // so the tag that stays also keeps its verb.
+  test("and that tag keeps its verb", () => {
+    for (const p of forReplies()) {
+      const all = p.blocks.map((b: any) => String(b.text)).join("\n");
+      expect({ prompt: p.name, verb: /tag that only says who is talking stays[^]{0,80}verb it came with/.test(all) })
+        .toEqual({ prompt: p.name, verb: true });
     }
   });
 

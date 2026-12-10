@@ -6,9 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.71.2
+## 1.72.0
 
 _2026-12-10_
+
+### Changed
+
+- **The built-in prompts keep a speech tag's verb.** They already kept a tag that says who is talking. Now they also keep its verb, so a refine no longer turns "she admitted" or "he corrected" into "said". The **Dialogue** and **Hot Spots** blocks say so, and **Roll Call** no longer calls the tags it keeps "plain". The Prompt tab tells you the built-in prompts have changed if you loaded one before. Your own prompts are not touched.
 
 ### Fixed
 
