@@ -7250,6 +7250,71 @@ console.log("\ntaking more than one file at a time");
       JSON.stringify(await names()));
   });
 
+  // A file that replaces the preset the picker names loads the new version,
+  // as a pick would. Left as it was, the old prompt stayed in use under the
+  // preset's name, and Update selected saved it over what was just imported.
+  {
+    const block = (text) => [{ id: "b1", on: true, role: "system", text: text, name: "Voice" }];
+    const held = { name: "Larkspur prose", at: 1, settings: { blocks: block("Keep Pell's speech short and dry.") } };
+    await inTab(browser, { saved: { blocks: block("Keep Pell's speech short and dry."), presetPick: "Larkspur prose" }, presets: [held] },
+      async (page) => {
+      await goTab(page, "Setup");
+      await page.setInputFiles('#drawer [data-arf-file="import"]', [{
+        name: "larkspur.json", mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify({
+          extension: "auto-refine", version: "1.0.0", parts: ["presets"], settings: {},
+          presets: [{ name: "Larkspur prose", at: 2, settings: { blocks: block("Let Pell ramble when he is nervous.") } }],
+        })),
+      }]);
+      await settle(page);
+      await settle(page);
+      const said = await page.evaluate(() =>
+        Array.from(document.querySelectorAll("#drawer .arf-note")).map((n) => n.textContent)
+          .filter((t) => /^Imported /.test(t)).join(" | "));
+      const live = await page.evaluate(() => {
+        const s = JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1") || "{}");
+        return { text: (s.blocks || []).map((b) => b.text).join("|"), pick: s.presetPick };
+      });
+      ok("an import over the preset in use loads the new version",
+        /ramble/.test(live.text) && !/short and dry/.test(live.text), JSON.stringify(live));
+      ok("and the picker still names it", live.pick === "Larkspur prose", JSON.stringify(live));
+      ok("and says it was in use", /Larkspur prose was in use, so the prompt now holds the new version/.test(said), said);
+      await goTab(page, "Prompt");
+      await page.evaluate(() => {
+        const u = document.querySelector('#drawer [data-arf-preset="update"]');
+        if (u && !u.disabled) u.click();
+      });
+      await settle(page);
+      const stored = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem("lv-auto-refine:presets:v1") || "[]")
+          .filter((p) => p.name === "Larkspur prose").map((p) => p.settings.blocks[0].text));
+      ok("Update selected keeps the imported version", JSON.stringify(stored) === JSON.stringify(["Let Pell ramble when he is nervous."]),
+        JSON.stringify(stored));
+    });
+  }
+
+  // A preset goes into a file as it was last saved. One the prompt in use has
+  // moved away from is named, so the file is not taken to hold the changes.
+  {
+    const block = (text) => [{ id: "b1", on: true, role: "system", text: text, name: "Voice" }];
+    for (const [same, label] of [[false, "changed"], [true, "unchanged"]]) {
+      await inTab(browser, {
+        saved: { blocks: block(same ? "Odo keeps his answers short." : "Odo talks over everyone."), presetPick: "Odo lines" },
+        presets: [{ name: "Odo lines", at: 1, settings: { blocks: block("Odo keeps his answers short.") } }],
+      }, async (page) => {
+        await goTab(page, "Setup");
+        await page.evaluate(() => document.querySelector('#drawer [data-arf-transfer="export"]').click());
+        await settle(page);
+        const line = await page.evaluate(() =>
+          Array.from(document.querySelectorAll("#drawer .arf-note"))
+            .map((n) => n.textContent).filter((t) => /^Exported /.test(t)).join(" | "));
+        if (same) ok("a preset with no changes in use is not named", /^Exported /.test(line) && !/Odo lines/.test(line), line);
+        else ok("a preset with changes in use is named on export",
+          /Odo lines has changes in use that are not saved to it/.test(line), line);
+      });
+    }
+  }
+
   // Export refuses only when there is really nothing to write. Ticking just the
   // model setups used to be refused outright, because the check that decides
   // never looked at them.

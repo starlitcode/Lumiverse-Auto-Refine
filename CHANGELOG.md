@@ -13,10 +13,12 @@ _2026-12-10_
 ### Changed
 
 - **The built-in prompts keep a speech tag's verb.** They already kept a tag that says who is talking. Now they also keep its verb, so a refine no longer turns "she admitted" or "he corrected" into "said". The **Dialogue** and **Hot Spots** blocks say so, and **Roll Call** no longer calls the tags it keeps "plain". The Prompt tab tells you the built-in prompts have changed if you loaded one before. Your own prompts are not touched.
+- **An export names a preset with changes not saved to it.** A preset goes into the file as it was last saved. If the prompt in use has changes that are not saved to the preset its picker names, the line after **Export to file** now names that preset, so you can press **Update selected** first.
 
 ### Fixed
 
 - **Cut filler no longer leaves a comma before the period.** When the end of a sentence it took out started with "and" or "but", the comma in front of it stayed, so "the ledger, and her hands went still." became "the ledger,." The comma, semicolon or dash just before the "and" or "but" now goes with the end. The same holds for a word swap set to **The end of the sentence**.
+- **Importing a preset you are using loads the new version.** When a file replaced the preset a prompt list was using, the old prompt stayed in use under that preset's name. **Update selected** then saved the old prompt over the one just imported. The list now loads the new version right away, and the line after the import says so. If the file also carries its own prompt for that list, that prompt is used.
 
 ---
 

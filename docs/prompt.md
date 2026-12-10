@@ -882,6 +882,10 @@ The **Model setups** card on the Model tab works the same way.
 
 **Presets and model setups are matched by name.** A file with a name you already have replaces that one, instead of adding a copy. A preset that matches yours exactly is left alone, so importing the same file twice changes nothing. The panel says how many came in, how many replaced one you had, and how many were already there.
 
+**A preset you are using is loaded again.** If a file replaces the preset that a prompt list's picker names, that list loads the new version right away, the same as picking it. If the file also carries its own prompt for that list, the file's prompt is used instead.
+
+**A preset is exported as it was last saved.** If the prompt in use has changes that are not saved to the preset its picker names, the panel names that preset after the export. Press **Update selected** first to put the changes in the file.
+
 Every value in a file is checked before it is used. A hand-edited or damaged file loads what it can and says how many settings it took. A sound in a file must be audio and small, or it is left out.
 
 ## Starting again
