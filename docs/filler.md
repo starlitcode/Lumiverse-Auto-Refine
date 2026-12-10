@@ -91,7 +91,7 @@ The Log says:
 
 A sentence can be fine except for its end, such as "She set down the cup, jaw tight." With **Trim the end of a sentence** on, Cut filler can take out just the end.
 
-1. The end is the part after the last comma, semicolon, dash, "and" or "but", when at least two words come before it. It is the same end a [word swap](swaps.md#taking-out-a-sentence-or-its-end) takes with **The end of the sentence**.
+1. The end is the part after the last comma, semicolon, dash, "and" or "but", when at least two words come before it. A comma, semicolon or dash just before the "and" or "but" goes with it, so no comma is left before the period. It is the same end a [word swap](swaps.md#taking-out-a-sentence-or-its-end) takes with **The end of the sentence**.
 2. The end gets a question of its own, in the same call as the sentence's question.
 3. If the model is at least as sure as **Cut an end when it is at least this sure (%)**, only the end goes. This holds even when the whole sentence is sure enough too, since taking out the end takes out less.
 4. Otherwise, the sentence goes whole if it is at least as sure as **Cut when it is at least this sure (%)**.

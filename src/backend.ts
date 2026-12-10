@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.71.1';
+const VERSION = '1.71.2';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -7630,6 +7630,8 @@ function wholeSentence(text: string, s: { start: number; end: number }): { start
 // What an end-of-sentence cut takes: from the last comma, semicolon, dash,
 // "and" or "but" before the found words to the end of them, when nothing but
 // closing punctuation comes after them and at least two words come before.
+// A comma, semicolon or dash just before the "and" or "but" goes too, so
+// "the door, and his hands shook." leaves "the door." and not "the door,."
 // Null when the sentence has no such end.
 function sentenceEnd(
   text: string,
@@ -7652,6 +7654,10 @@ function sentenceEnd(
   if (cut < 0) return null;
   // The spaces in front of a comma or a dash go with it.
   while (cut > 0 && /[ \t\u00a0]/.test(head[cut - 1])) cut--;
+  if (cut > 0 && /[,;\u2014\u2013]/.test(head[cut - 1]) && /^\s(?:and|but)\s/i.test(head.slice(cut))) {
+    cut--;
+    while (cut > 0 && /[ \t\u00a0]/.test(head[cut - 1])) cut--;
+  }
   if ((head.slice(0, cut).match(/[\p{L}\p{N}]+/gu) || []).length < 2) return null;
   // Markup that opens inside the end, such as the ** of ", **his pulse
   // racing**", closes with it, so its closing marks go too. Closing marks
