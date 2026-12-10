@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.71.2";
+const VERSION = "1.72.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -1663,7 +1663,7 @@ const CAST_BLOCK = {
         "The scene might have one person in it. It might have eight.\n\n" +
         "Who says each line and who does each action doesn't change. Dialogue " +
         "never switches owners.\n\n" +
-        "In a crowded scene, a name or a plain speech tag is sometimes the " +
+        "In a crowded scene, a name or a speech tag is sometimes the " +
         "only way anyone knows who's talking. Leave it.\n\n" +
         "Where he, she or they could mean two people, use the name.\n\n" +
         "Everybody keeps their own voice. If two characters sounded different " +
@@ -1812,9 +1812,11 @@ const PLAIN_LONG = [
             "Dialogue keeps its meaning and its speaker. Stiff phrasing can loosen " +
             "up, but what they meant stays put.\n\n" +
             "When a tag has to explain the line (she said angrily), the line is " +
-            "too weak. Fix the line and drop the explaining. A plain tag that only " +
-            "says who is talking stays, though, whenever there's more than one " +
-            "person in the room.\n\n" +
+            "too weak. Fix the line and drop the explaining. A tag that only says " +
+            "who is talking stays, though, whenever there's more than one person " +
+            "in the room. It keeps the verb it came with, too. Trading admitted or " +
+            "corrected for said is a swap for its own sake, so leave the verb " +
+            "alone.\n\n" +
             "Cut a character parroting back what someone just said before they " +
             "answer. Cut the throat-clearing too, like here's the thing or long " +
             "story short, and lines that only grade the last line, like fair " +
@@ -2154,7 +2156,8 @@ const THINKS_LONG = [
             "The body. Watch for hands and eyes wandering around on their own, " +
             "and for a pulse standing in for a feeling.\n\n" +
             "Speech tags. When a tag has to explain the tone, the line under it is " +
-            "too weak. A tag that only says who is talking stays.\n\n" +
+            "too weak. A tag that only says who is talking stays, with the verb it " +
+            "came with.\n\n" +
             "Stock moves. Held breaths, hammering hearts, air thick with whatever, " +
             "and the negation trick, where it wasn't a request, it was a command. " +
             "They show up out of pure habit, and so do voices described like " +
