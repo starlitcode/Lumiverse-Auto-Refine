@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.72.1
+
+_2026-12-10_
+
+### Fixed
+
+- **Refine the latest reply no longer says the reply is not in the chat.** The button sent the id of the last reply Auto Refine saw finish. If that reply was deleted afterward, the refine was refused with "that message is not in this chat any more", even though the chat had a latest reply. It now refines the latest reply the chat holds when you press it.
+- **A refine is no longer stopped by a swipe that was never refined.** Lumiverse clears away the empty swipe it set up for a reply that fails, stalls or is stopped. Auto Refine took that as a swipe of the message being deleted, and stopped a refine of that message with "a swipe of that message was deleted". It now stops only when the swipe being refined is the one deleted.
+
+---
+
 ## 1.72.0
 
 _2026-12-10_

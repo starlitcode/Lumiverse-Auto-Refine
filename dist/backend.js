@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.72.0';
+const VERSION = '1.72.1';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -6220,6 +6220,7 @@ asked) {
         messageId: messageId == null ? '' : String(messageId),
         who: keyOf(userId),
         mine: false,
+        text: '',
         calledOff: '',
     };
     holdRun(userId, run);
@@ -6364,6 +6365,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     const original = String(m.content == null ? '' : m.content);
     if (!original.trim())
         return { ok: false, why: 'that message is empty' };
+    run.text = original;
     // Still holding the refine it was already given, so there is nothing new to
     // do with it. Asked here, against the text in front of us, rather than off
     // the message id: swipes, regenerates, deleted swipes and edits all
@@ -10280,7 +10282,15 @@ try {
                 return;
             const chatId = String(p.chatId);
             const id = String(p.message.id);
-            callOff(userId, (run) => run.chatId === chatId && run.messageId === id, WHY_SWIPE_DELETED);
+            // Only when the swipe being refined is the one that went. Lumiverse
+            // also deletes the empty swipe it set up for a reply that failed,
+            // stalled or was stopped, and that swipe was never what was being
+            // refined. A run that has not read its text yet is called off, since
+            // which swipe it would read is not known.
+            const left = Array.isArray(p.message.swipes) ? p.message.swipes : [];
+            callOff(userId, (run) => run.chatId === chatId &&
+                run.messageId === id &&
+                !(run.text && left.some((x) => String(x == null ? '' : x) === run.text)), WHY_SWIPE_DELETED);
         }
         catch (_) { }
     });

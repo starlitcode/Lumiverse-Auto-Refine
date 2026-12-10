@@ -4779,6 +4779,23 @@ console.log("\nwhen the backend is not there at all");
     const said = await page.evaluate(() => document.querySelector("#drawer .arf-body").textContent);
     ok("an acknowledged refine is left alone to take its time", !/backend did not answer/.test(said));
   });
+
+  // Refine the latest reply leaves the backend to find the latest reply. The
+  // id of the last reply the panel saw finish goes stale when that reply is
+  // deleted, and a refine sent with it was refused as not in the chat.
+  await inTab(browser, {}, async (page) => {
+    await goTab(page, "Log");
+    await inAChat(page);
+    const sent = await page.evaluate(() => {
+      for (const f of window.__handlers.GENERATION_ENDED || []) f({ chatId: "c1", messageId: "m7", error: "the provider stalled" });
+      Array.from(document.querySelectorAll("#drawer button"))
+        .find((b) => /Refine the latest reply/.test(b.textContent))
+        .click();
+      const m = window.__sent.filter((x) => x.type === "refine_now").pop();
+      return m ? { has: true, id: m.messageId == null ? null : m.messageId } : { has: false };
+    });
+    ok("Refine the latest reply sends no message id", sent.has && sent.id === null, JSON.stringify(sent));
+  });
 }
 
 console.log("\nwhen the tab sleeps past the time to give up");
