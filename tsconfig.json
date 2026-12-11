@@ -12,7 +12,7 @@
     "strictNullChecks": true,
     // dist/backend.js has no imports, so Lumiverse evaluates it as a classic
     // script, where strict mode is opt-in rather than automatic. Without this
-    // the emitted file silently drops to sloppy mode.
+    // the emitted file runs without strict mode, and nothing says so.
     "alwaysStrict": true,
     "noEmit": true,
     "skipLibCheck": true

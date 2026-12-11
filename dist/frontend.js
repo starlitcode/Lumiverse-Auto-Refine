@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.72.1";
+const VERSION = "1.72.2";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -876,7 +876,7 @@ const CONFIG = {
     // sizes when somebody runs both.
     widgetSize: 44,
     // Markup, code and the model's own thinking are lifted out of a message
-    // before it is sent and put back afterwards. On by default: a rewrite that
+    // before it is sent and put back afterward. On by default: a rewrite that
     // eats a color tag is the most common way this kind of extension ruins
     // somebody's reply, and they only notice three messages later.
     protectOn: true,
@@ -1223,7 +1223,7 @@ function reportValue(key, v) {
             return "empty";
         if (REPORT_SHOWN.has(key) || /^[A-Za-z0-9_.:~\/#-]{0,48}$/.test(v))
             return JSON.stringify(v);
-        return "text, " + v.length + " characters";
+        return "text, " + v.length + (v.length === 1 ? " character" : " characters");
     }
     if (Array.isArray(v))
         return v.length === 0 ? "empty" : v.length + (v.length === 1 ? " item" : " items");
@@ -2906,7 +2906,7 @@ const COST_FIELDS = [
         key: "waitFit",
         label: "Fit the wait to the model",
         type: "bool",
-        hint: "On by default. A model on your own computer or network gets five times as long. Thinking set to medium or higher gets 1.5 to 3 times as long. Off: the wait above is used as it is.",
+        hint: "On by default. A model on your own computer or network, or one that thinks more, gets longer to answer.",
     },
     // Prices, so a token count can be shown as the number people actually want.
     // Nothing here knows what a model costs and no two providers agree, so the
@@ -3215,7 +3215,7 @@ const LIMIT_FIELDS = [
         key: "toast",
         label: "Lumiverse notification when a refine finishes",
         type: "bool",
-        hint: "Off by default. A short Lumiverse notification each time a refine or Cut filler finishes, saying which one. The before and after card can cover it, depending on Lumiverse's Toast position.",
+        hint: "Off by default. A short Lumiverse notification each time a refine or Cut filler finishes.",
     },
 ];
 for (const f of [...SHIELD_FIELDS, ...GUARD_FIELDS, ...WIDGET_FIELDS, ...JUDGE_FIELDS, ...COST_FIELDS, ...LIMIT_FIELDS])
@@ -3695,7 +3695,7 @@ export function setup(ctx, overrides) {
     // rather than starting again from nothing.
     //
     // builtInSeen was shippedSeen. It holds which built-in prompts you were last
-    // shown, and losing it would swallow the one line saying they changed.
+    // shown, and losing it would hide the one line saying they changed.
     function carryOldNames(into) {
         if (!into || typeof into !== "object")
             return into;
@@ -4488,6 +4488,43 @@ export function setup(ctx, overrides) {
             if (unreadAgain[k])
                 clearTimeout(unreadAgain[k]);
     });
+    // An ask for the account's copy that gets no answer. Lumiverse drops a
+    // message with no error while the backend restarts, while the page has no
+    // connection, and in a tab that is not the active one. So each ask has a
+    // time limit: with no answer by then it is asked again, and after a few in
+    // a row the reader is told once. Until an answer comes, this browser's copy
+    // is used and nothing of that kind is written to the account.
+    const SILENT_MS = 15000;
+    const SILENT_TRIES = 3;
+    const silentTimer = {};
+    const silentCount = {};
+    const silentSaid = {};
+    function waitForAnswer(what, waiting, again) {
+        if (silentTimer[what])
+            clearTimeout(silentTimer[what]);
+        silentTimer[what] = setTimeout(() => {
+            silentTimer[what] = null;
+            if (tornDown)
+                return;
+            if (!waiting()) {
+                silentCount[what] = 0;
+                return;
+            }
+            silentCount[what] = (silentCount[what] || 0) + 1;
+            log("setup", "your " + what + " had no answer from your account, so they were asked for again");
+            if (silentCount[what] >= SILENT_TRIES && !silentSaid[what]) {
+                silentSaid[what] = true;
+                log("problem", "your " + what + " had no answer from your account after " + silentCount[what] + " tries. This browser's copy is used, nothing is written to the account, and they are asked for every 15 seconds.");
+                toast("Auto Refine had no answer about your " + what + " from your account. This browser's copy is used for now, and it keeps asking.", true, "warning");
+            }
+            again();
+        }, SILENT_MS);
+    }
+    disposers.push(() => {
+        for (const k of Object.keys(silentTimer))
+            if (silentTimer[k])
+                clearTimeout(silentTimer[k]);
+    });
     // ---- saves the account has not confirmed ----
     // Lumiverse drops a message to the backend, and says nothing, while the
     // page has lost its connection, while the backend restarts for an update,
@@ -4559,7 +4596,10 @@ export function setup(ctx, overrides) {
         const w = waitingOn[what];
         waitingOn[what] = { id: id, base: w ? w.base : seenOnAccount[what] || "", sent: id ? copyMark(value) : "" };
         keepUnsent();
-        unsentTries = 0;
+        // A send of its own starts the count again. One made by sendUnsent does
+        // not, or the count never reaches its end and nobody is told.
+        if (!resending)
+            unsentTries = 0;
         unsentSoon();
     }
     function savedUp(msg) {
@@ -4593,6 +4633,7 @@ export function setup(ctx, overrides) {
     const resend = {};
     let unsentTimer = null;
     let unsentTries = 0;
+    let resending = false;
     function unsentSoon() {
         if (unsentTimer)
             clearTimeout(unsentTimer);
@@ -4617,7 +4658,13 @@ export function setup(ctx, overrides) {
                 continue;
             left = true;
             log("setup", "your " + what + " had no answer from your account, so they were sent again");
-            resend[what]();
+            resending = true;
+            try {
+                resend[what]();
+            }
+            finally {
+                resending = false;
+            }
         }
         if (left)
             unsentSoon();
@@ -4670,6 +4717,7 @@ export function setup(ctx, overrides) {
     function loadFromAccount() {
         accountAsk = "arf-load-" + newId();
         send({ type: "load_settings", requestId: accountAsk });
+        waitForAnswer("settings", () => !!accountAsk, loadFromAccount);
     }
     // The account's answer. Empty means it has nothing yet, and this browser's
     // copy goes up instead: that is the first load after upgrading, and leaving
@@ -4836,7 +4884,20 @@ export function setup(ctx, overrides) {
         }
     }
     catch (_) { }
+    // The asks this tab sent, by id. Lumiverse sends an answer to every tab
+    // and device of the account, so only the tab that asked takes one.
+    const askedHere = new Set();
+    const ASKED_MAX = 200;
+    const ANSWERS = new Set([
+        "refine_result", "swap_result", "snip_result", "undo_result", "undo_part_result",
+        "try_result", "refine_all_done", "prompt_preview",
+    ]);
     const send = (msg) => {
+        if (msg && typeof msg.requestId === "string" && msg.requestId) {
+            askedHere.add(msg.requestId);
+            if (askedHere.size > ASKED_MAX)
+                askedHere.delete(askedHere.values().next().value);
+        }
         try {
             if (ctx && typeof ctx.sendToBackend === "function")
                 ctx.sendToBackend(msg);
@@ -5091,7 +5152,7 @@ export function setup(ctx, overrides) {
     // Lumiverse address, and guessing at it is how this sort of thing breaks on
     // somebody else's build. So it is not guessed: while a chat is known and its
     // id is in the address, where the id sits is written down, and that is the
-    // only place ever read from afterwards. A build that puts ids somewhere else
+    // only place ever read from afterward. A build that puts ids somewhere else
     // teaches this the right place on its own; one whose addresses carry no id at
     // all never records a slot and nothing here does anything.
     const SLOT_KEY = "lv-auto-refine:url-slot:v1";
@@ -5705,7 +5766,7 @@ export function setup(ctx, overrides) {
         if (stage === "thinking")
             return "Thinking" + clockPart;
         if (stage === "writing")
-            return "Writing" + (streamed ? ", " + streamed.toLocaleString() + " characters" : "") + clockPart;
+            return "Writing" + (streamed ? ", " + streamed.toLocaleString() + (streamed === 1 ? " character" : " characters") : "") + clockPart;
         if (stage === "checking")
             return "Checking the answer" + clockPart;
         if (stage === "judging")
@@ -5774,7 +5835,7 @@ export function setup(ctx, overrides) {
             if (!busy && !sweep)
                 return;
             // A sweep that never got its first word back is the same fault and needs
-            // the same clearing up, or its counter sits at nought of nought with a
+            // the same clearing up, or its counter sits at zero of zero with a
             // Stop button that has nothing to stop.
             sweep = null;
             sweepAsk = null;
@@ -6102,7 +6163,7 @@ export function setup(ctx, overrides) {
     disposers.push(() => watchMarks(false));
     // How long one sweep of the pupil takes, and where the sweep is counted from.
     //
-    // A CSS animation starts at nought when its element is built, and these
+    // A CSS animation starts at zero when its element is built, and these
     // elements are not built together: the panel rebuilds its own mark on every
     // repaint while the ones in the chat stay where they are. Same duration,
     // different starting points, so at any moment one pupil is crossing while
@@ -6155,7 +6216,7 @@ export function setup(ctx, overrides) {
     // covers a mark drawn already reading, such as the floating button's mark
     // for a selected part, and a mark the page hid and showed again, such as
     // the panel's after the drawer closes and opens on a phone. The browser
-    // starts the animation of each of these from nought, whatever its delay
+    // starts the animation of each of these from zero, whatever its delay
     // was meant to line it up with.
     function joinSweep(e) {
         try {
@@ -6367,6 +6428,7 @@ export function setup(ctx, overrides) {
     function loadStateFromAccount() {
         stateAsk = "arf-state-" + newId();
         send({ type: "load_state", requestId: stateAsk });
+        waitForAnswer("chats switched off", () => !!stateAsk, loadStateFromAccount);
     }
     function tookAccountState(msg) {
         if (!msg || msg.requestId !== stateAsk)
@@ -11253,8 +11315,8 @@ export function setup(ctx, overrides) {
     // ask in, which is a different answer and has its own way out below.
     //
     // A dialog stops the page behind it scrolling, and the way that is done is to
-    // stop the page scrolling at all, which sets its scroll to nought. Letting go
-    // afterwards does not put it back, because by then nothing is left saying
+    // stop the page scrolling at all, which sets its scroll to zero. Letting go
+    // afterward does not put it back, because by then nothing is left saying
     // where it was. So on a build where the page is what scrolls, and that is the
     // phone, pressing Delete threw the panel from wherever you were reading to the
     // top before the dialog had finished opening, and the deletion then landed
@@ -11264,7 +11326,7 @@ export function setup(ctx, overrides) {
     // costs.
     //
     // A dialog stops the page behind it scrolling, and the way that is done is to
-    // stop the page scrolling at all, which sets its scroll to nought and loses
+    // stop the page scrolling at all, which sets its scroll to zero and loses
     // where the reader was. A panel in a scroll box of its own never notices; one
     // the page carries is thrown to the top the moment the question appears and
     // thrown back when it is answered. Measured at fourteen hundred pixels each
@@ -12881,7 +12943,7 @@ export function setup(ctx, overrides) {
             tokenWord(totalTokens, counted) +
             ", " +
             chars.toLocaleString() +
-            " characters";
+            (chars === 1 ? " character" : " characters");
         if (previewRaw) {
             wrap.appendChild(note(size + ". This is the request as a refine of this reply would send it, apart from anything named above."));
             wrap.appendChild(el("div", "arf-well arf-scroll arf-mono arf-tall", previewAsRaw(preview)));
@@ -14098,7 +14160,7 @@ export function setup(ctx, overrides) {
                     // the thing a reader is looking for, and the number says it faster
                     // than the marking does.
                     const by = one.after.length - one.before.length;
-                    head.appendChild(el("span", "arf-pill arf-mono", by === 0 ? "no change in length" : (by > 0 ? "+" : "") + by + " characters"));
+                    head.appendChild(el("span", "arf-pill arf-mono", by === 0 ? "no change in length" : (by > 0 ? "+" : "") + by + (Math.abs(by) === 1 ? " character" : " characters")));
                     body.appendChild(head);
                     body.appendChild(diffWell(one.before, one.after));
                 }
@@ -14230,7 +14292,7 @@ export function setup(ctx, overrides) {
     //
     // The card on the page shows this while it is being written and then the
     // before and after lands on top of it, which is a second of reading for
-    // something worth more than a second. This is where it waits afterwards.
+    // something worth more than a second. This is where it waits afterward.
     function buildNotesCard() {
         const wrap = card("What the model said outside the rewrite", undefined, keptNotes ? (keptNotes.ok ? "saved" : "dropped") : undefined);
         if (!keptNotes) {
@@ -14365,14 +14427,14 @@ export function setup(ctx, overrides) {
     function debugText() {
         const on = (id) => partOn("debugParts", id);
         const lines = [];
-        lines.push("Auto Refine " + VERSION);
+        lines.push("Auto Refine v" + VERSION + " debug info");
         lines.push("backend: " +
             (!backendVersion
                 ? "has not answered"
                 : backendVersion === VERSION
                     ? "the same version"
                     : backendVersion + ", which is not the version above"));
-        lines.push("when: " + localStamp(new Date()));
+        lines.push("time: " + localStamp(new Date()));
         // Lumiverse's own version, which a newer Lumiverse hands to extensions.
         // Much of what goes wrong depends on how that version behaves.
         let host = "";
@@ -14380,7 +14442,7 @@ export function setup(ctx, overrides) {
             host = String((ctx.host && ctx.host.lumiverseVersion) || "");
         }
         catch (_) { }
-        lines.push("lumiverse: " + (host ? host.replace(/^v/, "") : "not reported by this Lumiverse"));
+        lines.push("lumiverse: " + (host ? "v" + host.replace(/^v/, "") : "not reported by this Lumiverse"));
         lines.push(securePageLine());
         if (on("chat")) {
             lines.push("");
@@ -14477,7 +14539,7 @@ export function setup(ctx, overrides) {
             lines.push("blocks: " + list.length + ", on: " + list.filter((b) => b.on).length);
             lines.push("own-messages prompt: " +
                 (Array.isArray(cfg.userBlocks) && cfg.userBlocks.length
-                    ? yours.length + " blocks of your own"
+                    ? yours.length + (yours.length === 1 ? " block of your own" : " blocks of your own")
                     : "the default"));
             for (const b of list) {
                 // Names, roles and macros. Never the text: a block can hold anything,
@@ -16715,6 +16777,7 @@ export function setup(ctx, overrides) {
     function loadSetupsFromAccount() {
         setupAsk = "arf-setups-" + newId();
         send({ type: "load_setups", requestId: setupAsk });
+        waitForAnswer("model setups", () => !!setupAsk, loadSetupsFromAccount);
     }
     function tookAccountSetups(msg) {
         if (!msg || msg.requestId !== setupAsk)
@@ -16759,7 +16822,7 @@ export function setup(ctx, overrides) {
         }
     }
     // What the Model tab says right now, copied rather than referenced so that
-    // changing a sampler afterwards does not edit the setup it came from.
+    // changing a sampler afterward does not edit the setup it came from.
     function setupFromNow() {
         const out = {};
         for (const k of SETUP_KEYS)
@@ -16850,6 +16913,7 @@ export function setup(ctx, overrides) {
     function loadPresetsFromAccount() {
         presetAsk = "arf-presets-" + newId();
         send({ type: "load_presets", requestId: presetAsk });
+        waitForAnswer("presets", () => !!presetAsk, loadPresetsFromAccount);
     }
     function tookAccountPresets(msg) {
         if (!msg || msg.requestId !== presetAsk)
@@ -17131,7 +17195,7 @@ export function setup(ctx, overrides) {
         sel.value = currentPick();
         // Whether what is on screen still matches the preset the box names.
         //
-        // Loading one sets the box, and changing a setting afterwards does not
+        // Loading one sets the box, and changing a setting afterward does not
         // clear it, so this is what lets the panel say the two differ. A built-in
         // preset's blocks are locked, but the thinking setting it carries is not,
         // so a built-in one can differ too.
@@ -17194,7 +17258,7 @@ export function setup(ctx, overrides) {
         const chosenIsYours = () => !!currentPick() && !isBuiltIn(currentPick());
         // Which saved model setup, if any, loads with this preset. Sits above the
         // buttons because it is part of what Save as new and Update selected write
-        // down, not a thing you do to the preset afterwards.
+        // down, not a thing you do to the preset afterward.
         const withSetup = el("div", "arf-col arf-under");
         withSetup.setAttribute("data-arf-row", "presetSetup");
         withSetup.appendChild(labelRow({
@@ -18446,7 +18510,7 @@ export function setup(ctx, overrides) {
                 }
                 : { x: 16, y: Math.max(16, Math.min(160, vpH() - d - 8)) };
             // Remembered as asked for, before the host has a say. Snapping moves the
-            // button afterwards, and this is only ever used to work out where the next
+            // button afterward, and this is only ever used to work out where the next
             // size should sit, which is a question about where it was put.
             widgetPlaced = { x: start.x, y: start.y };
             widget = ctx.ui.createFloatWidget({
@@ -20348,7 +20412,7 @@ export function setup(ctx, overrides) {
             fillSlotsSoon();
         }, ACK_MS);
         paint();
-        log("refine", "taking out the part you selected, " + one.text.trim().length + " characters of it");
+        log("refine", "taking out the part you selected, " + one.text.trim().length + (one.text.trim().length === 1 ? " character" : " characters") + " of it");
         send({
             type: "snip_selection",
             requestId: newId(),
@@ -20379,7 +20443,7 @@ export function setup(ctx, overrides) {
         runKind = "part";
         markBusy(true);
         paint();
-        log("refine", "refining the part you selected, " + one.text.trim().length + " characters of it");
+        log("refine", "refining the part you selected, " + one.text.trim().length + (one.text.trim().length === 1 ? " character" : " characters") + " of it");
         const ask = newId();
         send({
             type: "refine_selection",
@@ -20560,7 +20624,10 @@ export function setup(ctx, overrides) {
                     const d = e && e.detail;
                     if (!d || !d.chatId || !d.messageId)
                         return;
-                    if (cfg.enabled && (cfg.refineOn || cutsOn()) && refinesReplies() && !chatIsOff(d.chatId)) {
+                    // Only for the automatic pass, as for a reply that ends. With only
+                    // the word swaps on, the backend answers that the pass is off, which
+                    // the panel does not wait on, so the spinner had no answer coming.
+                    if (cfg.enabled && cfg.refineOn && refinesReplies() && !chatIsOff(d.chatId)) {
                         markBusy(true);
                         paint();
                     }
@@ -20736,6 +20803,8 @@ export function setup(ctx, overrides) {
                 try {
                     if (!msg)
                         return;
+                    if (ANSWERS.has(String(msg.type)) && typeof msg.requestId === "string" && msg.requestId && !askedHere.has(msg.requestId))
+                        return;
                     if (msg.endMark) {
                         const mark = String(msg.endMark);
                         if (endsTaken.indexOf(mark) >= 0)
@@ -20787,7 +20856,8 @@ export function setup(ctx, overrides) {
                     // is not shown anywhere, so this line is how somebody can tell it was
                     // sent.
                     if (msg.type === "instruction_sent") {
-                        log("refine", "your instruction for this refine went to the refine model: " + Math.max(0, Number(msg.chars) || 0) + " characters", true);
+                        const told = Math.max(0, Number(msg.chars) || 0);
+                        log("refine", "your instruction for this refine went to the refine model: " + told + (told === 1 ? " character" : " characters"), true);
                         return;
                     }
                     // What the edits in an answer came to. Each edit that could not be
@@ -21262,7 +21332,7 @@ export function setup(ctx, overrides) {
                             const gone = String(msg.before || "").length - String(msg.after || "").length;
                             // Said each time, because a snip sits among buttons that do call
                             // the model, and nothing else on screen says this one does not.
-                            log("refine", "took " + (gone > 0 ? gone : 0) + " characters out of " + whose + ", with no model call", true);
+                            log("refine", "took " + (gone > 0 ? gone : 0) + (gone === 1 ? " character" : " characters") + " out of " + whose + ", with no model call", true);
                             toast("Taken out. No model was asked, so it cost nothing. Put it back is on the card.");
                         }
                         else {

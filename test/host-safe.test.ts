@@ -53,7 +53,8 @@ describe("Lumiverse's own memory is left alone", () => {
       "spindle.storage.write",
       "spindle.tokens.countText",
       "spindle.ui.closeDrawer",
-      "spindle.userStorage.getJson",
+      "spindle.userStorage.exists",
+      "spindle.userStorage.read",
       "spindle.userStorage.setJson",
     ]);
     expect(calls.filter((c) => !allowed.has(c))).toEqual([]);

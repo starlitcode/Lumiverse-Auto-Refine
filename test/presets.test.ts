@@ -212,17 +212,12 @@ describe("the prompts that come with it", () => {
   // Stored under a name of its own, shown under the heading's. Two entries
   // sharing a stored name would overwrite each other; two sharing a shown one
   // read fine, because the heading above says which prompt it is for.
-  // Stored under exactly what it shows. The two used to differ: both sets were
-  // called a quick read and a close read, so a stored name carried a prefix
-  // saying which set it came from. Naming the sets for their job took the
-  // collision away, and a name that no longer matches its label is a prefix
-  // that outlived its reason.
-  // A preset keeps the prompt and a model setup keeps what runs it. The built-in
-  // ones used to carry thinkingMode in their settings, which is a setup key and
-  // not a preset key, so applyPreset walked straight past it and it was never
-  // once applied. Left there it would have been worse than useless the day
-  // somebody added it to PRESET_KEYS: loading a prompt would have reached over
-  // and changed the model.
+  // Stored under exactly what it shows. Each set is named for its job, so no
+  // two stored names collide, and a stored name that differs from its label
+  // would only hide which entry is which.
+  // A preset keeps the prompt and a model setup keeps what runs it. A setup key
+  // such as thinkingMode in a built-in preset is skipped by applyPreset, and if
+  // it were ever added to PRESET_KEYS, loading a prompt would change the model.
   test("none of them carries a setting that belongs to a model setup", () => {
     const src = readFileSync(new URL("../src/frontend.ts", import.meta.url), "utf8");
     // The object literal builtIn() hands each built-in preset as its settings.
@@ -248,10 +243,9 @@ describe("the prompts that come with it", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  // The two sets used to share their labels and lean on the heading above to
-  // say which was which. They name their own job now, so the label agrees with
-  // the role the first block hands out and the heading is no longer carrying
-  // the difference on its own.
+  // Each set names its own job, so the label agrees with the role the first
+  // block hands out, and the heading above is not the only thing that tells
+  // the two apart.
   test("and the two sets are named apart, since they are different jobs", () => {
     const mine = forMine().map((p: any) => p.label);
     const replies = forReplies().map((p: any) => p.label);

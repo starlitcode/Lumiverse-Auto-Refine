@@ -222,7 +222,7 @@ To see that it was sent:
 - If the second refine is turned down, for example as too long, the first rewrite is saved and the Log says why.
 - If the second model cannot read the rewrite, the rewrite is saved.
 
-It only happens on a refine the second model read first. A refine that skipped it is not checked afterwards either.
+It only happens on a refine the second model read first. A refine that skipped it is not checked afterward either.
 
 While it runs, the panel says, for example, "jev-latest is reading the rewrite", then "Refining once more" if a check reached the line. **Stop** works at both points, and nothing is saved.
 
