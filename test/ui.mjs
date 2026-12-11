@@ -284,7 +284,7 @@ async function inTab(browser, { css = "", viewport, touch = false, saved = null,
                 // A host modal as one really behaves: it stops the page behind
                 // it scrolling while it is up, which is done by stopping the
                 // page scrolling at all, and lets go when it closes. The lock
-                // sets the scroll to nought and letting go does not put it
+                // sets the scroll to zero and letting go does not put it
                 // back.
                 const html = document.documentElement;
                 html.style.overflow = "hidden";
@@ -458,7 +458,7 @@ async function repaired(page) {
 // measured as the theme drew it, and anything that was already above its own
 // floor should never have been touched.
 //
-// This replaced a check that the stock theme is repaired nought times. That was
+// This replaced a check that the stock theme is repaired zero times. That was
 // true only while the floor was the large-text one applied to everything; the
 // stock theme does put a 12px button label at 4.33, and repairing it is the
 // sweep doing its job, not overreaching.
@@ -983,7 +983,7 @@ console.log("\ncolor on somebody else's theme");
   // happens when somebody moves their phone from dark to light. What the sweep
   // wrote is only right for the theme it measured, and nothing repaints on a
   // theme change, so every repair it made is still sitting on the elements
-  // afterwards: text repainted white to survive a dark card, still white once
+  // afterward: text repainted white to survive a dark card, still white once
   // that card is white. Measured before this was watched for, the worst line on
   // the panel came out at 1.06, which is invisible.
   await inTab(browser, {}, async (page) => {
@@ -1404,8 +1404,8 @@ console.log("\nthe tabs");
       };
     });
     const clear = (c) => /rgba\(0, 0, 0, 0\)|transparent/.test(c);
-    // It used to scroll. A strip that scrolls slides under a finger even when
-    // every tab already fits, so it wraps now and nothing moves sideways.
+    // A strip that scrolls slides under a finger even when every tab fits, so
+    // it wraps and nothing moves sideways.
     ok("the strip does not scroll sideways", !strip.canScrollSideways, JSON.stringify(strip));
     ok("and no tab is pushed outside the tray", strip.clipped === 0, JSON.stringify(strip));
     ok("and every tab is on the one row", strip.rows === 1, JSON.stringify(strip));
@@ -2810,6 +2810,24 @@ console.log("\na refine you start is logged once");
   });
 }
 
+console.log("\nan answer to another tab's ask");
+{
+  // Lumiverse sends an answer to every tab and device of the account. A tab
+  // that did not ask takes no notice of it: no notification, no Log line,
+  // and its own work keeps running.
+  await inTab(browser, { saved: { enabled: true } }, async (page) => {
+    await goTab(page, "Log");
+    const got = await page.evaluate(async () => {
+      window.__toasts = [];
+      window.__fromBackend({ type: "refine_result", requestId: "arf-from-another-tab", chatId: "c1", messageId: "m9", ok: false, why: "the model sent nothing back" });
+      await new Promise((r) => setTimeout(r, 100));
+      return { toasts: (window.__toasts || []).map(String), text: document.querySelector("#drawer").textContent };
+    });
+    ok("an answer to another tab's ask sends no notification here", !got.toasts.some((t) => /Not refined/.test(t)), JSON.stringify(got.toasts));
+    ok("and writes nothing to this tab's Log", !/could not refine: the model sent nothing back/.test(got.text));
+  });
+}
+
 console.log("\nwhat the second model found has somewhere to go");
 {
   // The line about Checks Found is for somebody whose prompt has nowhere to
@@ -3608,6 +3626,53 @@ console.log("\nsettings that follow the account");
     ok("an empty account is filled from this browser", up === 7, String(up));
     const kept = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").pop().keep);
     ok("and that copy is written, not only held", kept !== true, String(kept));
+  });
+
+  // An ask for the account's settings that is never answered is asked
+  // again, and after a few the reader is told once.
+  await inTab(browser, { saved: { contextMessages: 3 } }, async (page) => {
+    const got = await page.evaluate(async () => {
+      const real = window.setTimeout;
+      window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 15000 ? 5 : ms, ...rest);
+      window.__sent.length = 0;
+      window.__fromBackend({ type: "backend_ready" });
+      await new Promise((r) => real(r, 600));
+      window.setTimeout = real;
+      return {
+        asks: window.__sent.filter((m) => m.type === "load_settings").length,
+        toasts: (window.__toasts || []).map(String),
+      };
+    });
+    ok("an ask for the settings with no answer is asked again", got.asks > 2, JSON.stringify(got));
+    ok("and after a few the reader is told once",
+      got.toasts.filter((t) => /no answer about your settings/.test(t)).length === 1, JSON.stringify(got));
+  });
+
+  // A change the backend never answers is sent again a few times, then the
+  // reader is told it did not reach the account.
+  await inTab(browser, { saved: { contextMessages: 3 } }, async (page) => {
+    await page.evaluate(() => {
+      const id = window.__sent.filter((m) => m.type === "load_settings").pop().requestId;
+      window.__fromBackend({ type: "loaded_settings", requestId: id, settings: { contextMessages: 3 } });
+    });
+    await settle(page);
+    await goTab(page, "Context");
+    const got = await page.evaluate(async () => {
+      const real = window.setTimeout;
+      window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 10000 ? 5 : ms, ...rest);
+      window.__sent.length = 0;
+      const box = document.querySelector('#drawer [data-arf-field="contextMessages"]');
+      box.value = "5";
+      box.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => real(r, 1500));
+      window.setTimeout = real;
+      return {
+        sends: window.__sent.filter((m) => m.type === "set_settings" && m.keep !== true).length,
+        toasts: (window.__toasts || []).map(String),
+      };
+    });
+    ok("a change with no answer is sent again a few times, then no more", got.sends > 1 && got.sends <= 8, JSON.stringify(got));
+    ok("and the reader is told it did not reach the account", got.toasts.some((t) => /did not reach your account/.test(t)), JSON.stringify(got));
   });
 
   // One browser, two accounts. This browser holds the first account's
@@ -4736,7 +4801,7 @@ console.log("\nwhen the backend is not there at all");
     await page.evaluate(() => {
       window.__slept = [];
       const real = window.setTimeout;
-      // Only the acknowledgement wait is shortened. The deadman is armed on the
+      // Only the acknowledgment wait is shortened. The deadman is armed on the
       // same call and is twenty times longer, so shortening both equally would
       // race them and prove nothing about which one is meant to speak first.
       window.setTimeout = (fn, ms) => {
@@ -4760,7 +4825,7 @@ console.log("\nwhen the backend is not there at all");
     ok("and stops spinning", !said.spinning, said.spinning);
   });
 
-  // And when the backend is there, the acknowledgement puts that watch away and
+  // And when the backend is there, the acknowledgment puts that watch away and
   // leaves the timeout to do its job.
   await inTab(browser, {}, async (page) => {
     await goTab(page, "Log");
@@ -5209,7 +5274,7 @@ console.log("\nthe notice under the buttons comes and goes with the main switch"
 console.log("\nwhat a switch brings out moves with it, and nothing in a fold is squeezed");
 {
   // Three things that came and went in one step. A warning that a switch
-  // turns on, which used to wait for the rebuild after the switch. The
+  // turns on, which must not wait for the rebuild after the switch. The
   // button for your draft, which a button's minimum height held at full size
   // while its fold ran. And a text box in a prompt block, squashed while the
   // block closed and stretched while it opened.
@@ -6257,7 +6322,7 @@ console.log("\na temporary chat");
     ok("and the panel says the switch will not be remembered", /not remembered/.test(after.said));
   });
 
-  // An ordinary chat switched off afterwards must not drag the temporary one
+  // An ordinary chat switched off afterward must not drag the temporary one
   // into storage with it.
   await inTab(browser, {}, async (page) => {
     await goTab(page, "Setup");
@@ -6441,7 +6506,7 @@ console.log("\nthe eye on the floating button");
       kept && kept.same === "1", JSON.stringify(kept));
 
     // Where each reading pupil is in its sweep, in ms. The floating button is
-    // hidden and shown again first, which starts its animation from nought.
+    // hidden and shown again first, which starts its animation from zero.
     await page.evaluate(() => { document.querySelector("#float").style.display = "none"; });
     await page.evaluate(() => new Promise((r) => setTimeout(r, 450)));
     await page.evaluate(() => { document.querySelector("#float").style.display = ""; });
@@ -7333,8 +7398,7 @@ console.log("\ntaking more than one file at a time");
   }
 
   // Export refuses only when there is really nothing to write. Ticking just the
-  // model setups used to be refused outright, because the check that decides
-  // never looked at them.
+  // model setups is enough, so the check that decides has to look at them.
   await inTab(browser, { setups: [{ name: "A careful model", at: 1, settings: { samplers: { temperature: 0.6 } } }] },
     async (page) => {
     const files = [];
@@ -9123,7 +9187,7 @@ console.log("\nthe working the Log keeps");
       return card ? card.textContent : "";
     });
 
-  // A refine that finished leaves its working where it can be read afterwards,
+  // A refine that finished leaves its working where it can be read afterward,
   // since the card that lands on screen covers the one that was showing it.
   await inTab(browser, {}, async (page) => {
     await goTab(page, "Log");
@@ -9588,7 +9652,7 @@ console.log("\nwalking back into a chat");
   });
 
   // Tapping a character on Lumiverse does not open a chat, it makes one, and
-  // that is the only way in. For a moment afterwards the server does not call
+  // that is the only way in. For a moment afterward the server does not call
   // the new chat the active one, so a question of "which chat is open" comes
   // back "none" while you are plainly sitting in one, so an id the host has
   // named is not thrown away on that answer.
@@ -9840,7 +9904,7 @@ console.log("\nhow long to wait");
     // ten minutes is not the ceiling and there has to be a way to switch the
     // wait off entirely.
     ok("the wait goes up to an hour", box && Number(box.max) >= 3600, JSON.stringify(box));
-    ok("and down to nought, which is off", box && Number(box.min) === 0, JSON.stringify(box));
+    ok("and down to zero, which is off", box && Number(box.min) === 0, JSON.stringify(box));
 
     await page.evaluate(() => {
       const el = document.querySelector('[data-arf-field="timeoutSecs"]');
@@ -9854,7 +9918,7 @@ console.log("\nhow long to wait");
       const m = window.__sent.filter((x) => x.type === "set_settings").pop();
       return m ? m.settings.timeoutSecs : "(nothing sent)";
     });
-    ok("switching it off reaches the backend as nought", sent === 0, "sent " + sent);
+    ok("switching it off reaches the backend as zero", sent === 0, "sent " + sent);
   });
 }
 
@@ -10158,9 +10222,8 @@ console.log("\nthe button and its menu do not say the same thing twice");
       keys.indexOf("all") >= 0, keys.join(","));
   });
 
-  // The face of the button. A refine that has landed used to turn it into an
-  // arrow, which put a control nobody asked for over the chat and took the
-  // extension's own mark off the screen.
+  // The face of the button. A refine that has landed leaves it as it is: it
+  // does not turn into another control, and the extension's mark stays.
   await inTab(browser, { saved: { widgetOn: true } }, async (page) => {
     await landOne(page);
     await settle(page);
@@ -10732,11 +10795,11 @@ console.log("\nnothing is thrown away on one tap");
   // rather than in the host's dialog.
   //
   // A dialog stops the page behind it scrolling, and the way that is done is to
-  // stop the page scrolling at all, which sets its scroll to nought. So on that
+  // stop the page scrolling at all, which sets its scroll to zero. So on that
   // layout, and that is the phone, pressing Delete threw the reader from
   // wherever they were to the top for as long as the question was up, and back
   // again on the way out. Measured at 1476 pixels each way. Putting them back
-  // afterwards fixed half of it and the round trip was still a jump.
+  // afterward fixed half of it and the round trip was still a jump.
   //
   // The check above runs with the drawer scrolling inside itself, where a lock
   // on the page changes nothing and the dialog costs nothing, which is exactly
@@ -11277,10 +11340,9 @@ console.log("\ndescriptions behind a ?");
     ["UI Scale 0.8", "body{zoom:0.8}", { width: 420, height: 900 }],
     ["UI Scale 1.5", "body{zoom:1.5}", { width: 420, height: 900 }],
     ["larger host text", "#drawer{font-size:19px}", { width: 420, height: 900 }],
-    // A panel narrower than the screen, which is what the tab is on a phone. The
-    // cap used to be room on the screen, so a description came out wider than
-    // the panel holding it and hung off the side: on screen, and nowhere near
-    // the setting it belonged to.
+    // A panel narrower than the screen, which is what the tab is on a phone. A
+    // description is held to the panel's width, not the screen's, so it stays
+    // inside the panel and next to its setting.
     ["narrow panel on a phone", "#drawer{width:290px}", { width: 420, height: 900 }],
   ]) {
     await inTab(browser, { css: css, viewport: viewport, touch: true }, async (page) => {
@@ -11490,8 +11552,8 @@ console.log("\ndescriptions behind a ?");
   // What each part of a tick row answers to.
   //
   // Only the switch flips the switch. The words beside it name it, for a screen
-  // reader, but do not answer a press: a stray tap on a setting's name used to
-  // change the setting. The "?" opens the description and does nothing else.
+  // reader, but do not answer a press, so a stray tap on a setting's name
+  // changes nothing. The "?" opens the description and does nothing else.
   await inTab(browser, { viewport: { width: 420, height: 900 }, touch: true }, async (page) => {
     // Every tick row on every tab, read rather than pressed. Pressing one
     // rebuilds the panel a moment later, so a loop that presses its way down a
@@ -11627,7 +11689,7 @@ console.log("\ndescriptions behind a ?");
       };
       const wait = () =>
         new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      say("gets five times as long");
+      say("or one that thinks more");
       await wait();
       const body = document.getElementById("drawer").textContent || "";
       const none = /nothing matched/i.test(body);
@@ -12141,8 +12203,8 @@ console.log("\na built-in prompt cannot be typed into");
       };
     });
 
-  // A box for a list saves a list. It used to save the text of the box, which
-  // the backend read as no list at all, so passes typed here never ran.
+  // A box for a list saves a list. The backend reads the box's raw text as no
+  // list at all, so passes typed here would never run.
   await inTab(browser, { saved: { passMode: "many" } }, async (page) => {
     await goTab(page, "Guardrails");
     const sent = await page.evaluate(async () => {
@@ -12371,9 +12433,9 @@ console.log("\na built-in prompt cannot be typed into");
     ok("one of the built-in prompts was picked", picked, "");
     // The lock has to survive the panel being taken down and built again.
     // Lumiverse does that on its own terms: changing drawer tab does it, and so
-    // does leaving it alone for a while. The picker used to live in memory, so
-    // it came back empty and took the lock with it, and the boxes went back to
-    // taking typing over a prompt that cannot be written over.
+    // does leaving it alone for a while. The picker is not kept in memory only,
+    // so it comes back with the lock, and the boxes still refuse typing over a
+    // prompt that cannot be written over.
     {
       const before = await look(page);
       await page.evaluate(() => {
@@ -12440,7 +12502,7 @@ console.log("\na built-in prompt cannot be typed into");
 console.log("\nwhen the prompt stops matching the preset named in the box");
 {
   // Loading a preset sets the picker and nothing cleared it, so editing a block
-  // afterwards left the box naming a preset the prompt no longer matched.
+  // afterward left the box naming a preset the prompt no longer matched.
   //
   // A built-in prompt cannot be typed in, but the prompt can still change
   // while its name is in the box, such as by an import. The check changes a
@@ -13024,8 +13086,8 @@ console.log("\nwhere the input box is");
 
 console.log("\ntokens and what they cost");
 {
-  // The preview used to report messages and characters, which is two numbers
-  // nobody is billed in. The count comes down with the request from the side
+  // The preview reports tokens, the unit a provider bills in, not messages or
+  // characters. The count comes down with the request from the side
   // the tokenizer lives on, and the panel says which of a count and a guess it
   // is holding.
   const answer = (page, tokens) =>
@@ -14122,7 +14184,7 @@ console.log("\nthe buttons in Lumiverse's own slots");
   });
 
   // A message opened for editing. The host swaps the reply for a box to type in
-  // and keeps the footer mount, so a button falling back to that mount used to
+  // and keeps the footer mount, so a button falling back to that mount would
   // end up on its own under the editor with nothing around it.
   await inTab(browser, { saved: { enabled: true, barButton: true, messageButton: true } }, async (page) => {
     await draw(page, MESSAGES);
@@ -14778,9 +14840,8 @@ console.log("\nreaching a selection refine without the floating button");
     ok("the panel button is not there with nothing selected", !out.before.panel, JSON.stringify(out.before));
     ok("selecting part of a reply brings it up on the panel", out.after.panel, JSON.stringify(out.after));
     ok("and puts a row in the chat input's menu too", out.after.extras, JSON.stringify(out.after));
-    // Taking a selection out used to live on the button under a message and
-    // nowhere else, so running without that button and without the floating one
-    // left four ways to refine a selection and none to cut one.
+    // Taking a selection out has a way in besides the button under a message,
+    // so without that button and the floating one, cutting still works.
     ok("with taking it out beside it, which had no way in but the message button",
       out.after.cut, JSON.stringify(out.after));
     ok("and neither is there with nothing selected", !out.before.extras && !out.before.cut,
@@ -15035,7 +15096,7 @@ console.log("\npicking a preset loads it, so a save cannot land on the wrong one
     await forceLoad("Alpha");
     ok("picking one loads its rules", (await blockText()) === "<my_rule>ALPHA</my_rule>", await blockText());
 
-    // The move that used to destroy a preset: Alpha on screen, pick Beta, save.
+    // The move that must not change a preset: Alpha on screen, pick Beta, save.
     await pick("Beta");
     await settle(page);
     const afterPick = await blockText();
@@ -15416,8 +15477,8 @@ for (const [label, viewport, touch] of [
   });
 }
 
-// 3. The wait means since the run started. Re-arming used to set a whole fresh
-// wait from that moment, so each provider wait pushed the deadline further out.
+// 3. The wait means since the run started. Re-arming keeps the first deadline,
+// so a provider wait does not push it further out.
 await inTab(browser, { saved: { enabled: true, timeoutSecs: 5 } }, async (page) => {
   await page.evaluate(() => {
     window.__makeComposer("");
@@ -15434,7 +15495,7 @@ await inTab(browser, { saved: { enabled: true, timeoutSecs: 5 } }, async (page) 
     window.__t0 = Date.now();
     return !!ask;
   });
-  // Two provider waits partway through, which is what used to move the deadline.
+  // Two provider waits partway through, which must not move the deadline.
   await page.waitForTimeout(3000);
   await page.evaluate(() => window.__fromBackend({ type: "refine_stage", stage: "waiting", waitMs: 1000, attempt: 1, of: 2 }));
   await page.waitForTimeout(3000);
@@ -15470,8 +15531,8 @@ await inTab(browser, { saved: { enabled: true, widgetOn: true } }, async (page) 
       reading: eyes.length,
       delays: eyes.map(delayOf),
       // A negative delay is how an animation joins a cycle already running.
-      // The sweep is counted from the first mark of it, so nought is the right
-      // delay for that one and for no other: every mark at nought is every
+      // The sweep is counted from the first mark of it, so zero is the right
+      // delay for that one and for no other: every mark at zero is every
       // mark starting a sweep of its own, which is the fault this covers.
       joined:
         eyes.length > 1 &&
@@ -15637,7 +15698,7 @@ await inTab(browser, { saved: { enabled: true, widgetOn: true } }, async (page) 
         document.body.appendChild(wrap);
         (window.__handlers["CHAT_CHANGED"] || []).forEach((f) => f({ chatId: "c1" }));
         await new Promise((r) => setTimeout(r, 400));
-        // Both land inside one wait, which is what used to throw the first away.
+        // Both land inside one wait, and the first must not be thrown away.
         for (const id of ["msg-one", "msg-two"])
           window.__fromBackend({
             type: "refined",
@@ -16269,7 +16330,7 @@ console.log("\nthe switch knob springs");
 
 console.log("\nrefines you can put back stay short");
 {
-  // Every refine in a chat used to stack up above the tabs. A chat keeps its
+  // Refines do not stack up above the tabs. A chat keeps its
   // last five. The newest is open, and the others are in one fold.
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     await inTab(browser, { viewport, touch, saved: { enabled: true, popup: false } }, async (page) => {
@@ -16688,7 +16749,7 @@ await inTab(browser, { saved: { judgeMode: "two", judgeConnection: "dc-9", judge
     return well ? well.textContent : "";
   });
   ok("the report was found", text.length > 200, text.slice(0, 200));
-  ok("its time is the reader's own, with the zone", /when: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(UTC[+-]\d+(:\d\d)?\)/.test(text), text.slice(0, 200));
+  ok("its time is the reader's own, with the zone", /time: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(UTC[+-]\d+(:\d\d)?\)/.test(text), text.slice(0, 200));
   ok("it names the Decision connection's provider and model, and the line",
     /Decision connection: one picked, provider "typesafe", model "jev-1\.14\.0"/.test(text) && /refine when a check reaches: 40% \(judgeOver, default 30\)/.test(text), text);
   ok("but never the connection's name", !/Lantern checks/.test(text), text);
@@ -16817,6 +16878,25 @@ await inTab(browser, { saved: { refineOn: false } }, async (page) => {
   });
   ok("with the automatic pass off, it is still handed over", got.sent === 1, JSON.stringify(got));
   ok("and nothing shows as busy", !got.busy, JSON.stringify(got));
+});
+// The same with Cut filler on. The backend runs it and answers that the pass is
+// off, which the panel does not wait on, so nothing may wait for an answer and
+// then say the backend is not answering.
+await inTab(browser, { saved: { enabled: true, refineOn: false, fillerOn: true } }, async (page) => {
+  const got = await page.evaluate(async () => {
+    const real = window.setTimeout;
+    window.setTimeout = (fn, ms, ...rest) => real(fn, ms >= 2000 && ms <= 10000 ? 5 : ms, ...rest);
+    (window.__handlers.CHAT_CHANGED || []).forEach((f) => f({ chatId: "c1" }));
+    window.dispatchEvent(new CustomEvent("auto-retry:reroll-added", { detail: { chatId: "c1", messageId: "m2", swipe: 2 } }));
+    await new Promise((r) => real(r, 40));
+    window.__fromBackend({ type: "refine_stood_down", chatId: "c1", messageId: "m2", why: "the automatic pass is switched off" });
+    await new Promise((r) => real(r, 300));
+    window.setTimeout = real;
+    const text = document.querySelector("#drawer").textContent;
+    return { toasts: (window.__toasts || []).map(String), notAnswering: /not answering|did not answer|no answer from the backend/.test(text) };
+  });
+  ok("with only Cut filler on, no warning that the backend is not answering",
+    !got.notAnswering && !got.toasts.some((t) => /not answering/.test(t)), JSON.stringify(got));
 });
 
 console.log("\na retry Auto Retry sets and calls off");

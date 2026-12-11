@@ -304,6 +304,21 @@ function host(
             turn++;
             // In the shape Lumiverse hands them over: a token at a time, then
             // one at the end carrying the whole answer.
+            // Starts writing, then stops sending until the call is ended.
+            if (opts.stream === "hang")
+              return (async function* () {
+                yield answer.slice(0, 12);
+                await new Promise((_, no) => {
+                  const sig = req.signal;
+                  const fail = () => {
+                    const e: any = new Error("aborted");
+                    e.name = "AbortError";
+                    no(e);
+                  };
+                  if (sig && sig.aborted) fail();
+                  else if (sig) sig.addEventListener("abort", fail);
+                });
+              })();
             if (opts.stream === "host")
               return (async function* () {
                 yield { type: "reasoning", token: "weighing it" };
@@ -476,16 +491,38 @@ function host(
     // Per user, keyed the way the real one is. A check that reads back another
     // account's key is the whole point of this being here.
     userStorage: {
+      // As in Lumiverse: with a fallback, any failed read answers the
+      // fallback, so a busy disk looks like nothing saved.
       getJson: async (file: string, o: any) => {
-        // A read that fails that many times, the way storage that is busy or
-        // offline does.
+        const fails = (opts as any).failReads;
+        if (fails && fails[file] > 0) {
+          fails[file]--;
+          if (o && "fallback" in o) return o.fallback;
+          throw new Error("storage is busy");
+        }
+        const k = String((o && o.userId) || '') + ':' + file;
+        return k in perUser ? perUser[k] : (o && o.fallback) !== undefined ? o.fallback : null;
+      },
+      // Storage that is down fails a look as much as a read.
+      exists: async (file: string, userId?: string) => {
         const fails = (opts as any).failReads;
         if (fails && fails[file] > 0) {
           fails[file]--;
           throw new Error("storage is busy");
         }
-        const k = String((o && o.userId) || '') + ':' + file;
-        return k in perUser ? perUser[k] : (o && o.fallback) !== undefined ? o.fallback : null;
+        return (String(userId || '') + ':' + file) in perUser;
+      },
+      // A read that fails that many times, the way storage that is busy or
+      // offline does.
+      read: async (file: string, userId?: string) => {
+        const fails = (opts as any).failReads;
+        if (fails && fails[file] > 0) {
+          fails[file]--;
+          throw new Error("storage is busy");
+        }
+        const k = String(userId || '') + ':' + file;
+        if (!(k in perUser)) throw new Error("File not found");
+        return JSON.stringify(perUser[k]);
       },
       setJson: async (file: string, value: any, o: any) => {
         const slow = writeDelays.shift();
@@ -833,7 +870,7 @@ describe("a reply Auto Retry is going to retry", () => {
     await h.ended({ chatId: "c1", messageId: "m2", generationId: "g2" });
     await wait(60);
     expect(h.asked.length).toBe(1);
-    // The reply the retry replaced is not refined afterwards when nothing calls it off.
+    // The reply the retry replaced is not refined afterward when nothing calls it off.
     await h.front({ type: "retry_off", chatId: "c1" });
     await wait(60);
     expect(h.asked.length).toBe(1);
@@ -1014,6 +1051,59 @@ describe("several accounts on one install", () => {
     await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1", userId: "a" });
     await wait(30);
     expect(h.asked[0].connection_id).toBe("conn-a");
+  });
+
+  test("the automatic pass uses the account Lumiverse names beside the event", async () => {
+    const h = host(chat(), ["She stepped through and the cold hit her."]);
+    await h.front({ type: "set_settings", settings: A }, "a");
+    await h.front({ type: "set_settings", settings: B }, "b");
+    h.fire("GENERATION_ENDED", { chatId: "c1", messageId: "m2", generationId: "g1" }, "a");
+    await wait(60);
+    expect(h.asked.length).toBe(1);
+    expect(h.asked[0].connection_id).toBe("conn-a");
+    expect(h.asked[0].userId).toBe("a");
+  });
+
+  test("a time limit that runs out while the model writes says so", async () => {
+    const h = host(chat(), ["She stepped through and the cold hit her."], { stream: "hang" });
+    // Five seconds is the shortest time limit there is.
+    await h.front({ type: "set_settings", settings: { ...A, timeoutSecs: 5, waitFit: false, retryRefine: 0 } }, "a");
+    await h.front({ type: "refine_now", requestId: "r1", chatId: "c1", messageId: "m2" }, "a");
+    const r = h.sent.find((m: any) => m.type === "refine_result" && m.requestId === "r1");
+    expect(r && r.ok).toBe(false);
+    expect(String(r.why)).toContain("still writing");
+  }, 12000);
+
+  test("the panel is told the backend has the reply before any wait", async () => {
+    const h = host(chat(), ["She stepped through and the cold hit her."]);
+    await h.front({ type: "set_settings", settings: A }, "a");
+    // Auto Retry is judging this chat's reply, which holds the pass for up
+    // to a few seconds.
+    await h.front({ type: "retry_judging", chatId: "c1" }, "a");
+    h.fire("GENERATION_ENDED", { chatId: "c1", messageId: "m2", generationId: "g1" }, "a");
+    await wait(60);
+    expect(h.asked.length).toBe(0);
+    expect(h.sent.some((m: any) => m.type === "refine_ack")).toBe(true);
+  });
+
+  test("an account with no settings is never refined with another account's", async () => {
+    const h = host(chat(), ["She stepped through and the cold hit her."]);
+    await h.front({ type: "set_settings", settings: A }, "a");
+    h.fire("GENERATION_ENDED", { chatId: "c1", messageId: "m2", generationId: "g1" }, "c");
+    await wait(60);
+    expect(h.asked.length).toBe(0);
+  });
+
+  test("an account whose panel is closed uses the settings saved on its account", async () => {
+    const h = host(chat(), ["She stepped through and the cold hit her."]);
+    await h.front({ type: "set_settings", settings: B }, "b");
+    await h.front({ type: "set_settings", settings: A }, "a");
+    // A new backend has heard from no panel. Account b's saved copy is read.
+    const h2 = host(chat(), ["She stepped through and the cold hit her."], { perUser: h.perUser });
+    h2.fire("GENERATION_ENDED", { chatId: "c1", messageId: "m2", generationId: "g1" }, "b");
+    await wait(60);
+    expect(h2.asked.length).toBe(1);
+    expect(h2.asked[0].connection_id).toBe("conn-b");
   });
 
   test("without one named, the account that can see the chat is used", async () => {
@@ -1507,7 +1597,7 @@ test("the line is the reader's own, not a fixed half", async () => {
     expect(h.body("m2")).toBe(REPLY);
   });
 
-  test("a button refine with the second model left out of it is never checked afterwards either", async () => {
+  test("a button refine with the second model left out of it is never checked afterward either", async () => {
     const h = await twoWith([FIRST, SECOND], { judgeAfter: true }, { jev: inTurn([90], [90]) });
     await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2" });
     await wait(60);
@@ -2685,8 +2775,7 @@ describe("what the model is told about the scene", () => {
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
     // Their own character by name, the same as the card's, so the chat history reads
-    // the way the chat page does. It used to label their side "Co-author",
-    // which is a job rather than anybody in the story.
+    // the way the chat page does, not under a job title such as "Co-author".
     expect(said(h)).toContain("Tam: i walk through it");
     expect(said(h)).toContain("Wren: The gate stands open");
     expect(said(h)).not.toContain("Co-author:");
@@ -2734,6 +2823,16 @@ describe("what the model is told about the scene", () => {
   test("and the card sent is the one that wrote the reply, not the chat's first card", async () => {
     const h = await armed(["Oriel lifted the lamp and counted the boats again."], {}, groupChat(), { group: true });
     await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(said(h)).toContain("A lamp keeper on the far bank");
+    expect(said(h)).not.toContain("A ferry pilot who has crossed the same water");
+  });
+
+  test("your own message is sent with the card of the reply it answers", async () => {
+    const msgs = groupChat();
+    msgs.push({ id: "m3", role: "user", content: "i hand oriel the rope" } as any);
+    const h = await armed(["<refined>I hand Oriel the rope.</refined>"], { userBlocks: [{ id: "u", name: "Mine", on: true, role: "user", text: "{{description}}\n\n{{message}}" }] }, msgs, { group: true });
+    await h.front({ type: "refine_now", requestId: "r1", chatId: "c1", messageId: "m3" });
     await wait(50);
     expect(said(h)).toContain("A lamp keeper on the far bank");
     expect(said(h)).not.toContain("A ferry pilot who has crossed the same water");
@@ -5269,6 +5368,53 @@ describe("a refine is called off by what happens to its reply", () => {
     });
   }
 
+  // An impersonation writes the input box, not a message. Starting or
+  // stopping one is nothing that happens to the reply being refined.
+  test("an impersonation started while a refine runs leaves it alone", async () => {
+    let h: any = null;
+    h = await armed(better, {}, chat(), {
+      whileAsking: () => h.started({ chatId: "c1", generationId: "imp1", generationType: "impersonate" }),
+    });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(80);
+    expect(h.stood()).toEqual([]);
+    expect(h.body("m2")).toBe(better[0]);
+  });
+
+  test("and stopping it does not call the refine off", async () => {
+    let h: any = null;
+    h = await armed(better, {}, chat(), {
+      whileAsking: () => {
+        h.started({ chatId: "c1", generationId: "imp2", generationType: "impersonate" });
+        h.fire("GENERATION_STOPPED", { chatId: "c1", generationId: "imp2" }, "u1");
+      },
+    });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(60);
+    expect(h.stood()).toEqual([]);
+    expect(h.body("m2")).toBe(better[0]);
+  });
+
+  // A continue writes on to the latest reply only, so a refine of an older
+  // reply is saved.
+  test("a continue of the latest reply leaves a refine of an older one alone", async () => {
+    const older = [
+      { id: "m0", role: "assistant", content: "The gate stands open, and the road past it is dark." },
+      { id: "m1", role: "user", content: "i walk through it" },
+      { id: "m2", role: "assistant", content: before },
+      { id: "m3", role: "user", content: "keep going" },
+      { id: "m4", role: "assistant", content: "The wind came off the water and bit at her hands." },
+    ];
+    let h: any = null;
+    h = await armed(better, {}, older as any, {
+      whileAsking: () => h.started({ chatId: "c1", generationId: "cont1", generationType: "continue" }),
+    });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(80);
+    expect(h.stood()).toEqual([]);
+    expect(h.body("m2")).toBe(better[0]);
+  });
+
   // Lumiverse deletes the empty swipe it set up for a reply that failed,
   // stalled or was stopped. The swipe being refined is still there, so the
   // refine goes on.
@@ -5434,7 +5580,7 @@ describe("stopping a refine", () => {
   // Proving the timer is really absent would need a refine slower than the
   // default wait, which is a minute and a half of test, so this checks the step
   // that was actually wrong: the setting arriving and being kept.
-  test("the wait switched off reaches the backend as nought", async () => {
+  test("the wait switched off reaches the backend as zero", async () => {
     const h = await armed(["<REFINED>She stepped through and the cold hit her.</REFINED>"]);
     await h.front({ type: "set_settings", settings: { ...RULES, timeoutSecs: 0 } });
     await h.front({ type: "load_settings", requestId: "q1" });
@@ -6403,9 +6549,9 @@ describe("standing down instead of refining", () => {
     expect(h.stood().join(" ")).toMatch(/still holding the refine/i);
   });
 
-  // Pressing the button used to walk past this. It does not: refining the same
-  // words twice is a model call that buys a second opinion on a passage nobody
-  // changed, and the setting is there for anybody who wants one.
+  // Pressing the button does not skip this check: refining the same words
+  // twice is a model call on a passage nobody changed, and the setting is
+  // there for anybody who wants one.
   test("and so is a refine somebody pressed the button for", async () => {
     const h = await armed(["She stepped through and the cold hit her."]);
     await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
@@ -7440,7 +7586,7 @@ describe("selecting inside your own message", () => {
       { id: "which", name: "Which list", on: true, role: "system", text: "<list>\nTHE MY MESSAGES LIST\n</list>" },
     ]);
     const h = await armed(
-      ["<REFINED>She said nothing for a long while afterwards.</REFINED>"],
+      ["<REFINED>She said nothing for a long while afterward.</REFINED>"],
       { blocks: forReplies, userBlocks: forMine },
       mine("i go in through the gate."),
     );
@@ -7551,11 +7697,11 @@ describe("text that looks like markup and is not", () => {
 
   test("a selection over an underscored name is found", async () => {
     const body = "The file was called my_long_name and nobody ever renamed it.";
-    const h = await armed(["<REFINED>nobody renamed it afterwards</REFINED>"], {}, one(body));
+    const h = await armed(["<REFINED>nobody renamed it afterward</REFINED>"], {}, one(body));
     await ask(h, "and nobody ever renamed it", "The file was called my_long_name ");
     await wait(60);
     expect(h.writes.length).toBe(1);
-    expect(h.writes[0].content).toBe("The file was called my_long_name nobody renamed it afterwards.");
+    expect(h.writes[0].content).toBe("The file was called my_long_name nobody renamed it afterward.");
   });
 
   test("and the name itself comes through the rewrite unchanged", async () => {
@@ -8831,11 +8977,10 @@ describe("taking out what you selected", () => {
 // could guess from two marks side by side.
 // A snip is an edit to the writing on screen, never another version of it.
 //
-// It used to share the refine's write, swipe setting included, so with that
-// setting on a snip went in as a new swipe one arrow away. The screen did not
-// change, the log said it had, and the next snip read the swipe nobody could
-// see and reported that the selection was not in the message. Reported from
-// the Discord as the button working twice and then never again.
+// It does not follow the swipe setting. Written as a new swipe, it would sit
+// one arrow away: the screen would not change, the log would say it had, and
+// the next snip would read the hidden swipe and report that the selection was
+// not in the message.
 // Marks around the words taken out go with them when everything inside
 // them is taken: backticks around code, and a color tag. Reported by the
 // owner as a cut that left the backticks or the font tag behind.
@@ -10539,7 +10684,7 @@ describe("Fresh names", () => {
     return out;
   })();
   const namesChat = (reply: string, before: Msg[] = []): Msg[] => [
-    { id: "m0", role: "assistant", content: "The ferry bell rang over the grey water." },
+    { id: "m0", role: "assistant", content: "The ferry bell rang over the gray water." },
     ...before,
     { id: "m1", role: "user", content: "i buy a ticket" },
     { id: "m2", role: "assistant", content: reply },

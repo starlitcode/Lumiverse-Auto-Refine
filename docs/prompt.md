@@ -71,6 +71,8 @@ The **Macros you can use** card on the Prompt tab lists them. Tap one to copy it
 
 These are the ones listed in the panel, but every Lumiverse macro works in a block, even one that is not listed, such as one you use in a character card or a preset. Auto Refine hands them to Lumiverse, which fills them in.
 
+In a group chat, Lumiverse fills them in for the character whose card is sent (see [In a group chat](#how-much-it-is-told)). `{{char}}` and `{{charGroupFocused}}` are that character. The macros that list the whole group, such as `{{group}}` and `{{groupOthers}}`, come back empty, because Lumiverse does not give the group's member list to extensions.
+
 In a group chat, the character in focus is the one whose turn is being refined. So `{{charGroupFocusedDescription}}` gives the same text as `{{description}}`, and `{{charGroupFocusedPersonality}}` the same as `{{personality}}`.
 
 Rules for macros:
@@ -292,7 +294,7 @@ the rewritten message
 </REFINED>
 ```
 
-- The scores come before the rewrite, so they decide what changes. They do not grade the rewrite afterwards.
+- The scores come before the rewrite, so they decide what changes. They do not grade the rewrite afterward.
 - `<REFINE_NOTES>` is outside `<REFINED>`, so it can never reach your chat.
 - The notes are kept on the **Log** tab, under **What the model said outside the rewrite**. Only a refine that finishes replaces them. Stopping one keeps the last notes.
 - A score is only the model's judgment. The quoted line is the part to trust.
@@ -473,8 +475,9 @@ Seven settings on the **Context** tab. Four of them set a size, and every one of
 
 - The card is found by the card id Lumiverse saves on each reply. A card with an alternate name is found this way too.
 - A reply with no card id on it is matched by name among the cards in the chat, using each card's name and its alternate name. Where no card matches, the chat's own card is sent.
+- Your own message is sent with the card of the reply just before it, which is the character you are answering. With no reply before it, the chat's own card is sent.
 - `{{scenario}}` is filled by Lumiverse with the speaker's own scenario. A scenario set for the whole group in Lumiverse is used in the chat's own prompt, but Lumiverse does not give it to extensions.
-- `{{overused}}` leaves out phrases that hold the name of any character in the chat, such as "turned to Bram".
+- `{{overused}}` leaves out phrases that hold the name of any character who has replied in the chat so far, such as "turned to Bram". A member who has not replied yet is not known by name, so a phrase with only their name in it can still be listed.
 
 ### Leaving things out of the chat history
 
@@ -638,7 +641,7 @@ A model asked to improve a paragraph may drop a `<font color>` tag, reflow a cod
 
 1. Before the refine, each piece of markup is replaced with a short token like `[[AR1]]`.
 2. The model is told the tokens must come back unchanged.
-3. Afterwards, the real markup goes back in.
+3. Afterward, the real markup goes back in.
 4. **If a token did not come back, the rewrite is dropped.** This check is what makes the protection a guarantee.
 
 An example. Your reply has a colored line:
@@ -710,7 +713,7 @@ Another extension can ask the model to write data into a reply, inside a tag tha
 
 ### The reply's own reasoning
 
-**Keep the reply's own reasoning out of the refine** is also on by default. A reasoning model's working is taken off before the refine and put back afterwards, unchanged.
+**Keep the reply's own reasoning out of the refine** is also on by default. A reasoning model's working is taken off before the refine and put back afterward, unchanged.
 
 **A reply that is only reasoning is not refined.** This covers two cases:
 

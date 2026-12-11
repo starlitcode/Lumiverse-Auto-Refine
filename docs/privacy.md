@@ -28,7 +28,7 @@ The panel shows what is sent:
 Two things are taken out of a message before it is sent:
 
 - **The model's own thinking.** It is only sent when a block with `{{reply_thinking}}` is switched on, such as **Writers Plan**. Both are off by default.
-- **Your markup.** Tags, code and image links are replaced with tokens and put back afterwards, so a rewrite cannot change them.
+- **Your markup.** Tags, code and image links are replaced with tokens and put back afterward, so a rewrite cannot change them.
 
 Your settings are never sent. Nothing from a chat you are not in is sent. [Word swaps](swaps.md) send nothing: they are made on your server with no model call.
 

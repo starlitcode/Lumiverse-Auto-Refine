@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.72.1';
+const VERSION = '1.72.2';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -116,6 +116,10 @@ let chatsOff = new Set<string>();
 // group chat, @mentioning several members writes one reply after another,
 // each starting as the one before it ends, and each of those is refined.
 const generating = new Map<string, string>();
+// What each generation is, by its id, as GENERATION_STARTED said. A stop says
+// only the id, and a stopped impersonation is not a reply being stopped.
+const genKinds = new Map<string, string>();
+const GEN_KINDS_MAX = 50;
 const WRITING_WHY = 'that reply is still being written. Press again once it is done';
 // Whether this message is the one Lumiverse is writing now. Lumiverse makes a
 // new reply as an empty message when it starts, so a reply pressed on before
@@ -390,7 +394,7 @@ async function readPutBack(userId: string | undefined, on: boolean = keepPutBack
   if (!on) return true;
   let list: any = null;
   try {
-    list = await spindle.userStorage.getJson(PUTBACK_FILE, { fallback: [], userId: userId });
+    list = (await readAccountJson(PUTBACK_FILE, userId)) || [];
   } catch (e: any) {
     const why = 'the replies you can put back could not be read from your account, so nothing was saved over them. They are read again next time: ' + ((e && e.message) || 'no reason given');
     say('warn', why);
@@ -521,9 +525,36 @@ const SETUPS_FILE = 'setups.json';
 
 function hasUserStorage(): boolean {
   try {
-    return !!(spindle.userStorage && typeof spindle.userStorage.getJson === 'function');
+    return !!(spindle.userStorage && typeof spindle.userStorage.read === 'function');
   } catch (_) {
     return false;
+  }
+}
+
+// Lumiverse's getJson answers its fallback for any read that fails, a busy
+// or broken disk as much as a missing file. So the file is looked for first
+// and then read, and a read that fails throws. Only a file that is not there
+// reads as nothing saved.
+async function readAccountJson(file: string, userId?: string): Promise<any> {
+  let raw: any = null;
+  try {
+    const canLook = typeof spindle.userStorage.exists === 'function';
+    if (canLook && !(await spindle.userStorage.exists(file, userId))) return null;
+    try {
+      raw = await spindle.userStorage.read(file, userId);
+    } catch (e: any) {
+      // A store with no exists() says a missing file this way.
+      if (!canLook && /not found|no such|enoent/i.test(String((e && e.message) || e))) return null;
+      throw e;
+    }
+  } catch (e: any) {
+    throw new Error((e && e.message) || 'no reason given');
+  }
+  if (raw == null || raw === '') return null;
+  try {
+    return JSON.parse(raw);
+  } catch (_) {
+    throw new Error(file + ' on the account is not valid JSON');
   }
 }
 
@@ -536,7 +567,7 @@ async function readUserJson(file: string, userId?: string): Promise<any> {
     // throws, so nothing is written over an account copy that was never read.
     let failed: any = null;
     try {
-      const v = await spindle.userStorage.getJson(file, { fallback: null, userId: userId });
+      const v = await readAccountJson(file, userId);
       if (v != null) return v;
     } catch (e: any) {
       failed = e;
@@ -1189,7 +1220,7 @@ function promptWants(macro: string, isUser?: boolean, use?: Block[]): boolean {
 //
 // So it never sees it. Each run of markup is lifted out and replaced with a
 // short token, the model is told the tokens must come back untouched, and the
-// real text is put back afterwards. What makes this worth having rather than
+// real text is put back afterward. What makes this worth having rather than
 // hopeful is the last step: if a token did not come back, the rewrite is
 // dropped. Asking a model to preserve something and checking that it did are
 // different things, and only the second one is a guarantee.
@@ -1539,7 +1570,7 @@ const SHIELD_NOTE =
   'same place. Do not change, split, translate or remove any of them.';
 
 // The model's own working, which is not prose and is not the reader's writing.
-// It is cut off before the refine and put back afterwards, so a rewrite can
+// It is cut off before the refine and put back afterward, so a rewrite can
 // never edit what a model worked out in a place nobody would check.
 const THINK_TAGS = [
   'think',
@@ -1777,7 +1808,7 @@ function thinkWraps(): RegExp[] {
 // own, writes a closer that the first-closer rule would take as the real one,
 // and the rest of its thinking would then be read as the reply. Before the
 // thinking is looked for, the "<" and "[" of every such tag are swapped for
-// characters no pattern looks for, and swapped back afterwards, so the text
+// characters no pattern looks for, and swapped back afterward, so the text
 // itself never changes. What counts as an example:
 // - a tag inside a closed code block or inside backticks
 // - a whole pair of tags inside another pair that is still open
@@ -3305,7 +3336,6 @@ const REFUSAL_PHRASES = [
   "i cannot provide that information",
   "i can't provide instructions",
   "i can't provide guidance on that",
-  "i can't fulfill that request",
   "i can't fulfill that request",
   "i can't support that request",
   "i won't be able to help with that",
@@ -5002,6 +5032,19 @@ function clip(s: any, max: number): string {
 // The name a message was posted under, where it carries one. In a group chat
 // this is which character wrote the reply. Empty where there is none, where it
 // is an unresolved macro, and where it is too long to be a name.
+// The reply a message of yours answers: the nearest reply before it. In a
+// group chat its character's card is the one sent with your message, rather
+// than the chat's first card. None before it means the chat's own card.
+function cardReplyFor(msgs: any[], m: any): any {
+  if (!m || m.role !== 'user' || !Array.isArray(msgs)) return m;
+  const at = msgs.findIndex((x: any) => x && x.id === m.id);
+  for (let i = (at < 0 ? msgs.length : at) - 1; i >= 0; i--) {
+    const x = msgs[i];
+    if (x && x.role !== 'user' && x.role !== 'system') return x;
+  }
+  return null;
+}
+
 function speakerOf(m: any): string {
   const name = String((m && m.name) == null ? '' : m.name).trim();
   if (!name || name.indexOf('{{') >= 0 || name.length > 40) return '';
@@ -5894,6 +5937,8 @@ async function askModel(
   let timer: any = null;
   // Set when the plain call itself failed, rather than something before it.
   let plainFailed = false;
+  // Whether the model had started writing, for what a time limit says.
+  let wrote = false;
   if (controller) {
     controller.__arfWhy = '';
     // Held whether or not there is a timer, because Stop uses this too, and
@@ -6018,7 +6063,7 @@ async function askModel(
             break;
           }
           const any = typeof bit === 'string' ? bit : String((bit && (bit.token || bit.content || bit.delta || bit.text)) || '');
-          if (any) got = true;
+          if (any) got = wrote = true;
           const piece = bit && typeof bit === 'object' && bit.type === 'reasoning' ? '' : any;
           if (!piece) continue;
           text += piece;
@@ -6088,7 +6133,12 @@ async function askModel(
       if (why === 'stopped') return { content: '', error: 'you stopped it' };
       if (why === 'called off') return { content: '', error: 'the refine was called off' };
       if (why === 'not needed') return { content: '', error: 'another rewrite written at the same time was used' };
-      return { content: '', error: 'the model did not answer within ' + Math.round(ms / 1000) + 's' };
+      return {
+        content: '',
+        error: wrote
+          ? 'the model was still writing when the time limit of ' + Math.round(ms / 1000) + 's ran out'
+          : 'the model did not answer within ' + Math.round(ms / 1000) + 's',
+      };
     }
     // The provider turned the request down over a field it does not take. Ask
     // again without the fields it named, once: a second refusal is a real one.
@@ -6423,7 +6473,7 @@ async function refineRun(
   run.messageId = String(m.id);
   run.mine = m.role === 'user';
   if (greetingId.has(m.id))
-    return { ok: false, why: 'the greeting is written by a person, so it is not refined. To refine it, turn on Refine the greeting on the Guardrails tab' };
+    return { ok: false, why: 'the greeting is not refined while Refine the greeting is off. To refine it, turn that on, on the Guardrails tab' };
   if (m.role !== 'assistant' && m.role !== 'user')
     return { ok: false, why: 'only replies and your own messages can be refined' };
   // Never on the automatic pass. That pass fires off a reply arriving, and
@@ -6532,7 +6582,8 @@ async function refineRun(
   // without it. Refused before anything is read or spent.
   if (instruction && instructionRole === 'block' && !promptWants(INSTRUCTION_MACRO, isUser, willSend))
     return { ok: false, why: whyNoInstructionBlock(isUser) };
-  const card = await gatherCard(chatId, userId, isUser ? '' : speakerOf(m), isUser ? '' : speakerIdOf(m));
+  const cardBy = cardReplyFor(msgs, m);
+  const card = await gatherCard(chatId, userId, cardBy ? speakerOf(cardBy) : '', cardBy ? speakerIdOf(cardBy) : '');
   const at = msgs.findIndex((x: any) => x && x.id === m.id);
   // Read out here rather than inside the object, because the worn phrases are
   // checked against it and one field of an object cannot read another.
@@ -7229,7 +7280,7 @@ async function snipMessage(
   // not something anybody could predict. Lumiverse's own edit is still there
   // for a greeting somebody does want to change.
   if (greetingId.has(m.id))
-    return { ok: false, why: 'the greeting is written by a person, so it is not edited from here. To allow it, turn on Refine the greeting on the Guardrails tab' };
+    return { ok: false, why: 'the greeting is not edited from here while Refine the greeting is off. To allow it, turn on Refine the greeting on the Guardrails tab' };
   if (m.role !== 'assistant' && m.role !== 'user')
     return { ok: false, why: 'only replies and your own messages can be edited from here' };
 
@@ -8019,7 +8070,7 @@ async function fillerCut(text: string, userId: string | undefined): Promise<{ te
     if (tail) one.tail = { ...tail, id: 'e' + asked.length };
     asked.push(one);
   }
-  if (left) say('info', left + ' sentences at the end of a long reply were not asked about by Cut filler');
+  if (left) say('info', left + (left === 1 ? ' sentence' : ' sentences') + ' at the end of a long reply ' + (left === 1 ? 'was' : 'were') + ' not asked about by Cut filler');
   // One sentence is all a reply has, and it is never emptied.
   if (asked.length < 2) return none;
   const check = (fillerCheck == null ? FILLER_CHECK : fillerCheck).trim() || FILLER_CHECK;
@@ -8056,7 +8107,7 @@ async function fillerCut(text: string, userId: string | undefined): Promise<{ te
     if (pct != null && pct >= fillerOver) scored.push({ ...wholeSentence(out0, a), pct: pct, tail: false });
   }
   if (!scored.length) {
-    say('info', 'Cut filler asked about ' + asked.length + ' sentences and found none at or over ' + fillerOver + '%');
+    say('info', 'Cut filler asked about ' + asked.length + (asked.length === 1 ? ' sentence' : ' sentences') + ' and found none at or over ' + fillerOver + '%');
     return none;
   }
   // The surest go first, while they fit under the limit.
@@ -8920,7 +8971,7 @@ async function readSwapPicks(userId: string | undefined): Promise<SwapPicks> {
   let got: any = null;
   if (hasUserStorage()) {
     try {
-      got = await spindle.userStorage.getJson(SWAP_PICKS_FILE, { fallback: null, userId: userId });
+      got = await readAccountJson(SWAP_PICKS_FILE, userId);
     } catch (e: any) {
       // Not kept, so the next swap reads again, and nothing is saved over the
       // account's picks until a read works.
@@ -9727,10 +9778,11 @@ const turnWaiters: Array<() => void> = [];
 const keyOf = (userId?: string) => String(userId == null ? '' : userId);
 
 // Puts one account's settings and switched-off chats in place.
+// An account with nothing sent gets the defaults, never the account loaded
+// before it.
 function loadRules(k: string): void {
   if (loadedKey === k) return;
-  const s = rulesBy.get(k);
-  if (s) applyRules(s);
+  applyRules(rulesBy.get(k) || {});
   chatsOff = chatsOffBy.get(k) || new Set<string>();
   loadedKey = k;
 }
@@ -9880,12 +9932,14 @@ async function asAccountTurn<T>(k: string, userId: string | undefined, work: () 
 const sayQueued = (userId?: string) => () =>
   tell(userId, { type: 'refine_progress', stage: 'queued', waitMs: TURN_BEAT_MS * 2 });
 
-// Which account a finished reply belongs to. The event may name it. When it
-// does not and only one account uses this install, it is that one. With
+// Which account a finished reply belongs to. Lumiverse names it beside the
+// event, and some versions in the event itself. When neither does and only
+// one account uses this install, it is that one. With
 // several, each is asked whether it can see the chat, and the one that can is
 // the owner. When that cannot settle it, the account whose panel sent settings
 // last is used, and the server log says so.
-async function ownerOf(p: any): Promise<string | undefined> {
+async function ownerOf(p: any, userId?: string): Promise<string | undefined> {
+  if (userId) return String(userId);
   if (p && p.userId) return String(p.userId);
   const keys = Array.from(rulesBy.keys());
   if (keys.length <= 1) return keys.length ? keys[0] || undefined : settingsUser;
@@ -10234,7 +10288,26 @@ try {
   spindle.on('GENERATION_STARTED', (p: any) => {
     try {
       if (p && p.chatId) {
+        const kind = String(p.generationType || '').toLowerCase();
+        if (p.generationId != null) {
+          genKinds.set(String(p.generationId), kind);
+          while (genKinds.size > GEN_KINDS_MAX) genKinds.delete(genKinds.keys().next().value as string);
+        }
+        // An impersonation writes the input box, not a message, so no reply in
+        // the chat is being written again.
+        if (kind === 'impersonate') return;
         generating.set(String(p.chatId), p.targetMessageId == null ? '' : String(p.targetMessageId));
+        // A continue names no message. Lumiverse continues the latest reply,
+        // so that is the one being written. Until it is found, every reply in
+        // the chat counts, as for any start that names none.
+        if (kind === 'continue' && p.targetMessageId == null) {
+          const chatId = String(p.chatId);
+          latestReplyId(chatId)
+            .then((id) => {
+              if (id != null && generating.get(chatId) === '') generating.set(chatId, String(id));
+            })
+            .catch(() => {});
+        }
         // A reply started, so any retry Auto Retry had set is under way or
         // called off.
         retrying.delete(String(p.chatId));
@@ -10252,6 +10325,8 @@ try {
     try {
       if (p && p.chatId) {
         const chatId = String(p.chatId);
+        // A stopped impersonation stopped no reply.
+        if (p.generationId != null && genKinds.get(String(p.generationId)) === 'impersonate') return;
         generating.delete(chatId);
         heardVerdict(p.chatId);
         // A reply stopped by hand while a reply in the same chat is being
@@ -10305,16 +10380,36 @@ try {
       stoppedAt.delete(chatId);
     } catch (_) {}
   });
-  spindle.on('GENERATION_ENDED', async (p: any) => {
+  spindle.on('GENERATION_ENDED', async (p: any, userId?: string) => {
     let who: any;
     try {
       if (!p || !p.chatId) return;
       generating.delete(String(p.chatId));
 
       // The account this pass is for, and so whose settings it runs with.
-      // Read once, so the refine and anything it has to say afterwards go to
+      // Read once, so the refine and anything it has to say afterward go to
       // the same place.
-      who = await ownerOf(p);
+      who = await ownerOf(p, userId);
+      // The panel turns busy when a reply ends and waits a few seconds for
+      // word from here. What comes before the refine starts, such as reading
+      // the chat or waiting for Auto Retry's verdict, can take longer than
+      // that on a slow server, so the word goes now.
+      replyTo(who, { type: 'refine_ack', chatId: p.chatId });
+      // An account whose panel has sent nothing since this backend started
+      // has its settings read from the account. With none saved there, the
+      // reply is left alone: refining is off until someone turns it on.
+      if (!rulesBy.has(keyOf(who)) && !(rulesBy.size === 1 && rulesBy.has(''))) {
+        let saved: any = null;
+        try {
+          saved = await readUserJson(SETTINGS_FILE, who);
+        } catch (e: any) {
+          say('warn', 'a reply was not refined, since the settings of the account it belongs to could not be read: ' + ((e && e.message) || String(e)));
+          return;
+        }
+        if (!saved || typeof saved !== 'object') return;
+        if (!rulesBy.has(keyOf(who))) rulesBy.set(keyOf(who), saved);
+      }
+      if (rulesBy.size === 1 && rulesBy.has('') && !rulesBy.has(keyOf(who))) who = undefined;
       await asAccount(who, () => autoPass(p, who), sayQueued(who));
     } catch (e: any) {
       const why = 'something went wrong before the refine could start (' + ((e && e.message) || String(e)) + ')';
@@ -10337,11 +10432,14 @@ const WORK = new Set([
   'reroll_added', 'retry_off', 'refine_now', 'swap_now', 'refine_all', 'refine_selection', 'snip_selection', 'try_refine',
   'preview_prompt', 'apply_refine', 'undo_refine', 'undo_part', 'jev_test', 'list_undoable', 'forget_undo',
 ]);
-spindle.onFrontendMessage((payload: any, userId?: string) =>
-  payload && WORK.has(String(payload.type))
+spindle.onFrontendMessage((payload: any, userId?: string) => {
+  // A reroll Auto Retry added turns the panel busy, as a reply that ends
+  // does, so it is told straight away that this backend has it.
+  if (payload && payload.type === 'reroll_added') replyTo(userId, { type: 'refine_ack', chatId: payload.chatId });
+  return payload && WORK.has(String(payload.type))
     ? asAccount(userId, () => onPanel(payload, userId), sayQueued(userId))
-    : onPanel(payload, userId),
-);
+    : onPanel(payload, userId);
+});
 // On a server shared by several accounts, Lumiverse reads and writes any chat
 // by its id, whoever asks. So a chat named by the panel is first looked up
 // under the account that sent it, which finds only that account's own chats,
@@ -11200,7 +11298,8 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
               real = true;
               previewMsg = m;
             }
-            const card = await gatherCard(payload.chatId, userId, m && m.role !== 'user' ? speakerOf(m) : '', m && m.role !== 'user' ? speakerIdOf(m) : '');
+            const cardBy = cardReplyFor(msgs, m);
+            const card = await gatherCard(payload.chatId, userId, cardBy ? speakerOf(cardBy) : '', cardBy ? speakerIdOf(cardBy) : '');
             const at = m ? msgs.findIndex((x: any) => x && x.id === m.id) : -1;
             const youName = nameSpeakers
               ? await gatherPersonaName(payload.chatId, card.id, userId)
