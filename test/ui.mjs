@@ -7589,6 +7589,17 @@ console.log("\nthe run through the chat");
       counts.join(" "),
     );
 
+    // Started the way a person starts it: the button, then yes. The panel
+    // takes only answers to what it asked itself.
+    await page.evaluate(() => document.querySelector("[data-arf-sweep]").click());
+    await settle(page);
+    await page.evaluate(() => {
+      const yes = document.querySelector("[data-arf-sweep-yes]");
+      if (yes) yes.click();
+    });
+    await settle(page);
+    ok("pressing it and saying yes starts the run", await page.evaluate(() => window.__sent.some((x) => x.type === "refine_all")));
+
     // While it runs, it takes the place of the buttons rather than reporting
     // from somewhere else.
     await page.evaluate(() => {
@@ -11432,7 +11443,11 @@ console.log("\ndescriptions behind a ?");
             }
             // Nothing below it may move: the description is parented to the page,
             // so opening one must not reflow the panel under the finger.
-            out.moved = Math.max(out.moved, Math.abs(Math.round(row.getBoundingClientRect().top - was)));
+            // A panel drawn again meanwhile, such as for a new Log line, has
+            // a new copy of the row, found by its name.
+            const key = row.getAttribute("data-arf-row");
+            const now = row.isConnected ? row : document.querySelector('#drawer [data-arf-row="' + key + '"]') || row;
+            out.moved = Math.max(out.moved, Math.abs(Math.round(now.getBoundingClientRect().top - was)));
             // Where it comes to rest. Read a frame after it opens, it is still
             // partway through its 4px slide.
             const raw = pop.getBoundingClientRect();
