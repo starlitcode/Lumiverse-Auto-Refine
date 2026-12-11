@@ -9594,6 +9594,58 @@ console.log("\nswitching without the panel jumping");
   });
 }
 
+console.log("\na chat's settings saved");
+{
+  // Lumiverse sends CHAT_CHANGED with the chat in p.chat whenever a chat's
+  // settings are saved: after a reply ends, a message is edited, or an avatar
+  // changes, for chats you are not in as well. None of these moves you.
+  await inTab(browser, {}, async (page) => {
+    await goTab(page, "Setup");
+    await page.evaluate(() => history.pushState({}, "", "/chat/abcdef123456"));
+    await page.evaluate(async () => {
+      (window.__handlers["CHAT_CHANGED"] || []).forEach((f) => f({ chatId: "abcdef123456" }));
+      await new Promise((r) => setTimeout(r, 100));
+      const req = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
+      window.__fromBackend({ type: "active_chat", requestId: req, chatId: "abcdef123456", character: "Wren", hasCharacter: true, resolved: true, found: true });
+    });
+    await settle(page);
+    const named = () =>
+      page.evaluate(() => {
+        const t = document.querySelector("#drawer").textContent;
+        return { inWren: t.indexOf("You are in Wren's chat") >= 0, noChat: t.indexOf("No chat") >= 0 };
+      });
+    const before = await named();
+    ok("in the chat to start with", before.inWren && !before.noChat, JSON.stringify(before));
+    await page.evaluate(() =>
+      (window.__handlers["CHAT_CHANGED"] || []).forEach((f) =>
+        f({ chat: { id: "abcdef123456", metadata: { last_seen: 1 } }, changedFields: ["metadata"] }),
+      ),
+    );
+    await settle(page);
+    const saved = await named();
+    ok("a save of this chat's settings does not say no chat is open", saved.inWren && !saved.noChat, JSON.stringify(saved));
+    const sentBefore = await page.evaluate(() => window.__sent.filter((m) => m.type === "active_chat").length);
+    await page.evaluate(() =>
+      (window.__handlers["CHAT_CHANGED"] || []).forEach((f) =>
+        f({ chat: { id: "zzzzzz999999", metadata: {} }, changedFields: ["metadata.active_avatar_id"] }),
+      ),
+    );
+    await settle(page);
+    const other = await named();
+    const sentAfter = await page.evaluate(() => window.__sent.filter((m) => m.type === "active_chat").length);
+    ok("and a save of another chat's moves nothing", other.inWren && !other.noChat && sentAfter === sentBefore, JSON.stringify({ other, sentBefore, sentAfter }));
+    // Another tab or device of the account asking which chat is open. Its
+    // answer reaches this tab too, and is not about this one.
+    await page.evaluate(() => {
+      window.__fromBackend({ type: "active_chat", requestId: "another-tab-1", chatId: null, resolved: true });
+      window.__fromBackend({ type: "active_chat", requestId: "another-tab-2", chatId: "zzzzzz999999", character: "Brann", hasCharacter: true, resolved: true, found: true });
+    });
+    await settle(page);
+    const theirs = await named();
+    ok("and another tab's answers are not taken as this one's", theirs.inWren && !theirs.noChat, JSON.stringify(theirs));
+  });
+}
+
 console.log("\nwalking back into a chat");
 {
   // Tapping a character opens a chat, and on some builds nothing says so. A

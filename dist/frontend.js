@@ -4890,7 +4890,7 @@ export function setup(ctx, overrides) {
     const ASKED_MAX = 200;
     const ANSWERS = new Set([
         "refine_result", "swap_result", "snip_result", "undo_result", "undo_part_result",
-        "try_result", "refine_all_done", "prompt_preview",
+        "try_result", "refine_all_done", "prompt_preview", "active_chat",
     ]);
     const send = (msg) => {
         if (msg && typeof msg.requestId === "string" && msg.requestId) {
@@ -20689,12 +20689,26 @@ export function setup(ctx, overrides) {
             ctx.events.on("CHAT_CHANGED", (p) => {
                 if (!p)
                     return;
-                // A null id here is the build saying you walked out, which is worth
-                // believing: it is the only event that reports it directly.
-                if (!p.chatId)
+                // A chat whose settings were saved, such as after a reply ends or a
+                // message is edited. Lumiverse names it in p.chat, not p.chatId, and
+                // sends it for chats you are not in too. It says nothing about where
+                // you are.
+                if (p.chat && typeof p.chat === "object") {
+                    if (lastChatId != null && String(p.chat.id) === String(lastChatId))
+                        paint();
+                    return;
+                }
+                // A null id is the build saying you walked out: the only event that
+                // reports it directly.
+                if (p.chatId === null)
                     leftTheChat();
-                else
+                else if (p.chatId) {
+                    if (elsewhere(p.chatId))
+                        return;
                     sawChat(p.chatId);
+                }
+                else
+                    return;
                 paint();
             }),
             ctx.events.on("CHAT_SWITCHED", (p) => {
