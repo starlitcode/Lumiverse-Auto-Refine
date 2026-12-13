@@ -116,6 +116,11 @@ If one of these does not hold, only the words are taken out. "Tamsin stood, knuc
 
 A whole sentence is never taken when it holds dialogue, or code, a link or a tag. Then the end of the sentence is taken, if it can be. If it cannot, the sentence is left as it is.
 
+A tag that only wraps the sentence from outside does not count as in it. This is the case for the tags that color dialogue, such as `<font color="#9ad">"Hold the lantern, Odo."</font>`, and for a sentence in italics, such as `<i>Her pulse skipped a beat.</i>`:
+
+- The tags stay where they are when only the words or the end are taken.
+- A sentence wrapped in its own tags is taken with them, so no empty tags are left.
+
 ### Markup and blank lines
 
 - A sentence in its own pair of asterisks, such as `*Her pulse skipped a beat.*`, goes with them.
@@ -233,7 +238,7 @@ Word swaps and [Cut filler](filler.md) can be made on a message with no refine.
 
 Word swaps and [Cut filler](filler.md) find sentences the same way.
 
-- A sentence ends at a period, question mark, exclamation mark or ellipsis, before a space or the end of a line. Closing quotation marks, brackets and markup after it belong to it.
+- A sentence ends at a period, question mark, exclamation mark or ellipsis, before a space or the end of a line. Closing quotation marks, brackets and markup after it belong to it, and so do tags that close right after it, such as `</font>`.
 - In Chinese and Japanese, a sentence ends at 。, ！ or ？, with no space needed after it.
 - A line break always ends a sentence.
 - A period after a title or a short form does not end a sentence. These are Mr., Mrs., Ms., Mx., Dr., Prof., St., Sgt., Capt., Lt., Col., Gen., Rev., Fr., e.g. and i.e.

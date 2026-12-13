@@ -7622,9 +7622,10 @@ const ANY_QUOTE = {
 };
 // A sentence ends at a run of . ! ? or an ellipsis, with any closing
 // quotes, brackets or markup after it, before a space or the end of the line.
-// The full stops and marks of Chinese and Japanese end one with no space
-// after them.
-const SENTENCE_END = /[.!?\u2026]+["'\u201d\u2019\u00bb*_)\]]*(?=\s|$)|[\u3002\uff01\uff1f]+[\u300d\u300f\uff09"'\u201d\u2019*_)\]]*/gu;
+// A stand-in for a hidden part can come after them too, such as the </font>
+// that closes colored dialogue. The full stops and marks of Chinese and
+// Japanese end one with no space after them.
+const SENTENCE_END = /[.!?\u2026]+["'\u201d\u2019\u00bb*_)\]]*(?:\uE000[\uE100-\uF8FF]\uE001)*(?=\s|$)|[\u3002\uff01\uff1f]+[\u300d\u300f\uff09"'\u201d\u2019*_)\]]*/gu;
 // A title before a name, and a short form such as "e.g.". The period after
 // one of them does not end the sentence, so "Dr. Vance" stays whole.
 const NOT_AN_END = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Mx|Dr|Prof|St|Sgt|Capt|Lt|Col|Gen|Rev|Fr|e\.g|i\.e)\.$/u;
@@ -7703,6 +7704,49 @@ function endWordAt(head: string, i: number): boolean {
   return !m[2] || !END_AS_BEFORE.test(m[2]);
 }
 
+// A sentence without the tags that only wrap it from outside, such as the
+// </font> after the last sentence of colored dialogue, or the <i> and </i>
+// around a sentence in italics. The sentence is found in the masked text,
+// where each tag is a stand-in, and parts says what each stand-in holds.
+// start and end leave those tags out, so the sentence can be read, cut, or
+// lose its end while the tags stay. outerStart and outerEnd take them too
+// when as many open in front as close behind, so cutting the whole sentence
+// leaves no empty pair of tags.
+const OPEN_MARK = /^(?:<[a-zA-Z][^<>]*[^/<>]>|<[a-zA-Z]>|\[color\b[^\]]*\]|&lt;(?:font|span)\b[\s\S]*&gt;)$/i;
+const CLOSE_MARK = /^(?:<\/[a-zA-Z][^<>]*>|\[\/color\]|&lt;\/(?:font|span)\s*&gt;)$/i;
+function tagEdges(
+  text: string,
+  s: { start: number; end: number },
+  parts: string[],
+): { start: number; end: number; outerStart: number; outerEnd: number } {
+  const markAt = (at: number, mark: RegExp): boolean => {
+    if (text[at] !== SW_OPEN || text[at + 2] !== SW_CLOSE) return false;
+    const part = parts[text.charCodeAt(at + 1) - 0xe100];
+    // An element that never closes, such as <br> or <img>, wraps nothing.
+    return typeof part === 'string' && !/^<(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)\b/i.test(part) && mark.test(part);
+  };
+  let start = s.start;
+  let end = s.end;
+  let opens = 0;
+  let closes = 0;
+  for (;;) {
+    while (start < end && /\s/.test(text[start])) start++;
+    if (start + 3 <= end && markAt(start, OPEN_MARK)) {
+      start += 3;
+      opens++;
+    } else break;
+  }
+  for (;;) {
+    while (end > start && /\s/.test(text[end - 1])) end--;
+    if (end - 3 >= start && markAt(end - 3, CLOSE_MARK)) {
+      end -= 3;
+      closes++;
+    } else break;
+  }
+  const paired = opens > 0 && opens === closes;
+  return { start: start, end: end, outerStart: paired ? s.start : start, outerEnd: paired ? s.end : end };
+}
+
 // What an end-of-sentence cut takes: from the last comma, semicolon, dash,
 // "and", "but", or "as" or "while" that starts a clause, before the found
 // words to the end of them, when nothing but
@@ -7773,7 +7817,8 @@ function cutOut(text: string, start: number, end: number, keep: string = ''): st
   const before = text.slice(lineStart, a);
   // Markup that opens a stretch, such as the * of an action, counts as the
   // start of the line.
-  if (!/\S/.test(before) || /(^|\s)[*_]+$/.test(before)) while (b < text.length && /[ \t\u00a0]/.test(text[b])) b++;
+  // So does a tag that opens it, which is a stand-in by now.
+  if (!/\S/.test(before) || /(^|\s)[*_]+$/.test(before) || before.endsWith(SW_CLOSE)) while (b < text.length && /[ \t\u00a0]/.test(text[b])) b++;
   else while (a > lineStart && /[ \t\u00a0]/.test(text[a - 1])) a--;
   let out = text.slice(0, a) + keep + text.slice(b);
   let lineEnd = out.indexOf('\n', lineStart);
@@ -7836,7 +7881,8 @@ function swapWords(
         const at = (m.index || 0) + m[1].length;
         const found = { start: at, end: at + m[2].length };
         if (rule.noTalk && inTalk(out, found.start)) continue;
-        const s = sentenceAt(out, found.start);
+        const edges = tagEdges(out, sentenceAt(out, found.start), parts);
+        const s = { start: edges.start, end: edges.end };
         // A whole sentence with dialogue in it stays. An end with any quote
         // mark in it stays too, since it could hold the closing quote.
         const clean = (r: { start: number; end: number }, marks: { test(t: string): boolean }) => {
@@ -7845,7 +7891,13 @@ function swapWords(
         };
         const whole = rule.cut === 'sentence' ? wholeSentence(out, s) : null;
         const tail = sentenceEnd(out, s, found);
-        if (whole && clean(whole, TALK_MARKS)) cuts.push({ ...whole, words: false });
+        // A sentence wrapped in its own tags goes with them.
+        if (whole && clean(whole, TALK_MARKS))
+          cuts.push(
+            whole.start === s.start && whole.end === s.end
+              ? { start: edges.outerStart, end: edges.outerEnd, words: false }
+              : { ...whole, words: false },
+          );
         else if (tail && clean(tail, ANY_QUOTE)) cuts.push({ ...tail, words: false });
         else if (rule.cut === 'end') cuts.push({ ...found, words: true });
       }
@@ -8074,10 +8126,20 @@ async function fillerCut(text: string, userId: string | undefined): Promise<{ te
   const masked = swapMask(String(text));
   if (masked.full) return none;
   const out0 = masked.text;
-  type Asked = { start: number; end: number; id: string; tail?: { start: number; end: number; id: string; keep?: string } };
+  type Asked = {
+    start: number;
+    end: number;
+    outerStart: number;
+    outerEnd: number;
+    id: string;
+    tail?: { start: number; end: number; id: string; keep?: string };
+  };
   const asked: Asked[] = [];
   let left = 0;
-  for (const s of sentencesOf(out0)) {
+  for (const found of sentencesOf(out0)) {
+    // Tags that only wrap the sentence from outside are not in it.
+    const edges = tagEdges(out0, found, masked.parts);
+    const s = { start: edges.start, end: edges.end };
     const t = out0.slice(s.start, s.end);
     // A sentence with code, a link or a tag in it, or with no words, is not
     // asked about. Nor is one with dialogue, while Leave dialogue alone is on.
@@ -8087,7 +8149,7 @@ async function fillerCut(text: string, userId: string | undefined): Promise<{ te
       left++;
       continue;
     }
-    const one: Asked = { ...s, id: 's' + asked.length };
+    const one: Asked = { ...edges, id: 's' + asked.length };
     const tail = fillerEnds ? fillerEndOf(out0, s) : null;
     if (tail) one.tail = { ...tail, id: 'e' + asked.length };
     asked.push(one);
@@ -8126,7 +8188,12 @@ async function fillerCut(text: string, userId: string | undefined): Promise<{ te
       continue;
     }
     const pct = pctOf(a.id);
-    if (pct != null && pct >= fillerOver) scored.push({ ...wholeSentence(out0, a), pct: pct, tail: false });
+    if (pct != null && pct >= fillerOver) {
+      // A sentence wrapped in its own tags goes with them.
+      const w = wholeSentence(out0, a);
+      const all = w.start === a.start && w.end === a.end ? { start: a.outerStart, end: a.outerEnd } : w;
+      scored.push({ ...all, pct: pct, tail: false });
+    }
   }
   if (!scored.length) {
     say('info', 'Cut filler asked about ' + asked.length + (asked.length === 1 ? ' sentence' : ' sentences') + ' and found none at or over ' + fillerOver + '%');

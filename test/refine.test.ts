@@ -10413,6 +10413,17 @@ describe("Cut filler", () => {
     expect(said.swapped).toEqual(['"His pulse quickened." cut as filler, 97% sure', '"kettle" for "pot"']);
   });
 
+  test("a sentence wrapped in tags from outside is asked about, without the tags, and goes with them", async () => {
+    const reply = '<i>Bram lit the stove in the cold kitchen.</i> <i>His pulse quickened.</i> <font color="#fc8">"Is the kettle on? The kettle ticked."</font>';
+    const h = await run({ fillerCutMax: 100, fillerTalk: false }, reply);
+    const asked = Object.values(h.jevCalls[0].body.questions).map((q: any) => String(q.instructions));
+    expect(asked.some((q) => q.includes('"His pulse quickened."'))).toBe(true);
+    // The last sentence of the colored dialogue, without the </font> after it.
+    expect(asked.some((q) => q.includes("The kettle ticked.") && !q.includes("font"))).toBe(true);
+    expect(asked.join("\n")).not.toContain("<i>");
+    expect(h.body("m2")).toBe('<i>Bram lit the stove in the cold kitchen.</i> <font color="#fc8">"Is the kettle on? The kettle ticked."</font>');
+  });
+
   test("each question holds its sentence where {{sentence}} is, and the reply is sent with it", async () => {
     const h = await run();
     const body = h.jevCalls[0].body;
@@ -11167,6 +11178,24 @@ describe("word swaps that take out a sentence or its end", () => {
   };
   const whole = (find: string, more: any = {}) => [{ find, put: "", same: true, cut: "sentence", ...more }];
   const end = (find: string, more: any = {}) => [{ find, put: "", same: true, cut: "end", ...more }];
+
+  test("a tag that only wraps the sentence, such as colored dialogue, does not stop an end or a sentence going", async () => {
+    const reply = 'Tamsin let go of the rope. <font color="#9ad">"Hold the lantern, Odo, or I swear the tide will drown us both."</font> She waited.';
+    const tail = await run(reply, end("drown us both"));
+    expect(tail.body("m2")).toBe('Tamsin let go of the rope. <font color="#9ad">"Hold the lantern, Odo."</font> She waited.');
+    // The whole sentence is dialogue, so its end goes instead.
+    const all = await run(reply, whole("drown us both"));
+    expect(all.body("m2")).toBe('Tamsin let go of the rope. <font color="#9ad">"Hold the lantern, Odo."</font> She waited.');
+    // A sentence in its own tags goes with them, and no empty tags are left.
+    const wrapped = await run("Tamsin let go of the rope. <i>Her pulse skipped a beat.</i> She waited.", whole("pulse skipped"));
+    expect(wrapped.body("m2")).toBe("Tamsin let go of the rope. She waited.");
+    // A tag that opens in front and closes after the next sentence stays.
+    const open = await run("<i>Her pulse skipped a beat. She waited.</i>", whole("pulse skipped"));
+    expect(open.body("m2")).toBe("<i>She waited.</i>");
+    // A tag inside the sentence still keeps it whole.
+    const inside = await run("Tamsin let go. Her <b>pulse</b> skipped a beat. She waited.", whole("skipped a beat"));
+    expect(inside.body("m2")).toBe("Tamsin let go. Her <b>pulse</b> skipped a beat. She waited.");
+  });
 
   test("the three choices of What to take out, on the same reply", async () => {
     const reply = "Tamsin coiled the rope, her pulse skipping. She looked at the water.";

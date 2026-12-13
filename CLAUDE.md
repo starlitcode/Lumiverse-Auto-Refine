@@ -172,7 +172,9 @@ Two skills are available. Load them before starting work.
   sentence**, with `{{sentence}}` where each sentence goes, and **Use the
   built-in text** to go back. Nothing else is sent with it but the reply.
 - A whole sentence is never taken out when it holds dialogue, code, a link
-  or a tag. A reply is never emptied.
+  or a tag. A tag that only wraps the sentence from outside, such as the
+  `<font>` tags that color dialogue, is not in it (`tagEdges`). A reply is
+  never emptied.
 - Both find sentences with `sentenceAt`. A speech tag after a quote belongs
   to the quote's sentence, and a period after a title such as "Dr." does
   not end one. `docs/swaps.md` says how, under **How a sentence is found**.
