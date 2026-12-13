@@ -6762,7 +6762,10 @@ export function setup(ctx, overrides) {
         // Its width is also a container size, so the tabs can be fitted to the
         // room the strip has. The first line is for an engine that does not know
         // scroll-state, which drops the second line whole.
-        ".arf-stick{position:sticky;top:0;z-index:4;container-type:inline-size;container-type:inline-size scroll-state}" +
+        // Held at the top of the box Lumiverse scrolls, over its padding. With
+        // top at 0 it stops that padding short of the edge, and the rows that
+        // scroll by show above it. --arf-pad is that padding, set by markStuck.
+        ".arf-stick{position:sticky;top:calc(-1 * var(--arf-pad,0px));z-index:4;container-type:inline-size;container-type:inline-size scroll-state}" +
         ".arf-stick .arf-tabs{transition:box-shadow .18s ease}" +
         ".arf-stick.arf-stuck .arf-tabs{" + STRIP_SHADOW + STRIP_HELD + "}" +
         ".arf[data-arf-pattern] .arf-stick.arf-stuck .arf-tabs{" + PAT_HELD + "}" +
@@ -8100,6 +8103,13 @@ export function setup(ctx, overrides) {
             // as nothing at the top of nothing. It is marked once it is shown again.
             if (!root || !stick || !stick.isConnected || !stick.offsetHeight)
                 return;
+            // The padding at the top of the box that scrolls the drawer.
+            let box = stick.parentElement;
+            while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY))
+                box = box.parentElement;
+            const pad = (box && parseFloat(getComputedStyle(box).paddingTop)) || 0;
+            if (stick.style.getPropertyValue("--arf-pad") !== pad + "px")
+                stick.style.setProperty("--arf-pad", pad + "px");
             const top = stick.getBoundingClientRect().top;
             const above = stick.previousElementSibling;
             const gap = parseFloat(getComputedStyle(root).rowGap) || 0;
@@ -13902,14 +13912,14 @@ export function setup(ctx, overrides) {
                 row.appendChild(box);
                 return row;
             };
-            box.appendChild(area("Find", "One word or phrase per line. Each is matched as whole words, with capitals ignored.", "find", "data-arf-swap-find"));
+            box.appendChild(area("Find", "One word or phrase per line. Each is matched as whole words, with capitals ignored unless Match capitals is on.", "find", "data-arf-swap-find"));
             box.appendChild(area("Put instead", "One choice per line, picked at random. Leave it empty to take the words out.", "put", "data-arf-swap-put"));
             // What goes when there is nothing to put instead. Shown only then.
             const cutCol = hangsOff(el("div", "arf-col"), () => !String(one.put || "").trim(), "swap-cut");
             cutCol.setAttribute("data-arf-swap-cut-row", "1");
             cutCol.appendChild(labelRow({
                 label: "What to take out",
-                hint: "Only the words by default. The end of the sentence starts at the comma, dash or \"and\" before the words.",
+                hint: "Only the words by default. The end of the sentence starts at the comma, dash, \"and\" or \"as\" before the words.",
             }));
             const cutSel = document.createElement("select");
             cutSel.className = "arf-field";

@@ -10396,12 +10396,30 @@ describe("Cut filler", () => {
     expect(said.canUndo).toBe(true);
   });
 
+  test("with a refine, Cut filler and word swaps work on the rewrite, in the same write, after the refine's own checks", async () => {
+    const rewrite = "Bram lit the stove in the cold kitchen. His pulse quickened. The kettle ticked as it heated on the iron ring. A long moment went by.";
+    const h = await armed(["<REFINED>" + rewrite + "</REFINED>"], { fillerOn: true, fillerCutMax: 100, swapOn: true, swaps: [{ find: "kettle", put: "pot", same: true }] }, chat(), { jev: (_u: string, init: any) => answer(init) });
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2" });
+    await wait(120);
+    expect(h.asked.length).toBe(1);
+    expect(h.body("m2")).toBe("Bram lit the stove in the cold kitchen. The pot ticked as it heated on the iron ring. A long moment went by.");
+    expect(h.writes.filter((w: any) => w.id === "m2").length).toBe(1);
+    // The Decision model is asked about the rewrite, not the reply it replaced.
+    const asked = Object.values(h.jevCalls[0].body.questions).map((q: any) => String(q.instructions)).join("\n");
+    expect(asked).toContain("The kettle ticked as it heated on the iron ring.");
+    expect(asked).not.toContain("A long moment passed.");
+    const said = h.sent.filter((m: any) => m.type === "refined").pop();
+    expect(said.kind).toBe("refine");
+    expect(said.swapped).toEqual(['"His pulse quickened." cut as filler, 97% sure', '"kettle" for "pot"']);
+  });
+
   test("each question holds its sentence where {{sentence}} is, and the reply is sent with it", async () => {
     const h = await run();
     const body = h.jevCalls[0].body;
     expect(body.state.reply).toBe(REPLY);
     const qs = Object.values(body.questions).map((q: any) => q.instructions);
-    expect(qs.length).toBe(4);
+    // Four sentences, and the end "as it warmed on the iron ring".
+    expect(qs.length).toBe(5);
     expect(qs[1]).toBe(
       'This sentence from `reply` is filler: "His pulse quickened."\nFiller is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that repeats an earlier sentence in `reply`. `reply` reads the same without it.',
     );
@@ -10576,7 +10594,8 @@ describe("Cut filler", () => {
   test("the question about an end names the end and the whole sentence", async () => {
     const h = await run({}, ENDS, byKind({}, {}));
     const qs = h.jevCalls[0].body.questions;
-    expect(Object.keys(qs)).toEqual(["s0", "e0", "s1"]);
+    expect(Object.keys(qs)).toEqual(["s0", "e0", "s1", "e1"]);
+    expect(qs.e1.instructions).toContain('filler: "as it warmed"');
     expect(qs.e0.instructions).toBe(
       'The end of this sentence from `reply` is filler: "his jaw tight"\nThe whole sentence is "Bram set the kettle on the iron ring, his jaw tight."\nFiller is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw. The sentence reads the same without its end.',
     );
@@ -11259,6 +11278,24 @@ describe("word swaps that take out a sentence or its end", () => {
     expect(h.body("m2")).toBe("Tamsin leaned on the post.");
     h = await run("Tamsin leaned on the post and her knuckles went white.", end("knuckles went white"));
     expect(h.body("m2")).toBe("Tamsin leaned on the post.");
+  });
+
+  test("the end can start at an as or a while that starts a clause", async () => {
+    let h = await run("Tamsin waited at the gate as her pulse raced.", end("pulse raced"));
+    expect(h.body("m2")).toBe("Tamsin waited at the gate.");
+    h = await run("Tamsin waited at the gate while her pulse raced.", end("pulse raced"));
+    expect(h.body("m2")).toBe("Tamsin waited at the gate.");
+    h = await run("Tamsin waited at the gate as the rain fell.", end("the rain fell"));
+    expect(h.body("m2")).toBe("Tamsin waited at the gate.");
+  });
+
+  test("an as that compares, and a while that is a stretch of time, do not start an end", async () => {
+    let h = await run("Tamsin held on as long as her pulse raced.", end("pulse raced"));
+    expect(h.body("m2")).toBe("Tamsin held on as long as her.");
+    h = await run("Tamsin held on for a while her pulse raced.", end("pulse raced"));
+    expect(h.body("m2")).toBe("Tamsin held on for a while her.");
+    h = await run("Tamsin worked as long hours as anyone, as her pulse raced.", end("pulse raced"));
+    expect(h.body("m2")).toBe("Tamsin worked as long hours as anyone.");
   });
 
   test("words that do not end the sentence are taken out alone", async () => {
