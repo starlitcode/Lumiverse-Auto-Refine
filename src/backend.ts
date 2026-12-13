@@ -7678,13 +7678,29 @@ function sentenceAt(text: string, at: number): { start: number; end: number } {
 // What a whole-sentence cut takes. Markup around the whole sentence, such as
 // *...*, goes with it. Markup that opens or closes a longer stretch, such as
 // the * that starts an action two sentences long, stays.
+// A quotation mark at either edge stays when the quote goes on past the
+// sentence, so the first sentence of a longer quote leaves its opening mark
+// and the last leaves its closing one. The marks in the sentence tell: an
+// odd number of straight quotes, or curly ones that do not pair up.
 function wholeSentence(text: string, s: { start: number; end: number }): { start: number; end: number } {
   let lead = 0;
   while (s.start + lead < s.end && /[*_]/.test(text[s.start + lead])) lead++;
   let trail = 0;
   while (s.end - trail > s.start + lead && /[*_]/.test(text[s.end - trail - 1])) trail++;
-  if (lead === trail) return { start: s.start, end: s.end };
-  return { start: s.start + lead, end: s.end - trail };
+  let start = s.start;
+  let end = s.end;
+  if (lead !== trail) {
+    start = s.start + lead;
+    end = s.end - trail;
+  }
+  const t = text.slice(start, end);
+  const count = (re: RegExp) => (t.match(re) || []).length;
+  const open = (count(/"/g) % 2 === 1) || count(/[\u201c\u00ab\u300c\u300e]/g) !== count(/[\u201d\u00bb\u300d\u300f]/g);
+  if (open && end - start > 1) {
+    if (/["\u201c\u00ab\u300c\u300e]/.test(text[start])) start++;
+    else if (/["\u201d\u00bb\u300d\u300f]/.test(text[end - 1])) end--;
+  }
+  return { start: start, end: end };
 }
 
 // A word an end can start at: "and" or "but", or "as" or "while" that
@@ -7818,7 +7834,10 @@ function cutOut(text: string, start: number, end: number, keep: string = ''): st
   // Markup that opens a stretch, such as the * of an action, counts as the
   // start of the line.
   // So does a tag that opens it, which is a stand-in by now.
-  if (!/\S/.test(before) || /(^|\s)[*_]+$/.test(before) || before.endsWith(SW_CLOSE)) while (b < text.length && /[ \t\u00a0]/.test(text[b])) b++;
+  // So does a quotation mark that opens one, left by a cut of the first
+  // sentence of a longer quote.
+  if (!/\S/.test(before) || /(^|\s)[*_]+$/.test(before) || before.endsWith(SW_CLOSE) || /(^|[^\p{L}\p{N}])["\u201c\u00ab\u300c\u300e]$/u.test(before))
+    while (b < text.length && /[ \t\u00a0]/.test(text[b])) b++;
   else while (a > lineStart && /[ \t\u00a0]/.test(text[a - 1])) a--;
   let out = text.slice(0, a) + keep + text.slice(b);
   let lineEnd = out.indexOf('\n', lineStart);

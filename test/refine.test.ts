@@ -10413,6 +10413,32 @@ describe("Cut filler", () => {
     expect(said.swapped).toEqual(['"His pulse quickened." cut as filler, 97% sure', '"kettle" for "pot"']);
   });
 
+  test("with Leave dialogue alone off, a cut sentence leaves the quote mark of a quote that goes on", async () => {
+    const sure = (table: Record<string, number>) => (_u: string, init: any) => {
+      const body = JSON.parse(init.body);
+      const answers: Record<string, any> = {};
+      for (const id of Object.keys(body.questions)) {
+        const q = String(body.questions[id].instructions);
+        const hit = id[0] === "s" && Object.keys(table).find((k) => q.includes(k));
+        answers[id] = { type: "noul", noul: hit ? table[hit] : 0.1 };
+      }
+      return { status: 200, body: JSON.stringify({ answers }) };
+    };
+    const over = { fillerCutMax: 100, fillerTalk: false };
+    // The first sentence of the quote goes, and its opening mark stays.
+    let h = await run(over, 'Odo set the lamp down. <font color="#9ad">"Mm, so warm. Hold the lantern steady, Tamsin."</font>', sure({ "so warm": 0.9 }));
+    expect(h.body("m2")).toBe('Odo set the lamp down. <font color="#9ad">"Hold the lantern steady, Tamsin."</font>');
+    // The last sentence goes, and its closing mark stays.
+    h = await run(over, 'Odo set the lamp down. "Hold the lantern steady, Tamsin. Mm, so warm." She did.', sure({ "so warm": 0.9 }));
+    expect(h.body("m2")).toBe('Odo set the lamp down. "Hold the lantern steady, Tamsin." She did.');
+    // A whole quote in one sentence goes with both marks.
+    h = await run(over, 'Odo set the lamp down. "Mm, so warm." She held the lantern.', sure({ "so warm": 0.9 }));
+    expect(h.body("m2")).toBe("Odo set the lamp down. She held the lantern.");
+    // Curly quotes too.
+    h = await run(over, "Odo set the lamp down. \u201cMm, so warm. Hold the lantern, Tamsin.\u201d", sure({ "so warm": 0.9 }));
+    expect(h.body("m2")).toBe("Odo set the lamp down. \u201cHold the lantern, Tamsin.\u201d");
+  });
+
   test("a sentence wrapped in tags from outside is asked about, without the tags, and goes with them", async () => {
     const reply = '<i>Bram lit the stove in the cold kitchen.</i> <i>His pulse quickened.</i> <font color="#fc8">"Is the kettle on? The kettle ticked."</font>';
     const h = await run({ fillerCutMax: 100, fillerTalk: false }, reply);
