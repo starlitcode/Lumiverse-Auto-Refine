@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.72.2";
+const VERSION = "1.73.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -71,6 +71,7 @@ function cleanSwaps(got) {
         same: r.same !== false,
         cut: r.cut === "end" || r.cut === "sentence" ? r.cut : "words",
         noTalk: r.noTalk === true,
+        exactCase: r.exactCase === true,
     }));
 }
 // The settings, grouped the way somebody thinks about them. Import, export,
@@ -13960,6 +13961,9 @@ export function setup(ctx, overrides) {
             box.appendChild(tick("Leave dialogue alone", "Off by default. On, the words are left as they are inside quotation marks.", "data-arf-swap-notalk", () => one.noTalk === true, (on) => {
                 one.noTalk = on;
             }));
+            box.appendChild(tick("Match capitals", "Off by default. On, only words with the same capitals as typed are swapped, and the choice goes in as typed.", "data-arf-swap-case", () => one.exactCase === true, (on) => {
+                one.exactCase = on;
+            }));
             const end = el("div", "arf-row");
             end.appendChild(el("span", "arf-grow"));
             const drop = button("Delete", false);
@@ -14047,7 +14051,7 @@ export function setup(ctx, overrides) {
         add.addEventListener("click", () => {
             if (swaps().length >= SWAPS_MAX)
                 return;
-            const one = { find: "", put: "", same: true, cut: "words", noTalk: false };
+            const one = { find: "", put: "", same: true, cut: "words", noTalk: false, exactCase: false };
             cfg.swaps = swaps().concat([one]);
             // A new swap starts open, and the search is cleared so it can be seen.
             swapsOpen.add(one);

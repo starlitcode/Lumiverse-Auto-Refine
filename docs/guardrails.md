@@ -75,7 +75,7 @@ See [Word swaps](swaps.md).
 - **Swap words in each reply** is off by default. On, each new reply and each refine gets the swaps under it. No model is asked, so it costs nothing.
   - **Ask before swapping** is under it, and off by default. On, a reply's swaps wait for your yes, the same way **Ask before saving a refine** holds a refine. A refine with swaps in it asks once for both. See [Asking first](swaps.md#asking-first).
   - **Most of a reply a cut may take out (%)** is under it, 30 by default. It counts swaps that take out a whole sentence or the end of one. See [The limit](swaps.md#the-limit).
-- **Add a swap** adds one. Each swap has **Find**, **Put instead**, **What to take out** (shown while **Put instead** is empty), **Keep the same pick in a chat** and **Leave dialogue alone**. **Delete** asks first.
+- **Add a swap** adds one. Each swap has **Find**, **Put instead**, **What to take out** (shown while **Put instead** is empty), **Keep the same pick in a chat**, **Leave dialogue alone** and **Match capitals**. **Delete** asks first.
 
 ### Cut filler
 

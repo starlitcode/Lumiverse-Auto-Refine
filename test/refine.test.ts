@@ -11280,6 +11280,22 @@ describe("word swaps that take out a sentence or its end", () => {
     expect(h.body("m2")).toBe('Fenwick waved. “Odo is late,” she said.');
   });
 
+  test("Match capitals finds only the capitals typed, and puts the choice in as typed", async () => {
+    const reply = "Reed tied the skiff. The reed bent. REED shouted back.";
+    const loose = await run(reply, [{ find: "Reed", put: "Corwin", same: true }]);
+    expect(loose.body("m2")).toBe("Corwin tied the skiff. The Corwin bent. CORWIN shouted back.");
+    const exact = await run(reply, [{ find: "Reed", put: "Corwin", same: true, exactCase: true }]);
+    expect(exact.body("m2")).toBe("Corwin tied the skiff. The reed bent. REED shouted back.");
+    const typed = await run("The tide turned.", [{ find: "tide", put: "Ebb", same: true, exactCase: true }]);
+    expect(typed.body("m2")).toBe("The Ebb turned.");
+  });
+
+  test("Match capitals works for a swap that takes out a sentence", async () => {
+    const reply = "Wren waited. A Shiver ran through her. A shiver ran through the rope.";
+    const h = await run(reply, [{ find: "Shiver", put: "", same: true, cut: "sentence", exactCase: true }]);
+    expect(h.body("m2")).toBe("Wren waited. A shiver ran through the rope.");
+  });
+
   test("past the limit, a cut is left as it was, and the Log says why", async () => {
     const reply = "Tamsin coiled the rope. Her pulse skipped a beat and her whole chest felt tight as the tide went out.";
     let h = await run(reply, whole("pulse skipped a beat"), { swapCutMax: undefined });

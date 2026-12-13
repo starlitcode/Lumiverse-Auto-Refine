@@ -18080,10 +18080,21 @@ for (const [label, viewport, touch, zoom] of [
       await page.tap("#drawer [data-arf-swap-notalk]");
     } else await page.evaluate(() => document.querySelector("#drawer [data-arf-swap-notalk]").click());
     await settle(page);
+    const caseBox = await page.evaluate(() => {
+      const box = document.querySelector("#drawer [data-arf-swap-case]");
+      const lab = box && document.getElementById(box.getAttribute("aria-labelledby"));
+      return box ? { checked: box.checked, label: lab ? lab.textContent : "" } : null;
+    });
+    ok(label + ": Match capitals is a tick box on the swap, off to start", !!caseBox && !caseBox.checked && caseBox.label === "Match capitals", JSON.stringify(caseBox));
+    if (touch) {
+      await page.evaluate(() => document.querySelector("#drawer [data-arf-swap-case]").scrollIntoView({ block: "center" }));
+      await page.tap("#drawer [data-arf-swap-case]");
+    } else await page.evaluate(() => document.querySelector("#drawer [data-arf-swap-case]").click());
+    await settle(page);
     const cutSaved = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").pop().settings);
     ok(
-      label + ": The whole sentence and Leave dialogue alone are saved with the swap",
-      cutSaved.swaps[0].cut === "sentence" && cutSaved.swaps[0].noTalk === true && cutSaved.swaps[0].put === "",
+      label + ": The whole sentence, Leave dialogue alone and Match capitals are saved with the swap",
+      cutSaved.swaps[0].cut === "sentence" && cutSaved.swaps[0].noTalk === true && cutSaved.swaps[0].exactCase === true && cutSaved.swaps[0].put === "",
       JSON.stringify(cutSaved.swaps[0]),
     );
     const limitRow = await page.evaluate(() => {
