@@ -6675,13 +6675,16 @@ export function setup(ctx: Ctx, overrides?: any) {
   // anything asking how wide the screen is. Sizes are pinned in px: the host's
   // font scale is the reader's story text, and chrome that inherits it grows
   // until a section stops fitting on a phone.
-  // The cross the browser puts inside a search field, as a shape rather than a
-  // glyph, so it can be given a color.
-  // The raised edge of a button and of the open tab. See .arf-btn.
+  // The raised edge of a button and of the open tab, and how it moves when
+  // pressed and let go. Every button and tab takes its key look from these, so
+  // they are the one place to change it. See .arf-btn.
   const KEY_EDGE = "inset 0 -2px 0 color-mix(in srgb,currentColor 30%,transparent)";
   const KEY_PRESSED = "inset 0 0 0 color-mix(in srgb,currentColor 30%,transparent)";
   const KEY_DOWN = "box-shadow 60ms ease-out,transform 60ms ease-out";
-  const KEY_UP = "box-shadow 180ms cubic-bezier(.3,1.5,.5,1),transform 180ms cubic-bezier(.3,1.5,.5,1)";
+  const KEY_SPRING_MS = 180;
+  const KEY_SPRING_EASE = "cubic-bezier(.3,1.5,.5,1)";
+  const KEY_UP =
+    "box-shadow " + KEY_SPRING_MS + "ms " + KEY_SPRING_EASE + ",transform " + KEY_SPRING_MS + "ms " + KEY_SPRING_EASE;
   const TAB_KEY =
     "inset 0 0 0 1px var(--lumiverse-primary-050,rgba(147,112,219,.5))," +
     "inset 0 -3px 0 var(--lumiverse-primary-text,rgba(186,135,255,.95))";
@@ -6689,6 +6692,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     "0 0 0 2px var(--lumiverse-primary-020,rgba(147,112,219,.2))," +
     "0 0 8px 0 var(--lumiverse-primary-020,rgba(147,112,219,.2))";
 
+  // The cross the browser puts inside a search field, as a shape rather than a
+  // glyph, so it can be given a color.
   const SEARCH_X =
     "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z'/%3E%3C/svg%3E\")";
 
@@ -9081,6 +9086,18 @@ export function setup(ctx: Ctx, overrides?: any) {
     ];
   }
 
+  // The tab with this id comes up from 2 pixels down, as from a press, with
+  // the spring of KEY_UP.
+  function springUp(id: string): void {
+    try {
+      const at = TABS.findIndex((t) => t.id === id);
+      const strip: any = tab && tab.root ? tab.root.querySelectorAll(".arf-tab") : [];
+      const one: any = strip[at];
+      if (!one || typeof one.animate !== "function") return;
+      one.animate([{ transform: "translateY(2px)" }, { transform: "none" }], { duration: KEY_SPRING_MS, easing: KEY_SPRING_EASE });
+    } catch (_) {}
+  }
+
   function buildTabs(): HTMLElement {
     const strip = el("div", "arf-tabs");
     strip.setAttribute("role", "tablist");
@@ -9092,11 +9109,16 @@ export function setup(ctx: Ctx, overrides?: any) {
       b.textContent = t.label;
       b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", t.id === here ? "true" : "false");
-      b.addEventListener("click", () => {
+      b.addEventListener("click", (e: any) => {
         cfg.tab = t.id;
         persist(true);
         // A tab pressed is shown at once, whatever is leaving.
         paintNow();
+        // The panel is drawn again, tabs and all, so the tab that was pressed
+        // is gone before it can come back up. The new one comes up in its
+        // place, with the same spring as a button let go. Only after a press
+        // by mouse or finger: a key leaves nothing held down to come back up.
+        if (e && e.detail > 0 && !noMotion()) springUp(t.id);
       });
       strip.appendChild(b);
     }
