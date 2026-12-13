@@ -11168,6 +11168,24 @@ describe("word swaps that take out a sentence or its end", () => {
   const whole = (find: string, more: any = {}) => [{ find, put: "", same: true, cut: "sentence", ...more }];
   const end = (find: string, more: any = {}) => [{ find, put: "", same: true, cut: "end", ...more }];
 
+  test("the three choices of What to take out, on the same reply", async () => {
+    const reply = "Tamsin coiled the rope, her pulse skipping. She looked at the water.";
+    const words = await run(reply, [{ find: "her pulse skipping", put: "", same: true, cut: "words" }]);
+    expect(words.body("m2")).toBe("Tamsin coiled the rope. She looked at the water.");
+    const tail = await run(reply, end("pulse skipping"));
+    expect(tail.body("m2")).toBe("Tamsin coiled the rope. She looked at the water.");
+    const all = await run(reply, whole("pulse skipping"));
+    expect(all.body("m2")).toBe("She looked at the water.");
+    // Only the words leaves the rest of the end; the end takes it back to the comma.
+    const short = await run(reply, [{ find: "skipping", put: "", same: true, cut: "words" }]);
+    expect(short.body("m2")).toBe("Tamsin coiled the rope, her pulse. She looked at the water.");
+    const shortEnd = await run(reply, end("skipping"));
+    expect(shortEnd.body("m2")).toBe("Tamsin coiled the rope. She looked at the water.");
+    // With something to put instead, the words are swapped, whatever was picked.
+    const put = await run(reply, [{ find: "skipping", put: "racing", same: true, cut: "sentence" }]);
+    expect(put.body("m2")).toBe("Tamsin coiled the rope, her pulse racing. She looked at the water.");
+  });
+
   test("the whole sentence goes, with the space before it", async () => {
     const h = await run("Tamsin coiled the rope. Her pulse skipped a beat. She looked at the water.", whole("pulse skipped a beat"));
     expect(h.body("m2")).toBe("Tamsin coiled the rope. She looked at the water.");
