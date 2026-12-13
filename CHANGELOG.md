@@ -20,6 +20,7 @@ _2026-12-12_
 
 ### Fixed
 
+- **Word swaps and Cut filler skipped sentences next to a tag.** A sentence right before or after a tag, such as the `<font>` tags that color dialogue, was treated as holding the tag. A word swap set to **The end of the sentence** took only the words, and one set to **The whole sentence** did nothing. Cut filler did not ask about the sentence at all. Now a tag that only wraps a sentence from outside is left out of it, and stays where it is. A sentence wrapped in its own tags, such as one in italics, is taken out with them. See [When a whole sentence cannot be taken](docs/swaps.md#when-a-whole-sentence-cannot-be-taken).
 - **Rows showed above the tabs while they were held at the top.** Lumiverse leaves a small space at the top of the drawer, and the tabs stopped below it. Rows that scrolled up could be seen in that space. The tabs now sit at the very top of the drawer.
 
 ---
