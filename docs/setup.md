@@ -117,6 +117,7 @@ Both chat buttons copy the look of the Lumiverse button next to them, so your th
 - The eye works as it does with **Keep the eye still**: shut at rest and open while a refine runs.
 - A device set to reduce motion gets the same, with the switch off.
 - With the switch off, the floating button shrinks a little when pressed, and a switch's knob springs past its end and back. With it on, both keep their size and place.
+- Buttons and the open tab have a raised edge along the bottom, like a key. With the switch off, a pressed button or tab goes down 2 pixels and comes back up when let go. With it on, the edge stays and a pressed button does not move.
 
 **Refining part of a reply** needs no setting. Select part of a reply and **Refine the part I selected** appears:
 
