@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.73.0";
+const VERSION = "1.74.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -6548,6 +6548,13 @@ export function setup(ctx, overrides) {
     // until a section stops fitting on a phone.
     // The cross the browser puts inside a search field, as a shape rather than a
     // glyph, so it can be given a color.
+    // The raised edge of a button and of the open tab. See .arf-btn.
+    const KEY_EDGE = "inset 0 -2px 0 color-mix(in srgb,currentColor 30%,transparent)";
+    const KEY_PRESSED = "inset 0 0 0 color-mix(in srgb,currentColor 30%,transparent)";
+    const KEY_DOWN = "box-shadow 60ms ease-out,transform 60ms ease-out";
+    const KEY_UP = "box-shadow 180ms cubic-bezier(.3,1.5,.5,1),transform 180ms cubic-bezier(.3,1.5,.5,1)";
+    const TAB_KEY = "inset 0 0 0 1px var(--lumiverse-primary-050,rgba(147,112,219,.5))," +
+        "inset 0 -3px 0 var(--lumiverse-primary-text,rgba(186,135,255,.95))";
     const FOCUS_RING = "0 0 0 2px var(--lumiverse-primary-020,rgba(147,112,219,.2))," +
         "0 0 8px 0 var(--lumiverse-primary-020,rgba(147,112,219,.2))";
     const SEARCH_X = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z'/%3E%3C/svg%3E\")";
@@ -6909,7 +6916,17 @@ export function setup(ctx, overrides) {
         "font:12.5px var(--lumiverse-font-family,system-ui);border:1px solid transparent;" +
         "background:var(--lumiverse-secondary,rgba(128,128,128,.15));" +
         "color:var(--lumiverse-text,rgba(255,255,255,.9));" +
-        "transition:background-color var(--lumiverse-transition-fast,150ms ease)}" +
+        // A raised edge along the bottom, like a key, in the button's own text
+        // color at a tint, so it is lighter on a dark theme and darker on a
+        // light one, and follows a primary or danger button's color. Pressed,
+        // the button goes down by the edge's height and the edge goes, quickly.
+        // Let go, it comes back up a little slower, with a small spring at the
+        // end. Each state's transition is the one used on the way into it.
+        "box-shadow:" + KEY_EDGE + ";" +
+        "transition:background-color var(--lumiverse-transition-fast,150ms ease)," + KEY_UP + "}" +
+        "@media (prefers-reduced-motion: no-preference){" +
+        PRESS + ".arf-btn:active:not(:disabled){transform:translateY(2px);box-shadow:" + KEY_PRESSED + ";" +
+        "transition:background-color var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}}" +
         // A phone keeps the hover color on the last thing tapped, so it stays lit
         // after the tap. Each hover color is only for a device that hovers.
         "@media (hover: hover){.arf-btn:hover:not(:disabled){background:var(--lumiverse-secondary-hover,rgba(128,128,128,.25))}}" +
@@ -6931,7 +6948,10 @@ export function setup(ctx, overrides) {
         "@media (hover: hover){.arf-btn.arf-primary:hover:not(:disabled){" +
         "background:var(--lumiverse-primary-050,rgba(147,112,219,.5))}}" +
         ".arf-btn:disabled{opacity:.5;cursor:not-allowed}" +
-        ".arf-btn:focus-visible{outline:none;box-shadow:" + FOCUS_RING + "}" +
+        ".arf-btn:focus-visible{outline:none;box-shadow:" + FOCUS_RING + "," + KEY_EDGE + "}" +
+        // A press from the keyboard keeps the focus ring while the key is down.
+        "@media (prefers-reduced-motion: no-preference){" +
+        PRESS + ".arf-btn:focus-visible:active:not(:disabled){box-shadow:" + FOCUS_RING + "," + KEY_PRESSED + "}}" +
         ".arf-box{-webkit-appearance:none;appearance:none;margin:0;flex:none;position:relative;" +
         "width:38px;height:22px;border-radius:11px;cursor:pointer;" +
         "background:var(--lumiverse-fill,rgba(0,0,0,.15));" +
@@ -7166,7 +7186,12 @@ export function setup(ctx, overrides) {
         "font:12.5px var(--lumiverse-font-family,system-ui);" +
         "color:var(--lumiverse-text-muted,rgba(255,255,255,.65));" +
         "transition:color var(--lumiverse-transition-fast,150ms ease)," +
-        "background var(--lumiverse-transition-fast,150ms ease)}" +
+        "background var(--lumiverse-transition-fast,150ms ease)," + KEY_UP + "}" +
+        // Pressed, a tab goes down like a button, and comes back up raised once
+        // it is the open one.
+        "@media (prefers-reduced-motion: no-preference){" +
+        PRESS + ".arf-tab:active{transform:translateY(2px);transition:color var(--lumiverse-transition-fast,150ms ease)," +
+        "background var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}}" +
         // The smallest phones leave the row a few pixels short of every label, so
         // the space either side of a label shrinks there instead of the label.
         // Written as .arf-tabs .arf-tab so it outranks the taller padding a touch
@@ -7184,10 +7209,14 @@ export function setup(ctx, overrides) {
         // Filled, and the text at full strength. Two marks rather than one, because
         // a fill alone is lost on a theme that washes it out and color alone is
         // lost on one that flattens it.
+        // The tab that is open is also raised, like a key: a thin edge in the
+        // accent, and a thicker one along the bottom in the accent's text color.
         ".arf-tab[aria-selected=true]{color:var(--lumiverse-text,rgba(255,255,255,.95));" +
-        "background:var(--lumiverse-primary-020,rgba(147,112,219,.2))}" +
+        "background:var(--lumiverse-primary-020,rgba(147,112,219,.2));box-shadow:" + TAB_KEY + "}" +
         ".arf-tab:focus-visible{outline:none;" +
         "box-shadow:inset 0 0 0 2px var(--lumiverse-primary,rgba(147,112,219,.9))}" +
+        ".arf-tab[aria-selected=true]:focus-visible{" +
+        "box-shadow:inset 0 0 0 2px var(--lumiverse-primary,rgba(147,112,219,.9)),inset 0 -3px 0 var(--lumiverse-primary-text,rgba(186,135,255,.95))}" +
         ".arf-body{display:flex;flex-direction:column;gap:12px}" +
         // A pill for a count or a state, next to a card title.
         ".arf-pill{flex:none;font-size:11px;padding:2px 7px;border-radius:999px;" +
