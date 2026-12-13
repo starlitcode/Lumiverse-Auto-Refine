@@ -4,7 +4,7 @@
 
 - **Cut filler** takes sentences out of each new reply when your Decision model is sure they are filler.
 - Nothing is rewritten. A sentence is kept as it is, taken out whole, or loses its end.
-- **Trim the end of a sentence** is on by default. The part after the last comma, dash, "and" or "but" can go on its own, such as ", jaw tight".
+- **Trim the end of a sentence** is on by default. The part after the last comma, dash, "and", "but", "as" or "while" can go on its own, such as ", jaw tight".
 - It costs one Decision call for each reply.
 - What it asks the model is in a box you can read and change, with **Use the built-in text** to go back.
 - **Leave dialogue alone** is on by default, so a sentence with dialogue in it is not sent or cut.
@@ -67,13 +67,14 @@ Inés turns on Cut filler and leaves every setting as it starts. A reply comes i
 
 > Bram lit the stove in the cold kitchen. His pulse quickened. The kettle ticked as it warmed on the iron ring. A long moment passed.
 
-Auto Refine sends the reply and four questions, one for each sentence, in one call. The model answers:
+Auto Refine sends the reply and five questions in one call: one for each sentence, and one for the end "as it warmed on the iron ring". The model answers:
 
-| Sentence | How sure it is filler |
+| Question | How sure it is filler |
 | --- | --- |
 | Bram lit the stove in the cold kitchen. | 10% |
 | His pulse quickened. | 97% |
 | The kettle ticked as it warmed on the iron ring. | 10% |
+| The end: as it warmed on the iron ring | 10% |
 | A long moment passed. | 93% |
 
 Two sentences are at or over 70%. Together they are more than 30% of the reply, so only the surest one goes. The reply is saved as:
@@ -91,7 +92,7 @@ The Log says:
 
 A sentence can be fine except for its end, such as "She set down the cup, jaw tight." With **Trim the end of a sentence** on, Cut filler can take out just the end.
 
-1. The end is the part after the last comma, semicolon, dash, "and" or "but", when at least two words come before it. A comma, semicolon or dash just before the "and" or "but" goes with it, so no comma is left before the period. It is the same end a [word swap](swaps.md#taking-out-a-sentence-or-its-end) takes with **The end of the sentence**.
+1. The end is the part after the last comma, semicolon, dash, "and" or "but", when at least two words come before it. An "as" or a "while" that starts a clause counts too, as in "She set down the cup as her pulse raced". An "as" that compares, as in "as long as", and "a while" do not. A comma, semicolon or dash just before the "and", "but", "as" or "while" goes with it, so no comma is left before the period. It is the same end a [word swap](swaps.md#taking-out-a-sentence-or-its-end) takes with **The end of the sentence**.
 2. The end gets a question of its own, in the same call as the sentence's question.
 3. If the model is at least as sure as **Cut an end when it is at least this sure (%)**, only the end goes. This holds even when the whole sentence is sure enough too, since taking out the end takes out less.
 4. Otherwise, the sentence goes whole if it is at least as sure as **Cut when it is at least this sure (%)**.

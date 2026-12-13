@@ -7596,8 +7596,29 @@ function wholeSentence(text, s) {
         return { start: s.start, end: s.end };
     return { start: s.start + lead, end: s.end - trail };
 }
+// A word an end can start at: "and" or "but", or "as" or "while" that
+// starts a clause, as in "and stood there as her pulse raced". An "as"
+// that compares, as in "as long as", and "a while" are left out. head is
+// the text in front of the found words, and i a space in it.
+const END_AS_AFTER = /^(?:as|so|such|just|same|soon|long|much|many|far|well|good)$/i;
+const END_AS_BEFORE = /^(?:well|long|much|many|far|soon|good|such|of|for|to|is|was|were|are|follows?)$/i;
+function endWordAt(head, i) {
+    const m = /^\s(and|but|as|while)(?=\s)(?:\s+([\p{L}\p{N}'’]+))?/iu.exec(head.slice(i));
+    if (!m)
+        return false;
+    const word = m[1].toLowerCase();
+    if (word === 'and' || word === 'but')
+        return true;
+    const prev = /([\p{L}\p{N}'’]+)\s*$/u.exec(head.slice(0, i));
+    if (word === 'while')
+        return !prev || !/^(?:a|the|this|that|little|short|long)$/i.test(prev[1]);
+    if (prev && END_AS_AFTER.test(prev[1]))
+        return false;
+    return !m[2] || !END_AS_BEFORE.test(m[2]);
+}
 // What an end-of-sentence cut takes: from the last comma, semicolon, dash,
-// "and" or "but" before the found words to the end of them, when nothing but
+// "and", "but", or "as" or "while" that starts a clause, before the found
+// words to the end of them, when nothing but
 // closing punctuation comes after them and at least two words come before.
 // A comma, semicolon or dash just before the "and" or "but" goes too, so
 // "the door, and his hands shook." leaves "the door." and not "the door,."
@@ -7612,7 +7633,7 @@ function sentenceEnd(text, s, found) {
             cut = i;
             break;
         }
-        if (/\s/.test(head[i]) && /^\s(?:and|but)\s/i.test(head.slice(i))) {
+        if (/\s/.test(head[i]) && endWordAt(head, i)) {
             cut = i;
             break;
         }
@@ -7622,7 +7643,7 @@ function sentenceEnd(text, s, found) {
     // The spaces in front of a comma or a dash go with it.
     while (cut > 0 && /[ \t\u00a0]/.test(head[cut - 1]))
         cut--;
-    if (cut > 0 && /[,;\u2014\u2013]/.test(head[cut - 1]) && /^\s(?:and|but)\s/i.test(head.slice(cut))) {
+    if (cut > 0 && /[,;\u2014\u2013]/.test(head[cut - 1]) && endWordAt(head, cut)) {
         cut--;
         while (cut > 0 && /[ \t\u00a0]/.test(head[cut - 1]))
             cut--;
@@ -7921,7 +7942,8 @@ function fillerEndQuestion(check, sentence, end) {
     return check.indexOf('{{end}}') >= 0 ? q : q + '\n' + e;
 }
 // The end of a sentence Cut filler may ask about: from the last comma,
-// semicolon, dash, "and" or "but" to the last word, when at least two words
+// semicolon, dash, "and", "but", or "as" or "while" that starts a clause, to
+// the last word, when at least two words
 // come before it. It is the end a word swap takes with The end of the
 // sentence. Null when the sentence has no such end.
 function fillerEndOf(text, s) {

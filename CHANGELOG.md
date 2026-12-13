@@ -14,6 +14,14 @@ _2026-12-12_
 
 - **Match capitals, on each word swap.** A tick box under **Leave dialogue alone**, off by default. On, the swap finds only words written with the same capitals as under **Find**, and puts the choice in as typed. It is for a name that is also a common word, such as "Reed" and "reed". See [Matching capitals](docs/swaps.md#matching-capitals).
 
+### Changed
+
+- **The end of a sentence can start at "as" or "while".** Before, an end started only at a comma, semicolon, dash, "and" or "but". Now an "as" or a "while" that starts a clause counts too, so "Tamsin waited at the gate as her pulse raced." can lose "as her pulse raced". This is for word swaps set to **The end of the sentence**, and for **Trim the end of a sentence** in Cut filler. An "as" that compares, as in "as long as", and "a while" do not count. See [Taking out a sentence or its end](docs/swaps.md#taking-out-a-sentence-or-its-end).
+
+### Fixed
+
+- **Rows showed above the tabs while they were held at the top.** Lumiverse leaves a small space at the top of the drawer, and the tabs stopped below it. Rows that scrolled up could be seen in that space. The tabs now sit at the very top of the drawer.
+
 ---
 
 ## 1.72.2

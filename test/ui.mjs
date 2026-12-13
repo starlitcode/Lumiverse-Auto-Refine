@@ -17175,7 +17175,8 @@ console.log("\nthe tabs stay at the top");
       });
       ok(label + ": the tab is long enough to scroll", got.room > 300, JSON.stringify(got));
       ok(label + ": at rest nothing is drawn behind the strip, and the strip has the cards' color, no blur and no shadow", got.restHolder && !got.restStuck && got.restSolid && !got.restShadow, JSON.stringify(got));
-      ok(label + ": scrolled down, the strip sits at the top of the drawer", got.atTop === got.pad, JSON.stringify(got));
+      // At the very top, over the drawer's padding, so no row shows above it.
+      ok(label + ": scrolled down, the strip sits at the top edge of the drawer, over its padding", got.pad > 0 && got.atTop === 0, JSON.stringify(got));
       ok(label + ": and it holds the tabs, not the search box", got.hasTabs, JSON.stringify(got));
       ok(label + ": held there, the strip has an opaque color under its own, no blur, and a shadow", got.heldStuck && got.heldOpaque && got.heldShadow && got.covers, JSON.stringify(got));
       ok(label + ": scrolled back up, it is in its own place with its rest color and no shadow", got.back === got.rest && got.rest > 0 && !got.backStuck && !got.backShadow && got.backSolid, JSON.stringify(got));
@@ -17252,26 +17253,26 @@ console.log("\nthe tabs stay at the top");
           // shadow, so that is what is read here.
           const solid = () => getComputedStyle(strip()).boxShadow !== "none";
           const where = () => bar().getBoundingClientRect().top - drawer.getBoundingClientRect().top;
-          const pad = parseFloat(getComputedStyle(drawer).paddingTop) || 0;
+          // Held, the strip is at the drawer's top edge, over its padding.
           const rest = where();
           const restSolid = solid();
           const at = (gap) => {
-            drawer.scrollTop = rest - pad - gap;
+            drawer.scrollTop = rest - gap;
           };
           at(bar().offsetHeight);
           await frame();
-          const near = { gap: Math.round(where() - pad), moving: solid() };
+          const near = { gap: Math.round(where()), moving: solid() };
           await new Promise((r) => setTimeout(r, 400));
           near.still = solid();
           at(2);
           await frame();
-          const edge = { gap: Math.round(where() - pad), moving: solid() };
+          const edge = { gap: Math.round(where()), moving: solid() };
           await new Promise((r) => setTimeout(r, 400));
           edge.still = solid();
           drawer.scrollTop = drawer.scrollHeight;
           await frame();
           await new Promise((r) => setTimeout(r, 350));
-          const held = { gap: Math.round(where() - pad), solid: solid() };
+          const held = { gap: Math.round(where()), solid: solid() };
           // A repaint while held. The strip is a new element, read before the
           // next frame.
           const old = bar();

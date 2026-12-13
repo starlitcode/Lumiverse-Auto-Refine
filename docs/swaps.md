@@ -98,7 +98,7 @@ A swap with nothing under **Put instead** takes the words out, and tidies what i
 **What to take out** shows when **Put instead** is empty. It has three choices.
 
 - **Only the words**, the default. The words are taken out, as in [Taking out words](#taking-words-out).
-- **The end of the sentence.** The words go, and so does the part of the sentence before them, back to the last comma, semicolon, dash, "and" or "but". "Tamsin leaned on the post, knuckles white." becomes "Tamsin leaned on the post." A comma, semicolon or dash just before an "and" or "but" goes with the end, so no comma is left before the period.
+- **The end of the sentence.** The words go, and so does the part of the sentence before them, back to the last comma, semicolon, dash, "and", "but", or "as" or "while" that starts a clause. "Tamsin leaned on the post, knuckles white." becomes "Tamsin leaned on the post." "Tamsin waited at the gate as her pulse raced." becomes "Tamsin waited at the gate." A comma, semicolon or dash just before the "and", "but", "as" or "while" goes with the end, so no comma is left before the period.
 - **The whole sentence.** The sentence that holds the words goes. "Her pulse skipped a beat." is taken out whole, with the space next to it.
 
 ### When the end of a sentence cannot be taken
@@ -106,7 +106,7 @@ A swap with nothing under **Put instead** takes the words out, and tidies what i
 The end of the sentence is only taken when:
 
 - the words come at the end of the sentence, with only punctuation after them
-- there is a comma, semicolon, dash, "and" or "but" before them in the sentence
+- there is a comma, semicolon, dash, "and" or "but" before them in the sentence, or an "as" or a "while" that starts a clause. An "as" that compares, as in "as long as", and "a while" do not count
 - at least two words are left in front of it
 - the part taken out has no dialogue in it
 
