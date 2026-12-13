@@ -7,7 +7,7 @@
 - **Trim the end of a sentence** is on by default. The part after the last comma, dash, "and", "but", "as" or "while" can go on its own, such as ", jaw tight".
 - It costs one Decision call for each reply.
 - What it asks the model is in a box you can read and change, with **Use the built-in text** to go back.
-- **Leave dialogue alone** is on by default, so a sentence with dialogue in it is not sent or cut.
+- **Leave dialogue alone** is on by default, so a sentence with dialogue in it is not sent or cut. With it off, a sentence cut from a longer quote leaves the quote's opening or closing mark, so the rest of the quote stays in quotation marks.
 - **Most of a reply it may take out** is 30% by default. A reply is never emptied.
 - It is off by default. Turn it on in the **Cut filler** card on the **Guardrails** tab.
 
