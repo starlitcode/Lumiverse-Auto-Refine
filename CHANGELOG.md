@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.73.0
+
+_2026-12-12_
+
+### Added
+
+- **Match capitals, on each word swap.** A tick box under **Leave dialogue alone**, off by default. On, the swap finds only words written with the same capitals as under **Find**, and puts the choice in as typed. It is for a name that is also a common word, such as "Reed" and "reed". See [Matching capitals](docs/swaps.md#matching-capitals).
+
+---
+
 ## 1.72.2
 
 _2026-12-11_

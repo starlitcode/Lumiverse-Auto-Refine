@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.72.2';
+const VERSION = '1.73.0';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -7288,7 +7288,7 @@ function swapRulesFrom(raw) {
             continue;
         const puts = lines(r.put, SWAP_PUTS_MAX);
         const cut = !puts.length && (r.cut === 'end' || r.cut === 'sentence') ? r.cut : 'words';
-        out.push({ finds: finds, puts: puts, same: r.same !== false, cut: cut, noTalk: r.noTalk === true });
+        out.push({ finds: finds, puts: puts, same: r.same !== false, cut: cut, noTalk: r.noTalk === true, exactCase: r.exactCase === true });
         if (out.length >= SWAP_RULES_MAX)
             break;
     }
@@ -7313,8 +7313,8 @@ const NO_SPACE_CHAR = new RegExp('[' + NO_SPACE_SCRIPT + ']', 'u');
 // A pattern for one word or phrase. A space matches any run of spaces or a
 // line break, and a quote or an apostrophe matches its curly forms. Each end
 // that is a letter or a number must sit at the edge of a word, so swapping
-// jolt leaves jolted alone.
-function swapPattern(find) {
+// jolt leaves jolted alone. Capitals are ignored unless exactCase is set.
+function swapPattern(find, exactCase = false) {
     let src = '';
     for (const ch of Array.from(find)) {
         if (/\s/.test(ch))
@@ -7331,7 +7331,7 @@ function swapPattern(find) {
     const head = wordish(chars[0]) ? '(^|[^\\p{L}\\p{M}\\p{N}_]|[' + NO_SPACE_SCRIPT + '])' : '()';
     const tail = wordish(chars[chars.length - 1]) ? '(?=$|[^\\p{L}\\p{M}\\p{N}_]|[' + NO_SPACE_SCRIPT + '])' : '';
     try {
-        return new RegExp(head + '(' + src + ')' + tail, 'giu');
+        return new RegExp(head + '(' + src + ')' + tail, exactCase ? 'gu' : 'giu');
     }
     catch (_) {
         return null;
@@ -7729,7 +7729,7 @@ function swapWords(text, rules, pick, cutMax = 100) {
         if (rule.puts.length || rule.cut === 'words')
             continue;
         for (const find of rule.finds) {
-            const re = swapPattern(find);
+            const re = swapPattern(find, rule.exactCase);
             if (!re)
                 continue;
             for (const m of out.matchAll(re)) {
@@ -7809,14 +7809,14 @@ function swapWords(text, rules, pick, cutMax = 100) {
     for (const { rule, find } of finds) {
         if (!rule.inStory || !rule.puts.length)
             continue;
-        const re = swapPattern(find);
+        const re = swapPattern(find, rule.exactCase);
         if (!re)
             continue;
         for (const i of storyAt) {
             parts[i] = parts[i].replace(re, (whole, before, found, offset, all) => {
                 if (rule.caps && (!capOf(found) || hyphenWord(all, offset + before.length, offset + before.length + found.length)))
                     return whole;
-                const put = keepCase(found, pick(rule, found));
+                const put = rule.exactCase ? pick(rule, found) : keepCase(found, pick(rule, found));
                 if (!put)
                     return whole;
                 any = true;
@@ -7827,7 +7827,7 @@ function swapWords(text, rules, pick, cutMax = 100) {
         }
     }
     for (const { rule, find } of finds) {
-        const re = swapPattern(find);
+        const re = swapPattern(find, rule.exactCase);
         if (!re)
             continue;
         out = out.replace(re, (whole, before, found, offset, all) => {
@@ -7840,7 +7840,7 @@ function swapWords(text, rules, pick, cutMax = 100) {
                 full = true;
                 return whole;
             }
-            const put = keepCase(found, pick(rule, found));
+            const put = rule.exactCase ? pick(rule, found) : keepCase(found, pick(rule, found));
             any = true;
             if (swapped.length < 40)
                 swapped.push('"' + found.replace(/\s+/g, ' ') + '" for ' + (put ? '"' + put + '"' : 'nothing') + (rule.note ? '. ' + rule.note : ''));

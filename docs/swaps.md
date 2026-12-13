@@ -8,6 +8,7 @@
 - **Keep the same pick in a chat** gives a found word the same choice in every later reply of that chat, so a character is not renamed partway through.
 - A swap with nothing to put instead takes the words out. It can also take out the whole sentence, or the end of the sentence.
 - **Leave dialogue alone** keeps a swap away from words inside quotation marks.
+- **Match capitals** makes a swap find only words with the capitals you typed.
 - **Most of a reply a cut may take out** stops sentence cuts from taking out too much. A reply is never emptied.
 - **Ask before swapping**, off by default, holds a reply's swaps until you say yes.
 - They are off by default. Turn them on in the **Word swaps** card on the **Guardrails** tab.
@@ -22,8 +23,9 @@
 6. With **Put instead** empty, **What to take out** shows. Pick **Only the words**, **The end of the sentence** or **The whole sentence**. See [Taking out a sentence or its end](#taking-out-a-sentence-or-its-end).
 7. Leave **Keep the same pick in a chat** on for names. Turn it off for words where a new pick each time is fine.
 8. To leave words inside quotation marks alone, turn on **Leave dialogue alone**.
-9. To see each reply's swaps before they are saved, turn on **Ask before swapping**, under **Swap words in each reply**.
-10. The swaps are used on the next reply. The Log says what was swapped.
+9. To swap a word only when its capitals match, such as a name that is also a common word, turn on **Match capitals**.
+10. To see each reply's swaps before they are saved, turn on **Ask before swapping**, under **Swap words in each reply**.
+11. The swaps are used on the next reply. The Log says what was swapped.
 
 ### A long list
 
@@ -72,7 +74,7 @@ The same names were used, because **Keep the same pick in a chat** is on.
 ## How a swap is matched
 
 - Whole words only. A swap for "jolt" leaves "jolted" and "jolting" alone. To swap those too, add them on their own lines, or as their own swap.
-- Capitals are ignored when finding. The choice is written with the capitals of what it replaces:
+- Capitals are ignored when finding, unless [Match capitals](#matching-capitals) is on. The choice is written with the capitals of what it replaces:
   - "Jolt" at the start of a sentence becomes "Shiver".
   - "JOLT" becomes "SHIVER".
   - A word written in small letters leaves the choice as you typed it, so a name keeps its capital.
@@ -158,6 +160,17 @@ After the swaps:
 - Straight quotes, curly quotes and angled quotes such as « » all count.
 - Quotation marks are read one line at a time. Dialogue that goes on past a line break is not seen as dialogue on the next line.
 - It works for every swap, including one that puts something in. Leave it off for names, which are often said in dialogue.
+
+## Matching capitals
+
+**Match capitals** is a tick box on each swap, off by default.
+
+- Off, capitals are ignored. A swap for "Reed" also finds "reed" and "REED".
+- On, a swap finds only the words written with the same capitals as under **Find**. A swap for "Reed" finds "Reed", and leaves "reed" and "REED".
+- On, the choice goes in as you typed it. It does not take the capitals of the word it replaces.
+- It is for a name that is also a common word, such as "Reed" and "reed".
+- A word at the start of a sentence has a capital. To swap it there too, add it with a capital on its own line under **Find**.
+- It works for every swap, including one that takes out a sentence or its end.
 
 ## When swaps are made
 

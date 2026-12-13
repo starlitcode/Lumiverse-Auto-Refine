@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.72.2';
+const VERSION = '1.73.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -7356,6 +7356,9 @@ interface SwapRule {
   cut: 'words' | 'end' | 'sentence';
   // Found words inside quotation marks are left as they are.
   noTalk: boolean;
+  // Words are found only with the capitals they were typed with, and the
+  // choice is put in as it was typed.
+  exactCase?: boolean;
   // Only a found word that starts with a capital letter is swapped, and not
   // one joined by a hyphen to a lowercase word. Fresh names sets it, so
   // "raven" and "Raven-dark" are left when "Raven" is a name.
@@ -7396,7 +7399,7 @@ function swapRulesFrom(raw: any): SwapRule[] {
     if (!finds.length) continue;
     const puts = lines(r.put, SWAP_PUTS_MAX);
     const cut = !puts.length && (r.cut === 'end' || r.cut === 'sentence') ? r.cut : 'words';
-    out.push({ finds: finds, puts: puts, same: r.same !== false, cut: cut, noTalk: r.noTalk === true });
+    out.push({ finds: finds, puts: puts, same: r.same !== false, cut: cut, noTalk: r.noTalk === true, exactCase: r.exactCase === true });
     if (out.length >= SWAP_RULES_MAX) break;
   }
   return out;
@@ -7423,8 +7426,8 @@ const NO_SPACE_CHAR = new RegExp('[' + NO_SPACE_SCRIPT + ']', 'u');
 // A pattern for one word or phrase. A space matches any run of spaces or a
 // line break, and a quote or an apostrophe matches its curly forms. Each end
 // that is a letter or a number must sit at the edge of a word, so swapping
-// jolt leaves jolted alone.
-function swapPattern(find: string): RegExp | null {
+// jolt leaves jolted alone. Capitals are ignored unless exactCase is set.
+function swapPattern(find: string, exactCase = false): RegExp | null {
   let src = '';
   for (const ch of Array.from(find)) {
     if (/\s/.test(ch)) src += '\\s+';
@@ -7437,7 +7440,7 @@ function swapPattern(find: string): RegExp | null {
   const head = wordish(chars[0]) ? '(^|[^\\p{L}\\p{M}\\p{N}_]|[' + NO_SPACE_SCRIPT + '])' : '()';
   const tail = wordish(chars[chars.length - 1]) ? '(?=$|[^\\p{L}\\p{M}\\p{N}_]|[' + NO_SPACE_SCRIPT + '])' : '';
   try {
-    return new RegExp(head + '(' + src + ')' + tail, 'giu');
+    return new RegExp(head + '(' + src + ')' + tail, exactCase ? 'gu' : 'giu');
   } catch (_) {
     return null;
   }
@@ -7809,7 +7812,7 @@ function swapWords(
   for (const rule of rules) {
     if (rule.puts.length || rule.cut === 'words') continue;
     for (const find of rule.finds) {
-      const re = swapPattern(find);
+      const re = swapPattern(find, rule.exactCase);
       if (!re) continue;
       for (const m of out.matchAll(re)) {
         const at = (m.index || 0) + m[1].length;
@@ -7878,12 +7881,12 @@ function swapWords(
   const storyAt = Array.from(masked.story);
   for (const { rule, find } of finds) {
     if (!rule.inStory || !rule.puts.length) continue;
-    const re = swapPattern(find);
+    const re = swapPattern(find, rule.exactCase);
     if (!re) continue;
     for (const i of storyAt) {
       parts[i] = parts[i].replace(re, (whole: string, before: string, found: string, offset: number, all: string) => {
         if (rule.caps && (!capOf(found) || hyphenWord(all, offset + before.length, offset + before.length + found.length))) return whole;
-        const put = keepCase(found, pick(rule, found));
+        const put = rule.exactCase ? pick(rule, found) : keepCase(found, pick(rule, found));
         if (!put) return whole;
         any = true;
         if (swapped.length < 40)
@@ -7893,7 +7896,7 @@ function swapWords(
     }
   }
   for (const { rule, find } of finds) {
-    const re = swapPattern(find);
+    const re = swapPattern(find, rule.exactCase);
     if (!re) continue;
     out = out.replace(re, (whole: string, before: string, found: string, offset: number, all: string) => {
       if (rule.noTalk && inTalk(all, offset + before.length)) return whole;
@@ -7903,7 +7906,7 @@ function swapWords(
         full = true;
         return whole;
       }
-      const put = keepCase(found, pick(rule, found));
+      const put = rule.exactCase ? pick(rule, found) : keepCase(found, pick(rule, found));
       any = true;
       if (swapped.length < 40)
         swapped.push('"' + found.replace(/\s+/g, ' ') + '" for ' + (put ? '"' + put + '"' : 'nothing') + (rule.note ? '. ' + rule.note : ''));
