@@ -28,6 +28,18 @@ Yes. On the Prompt tab, change the text of any block, switch blocks off, or add 
 
 Yes. On the Guardrails tab, set **How many passes a refine makes** to **Several passes, one after another**. In **The passes, in order**, type one preset name per line. Each pass gets what the one before it wrote. Turn on **Each pass uses its preset's model setup** to run each pass on its own model. Each pass is one more call. See [Several passes instead of one](prompt.md#several-passes-instead-of-one).
 
+**Does it catch phrases the model keeps repeating across replies?**
+
+Yes. Turn on **Find phrases this chat has worn out**, on the Guardrails tab. It is off by default.
+
+- It reads the narration of the last 60 replies in the chat, and finds phrases that are in 3 replies or more. Both numbers can be changed under the switch.
+- Each built-in prompt sends that list to the model, so the rewrite says something else.
+- A rewrite that brings in one of those phrases is refused.
+- Dialogue, your own messages and names are left out.
+- It adds no extra call.
+
+It works on a reply after the chat model has written it. It does not change what the chat model is sent. See [Phrases this chat has worn out](prompt.md#phrases-this-chat-has-worn-out).
+
 **Should I turn thinking on?**
 
 For most refines, no. **Let it think first** starts on **No, keep it quick**. A refine is an edit, and the built-in prompts give clear rules a model can follow as it writes. Thinking adds time and cost to every refine. If you do turn it on, use a prompt **that thinks**. See [Thinking on or off](recommended.md#thinking-on-or-off).
