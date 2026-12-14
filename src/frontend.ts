@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.74.0";
+const VERSION = "1.75.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -194,7 +194,7 @@ const PARTS: Array<{ id: string; label: string; what: string; keys: string[] }> 
     id: "reach",
     label: "Buttons and the widget",
     what: "The floating button, the buttons in the chat, and the input bar row.",
-    keys: ["widgetOn", "widgetSize", "inputRefine", "refineSide", "barButton", "messageButton", "freeSelect", "eyeStill", "reduceMotion", "panelPattern", "boxSolid", "cutColor", "addColor"],
+    keys: ["widgetOn", "widgetSize", "inputRefine", "refineSide", "barButton", "messageButton", "freeSelect", "eyeStill", "reduceMotion", "showHelp", "panelPattern", "boxSolid", "cutColor", "addColor"],
   },
   {
     id: "inputbox",
@@ -882,6 +882,10 @@ const CONFIG = {
   // Nothing of Auto Refine's moves or fades. A device set to reduce motion
   // gets the same without this.
   reduceMotion: false,
+  // The help in the panel: the "?" beside each setting and the lines that say
+  // what a card or a part is for. Off, they are hidden. Warnings and status
+  // lines still show.
+  showHelp: true,
   // A faint pattern drawn behind the panel, in the theme's own color. Empty
   // is plain.
   panelPattern: "",
@@ -4482,6 +4486,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   // part drawn anywhere reads them. Reduce motion keeps the eye still as well,
   // so the eye still shows shut at rest and open while a refine runs. Taken
   // off again in teardown.
+  // Whether the help in the panel is shown. See showHelp.
+  function helpOn(): boolean {
+    return cfg.showHelp !== false;
+  }
+
   function stillEyes(): void {
     try {
       if (typeof document === "undefined") return;
@@ -4504,6 +4513,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       } catch (_) {}
       if (cfg.reduceMotion) root.setAttribute("data-arf-still", "1");
       else root.removeAttribute("data-arf-still");
+      // Hides every "?". The lines of help hang off helpOn and are closed by
+      // reveal(), the same as rows under a switch.
+      if (helpOn()) root.removeAttribute("data-arf-nohelp");
+      else root.setAttribute("data-arf-nohelp", "1");
     } catch (_) {}
   }
   stillEyes();
@@ -4511,6 +4524,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     try {
       document.documentElement.removeAttribute("data-arf-still-eyes");
       document.documentElement.removeAttribute("data-arf-still");
+      document.documentElement.removeAttribute("data-arf-nohelp");
       document.documentElement.style.removeProperty("--arf-cut-ink");
       document.documentElement.style.removeProperty("--arf-add-ink");
     } catch (_) {}
@@ -7557,7 +7571,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     // watched happening, which is the label reading correct, then wrong, then
     // correct.
     "font-family:inherit;" +
-    "transition:border-color var(--lumiverse-transition-fast,150ms ease)}" +
+    "transition:border-color var(--lumiverse-transition-fast,150ms ease),opacity 150ms ease-out,visibility 0s}" +
+    // With Show help off, each "?" fades out and keeps its place, so no row
+    // changes height or moves under the finger.
+    "html[data-arf-nohelp] .arf-q{opacity:0;visibility:hidden;pointer-events:none;" +
+    "transition:border-color var(--lumiverse-transition-fast,150ms ease),opacity 150ms ease-out,visibility 0s linear 150ms}" +
+    "html[data-arf-still] .arf-q{transition:none}" +
+    "@media (prefers-reduced-motion: reduce){.arf-q{transition:none!important}}" +
     '.arf-q[aria-expanded="true"]{' +
     "border-color:var(--lumiverse-primary,rgba(147,112,219,.9));" +
     "color:var(--lumiverse-primary-text,rgba(186,135,255,.95))}" +
@@ -8921,8 +8941,16 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (pill) h.appendChild(el("span", "arf-pill", pill));
       c.appendChild(h);
     }
-    if (hint) c.appendChild(note(hint));
+    if (hint) c.appendChild(helpNote(hint));
     return c;
+  }
+
+  // A line of help: what a card or a part is for. It comes and goes with
+  // Show help, the same way a row under a switch does.
+  function helpNote(text: string): HTMLElement {
+    const n = hangsOff(note(text), helpOn, "help:" + text.slice(0, 48));
+    n.setAttribute("data-arf-help", "1");
+    return n;
   }
 
   // Which folds are open, by title, remembered while the page is open.
@@ -9753,7 +9781,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   function buildInstruction(): HTMLElement {
     const f = fold(ONCE_TITLE, (body) => {
-      body.appendChild(note("Sent once, with the next refine you start with a button. Then the box empties."));
+      body.appendChild(helpNote("Sent once, with the next refine you start with a button. Then the box empties."));
       const ta = document.createElement("textarea");
       ta.className = "arf-field";
       ta.rows = 2;
@@ -10287,7 +10315,7 @@ export function setup(ctx: Ctx, overrides?: any) {
 
     const editor = el("div", "arf-col");
     editor.setAttribute("data-arf-pending-view", "edit");
-    editor.appendChild(note("The rewrite as it will be saved, markup and all. Change it here, then press Accept it."));
+    editor.appendChild(helpNote("The rewrite as it will be saved, markup and all. Change it here, then press Accept it."));
     const box = document.createElement("textarea");
     box.className = "arf-field";
     box.rows = 8;
@@ -10385,7 +10413,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (list.length > 1)
       wrap.appendChild(
         fold("Older refines", (outer) => {
-          outer.appendChild(note("The last " + UNDO_PER_CHAT + " refines in a chat are kept here. The oldest goes when a new one comes in."));
+          outer.appendChild(helpNote("The last " + UNDO_PER_CHAT + " refines in a chat are kept here. The oldest goes when a new one comes in."));
           for (let i = 1; i < list.length; i++) {
             const one = list[i];
             // The words of the reply, past the thinking that was held back
@@ -10958,7 +10986,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const found = changesOf(one);
     if (!found || found.list.length < 2) return null;
     const f = fold("Put back one change at a time", (body) => {
-      body.appendChild(note("Each change can go back on its own. The rest of the refine stays."));
+      body.appendChild(helpNote("Each change can go back on its own. The rest of the refine stays."));
       const shown = Math.min(found.list.length, CHANGES_SHOWN);
       for (let h = 0; h < shown; h++) {
         const c = found.list[h];
@@ -11747,7 +11775,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       // which is a second of reading for something worth more than that. Said
       // rather than left to be missed twice.
       if (keptNotes)
-        body.appendChild(el("div", "arf-note", "Its notes are on the Log tab, under What the model said outside the rewrite."));
+        body.appendChild(helpNote("Its notes are on the Log tab, under What the model said outside the rewrite."));
       box.appendChild(body);
 
       const row = el("div", "arf-row arf-pop-row");
@@ -11886,6 +11914,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       box.addEventListener("change", () => {
         cfg[f.key] = !!box.checked;
         persist(true);
+        // A description left open would stay over the panel with its "?" gone.
+        if (f.key === "showHelp" && !box.checked) hideHint();
         // Switched on with nowhere to put its answer. Both, because they answer
         // two different moments: the pop-up is seen now, on whichever tab the
         // switch was flipped on, and the Log line is still there later when
@@ -14158,7 +14188,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     const where = note("The Log shows each cut and how sure it was.");
     where.setAttribute("data-arf-filler-where", "1");
-    wrap.appendChild(hangsOff(where, "fillerOn", "filler connection note"));
+    where.setAttribute("data-arf-help", "1");
+    wrap.appendChild(hangsOff(where, () => !!cfg.fillerOn && helpOn(), "filler connection note"));
     return wrap;
   }
 
@@ -14201,7 +14232,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     wrap.appendChild(
       hangsOff(
         fold("Naming traditions", (body) => {
-          body.appendChild(note("The answers it can give. A name is picked from the people of the places named."));
+          body.appendChild(helpNote("The answers it can give. A name is picked from the people of the places named."));
           body.appendChild(partsPicker("namesFrom", NAME_TRADITIONS));
         }),
         "namesOn",
@@ -14209,7 +14240,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       ),
     );
     const where = note("The Log shows each name changed, and why.");
-    wrap.appendChild(hangsOff(where, "namesOn", "names log note"));
+    where.setAttribute("data-arf-help", "1");
+    wrap.appendChild(hangsOff(where, () => !!cfg.namesOn && helpOn(), "names log note"));
     return wrap;
   }
 
@@ -15354,7 +15386,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         });
       });
       tryIt.appendChild(show);
-      tryIt.appendChild(note("Made-up text. Nothing is refined or sent."));
+      tryIt.appendChild(helpNote("Made-up text. Nothing is refined or sent."));
       wrap.appendChild(tryIt);
     }
     // The same field the Checks list holds, so the row and the line about its
@@ -16413,6 +16445,14 @@ export function setup(ctx: Ctx, overrides?: any) {
         label: "Reduce motion",
         type: "bool",
         hint: "Off by default. On, nothing in Auto Refine moves or fades. Your device's own reduce motion setting does the same.",
+      }),
+    );
+    wrap.appendChild(
+      fieldRow({
+        key: "showHelp",
+        label: "Show help",
+        type: "bool",
+        hint: "On by default. Off hides every ? and the lines that say what a part is for. Warnings still show.",
       }),
     );
     wrap.appendChild(
@@ -22400,7 +22440,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     root.innerHTML = "";
     root.className = "arf";
     root.setAttribute("data-arf-once-box", "1");
-    root.appendChild(note("Refines the latest reply in this chat once, with this instruction, sent the way picked below. It is not written to your chat."));
+    root.appendChild(helpNote("Refines the latest reply in this chat once, with this instruction, sent the way picked below. It is not written to your chat."));
     const ta = document.createElement("textarea");
     ta.className = "arf-field";
     ta.rows = 4;

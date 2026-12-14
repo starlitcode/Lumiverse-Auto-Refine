@@ -119,6 +119,13 @@ Both chat buttons copy the look of the Lumiverse button next to them, so your th
 - With the switch off, the floating button shrinks a little when pressed, and a switch's knob springs past its end and back. With it on, both keep their size and place.
 - Buttons and the open tab have a raised edge along the bottom, like a key. With the switch off, a pressed button or tab goes down 2 pixels and comes back up when let go. With it on, the edge stays and a pressed button does not move.
 
+**Show help** shows the **?** beside each setting and the lines that say what a part is for. It is on by default.
+
+- Turn it off once you know what each part does, for a shorter panel.
+- Off hides every **?**, the description it opens, and every line that only explains a part.
+- Warnings, status lines and lists of what a part holds still show.
+- The help closes and opens smoothly. With **Reduce motion** on, it goes and comes back at once.
+
 **Refining part of a reply** needs no setting. Select part of a reply and **Refine the part I selected** appears:
 
 - on the panel

@@ -17109,6 +17109,102 @@ console.log("\nevery tab on a phone and under a mouse");
   });
 }
 
+console.log("\nShow help hides every hint");
+{
+  // Off, no "?" and no line of help shows on any tab, and the warnings
+  // still do. The lines close over several frames, or at once with Reduce
+  // motion. On again, they come back. At a phone width and a laptop width.
+  const TABS_ALL = ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"];
+  const seen = () => {
+    const shown = (n) => !!n.getClientRects().length && getComputedStyle(n).visibility !== "hidden" && n.getBoundingClientRect().height > 0.5;
+    return {
+      q: [...document.querySelectorAll("#drawer .arf-q")].filter(shown).length,
+      help: [...document.querySelectorAll("#drawer [data-arf-help]")].filter(shown).length,
+    };
+  };
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 760 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    for (const still of [false, true]) {
+      const where = label + (still ? ", Reduce motion on" : "");
+      await inTab(browser, { viewport, touch, saved: { enabled: true, reduceMotion: still, fillerOn: true, namesOn: true } }, async (page) => {
+        const before = { q: 0, help: 0 };
+        for (const name of TABS_ALL) {
+          await goTab(page, name);
+          await page.waitForTimeout(150);
+          const n = await page.evaluate(seen);
+          before.q += n.q;
+          before.help += n.help;
+        }
+        ok(where + ": with Show help on, there are \"?\" buttons and help lines to hide", before.q > 10 && before.help > 3, JSON.stringify(before));
+        // The switch, on the tab that holds it.
+        let found = "";
+        for (const name of TABS_ALL) {
+          await goTab(page, name);
+          await page.waitForTimeout(150);
+          if (await page.locator('[data-arf-field="showHelp"]').count()) { found = name; break; }
+        }
+        ok(where + ": the switch is in the panel", !!found, found);
+        if (!found) return;
+        // One line of help that is drawn on this tab, not one inside a closed
+        // part.
+        const hadLine = await page.evaluate(() => {
+          const one = [...document.querySelectorAll("#drawer [data-arf-help]")].find((n) => n.getBoundingClientRect().height > 4);
+          if (one) one.setAttribute("data-watch", "1");
+          return !!one;
+        });
+        const help = page.locator("[data-watch]");
+        const sw = page.locator('[data-arf-field="showHelp"]');
+        await sw.scrollIntoViewIfNeeded();
+        // Heights of one line of help, frame by frame, as it closes.
+        const watch = hadLine ? help.evaluate((el) => {
+          const out = [];
+          const t0 = performance.now();
+          return new Promise((r) => {
+            const step = () => {
+              out.push(Math.round(el.getBoundingClientRect().height * 10) / 10);
+              if (performance.now() - t0 < 500) requestAnimationFrame(step);
+              else r(out);
+            };
+            requestAnimationFrame(step);
+          });
+        }) : Promise.resolve([]);
+        await sw.click();
+        const heights = await watch;
+        await page.waitForTimeout(400);
+        if (hadLine) {
+          const between = heights.filter((h, i) => i > 0 && h > 0.5 && h < heights[0] - 0.5).length;
+          if (still) ok(where + ": a line of help goes at once", between === 0, heights.join(","));
+          else ok(where + ": a line of help closes over several frames", between >= 3, heights.join(","));
+        }
+        const saved = await page.evaluate(() => {
+          try { return JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1") || "{}").showHelp; } catch (_) { return "?"; }
+        });
+        const after = { q: 0, help: 0 };
+        for (const name of TABS_ALL) {
+          await goTab(page, name);
+          await page.waitForTimeout(150);
+          const n = await page.evaluate(seen);
+          after.q += n.q;
+          after.help += n.help;
+        }
+        ok(where + ": with Show help off, no \"?\" and no help line shows on any tab", after.q === 0 && after.help === 0, JSON.stringify(after));
+        await goTab(page, found);
+        await page.waitForTimeout(150);
+        await page.locator('[data-arf-field="showHelp"]').click();
+        await page.waitForTimeout(500);
+        const back = { q: 0, help: 0 };
+        for (const name of TABS_ALL) {
+          await goTab(page, name);
+          await page.waitForTimeout(150);
+          const n = await page.evaluate(seen);
+          back.q += n.q;
+          back.help += n.help;
+        }
+        ok(where + ": on again, they all come back", back.q === before.q && back.help === before.help, JSON.stringify({ before, back, saved }));
+      });
+    }
+  }
+}
+
 console.log("\nno pressed button is cut off");
 {
   // A pressed button goes down 2 pixels. One at the bottom edge of a box
