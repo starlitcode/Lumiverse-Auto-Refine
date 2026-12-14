@@ -24,7 +24,7 @@ A fast, cheaper model that follows instructions well. It does not need to be the
 
 Yes. On the Prompt tab, change the text of any block, switch blocks off, or add your own. Save it as a preset under its own name. To go back, load one of the four built-in presets. See [The Prompt tab](prompt.md#the-prompt-tab).
 
-**Can a refine make more than one pass?**
+**Can a refine make more than one pass, like Recast Post-Processing in SillyTavern?**
 
 Yes. On the Guardrails tab, set **How many passes a refine makes** to **Several passes, one after another**. In **The passes, in order**, type one preset name per line. Each pass gets what the one before it wrote. Turn on **Each pass uses its preset's model setup** to run each pass on its own model. Each pass is one more call. See [Several passes instead of one](prompt.md#several-passes-instead-of-one).
 
