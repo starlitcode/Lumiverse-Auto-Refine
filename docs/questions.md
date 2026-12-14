@@ -20,6 +20,10 @@ In the **Auto Refine** tab of Lumiverse's sidebar drawer. There is no settings w
 
 A fast, cheaper model that follows instructions well. It does not need to be the model you chat with. Pick it in **Refine using**, on the Model tab. Left on its default, it uses the model you chat with. See [What to use](recommended.md#start-here).
 
+**Can I write my own prompt?**
+
+Yes. On the Prompt tab, change the text of any block, switch blocks off, or add your own. Save it as a preset under its own name. To go back, load one of the four built-in presets. See [The Prompt tab](prompt.md#the-prompt-tab).
+
 **Should I turn thinking on?**
 
 For most refines, no. **Let it think first** starts on **No, keep it quick**. A refine is an edit, and the built-in prompts give clear rules a model can follow as it writes. Thinking adds time and cost to every refine. If you do turn it on, use a prompt **that thinks**. See [Thinking on or off](recommended.md#thinking-on-or-off).
