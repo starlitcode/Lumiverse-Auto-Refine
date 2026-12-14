@@ -169,8 +169,8 @@ A swap only finds the whole words you typed under **Find**. It does not find oth
 
 To catch the other forms, add them yourself:
 
-- **One swap, one form per line.** Put each form on its own line under **Find**. Every line gets the same **Put instead**. This works when every form should become the same thing, such as when **Put instead** is empty and the words are taken out.
-- **One swap for each form.** Use this when each form needs its own ending. For example, one swap from "jolt" to "shiver", and another from "jolted" to "shivered". In a single swap, "jolted" would become "shiver".
+- **All the forms in one swap.** Put each form on its own line under **Find**. Every line gets the same **Put instead**. This works when every form should become the same thing, such as when **Put instead** is empty and the words are taken out.
+- **A separate swap for each form.** Press **Add a swap** once for each form. Use this when each form needs its own ending. For example, one swap finds "jolt" and puts "shiver". A second swap finds "jolted" and puts "shivered". If both were in one swap, "jolted" would become "shiver".
 
 See [How a swap is matched](swaps.md#how-a-swap-is-matched).
 
