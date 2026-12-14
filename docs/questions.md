@@ -165,7 +165,13 @@ No. A swap is made on your server, with no model call. See [Word swaps](swaps.md
 
 **Why did my swap not change "jolted"?**
 
-A swap finds the exact word you typed. It does not change the form of a word. Add "jolted" as its own line under **Find**. See [Limits](swaps.md#limits).
+A swap only finds the whole word you typed under **Find**.
+
+- A swap for "jolt" changes "jolt" and nothing else.
+- "jolted", "jolting" and "jolts" are different words, so that swap leaves them alone.
+- A swap does not change word endings. It cannot tell that "shiver" should become "shivered".
+
+To change "jolted", give it a swap of its own: **Find** `jolted`, **Put instead** `shivered`. Do the same for each other form you want changed, such as **Find** `jolting`, **Put instead** `shivering`. See [How a swap is matched](swaps.md#how-a-swap-is-matched).
 
 **How do I keep a swap out of dialogue?**
 
