@@ -73,7 +73,9 @@ The same names were used, because **Keep the same pick in a chat** is on.
 
 ## How a swap is matched
 
-- Whole words only. A swap for "jolt" leaves "jolted" and "jolting" alone. To swap those too, add them on their own lines, or as their own swap.
+- Whole words only. A swap for "jolt" leaves "jolted" and "jolting" alone. To swap those too, add them yourself:
+  - On their own lines under **Find**, in the same swap, when every form should get the same choice.
+  - As swaps of their own, when each form needs its own ending, such as "jolted" to "shivered".
 - Capitals are ignored when finding, unless [Match capitals](#matching-capitals) is on. The choice is written with the capitals of what it replaces:
   - "Jolt" at the start of a sentence becomes "Shiver".
   - "JOLT" becomes "SHIVER".

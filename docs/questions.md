@@ -163,15 +163,16 @@ The reply is refined, the same as with one model. The Log says why it could not 
 
 No. A swap is made on your server, with no model call. See [Word swaps](swaps.md#in-short).
 
-**Why did my swap not change "jolted"?**
+**Why did my swap miss another form of the same word?**
 
-A swap only finds the whole word you typed under **Find**.
+A swap only finds the whole words you typed under **Find**. It does not find other forms of a word, and it does not change endings. For example, a swap for "jolt" leaves "jolted" and "jolting" alone.
 
-- A swap for "jolt" changes "jolt" and nothing else.
-- "jolted", "jolting" and "jolts" are different words, so that swap leaves them alone.
-- A swap does not change word endings. It cannot tell that "shiver" should become "shivered".
+To catch the other forms, add them yourself:
 
-To change "jolted", give it a swap of its own: **Find** `jolted`, **Put instead** `shivered`. Do the same for each other form you want changed, such as **Find** `jolting`, **Put instead** `shivering`. See [How a swap is matched](swaps.md#how-a-swap-is-matched).
+- **One swap, one form per line.** Put each form on its own line under **Find**. Every line gets the same **Put instead**. This works when every form should become the same thing, such as when **Put instead** is empty and the words are taken out.
+- **One swap for each form.** Use this when each form needs its own ending. For example, one swap from "jolt" to "shiver", and another from "jolted" to "shivered". In a single swap, "jolted" would become "shiver".
+
+See [How a swap is matched](swaps.md#how-a-swap-is-matched).
 
 **How do I keep a swap out of dialogue?**
 
