@@ -6969,7 +6969,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     "border:1px solid var(--lumiverse-border,rgba(255,255,255,.12));border-radius:999px;font-size:11.5px;text-decoration:none;" +
     "color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
     ".arf-askhelp svg{width:14px;height:14px}" +
-    ".arf-askhelp:hover{color:var(--lumiverse-text,rgba(255,255,255,.9));border-color:var(--lumiverse-border-hover,rgba(255,255,255,.25))}" +
+    "@media (hover: hover){.arf-askhelp:hover{color:var(--lumiverse-text,rgba(255,255,255,.9));border-color:var(--lumiverse-border-hover,rgba(255,255,255,.25))}}" +
     ".arf-askhelp:focus-visible{outline:2px solid var(--lumiverse-primary,#8b5cf6);outline-offset:2px}" +
     "@media (pointer:coarse){.arf-askhelp{min-height:32px}}" +
     ".arf-statusline>.arf-dot{margin-top:5px}" +
