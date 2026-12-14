@@ -24,6 +24,10 @@ A fast, cheaper model that follows instructions well. It does not need to be the
 
 Yes. On the Prompt tab, change the text of any block, switch blocks off, or add your own. Save it as a preset under its own name. To go back, load one of the four built-in presets. See [The Prompt tab](prompt.md#the-prompt-tab).
 
+**Can a refine make more than one pass?**
+
+Yes. On the Guardrails tab, set **How many passes a refine makes** to **Several passes, one after another**. In **The passes, in order**, type one preset name per line. Each pass gets what the one before it wrote. Turn on **Each pass uses its preset's model setup** to run each pass on its own model. Each pass is one more call. See [Several passes instead of one](prompt.md#several-passes-instead-of-one).
+
 **Should I turn thinking on?**
 
 For most refines, no. **Let it think first** starts on **No, keep it quick**. A refine is an edit, and the built-in prompts give clear rules a model can follow as it writes. Thinking adds time and cost to every refine. If you do turn it on, use a prompt **that thinks**. See [Thinking on or off](recommended.md#thinking-on-or-off).
