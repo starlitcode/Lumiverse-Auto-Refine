@@ -4,6 +4,7 @@
 
 - Auto Refine itself is free. It charges nothing, and it has no account or server of its own.
 - What can cost money is a call to a model. Each call goes through Lumiverse to a connection you set up, and your provider bills you for it, the same as for a chat reply.
+- Providers charge by the token. A token is a small piece of text, often part of a word. You pay for the tokens sent and the tokens the model writes back.
 - A local model, on your own computer, costs nothing per call.
 - Two kinds of model are used:
   - **The refine model**, in **Refine using** on the Model tab. It writes the rewrite. This is the bigger cost.

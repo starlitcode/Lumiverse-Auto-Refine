@@ -6,6 +6,21 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.76.0
+
+_2026-12-14_
+
+### Added
+
+- **A Questions link.** The panel's header has a **Questions** link, between the name and the on switch. It opens [Questions people ask](docs/questions.md) on GitHub, a new page with short answers to the questions people ask most. It shows with **Show help** off too.
+- **Plainer docs.** Every page was gone through for words a non-programmer may not know, such as token, macro and regular expression. Each one is now said in plain words, or explained where it first appears. The `[[AR1]]` placeholders are called stand-ins everywhere, as the panel calls them.
+
+### Fixed
+
+- **The docs gave an old size for a built-in prompt.** [The prompt](docs/prompt.md) said a refine with a built-in prompt is about 1,600 tokens. With **A judge** it is about 3,900, as [Costs](docs/costs.md) says.
+
+---
+
 ## 1.75.0
 
 _2026-12-13_

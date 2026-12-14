@@ -9,7 +9,7 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 - **Replies and your messages** is the default.
 - **Replies only** hides everything for your own messages: their buttons, their menu entries, **Refine what I am typing**, the button on each of your messages, and the prompt under **For your messages**.
 - **Your messages only** hides everything for replies: their buttons, their menu entries, the automatic switch, the button in the chat's row of controls, the button on each reply, and the prompt for replies. Nothing is refined automatically, since your own messages never are. A tap on the floating button refines your latest message.
-- The page does not say whose a message is, so the panel asks the backend. Until it has the answer, a new message shows no button.
+- The page does not say whose a message is, so the panel asks the part of Auto Refine that runs on your server. Until it has the answer, a new message shows no button.
 - A refine on the side that is off is refused, however it is asked for, such as with a selection. The Log says why.
 - Nothing is deleted. Switch back and everything returns as it was.
 
@@ -113,7 +113,7 @@ Both chat buttons copy the look of the Lumiverse button next to them, so your th
 - With it off, the card, the full-size editor and a setting's description fade in and slide a little, and fade out when they close. Nothing grows.
 - With it off, rows that hang off a switch, folds, a block's text on the Prompt tab and the color editor open and close smoothly, and the settings below move with them. Pressing again while one moves turns it round.
 - With it off, when a refine, a cut, a word swap or a put back is saved, the new text of the message fades in while the old text fades out over it. The message takes its new height at once. A message off screen, or one that holds a part drawn by another extension, changes at once.
-- Lumiverse can take a moment to build the new text, such as while display regex scripts run on it. It hides the text until it is built, and on newer versions the whole message. While it builds, the message stays on screen with the old text, at its old height. This also happens with **Reduce motion** on. The new text then shows at once.
+- Lumiverse can take a moment to build the new text, such as while Lumiverse's display regex scripts (find-and-replace rules) run on it. It hides the text until it is built, and on newer versions the whole message. While it builds, the message stays on screen with the old text, at its old height. This also happens with **Reduce motion** on. The new text then shows at once.
 - The eye works as it does with **Keep the eye still**: shut at rest and open while a refine runs.
 - A device set to reduce motion gets the same, with the switch off.
 - With the switch off, the floating button shrinks a little when pressed, and a switch's knob springs past its end and back. With it on, both keep their size and place.
@@ -159,7 +159,7 @@ In the Extras menu, each entry has a mark of its own, so it is not mistaken for 
 
 **Where the input box is** is under **Refining the draft in your input box**, and shows while that switch is on. It is only needed if a Lumiverse update moves the input box.
 
-- The box is the list of selectors it tries, in order, separated by commas.
+- The box is the list of selectors it tries, in order, separated by commas. A selector is a short line of code that finds one part of the page, such as `textarea[name="chat-message"]`.
 - The built-in list is always tried after yours, so a selector of yours that stops working costs nothing. Emptying the box leaves only the built-in list.
 - The list below the box shows which selector found the box. A selector the browser cannot read is marked in red.
 - **Test** checks the page when you press it, and says whether the box was found and can be typed in.

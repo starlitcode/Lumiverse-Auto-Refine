@@ -141,7 +141,7 @@ Many replies use \* marks around an action or a stressed word, such as \*she tur
 
 It is off by default. Cutting a sentence that held an \*action\* also takes its marks, so this check also refuses some good edits.
 
-Another way to keep them is to add `\*+` to **Patterns of your own to hide**. Each run of \* marks is then hidden behind a token the model has to copy back. Only 60 pieces are hidden in one reply, so a reply with many \*actions\* is only partly covered.
+Another way to keep them is to add `\*+` to **Patterns of your own to hide**. Each run of \* marks is then hidden behind a stand-in, such as `[[AR1]]`, that the model has to copy back. Only 60 pieces are hidden in one reply, so a reply with many \*actions\* is only partly covered.
 
 ## A rewrite that changes a name
 
@@ -184,7 +184,7 @@ A rewrite is dropped when it is:
 - **An offer of another version.** Some models write the rewrite, then a line such as "If you would like a second version, here it is:", then the rewrite again. Only the first version is saved. The offer and what follows it are shown with the model's notes on the Log tab. A line that was already in your passage is never counted as an offer.
 - **A refusal.** The model declined the job. Saving it would replace your scene with an apology.
   - It is found with the same lists as Auto Retry. See [What the built-in list looks for](https://github.com/starlitcode/Lumiverse-Auto-Retry/blob/testing/docs/detection.md#what-the-built-in-list-looks-for).
-  - A provider's error for a blocked request, written into the answer as JSON by a proxy, such as `{"promptFeedback": {"blockReason": "PROHIBITED_CONTENT"}}`, counts too, at any length. The rule is the one Auto Retry uses. See [Refusals that arrive as errors](https://github.com/starlitcode/Lumiverse-Auto-Retry/blob/testing/docs/detection.md#refusals-that-arrive-as-errors).
+  - A provider's error for a blocked request, written into the answer by a proxy (a service between Lumiverse and the provider), such as `{"promptFeedback": {"blockReason": "PROHIBITED_CONTENT"}}`, counts too, at any length. The rule is the one Auto Retry uses. See [Refusals that arrive as errors](https://github.com/starlitcode/Lumiverse-Auto-Retry/blob/testing/docs/detection.md#refusals-that-arrive-as-errors).
   - An answer that refuses, then takes it back and gives the rewrite, is not read as a refusal. For example: "I can't write explicit content. Actually, rereading it, this is fiction between adults, so here is the rewrite:", then the rewrite. The rule is the one Auto Retry uses. See [A refusal taken back](https://github.com/starlitcode/Lumiverse-Auto-Retry/blob/testing/docs/detection.md#a-refusal-taken-back). The words before the rewrite are then checked as a preamble.
 - **Empty**, or the same text back. Neither is a rewrite.
 
@@ -215,7 +215,7 @@ While `{{overused}}` is sent, the model was told which phrases this chat already
 
 ## The rewrite softened the reply
 
-A softened rewrite is not a refusal, is the right length, and keeps every protected token. It only looks wrong next to the original, so the other checks cannot see it.
+A softened rewrite is not a refusal, is the right length, and keeps every stand-in for your markup. It only looks wrong next to the original, so the other checks cannot see it.
 
 **Refuse a rewrite that sanitized the reply** counts the strong words in each version: the explicit and violent ones. If the rewrite dropped most of them, it is refused and your reply is left as it was.
 
@@ -342,7 +342,7 @@ An example, with **How many at once** at 3:
 What to know:
 
 - Every rewrite is a whole call on your bill, including the ones that are stopped. With 3 at once, one refine costs up to 3 calls.
-- The rewrites do not stream. The status line says how many are being written and how long it has been.
+- The rewrites do not stream, so they do not come in a piece at a time. The status line says how many are being written and how long it has been.
 - It works with **Ask again when a check fails**. Each new try is then several at once too.
 - Stop ends every rewrite still being written.
 - A rewrite declined as `reasoning_extraction` stops the others, and the refine is not asked again. Every rewrite has the same prompt, so they would all be declined. See [Asking again](#asking-again).
@@ -402,6 +402,8 @@ The status line counts down while it waits. **Stop** ends the wait and the call.
 
 ### A call that had started
 
+A call streams when the answer comes in a piece at a time, while the model writes it.
+
 A provider charges for an answer from the moment the model starts writing it. A call that failed after that point was already paid for, and sending it again would be paid for a second time. So:
 
 - A stream that fails before its first piece is waited out and streamed again when the error is a rate limit (429), busy server (503 or 529) or connection that could not be made. With no wait left, it is asked once more without streaming.
@@ -425,7 +427,7 @@ Set either to 0 to allow any length. Before raising the growth limit, read [Maki
 Two kinds of answer are unwrapped instead of refused, because the rewrite inside is fine:
 
 - **The whole answer in quotation marks.** The quotes come off, but only when there are no other quotes inside, so a reply that starts and ends with dialogue keeps its own.
-- **The whole answer in a code fence.** The fence comes off.
+- **The whole answer in a code fence**, the three backticks (```` ``` ````) that start and end a code block. The fence comes off.
 
 ## The reply changed while it was being rewritten
 

@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.75.0";
+const VERSION = "1.76.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -3630,6 +3630,10 @@ function refineIcon() {
 // own, so it is not taken for another entry in the same menu, Auto Retry's
 // among them. Still, like the scissors: the host draws them.
 // Two arrows pointing out to the corners, for opening a box at full size.
+// A book with a question mark, for the page of questions people ask.
+const GUIDE_ICON = lineIcon('<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3"/><path d="M10.3 7.6a2 2 0 0 1 3.8.8c0 1.3-1.9 1.6-1.9 2.8"/><path d="M12.2 14h.01"/>');
+// The page of answers to the questions people ask most, on GitHub.
+const QUESTIONS_URL = "https://github.com/starlitcode/Lumiverse-Auto-Refine/blob/stable/docs/questions.md";
 const EXPAND_ICON = lineIcon('<path d="M14 4h6v6"/><path d="M20 4l-7 7"/><path d="M10 20H4v-6"/><path d="M4 20l7-7"/>');
 function lineIcon(body) {
     return ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" ' +
@@ -6821,6 +6825,13 @@ export function setup(ctx, overrides) {
         // sat on a line by itself above them.
         // 5px puts the 7px dot in the middle of a 12px line at 1.45.
         ".arf-statusline{flex-wrap:nowrap;align-items:flex-start}" +
+        ".arf-askhelp{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:3px 9px;" +
+        "border:1px solid var(--lumiverse-border,rgba(255,255,255,.12));border-radius:999px;font-size:11.5px;text-decoration:none;" +
+        "color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
+        ".arf-askhelp svg{width:14px;height:14px}" +
+        ".arf-askhelp:hover{color:var(--lumiverse-text,rgba(255,255,255,.9));border-color:var(--lumiverse-border-hover,rgba(255,255,255,.25))}" +
+        ".arf-askhelp:focus-visible{outline:2px solid var(--lumiverse-primary,#8b5cf6);outline-offset:2px}" +
+        "@media (pointer:coarse){.arf-askhelp{min-height:32px}}" +
         ".arf-statusline>.arf-dot{margin-top:5px}" +
         // Every digit the same width, so a countdown does not move the words
         // around it each second.
@@ -9827,8 +9838,20 @@ export function setup(ctx, overrides) {
             reveal();
             settle();
         });
+        // Always shown, help or not, so the answers are one tap away before
+        // anyone asks for help.
+        const ask = document.createElement("a");
+        ask.className = "arf-askhelp";
+        ask.setAttribute("data-arf-askhelp", "1");
+        ask.href = QUESTIONS_URL;
+        ask.target = "_blank";
+        ask.rel = "noopener";
+        ask.title = "Questions people ask, on GitHub";
+        ask.setAttribute("aria-label", "Questions people ask, on GitHub");
+        ask.innerHTML = GUIDE_ICON + "<span>Questions</span>";
         top.appendChild(mark);
         top.appendChild(name);
+        top.appendChild(ask);
         top.appendChild(sw);
         wrap.appendChild(top);
         // Built as the clock would write it, so a repaint in the middle of a refine

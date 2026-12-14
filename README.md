@@ -6,6 +6,8 @@
 
 A Lumiverse extension. It sends a finished reply to a model with the rules you wrote, and saves the rewrite over the original.
 
+**Have a question?** Read [Questions people ask](docs/questions.md) first. Most questions are answered there.
+
 - **It leaves the greeting alone.** A person wrote that message. **Refine the greeting**, off by default, is the only way to change this.
 - **Nothing is written that you cannot undo.** **Put it back** restores the wording a refine replaced.
 
@@ -74,7 +76,7 @@ The switch, the refine buttons and the refines you can put back sit above the ta
 
 ## What it costs
 
-A refine is a second model call on every reply it refines. To spend less:
+A refine is a second model call on every reply it refines. Providers charge by the token, a small piece of text, often part of a word. To spend less:
 
 - **Refine using** (Model tab): point it at a cheaper model than the one you chat with.
 - **Let it think first** (Model tab): off by default. Rewriting does not need a reasoning model.
@@ -88,7 +90,7 @@ Put your provider's prices on the Model tab to see costs in money instead of tok
 
 ## Your prompt
 
-The whole request is a list of blocks you can edit, reorder, switch off or add to. Macros like `{{message}}`, `{{history}}` and `{{description}}` are filled in when the refine runs.
+The whole request is a list of blocks you can edit, reorder, switch off or add to. Macros are words in double braces, like `{{message}}`, `{{history}}` and `{{description}}`. When the refine runs, each is replaced with the real text: the reply, the chat before it, the character card.
 
 Four prompts come with it:
 
@@ -96,14 +98,20 @@ Four prompts come with it:
 - **A line judge**, for your own messages. It fixes mistakes and leaves your style alone.
 - Each has a smaller version **that thinks**, for a model that reasons.
 
-All four change only a line the model could quote as breaking a rule. The two for a model that thinks score each area and write the scores down. The two plain ones give the same limit as a rule. They do not ask the model to check its work, because a model that does not think writes its answer in one go. All four work with one character or several, and in group chats. See [The scorecard](docs/prompt.md#the-scorecard).
+All four change only a line the model could quote as breaking a rule. The rest is left as it is.
 
-**Show me the request**, on the Context tab, shows the request a refine of that reply would send, without calling a model or costing anything. Two things only a real refine can fill in are named rather than shown: what the checks found, and the passes after the first.
+- The two that think score each area first, and write the scores down.
+- The two plain ones give the same limit as a plain rule. They do not ask the model to check its work, because a model that does not think writes its answer in one go.
+
+All four work with one character or several, and in group chats. See [The scorecard](docs/prompt.md#the-scorecard).
+
+**Show me the request**, on the Context tab, shows the request a refine of that reply would send. It calls no model and costs nothing. Two things are only named, not shown, because only a real refine has them: what the checks found, and the passes after the first.
 
 ## Documentation
 
 **Start here**
 
+- [Questions people ask](docs/questions.md): short answers to the questions asked most, with a link to the detail
 - [What to use](docs/recommended.md): the prompt, model, thinking and sampler settings to start with
 - [Settings](docs/settings.md): how settings are saved, the buttons above the tabs, and every way to refine
 - [What costs money](docs/costs.md): what is free, what calls a model, and how to spend less
@@ -129,12 +137,12 @@ All four change only a line the model could quote as breaking a rule. The two fo
 
 ## How it works
 
-- The refining runs in the extension's backend, because editing a saved message is a backend job.
+- The refining runs on your Lumiverse server, in the part of the extension called the backend. Only that part can edit a saved message.
 - Every refine goes through Lumiverse to the provider you set up. With two models, Cut filler or Fresh names on, the call to the Decision model goes through Lumiverse to your Decision connection.
 - The extension has no networking of its own. Search the two source files for `fetch(`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource` and you will find nothing.
 - **Nothing is ever added to your chat.** It only edits messages that already exist.
-- **Refine what I am typing** reads and writes the input box on the page, because Lumiverse has no API for it. If an update moves the box, **Where the input box is** on the Setup tab points it at the new one.
-- The files Lumiverse loads are `dist/frontend.js` and `dist/backend.js`. They are plain, readable JavaScript. Nothing is minified.
+- **Refine what I am typing** reads and writes the input box on the page, because Lumiverse gives extensions no other way to reach it. If an update moves the box, **Where the input box is** on the Setup tab points it at the new one.
+- The files Lumiverse loads are `dist/frontend.js` and `dist/backend.js`. They are plain, readable JavaScript. Nothing is squashed into code that is hard to read.
 
 It asks for eight permissions:
 
@@ -153,7 +161,7 @@ It asks for eight permissions:
 
 ## Help and feedback
 
-Questions, bug reports and ideas are welcome in my [Auto Refine post](https://discord.com/channels/1484149939167821915/1545884657743171594) on the Lumiverse Discord server, or as a [GitHub issue](https://github.com/starlitcode/Lumiverse-Auto-Refine/issues). [Contributing](CONTRIBUTING.md) says what to put in a bug report.
+Before you ask, read [Questions people ask](docs/questions.md). If it does not answer you, questions, bug reports and ideas are welcome in my [Auto Refine post](https://discord.com/channels/1484149939167821915/1545884657743171594) on the Lumiverse Discord server, or as a [GitHub issue](https://github.com/starlitcode/Lumiverse-Auto-Refine/issues). [Contributing](CONTRIBUTING.md) says what to put in a bug report.
 
 ## Made for adults
 
