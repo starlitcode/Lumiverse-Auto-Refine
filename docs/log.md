@@ -19,12 +19,13 @@ The **Log** tab shows what Auto Refine is doing now and what it has done. It als
   - The count at the top says how many lines are hidden.
   - Hidden lines are still kept. **Debug info** still includes them.
 - **Debug info** copies a report you can add to a bug report. It is optional, but it helps show exactly what went wrong.
+  - Before you report a problem, check [Questions people ask](questions.md). Many problems are answered there.
   - **What it carries** chooses what goes in: your settings, the shape of your prompt, the counts, the recent log, where you are, and your browser.
   - What your blocks say is never included, only their names, roles and macros.
   - **Your settings** names the provider and model of your Decision connection, and lists every setting you changed, with its default beside it. A default that is empty says "empty". Text you wrote shows only as its length, and an address only as set or empty.
   - The time at the top is your own time, with your time zone. Each recent line says which kind of line it is.
   - **Build preview** opens the report so you can read it, and take out anything you would rather keep private, before it is copied. **Copy** copies it as it is.
-  - The first lines always name the panel's version, the backend's version and Lumiverse's version. The first two differ if you updated without reloading.
+  - The first lines always name the panel's version, the version of the part that runs on your server (the backend), and Lumiverse's version. The first two differ if you updated without reloading.
   - The next line says whether the page is secure: on `https`, or opened on the same device that Lumiverse runs on, such as a phone running Lumiverse itself. Some browser features only work on a secure page. It never shows the address or the port.
 
 ---

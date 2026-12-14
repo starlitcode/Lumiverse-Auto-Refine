@@ -47,7 +47,7 @@ Each block has an arrow beside its switch. A folded block shows only its switch 
 
 ## Macros
 
-Anything in double braces is filled in when the refine runs. There are two kinds.
+A macro is a word in double braces, such as `{{message}}`. When the refine runs, it is replaced with the real text it stands for. There are two kinds.
 
 The **Macros you can use** card on the Prompt tab lists them. Tap one to copy it, then paste it into a block. The ones marked **Lumiverse** come from Lumiverse. The rest come from this extension.
 
@@ -64,7 +64,7 @@ The **Macros you can use** card on the Prompt tab lists them. Tap one to copy it
 | `{{reply_thinking}}` | The thinking the model wrote before the reply, when it kept any. Lumiverse's **Reasoning** box is read first, then thinking at the start of the reply. Long thinking is cut to its end at **Most tokens of the reply's thinking**, on the Context tab. A block with this macro is left out when the reply has no thinking. Only filled in for a reply, never for your own message. See [The writer's plan](#the-writers-plan). |
 | `{{whole_reply}}` | The reply with the part being rewritten marked. Only filled in when you refine part of a reply. |
 | `{{instruction}}` | What you typed in **An instruction for this refine**, under the refine buttons. Only filled in on a refine you start with a button. A block with this macro is left out when the box is empty. See [An instruction for one refine](#an-instruction-for-one-refine). |
-| `{{protect_notes}}` | The instruction to leave protection tokens alone. Only when there are some. You can change it on the Guardrails tab. |
+| `{{protect_notes}}` | The instruction to leave the stand-ins for your markup alone. Only when there are some. You can change it on the Guardrails tab. |
 | `{{edits_format}}` | How to write the edits, from **How the model is told to write its edits** on the Guardrails tab. Only while **Answer with edits** is on. A block with this macro is left out while it is off. See [Answering with edits](#answering-with-edits). |
 
 **Lumiverse's macros recommended for a refine:** `{{description}}`, `{{personality}}`, `{{scenario}}`, `{{persona}}`, `{{char}}`, `{{charGroupFocused}}` (the character in focus in a group chat), `{{charGroupFocusedDescription}}`, `{{charGroupFocusedPersonality}}` and `{{user}}`.
@@ -481,9 +481,9 @@ Seven settings on the **Context** tab. Four of them set a size, and every one of
 
 ### Leaving things out of the chat history
 
-`{{history}}` sends each earlier message as it is saved in the chat, because Auto Refine builds it itself. A Lumiverse regex script set to change the prompt or the display does not reach it. A script set to change the response does, since it changes the reply before it is saved. **Leave out of the chat history** is where you cut what you do not want the refine model to read, such as tracker lines or markup.
+`{{history}}` sends each earlier message as it is saved in the chat, because Auto Refine builds it itself. A Lumiverse regex script (a find-and-replace rule) set to change the prompt or the display does not reach it. A script set to change the response does, since it changes the reply before it is saved. **Leave out of the chat history** is where you cut what you do not want the refine model to read, such as tracker lines or markup.
 
-- Write one regular expression per line. Capitals are ignored. See [Writing a pattern](#writing-a-pattern) for the forms it reads.
+- Write one regular expression per line. A regular expression is a pattern that matches text, such as every line in square brackets. Capitals are ignored. See [Writing a pattern](#writing-a-pattern) for the forms it reads.
 - `^` and `$` match the start and end of each line in a message, so `^\[.*\]$` matches a line that is only something in square brackets.
 - What a pattern matches is taken out. A line that held nothing else goes with it.
 - A message with nothing left in it is not sent at all.
@@ -510,7 +510,7 @@ The three pattern boxes, **Leave out of the chat history**, **Patterns of your o
 - A pattern that matches nothing at all, such as `^\s*$`, is refused, because it would match everywhere.
 - A group that repeats something inside it and is then repeated itself, such as `(a+)+`, is refused. On text that almost matches, it can stop Auto Refine for about a second on each message, for everyone on the server, and then match nothing. A set count, such as `(\d{2})+`, is fine.
 
-Sizes are in tokens, because tokens are what a model's context is measured in. They are counted with Lumiverse's own tokenizer for the model that refines, where it can, and estimated at four characters a token where it cannot.
+Sizes are in tokens. A token is a small piece of text, often part of a word. Models measure what they read in tokens, and providers charge by them. Tokens are counted with Lumiverse's own token counter for the model that refines, where it can, and estimated at four characters a token where it cannot.
 
 ## Phrases this chat has worn out
 
@@ -541,7 +541,7 @@ What it counts:
   - a reply's own reasoning
 - A line of prose that looks like a label line, such as one with a colon near its start, is only left out of the counting. The reply itself is never changed.
 
-It adds no extra call, because it reads replies the refine already has. It does add tokens: about 150 to a request of about 1,600, so about a tenth more per refine while it is on.
+It adds no extra call, because it reads replies the refine already has. It does add tokens: about 150 to a request of about 3,900 with **A judge**, so about 4 percent more per refine while it is on.
 
 **Phrases to leave alone** takes one phrase a line. Nothing listed there is ever reported. Use it when a repeated phrase is part of your story, or when a long chat starts flagging its own setting.
 
@@ -555,7 +555,7 @@ If the list is empty, or every name in it is skipped, a reply runs once, with yo
 
 The built-in prompts are whole refines, so running two in a row does the same work twice. Build a chain from presets of your own that each do one thing.
 
-**What it costs:** one call per pass. A refine with a built-in prompt is about 1,600 tokens in, so six passes is nearer ten thousand. The Log adds all the passes up.
+**What it costs:** one call per pass. A refine with **A judge** is about 3,900 tokens in, before the chat and the reply are added, so six passes is over twenty thousand. The Log adds all the passes up.
 
 ### An example: a quick pass, then a careful one
 
@@ -639,10 +639,10 @@ A model asked to improve a paragraph may drop a `<font color>` tag, reflow a cod
 
 **Hide markup from the model**, on the Guardrails tab, is on by default:
 
-1. Before the refine, each piece of markup is replaced with a short token like `[[AR1]]`.
-2. The model is told the tokens must come back unchanged.
+1. Before the refine, each piece of markup is replaced with a short stand-in like `[[AR1]]`.
+2. The model is told the stand-ins must come back unchanged.
 3. Afterward, the real markup goes back in.
-4. **If a token did not come back, the rewrite is dropped.** This check is what makes the protection a guarantee.
+4. **If a stand-in did not come back, the rewrite is dropped.** So your markup is never lost or changed.
 
 An example. Your reply has a colored line:
 
@@ -650,7 +650,7 @@ An example. Your reply has a colored line:
 Orrin slowly turned. <font color="#7a5cff">"You came back."</font> His voice was very quiet.
 ```
 
-The model is sent this, with the color tags swapped for tokens:
+The model is sent this, with the color tags swapped for stand-ins:
 
 ```
 Orrin slowly turned. [[AR1]]"You came back."[[AR2]] His voice was very quiet.
@@ -662,7 +662,7 @@ It hands back:
 Orrin turned. [[AR1]]"You came back."[[AR2]] His voice was quiet.
 ```
 
-And the color goes back in where the tokens are:
+And the color goes back in where the stand-ins are:
 
 ```
 Orrin turned. <font color="#7a5cff">"You came back."</font> His voice was quiet.
@@ -778,7 +778,7 @@ Set **Input price, per million tokens** and **Output price, per million tokens**
 
 **What to type:** price lists show prices like `$5.00/M` or `$0.075/M`, which already means per million tokens. Type `5` or `0.075`. You can also paste the whole thing, with `$` and `/M`, and the number is taken out.
 
-**Read it as the most it could cost, not your exact bill.** It is worked out from the prompt this extension builds, so anything your provider adds is missing. It also prices every token at the full rate. Tokens are counted with Lumiverse's own tokenizer. Where it has none for your model, the panel says "roughly".
+**Read it as the most it could cost, not your exact bill.** It is worked out from the prompt this extension builds, so anything your provider adds is missing. It also prices every token at the full rate. Tokens are counted with Lumiverse's own token counter. Where it has none for your model, the panel says "roughly".
 
 Where costs appear:
 
@@ -819,9 +819,9 @@ On the **Model** tab, **Let it think first** has three choices:
 
 **Show me the request** builds the request for the reply you are looking at and shows it, message by message, with each message's role and size. No model is called and nothing is charged.
 
-- **The line at the top** gives the whole request in tokens, with the character count. If the tokenizer cannot answer, it says **roughly**.
+- **The line at the top** gives the whole request in tokens, with the character count. If Lumiverse cannot count the tokens for that model, it says **roughly**.
 - **Where the tokens go** lists each block, largest first, with its share. This shows you when history or lorebook takes most of every request.
-- It is built by the same code a real refine uses, so it is what the model gets, apart from the two things below. That is why markup shows as `[[AR1]]` tokens and the reasoning is already taken off.
+- It is built by the same code a real refine uses, so it is what the model gets, apart from the two things below. That is why markup shows as `[[AR1]]` stand-ins and the reasoning is already taken off.
 - Below the messages, it also shows the connection, thinking and samplers the call would use.
 - If no reply can be found, it still builds, with a stand-in for the message, and says so.
 - The worn-out phrases are worked out the same way a refine works them out, so **Worn Out** shows what a refine would send.

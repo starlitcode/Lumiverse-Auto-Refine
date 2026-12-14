@@ -1,0 +1,225 @@
+# Questions people ask
+
+**Please read this page before you ask for help.** Each answer is short, and links to the page with the detail.
+
+## Setting it up
+
+**Do I need to set anything up?**
+
+No. A prompt comes with it, so switching it on is all the setup you need. Everything else is optional. [What to use](recommended.md#start-here) lists the settings that work well for most people.
+
+**Where are the settings?**
+
+In the **Auto Refine** tab of Lumiverse's sidebar drawer. There is no settings window. You can also find the tab with `Ctrl+K`. See [Settings](settings.md).
+
+**Why does it not refine new replies by itself?**
+
+**Refine every new reply automatically** is off until you turn it on. It is above the tabs. Until then, a reply is only refined when you press a button. See [Above the tabs](settings.md#above-the-tabs).
+
+**Which model should it use?**
+
+A fast, cheaper model that follows instructions well. It does not need to be the model you chat with. Pick it in **Refine using**, on the Model tab. Left on its default, it uses the model you chat with. See [What to use](recommended.md#start-here).
+
+**Should I turn thinking on?**
+
+For most refines, no. **Let it think first** starts on **No, keep it quick**. A refine is an edit, and the built-in prompts give clear rules a model can follow as it writes. Thinking adds time and cost to every refine. If you do turn it on, use a prompt **that thinks**. See [Thinking on or off](recommended.md#thinking-on-or-off).
+
+**Do my settings follow me to my phone?**
+
+Yes. They are saved to your Lumiverse account, so every browser and device you use finds the same setup. There is no Save button. Each change saves as you make it. See [How settings are saved](settings.md#how-settings-are-saved).
+
+**How do I refine on my phone without opening the drawer?**
+
+Turn on one of the ways in, on the Setup tab: **A floating button**, **A button in the chat's row of controls** or **A button on every message**. All are off to start. See [Ways to reach it](setup.md#ways-to-reach-it).
+
+**Can I turn it off in one chat?**
+
+Yes. Press **Turn off here** in the **This chat** card on the Setup tab. Other chats are left as they are. See [This chat](setup.md#this-chat).
+
+**Can it refine my own messages?**
+
+Yes, but only when you press a button. Your own messages are never refined automatically. They have their own prompt, which fixes mistakes and leaves your style alone. See [Every way to refine](settings.md#every-way-to-refine).
+
+## When it leaves a reply as it was
+
+**Why did my reply not change?**
+
+The rewrite failed a check, so it was thrown away and your reply was kept. The Log tab says which check. The common ones are:
+
+- the model declined, sent nothing, or sent the same text back
+- the model wrote about the edit, such as "Here is the rewritten message", instead of making it
+- the rewrite was much longer or shorter than the reply
+- the rewrite lost your formatting, such as tags or code
+
+See [What it refuses to save](guardrails.md).
+
+**Why does it say the rewrite was too long or too short?**
+
+A rewrite may grow the reply by 60% at most, and shrink it by 40% at most. Those are the two limits it starts with. Set either one to 0 on the Guardrails tab to allow any length. See [The rewrite is the wrong size](guardrails.md#the-rewrite-is-the-wrong-size).
+
+**Why does it not refine the greeting?**
+
+A person wrote the greeting, so it is left alone. Turn on **Refine the greeting**, on the Guardrails tab, to refine it with a button. The automatic pass never refines it. See [The greeting](guardrails.md#the-greeting).
+
+**Why was a refusal not refined?**
+
+**Leave a refusal as it is** is on to start. A rewrite of a refusal costs a call, and the best it can give back is another refusal. The refine button still works on it. See [A reply that is a refusal](guardrails.md#a-reply-that-is-a-refusal).
+
+**Why will it not refine a reply a second time?**
+
+**Refine something that has been refined before** is off to start. A reply that still holds its refine is not refined again. A reply you swiped, regenerated or edited has new words, so it is refined. See [Before it writes](guardrails.md#before-it-writes).
+
+**Why was a refine stopped before it finished?**
+
+**Give up waiting after**, on the Model tab, stops a refine that has not come back. It is 4 minutes to start. **Fit the wait to the model** gives a local model, or one that thinks more, longer. See [How long it waits](model.md#how-long-it-waits).
+
+**Why is a refine slow?**
+
+Most of the time is the model. To make it faster, turn **Let it think first** off, send less chat history on the Context tab, or pick a faster model in **Refine using**. See [When a refine is slow](recommended.md#when-a-refine-is-slow).
+
+**Does it work with Auto Retry?**
+
+Yes. Auto Retry goes first. A reply Auto Retry is about to retry is left alone, and the reply it gets back is refined as usual. See [A reply Auto Retry is going to retry](guardrails.md#a-reply-auto-retry-is-going-to-retry).
+
+## Undoing a refine
+
+**How do I undo a refine?**
+
+Press **Put it back** under **Refines you can put back**, above the tabs. It lists the last 5 refines in the chat. An update or a restart of Lumiverse clears the list, unless **Keep them through an update** is on, on the Guardrails tab. See [Putting one back](guardrails.md#putting-one-back).
+
+**Can I always keep the original?**
+
+Yes. Turn on **Add the refine as a swipe instead of writing over the reply**, on the Guardrails tab. The original then stays one swipe back, even after an update. See [Before it writes](guardrails.md#before-it-writes).
+
+**Can I see a rewrite before it is saved?**
+
+Yes. Turn on **Ask before saving a refine**, on the Guardrails tab. Each rewrite then waits for **Accept it** or **Turn it down**. You can also change it first with **Edit it**. See [Before it writes](guardrails.md#before-it-writes).
+
+## What a refine leaves alone
+
+**Will a refine change my tags, code or colors?**
+
+No. **Hide markup from the model** is on to start. Each piece of markup is swapped for a stand-in, such as `[[AR1]]`, before the refine, and put back after. If a stand-in does not come back, the rewrite is thrown away. See [Protecting what is not prose](prompt.md#protecting-what-is-not-prose).
+
+**My model's thinking was rewritten. Why?**
+
+Thinking in a tag it does not know is rewritten like the rest of the reply. These tag names are already known: think, thinking, thought, thoughts, reasoning, reflection, scratchpad and analysis. Add your model's tag name under **Extra thinking tag names**, on the Guardrails tab. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
+
+**Will a refine rename my characters?**
+
+No. **Keep the reply's names** is on to start. If the model changes one name, the old name is put back. If it changes names in any other way, the rewrite is thrown away. See [A rewrite that changes a name](guardrails.md#a-rewrite-that-changes-a-name).
+
+## Costs
+
+**Does Auto Refine cost money?**
+
+Auto Refine itself is free. A call to a model can cost money. Each refine is one call to your own provider, which bills you for it like a chat reply. A local model costs nothing per call. See [What costs money](costs.md#in-short).
+
+**How much does one refine cost?**
+
+With the settings it starts with, a refine often sends between 6,000 and 12,000 tokens, and gets back about the length of the reply. A token is a small piece of text, often part of a word. [How big one refine is](costs.md#how-big-one-refine-is) works through an example with prices.
+
+**How do I see the cost in money?**
+
+Type your provider's prices in **Input price, per million tokens** and **Output price, per million tokens**, on the Model tab. Both start at 0, which hides all costs. See [What a refine costs](prompt.md#what-a-refine-costs).
+
+**Why does the cost it shows not match my bill?**
+
+It is worked out from the prompt Auto Refine builds, so anything your provider adds is not in it. It also prices every token at the full rate. Read it as the most a refine could cost, not your exact bill. See [What a refine costs](prompt.md#what-a-refine-costs).
+
+**How do I spend less?**
+
+The biggest saving is a smaller, cheaper model in **Refine using**. Turning on **Answer with edits** and sending less chat history also help. See [Spending less](costs.md#spending-less).
+
+**What is free?**
+
+The checks on a rewrite, word swaps, Fresh names set to **Free**, **Put it back** and the Log. None of them call a model. See [What is free](costs.md#what-is-free).
+
+## Two models
+
+**What is a Decision connection, and how do I add one?**
+
+It is a connection in Lumiverse to a small model that answers with scores or a choice, and writes no text. Add one in Lumiverse's **Connections** panel, under **Decision models**. Then pick it in Auto Refine under **Which Decision connection**, or set it as your default. Lumiverse keeps its key, and Auto Refine never sees it. See [Setting it up](two-models.md#setting-it-up).
+
+**Two models left a reply alone that needed a refine. Why?**
+
+The second model is small, and it can be wrong. Refine that reply with a button, such as **Refine the latest reply**. A refine you start yourself goes straight to the refine model. If it misses too much, lower **Refine when a check reaches**. See [It can be wrong](two-models.md#it-can-be-wrong).
+
+**What happens when the second model cannot answer?**
+
+The reply is refined, the same as with one model. The Log says why it could not answer. See [When it cannot answer](two-models.md#when-it-cannot-answer).
+
+## Word swaps and Cut filler
+
+**Do word swaps cost anything?**
+
+No. A swap is made on your server, with no model call. See [Word swaps](swaps.md#in-short).
+
+**Why did my swap not change "jolted"?**
+
+A swap finds the exact word you typed. It does not change the form of a word. Add "jolted" as its own line under **Find**. See [Limits](swaps.md#limits).
+
+**How do I keep a swap out of dialogue?**
+
+Tick **Leave dialogue alone** on that swap. It then skips words inside quotation marks. See [Leaving dialogue alone](swaps.md#leaving-dialogue-alone).
+
+**Cut filler took out a sentence I wanted. What can I do?**
+
+Press **Put it back**. To cut less, raise **Cut when it is at least this sure (%)**. To see the cuts first, turn on **Ask before cutting**. See [It can be wrong](filler.md#it-can-be-wrong).
+
+**Cut filler does nothing. Why?**
+
+It needs a Decision connection and the **Decision models** permission. When it cannot ask, the reply is left as it was, and the Log and the card say why. See [When it cannot ask](filler.md#when-it-cannot-ask).
+
+## Fresh names
+
+**Will it rename my main character?**
+
+No. A name already in the story is never changed. That covers earlier messages, the cards, your persona and the lorebooks. See [When a name is left alone](names.md#when-a-name-is-left-alone).
+
+**Does it cost anything?**
+
+With **Free**, no. With **Hybrid**, the default, your Decision model is asked only about a name Auto Refine cannot work out alone. See [Free, Hybrid and Always ask](names.md#free-hybrid-and-always-ask).
+
+**Why was a stock name not changed?**
+
+The common reasons are:
+
+- the name is already somewhere in the story
+- it is written with no capital letter
+- a card or a lorebook could not be read, so no name is changed
+- with **Free**, Auto Refine was not sure what kind of name it is
+
+The Log says which. See [When a name is left alone](names.md#when-a-name-is-left-alone).
+
+**Does it change names in my own messages?**
+
+No. A name you write is yours. See [When it runs](names.md#when-it-runs).
+
+## Privacy and problems
+
+**What does it send, and where?**
+
+With one model, only the refine call. It goes through Lumiverse to the provider on your connection. The extension has no networking of its own. See [What leaves your machine](privacy.md#what-leaves-your-machine).
+
+**How do I report a problem?**
+
+On the Log tab, use **Debug info**. **Build preview** lets you read the report and take out anything private. **Copy** copies it. Then post it where [Help and feedback](../README.md#help-and-feedback) says. See [The Log tab](log.md).
+
+## Words these pages use
+
+- **Refine**: one rewrite of a reply by a model, saved over the reply.
+- **Connection**: a model you set up in Lumiverse, with its provider and key.
+- **Decision connection**: a connection to a small model that answers with scores or a choice, and writes no text.
+- **Token**: a small piece of text, often part of a word. Models read and write in tokens, and providers charge by them.
+- **Macro**: a word in double braces, such as `{{message}}`, that is replaced with real text when the refine runs.
+- **Block**: one part of the prompt, with a name, a role and its text.
+- **Preset**: a prompt saved under a name.
+- **Sampler**: a setting that changes how the model picks words, such as **Temperature**.
+- **Swipe**: one of several versions of the same reply. You move between them with the arrows on the reply.
+- **Lorebook**: entries about the story's world. The entries that are active in a chat can be sent to the model.
+- **The automatic pass**: the refine that runs on each new reply while **Refine every new reply automatically** is on.
+
+---
+
+[Back to the README](../README.md)

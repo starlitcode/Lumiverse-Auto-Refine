@@ -17109,6 +17109,33 @@ console.log("\nevery tab on a phone and under a mouse");
   });
 }
 
+console.log("\nThe Questions link in the header");
+{
+  for (const help of [true, false]) for (const [label, viewport, touch] of [["phone", { width: 390, height: 760 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    const where = label + (help ? "" : ", Show help off");
+    await inTab(browser, { viewport, touch, saved: { enabled: true, showHelp: help } }, async (page) => {
+      const a = await page.evaluate(() => {
+        const e = document.querySelector("[data-arf-askhelp]");
+        if (!e) return null;
+        const r = e.getBoundingClientRect();
+        const head = e.closest("[data-arf-header]").getBoundingClientRect();
+        const sw = e.parentElement.querySelector('input[type="checkbox"]').getBoundingClientRect();
+        const name = e.parentElement.querySelector(".arf-cardh").getBoundingClientRect();
+        return {
+          href: e.getAttribute("href"), target: e.target, rel: e.rel, text: e.textContent.trim(), h: r.height,
+          shown: r.width > 0 && getComputedStyle(e).visibility !== "hidden" && Number(getComputedStyle(e).opacity) > 0.9,
+          inside: r.left >= head.left - 0.5 && r.right <= head.right + 0.5,
+          beside: r.right <= sw.left + 0.5 && r.left >= name.right - 0.5 && Math.abs((r.top + r.bottom) / 2 - (sw.top + sw.bottom) / 2) < 12,
+        };
+      });
+      ok(where + ": the header has a Questions link to the questions page, opened in a new tab", !!a && a.shown && a.text === "Questions" && /\/docs\/questions\.md$/.test(a.href) && a.target === "_blank" && /noopener/.test(a.rel), JSON.stringify(a));
+      ok(where + ": it sits between the name and the switch, inside the header", !!a && a.inside && a.beside, JSON.stringify(a));
+      if (touch) ok(where + ": it is at least 32 pixels high to tap", !!a && a.h >= 31.5, JSON.stringify(a));
+      if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/refine-questions-" + label + ".png", clip: { x: 0, y: 0, width: viewport.width, height: 260 } });
+    });
+  }
+}
+
 console.log("\nShow help hides every hint");
 {
   // Off, no "?" and no line of help shows on any tab, and the warnings

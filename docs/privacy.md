@@ -28,7 +28,7 @@ The panel shows what is sent:
 Two things are taken out of a message before it is sent:
 
 - **The model's own thinking.** It is only sent when a block with `{{reply_thinking}}` is switched on, such as **Writers Plan**. Both are off by default.
-- **Your markup.** Tags, code and image links are replaced with tokens and put back afterward, so a rewrite cannot change them.
+- **Your markup.** Tags, code and image links are replaced with stand-ins, such as `[[AR1]]`, and put back afterward, so a rewrite cannot change them.
 
 Your settings are never sent. Nothing from a chat you are not in is sent. [Word swaps](swaps.md) send nothing: they are made on your server with no model call.
 
@@ -90,7 +90,7 @@ The ones that read your chat, card and lore make a rewrite sound like your chara
 
 ## The part that reads the page
 
-**Refine what I am typing** reads and writes the chat input box directly, because Lumiverse has no API for it. It is off by default.
+**Refine what I am typing** reads and writes the chat input box directly, because Lumiverse gives extensions no other way to reach it. It is off by default.
 
 - It only reads the box you are typing in.
 - The text goes to the same place a refine goes: your provider, on your connection.
@@ -133,7 +133,7 @@ The Auto Refine tab itself needs no permission. Every extension can add a drawer
 
 ## Checking any of this yourself
 
-Lumiverse loads two files, named in `spindle.json`: `dist/frontend.js` and `dist/backend.js`. They are readable code, not minified or bundled. What you read is what runs. If you are checking this extension, or pointing a scanner at it, those two files are all of it.
+Lumiverse loads two files, named in `spindle.json`: `dist/frontend.js` and `dist/backend.js`. They are readable code. They are not minified (squashed into code that is hard to read) or bundled (packed together with other code). What you read is what runs. If you are checking this extension, or pointing a scanner at it, those two files are all of it.
 
 The rest of the repo is for working on the extension and never reaches your browser:
 

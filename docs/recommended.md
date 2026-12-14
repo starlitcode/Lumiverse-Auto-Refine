@@ -49,7 +49,7 @@ With thinking on, **Low** is enough for a refine. A higher level takes longer an
 - **Top P, Top K and Min P** narrow the model's choices. Your connection's values are fine for a refine.
 - **Frequency, presence and repetition penalty** push the model away from words it has used. A refine repeats the passage's own words on purpose, so a penalty can make it change words that were fine.
 - **Longest answer** set too low cuts the rewrite off, and the rewrite is then dropped as too short. Leave it blank, or set it well above your longest reply.
-- **Context size** is almost always right blank.
+- **Context size** is almost always best left blank.
 
 **Some models refuse samplers.** Many reasoning models ignore them or return an error. If a refine fails after you set one, clear it.
 

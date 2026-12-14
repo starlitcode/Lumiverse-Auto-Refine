@@ -31,9 +31,9 @@ These are not about quality. Without them, a refine does not work, or it saves t
 
 **4. The Protected Formatting block, if you hide markup.**
 
-- **Hide markup from the model**, on the **Guardrails** tab, is on by default. It swaps your formatting for tokens like `[[AR1]]` before the refine.
-- The **Protected Formatting** block tells the model to keep those tokens.
-- Without that block, the model may drop a token. Then the rewrite is not saved.
+- **Hide markup from the model**, on the **Guardrails** tab, is on by default. It swaps your formatting for stand-ins like `[[AR1]]` before the refine.
+- The **Protected Formatting** block tells the model to keep those stand-ins.
+- Without that block, the model may drop a stand-in. Then the rewrite is not saved.
 
 **5. Notes outside the tags, if you ask for notes.**
 
@@ -134,7 +134,7 @@ does with their hands instead.
 
 Every switched-on block is sent on every refine.
 
-- **A longer prompt costs more** on a paid API, because you pay for every token sent. On a model you run yourself, it costs time instead.
+- **A longer prompt costs more** on a paid provider, because you pay for every token sent. On a model you run yourself, it costs time instead.
 - **A long list of rules can be followed less closely.** Past a point, a model is more likely to miss some of them. How soon this happens depends on the model. Large models handle a long list well. Smaller models slip sooner.
 
 **This is about your rules, not your chat history.** They are two different things:
