@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.76.0';
+const VERSION = '1.77.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -783,15 +783,11 @@ const CHECKS_FOUND_MACRO = '{{checks_found}}';
 const REPLY_THINKING_MACRO = '{{reply_thinking}}';
 // What the reader typed for one refine started by hand, such as "shorter".
 const INSTRUCTION_MACRO = '{{instruction}}';
-// The longest instruction taken, in characters. It is one request for one
-// refine, typed into a box, so anything longer is a prompt and belongs in a
-// block.
-const INSTRUCTION_MAX = 2000;
-// The instruction as sent by the panel, trimmed and cut to INSTRUCTION_MAX.
-// Anything that is not text is no instruction.
+// The instruction as sent by the panel, trimmed. Anything that is not text
+// is no instruction.
 function instructionFrom(raw: any): string {
   if (typeof raw !== 'string') return '';
-  return raw.trim().slice(0, INSTRUCTION_MAX).trim();
+  return raw.trim();
 }
 // Why a refine with an instruction was refused before anything was sent: no
 // block in the prompt it would use carries {{instruction}}, so the
@@ -7389,7 +7385,7 @@ function swapRulesFrom(raw: any): SwapRule[] {
   const lines = (v: any, cap: number) =>
     String(v == null ? '' : v)
       .split('\n')
-      .map((l) => l.replace(/\s+/g, ' ').trim().slice(0, 200))
+      .map((l) => l.replace(/\s+/g, ' ').trim())
       .filter(Boolean)
       .slice(0, cap);
   const out: SwapRule[] = [];
@@ -10163,10 +10159,10 @@ function applyRules(s: any): void {
   backupConnection = String(s.backupConnection == null ? '' : s.backupConnection).trim().slice(0, 200);
   askNote = s.askNote === true;
   askNoteRole = s.askNoteRole === 'system' || s.askNoteRole === 'assistant' ? s.askNoteRole : 'user';
-  askNoteRefused = typeof s.askNoteRefused === 'string' ? s.askNoteRefused.trim().slice(0, 2000) : null;
-  askNoteSoftened = typeof s.askNoteSoftened === 'string' ? s.askNoteSoftened.trim().slice(0, 2000) : null;
-  askNoteEmpty = typeof s.askNoteEmpty === 'string' ? s.askNoteEmpty.trim().slice(0, 2000) : null;
-  askNoteBroken = typeof s.askNoteBroken === 'string' ? s.askNoteBroken.trim().slice(0, 2000) : null;
+  askNoteRefused = typeof s.askNoteRefused === 'string' ? s.askNoteRefused.trim() : null;
+  askNoteSoftened = typeof s.askNoteSoftened === 'string' ? s.askNoteSoftened.trim() : null;
+  askNoteEmpty = typeof s.askNoteEmpty === 'string' ? s.askNoteEmpty.trim() : null;
+  askNoteBroken = typeof s.askNoteBroken === 'string' ? s.askNoteBroken.trim() : null;
   const many = Math.round(Number(s.refineAtOnceCount));
   refineAtOnce = s.refineAtOnce === true
     ? Math.min(REFINE_AT_ONCE_MAX, Math.max(2, Number.isFinite(many) ? many : 2))
@@ -10179,7 +10175,7 @@ function applyRules(s: any): void {
   judgeConnection = String(s.judgeConnection == null ? '' : s.judgeConnection).trim().slice(0, 200);
   judgeChecks = String(s.judgeChecks == null ? '' : s.judgeChecks)
     .split('\n')
-    .map((l: string) => l.trim().slice(0, 500))
+    .map((l: string) => l.trim())
     .filter(Boolean)
     .slice(0, JEV_CHECKS_MAX);
   {
@@ -10188,14 +10184,14 @@ function applyRules(s: any): void {
   }
   judgeWorn = s.judgeWorn !== false;
   judgeBefore = s.judgeBefore === true;
-  judgeWornCheck = typeof s.judgeWornCheck === 'string' ? s.judgeWornCheck.trim().slice(0, 500) : null;
-  judgeFoundLead = typeof s.judgeFoundLead === 'string' ? s.judgeFoundLead.trim().slice(0, 2000) : null;
-  protectNote = typeof s.protectNote === 'string' ? s.protectNote.trim().slice(0, 2000) : null;
+  judgeWornCheck = typeof s.judgeWornCheck === 'string' ? s.judgeWornCheck.trim() : null;
+  judgeFoundLead = typeof s.judgeFoundLead === 'string' ? s.judgeFoundLead.trim() : null;
+  protectNote = typeof s.protectNote === 'string' ? s.protectNote.trim() : null;
   judgeBeforeChecks =
     typeof s.judgeBeforeChecks === 'string'
       ? s.judgeBeforeChecks
           .split('\n')
-          .map((l: string) => l.trim().slice(0, 500))
+          .map((l: string) => l.trim())
           .filter(Boolean)
           .slice(0, JEV_CHECKS_MAX)
       : null;
@@ -10212,19 +10208,19 @@ function applyRules(s: any): void {
   namesAsk = s.namesAsk === true && namesOn;
   namesBy = s.namesBy === 'free' || s.namesBy === 'model' ? s.namesBy : 'hybrid';
   namesList = typeof s.namesList === 'string' ? s.namesList.split('\n') : null;
-  namesWhat = typeof s.namesWhat === 'string' ? s.namesWhat.trim().slice(0, 2000) : null;
-  namesWhere = typeof s.namesWhere === 'string' ? s.namesWhere.trim().slice(0, 2000) : null;
+  namesWhat = typeof s.namesWhat === 'string' ? s.namesWhat.trim() : null;
+  namesWhere = typeof s.namesWhere === 'string' ? s.namesWhere.trim() : null;
   namesFrom =
     s.namesFrom && typeof s.namesFrom === 'object'
       ? NAME_TRADITIONS.map((t) => t[0]).filter((k) => s.namesFrom[k] !== false)
       : null;
   fillerAsk = s.fillerAsk === true;
   fillerTalk = s.fillerTalk !== false;
-  fillerCheck = typeof s.fillerCheck === 'string' ? s.fillerCheck.trim().slice(0, 1000) : null;
+  fillerCheck = typeof s.fillerCheck === 'string' ? s.fillerCheck.trim() : null;
   fillerEnds = s.fillerEnds !== false;
   fillerEndOver = Number(s.fillerEndOver);
   fillerEndOver = Number.isFinite(fillerEndOver) ? Math.max(1, Math.min(100, Math.round(fillerEndOver))) : 60;
-  fillerEndCheck = typeof s.fillerEndCheck === 'string' ? s.fillerEndCheck.trim().slice(0, 1000) : null;
+  fillerEndCheck = typeof s.fillerEndCheck === 'string' ? s.fillerEndCheck.trim() : null;
   fillerOver = Number(s.fillerOver);
   fillerOver = Number.isFinite(fillerOver) ? Math.max(1, Math.min(100, Math.round(fillerOver))) : 70;
   fillerCutMax = Number(s.fillerCutMax);
@@ -10258,7 +10254,7 @@ function applyRules(s: any): void {
   answerEdits = s.answerEdits === true;
   instructionRole = (['block', 'system', 'user', 'assistant'] as const).find((x) => x === s.instructionRole) || 'block';
   instructionPlace = (['end', 'before_last', 'start'] as const).find((x) => x === s.instructionPlace) || 'end';
-  editsFormat = typeof s.editsFormat === 'string' ? s.editsFormat.trim().slice(0, 4000) : null;
+  editsFormat = typeof s.editsFormat === 'string' ? s.editsFormat.trim() : null;
   streamProgress = s.streamProgress !== false;
 }
 

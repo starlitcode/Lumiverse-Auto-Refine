@@ -371,7 +371,7 @@ The **This Time** block, under the passage and above **Hand It In**, sent as **U
 
 > The user wants one thing done to this passage, and only on this pass. Do it, even if that means touching lines that didn't cost a point. Where it fights a rule above, it wins this time. Two things it can't touch: sex scenes stay between adults, and you still hand it in the way the hand-in block shows.
 
-Then your instruction, as you typed it, with spaces at the start and end taken off. The box takes 2,000 characters at most.
+Then your instruction, as you typed it, with spaces at the start and end taken off. It has no character limit.
 
 With the box empty, the whole block is left out, so the model never sees it.
 

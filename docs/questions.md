@@ -40,6 +40,10 @@ Yes. Turn on **Find phrases this chat has worn out**, on the Guardrails tab. It 
 
 It works on a reply after the chat model has written it. It does not change what the chat model is sent. See [Phrases this chat has worn out](prompt.md#phrases-this-chat-has-worn-out).
 
+**Is there a limit on how much I can write?**
+
+No. Your prompt, its blocks, the notes, the checks, the word swaps and the instruction for one refine have no character limit. Everything you write is sent whole. A long prompt costs more on every refine, since a model charges for each word it is sent.
+
 **Should I turn thinking on?**
 
 For most refines, no. **Let it think first** starts on **No, keep it quick**. A refine is an edit, and the built-in prompts give clear rules a model can follow as it writes. Thinking adds time and cost to every refine. If you do turn it on, use a prompt **that thinks**. See [Thinking on or off](recommended.md#thinking-on-or-off).
@@ -125,6 +129,10 @@ No. **Hide markup from the model** is on to start. Each piece of markup is swapp
 
 Thinking in a tag it does not know is rewritten like the rest of the reply. These tag names are already known: think, thinking, thought, thoughts, reasoning, reflection, scratchpad and analysis. Add your model's tag name under **Extra thinking tag names**, on the Guardrails tab. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
 
+**The rewrite keeps changing my speech tags to "said".**
+
+The built-in prompts tell the model to keep the verb a speech tag came with, such as "admitted" or "corrected". With a prompt of your own, add that rule to one of its blocks, in your own words. If a model still changes them, try a lower **Temperature** on the Model tab, or another model. Some models follow rules better than others. See [For replies](prompt.md#for-replies).
+
 **Will a refine rename my characters?**
 
 No. **Keep the reply's names** is on to start. If the model changes one name, the old name is put back. If it changes names in any other way, the rewrite is thrown away. See [A rewrite that changes a name](guardrails.md#a-rewrite-that-changes-a-name).
@@ -186,6 +194,10 @@ To catch the other forms, add them yourself:
 
 See [How a swap is matched](swaps.md#how-a-swap-is-matched).
 
+**Does a swap care about capital letters?**
+
+Not unless you ask it to. A swap for "jolt" also finds "Jolt" and "JOLT", and what it puts in takes the same capitals: "JOLT" becomes "SHIVER". Tick **Match capitals** on a swap when it should only find the capitals you typed, such as a name that is also a common word. See [Matching capitals](swaps.md#matching-capitals).
+
 **How do I keep a swap out of dialogue?**
 
 Tick **Leave dialogue alone** on that swap. It then skips words inside quotation marks. See [Leaving dialogue alone](swaps.md#leaving-dialogue-alone).
@@ -218,6 +230,22 @@ The common reasons are:
 - with **Free**, Auto Refine was not sure what kind of name it is
 
 The Log says which. See [When a name is left alone](names.md#when-a-name-is-left-alone).
+
+**I asked the model to make up a character, and the name was not changed.**
+
+The name was in your own message, so it was already part of the story. A name in an earlier message, from you or the model, is never changed. To test Fresh names, let the model make up a name on its own, such as when it adds a guard or an innkeeper to the scene. See [When a name is left alone](names.md#when-a-name-is-left-alone).
+
+**Does it change a family name, or a name in capitals?**
+
+Yes. Family names on the **Stock names** list, such as Voss or Vance, are changed like first names. A name in capitals gets its new name in capitals. Names in code, tables and tracker lines are changed too, so a letter or a badge in the reply matches the story. See [Limits](names.md#limits).
+
+**Can I see the new names before they go in?**
+
+Yes. Turn on **Ask before giving new names**, under **Give new characters fresh names**. The new names then wait for your yes. See [The settings](names.md#the-settings).
+
+**Can a refine bring in a stock name?**
+
+A refine's rewrite goes through Fresh names too, so a stock name it brings in is changed. The same stock name gets the same new name for the rest of the chat. See [When it runs](names.md#when-it-runs).
 
 **Does it change names in my own messages?**
 
