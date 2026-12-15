@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.77.0
+
+_2026-12-14_
+
+### Changed
+
+- **No character limits on what you write.** The instruction for one refine took 2,000 characters at most. Each line of a word swap was cut at 200 characters. The notes sent after a refusal, the checks, Cut filler's questions, the notes for fresh names and the other texts you can change were cut at 500 to 4,000 characters before they were sent. All of them are now sent whole.
+
+### Fixed
+
+- **Rows under a switch could close in one step.** On a busy phone, the rows under a switch, and the folds with an arrow, sometimes ran part of the way and then vanished, or opened the rest of the way at once. The tab could also be drawn again in the middle of the move. They now open and close smoothly to the end.
+
+---
+
 ## 1.76.0
 
 _2026-12-14_

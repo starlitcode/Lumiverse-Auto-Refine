@@ -5271,6 +5271,38 @@ console.log("\nthe notice under the buttons comes and goes with the main switch"
   }
 }
 
+console.log("\nrows under a switch close smoothly on a busy page");
+{
+  // A phone is often busy for a moment right after a tap, while it saves.
+  // The close then starts late, and must still run to its end rather than
+  // jump shut when its backup timer comes due.
+  for (const busy of [0, 450, 650]) {
+    await inTab(browser, { viewport: { width: 390, height: 900 }, touch: true, saved: { enabled: true, inputRefine: true } }, async (page) => {
+      await goTab(page, "Setup");
+      const r = await page.evaluate(async (busy) => {
+        const box = document.querySelector('#drawer [data-arf-row="inputRefine"] input[type="checkbox"]');
+        const draft = () => document.querySelector("#drawer [data-arf-draft]");
+        if (!box || !draft()) return null;
+        box.scrollIntoView({ block: "center" });
+        await new Promise((d) => setTimeout(d, 300));
+        const hs = [];
+        box.addEventListener("change", () => { const e = performance.now() + busy; while (performance.now() < e) {} }, { once: true });
+        box.click();
+        const t0 = performance.now();
+        while (performance.now() - t0 < 1400) {
+          await new Promise((d) => requestAnimationFrame(d));
+          const n = draft();
+          hs.push(n && !n.hidden && n.isConnected ? Math.round(n.getBoundingClientRect().height) : -1);
+        }
+        let snap = 0;
+        for (let i = 1; i < hs.length; i++) if (hs[i] === -1 && hs[i - 1] > 8) snap = hs[i - 1];
+        return { snap, frames: hs.filter((h) => h > 0).length };
+      }, busy);
+      ok("busy for " + busy + " ms: the draft button closes over several frames, with no jump at the end", !!r && r.snap === 0 && r.frames >= 6, JSON.stringify(r));
+    });
+  }
+}
+
 console.log("\nwhat a switch brings out moves with it, and nothing in a fold is squeezed");
 {
   // Three things that came and went in one step. A warning that a switch

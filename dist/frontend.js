@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.76.0";
+const VERSION = "1.77.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -66,8 +66,8 @@ function cleanSwaps(got) {
         .filter((r) => r && typeof r === "object")
         .slice(0, SWAPS_MAX)
         .map((r) => ({
-        find: String(r.find == null ? "" : r.find).slice(0, 4000),
-        put: String(r.put == null ? "" : r.put).slice(0, 4000),
+        find: String(r.find == null ? "" : r.find),
+        put: String(r.put == null ? "" : r.put),
         same: r.same !== false,
         cut: r.cut === "end" || r.cut === "sentence" ? r.cut : "words",
         noTalk: r.noTalk === true,
@@ -1190,9 +1190,6 @@ const MACROS = [
 const TURN_MACRO = "{{message}}";
 // What the reader typed for one refine started by hand.
 const INSTRUCTION_MACRO = "{{instruction}}";
-// The longest instruction the box takes, the same as the backend's
-// INSTRUCTION_MAX. It is one request for one refine.
-const INSTRUCTION_MAX = 2000;
 const LOG_KINDS = [
     { id: "refine", label: "Refines starting and finishing", what: "Refines, runs through the chat, waits, and retries after a failed check." },
     { id: "left", label: "Replies left alone", what: "A reply or draft that was not changed, and why." },
@@ -9364,15 +9361,17 @@ export function setup(ctx, overrides) {
         if (on) {
             const wasHidden = node.hidden;
             node.hidden = false;
-            unfold(node, wasHidden);
+            unfold(node, wasHidden, holdPaint());
             return;
         }
         if (node.hidden)
             return;
+        const free = holdPaint();
         foldAway(node, () => {
             if (node._arfGoing === true)
                 node.hidden = true;
-        });
+            free();
+        }, free);
     }
     function reveal() {
         if (!tab || !tab.root)
@@ -9403,20 +9402,21 @@ export function setup(ctx, overrides) {
                     const wasHidden = row.hidden;
                     row.hidden = false;
                     // A close still running turns round from where it is.
-                    unfold(row, wasHidden);
+                    unfold(row, wasHidden, holdPaint());
                     continue;
                 }
                 // Closing rather than vanishing. A switch turned off takes its rows
                 // with it, and the panel below jumps up by their whole height in one
                 // frame; this walks that height down instead, the same movement a
                 // deleted block makes.
+                const free = holdPaint();
                 foldAway(row, () => {
-                    // Unless the switch went back on while it was closing, in which case
-                    // the row is wanted after all and the close is dropped.
-                    if (row._arfGoing !== true)
-                        return;
-                    row.hidden = true;
-                });
+                    // Unless the switch went back on while it was closing, in which
+                    // case the row is wanted after all and the close is dropped.
+                    if (row._arfGoing === true)
+                        row.hidden = true;
+                    free();
+                }, free);
             }
         }
         catch (_) { }
@@ -9760,7 +9760,6 @@ export function setup(ctx, overrides) {
             const ta = document.createElement("textarea");
             ta.className = "arf-field";
             ta.rows = 2;
-            ta.maxLength = INSTRUCTION_MAX;
             ta.value = instruction;
             ta.placeholder = "The guard knows six words of the common tongue.";
             ta.setAttribute("data-arf-field", "instruction");
@@ -11057,6 +11056,25 @@ export function setup(ctx, overrides) {
         dropPopAt(false);
     }
     disposers.push(() => dropPopAt(true));
+    // Each change that animates has a timer that ends it on a page that does
+    // not animate. The timer starts when the styles are set, but a busy page,
+    // such as a phone saving a setting, starts the change late. The timer can
+    // then come due while the change still runs, and ending it there makes it
+    // jump the rest of the way in one frame. This waits for that run to end
+    // instead. It returns true when it waits.
+    function waitWhileMoving(node, prop, done) {
+        try {
+            const runs = node && typeof node.getAnimations === "function" ? node.getAnimations() : [];
+            const run = runs.find((a) => a.transitionProperty === prop && a.playState === "running");
+            if (!run)
+                return false;
+            run.finished.then(done, done);
+            return true;
+        }
+        catch (_) {
+            return false;
+        }
+    }
     // The card is pinned to the bottom of the screen, so a card that gets shorter
     // moves its top edge down by the difference, all at once. Held at the height
     // it had and let down to the one it wants, so the edge travels instead.
@@ -11096,7 +11114,10 @@ export function setup(ctx, overrides) {
             box.addEventListener("transitionend", done);
             // A transition that never runs, on a page that will not animate, must
             // still give the card its own height back.
-            setTimeout(() => done(), 500);
+            setTimeout(() => {
+                if (!waitWhileMoving(box, "height", () => done()))
+                    done();
+            }, 500);
         }
         catch (_) { }
     }
@@ -11109,21 +11130,30 @@ export function setup(ctx, overrides) {
     // fromHidden is a box that was not on the panel, which opens from nothing.
     // Otherwise the box is part way through closing, and turns round from the
     // height it has reached.
-    function unfold(node, fromHidden) {
+    function unfold(node, fromHidden, then) {
+        // then runs once, when it has opened, or at once when it does not move.
+        let told = false;
+        const tell = () => {
+            if (told)
+                return;
+            told = true;
+            if (then)
+                then();
+        };
         try {
             if (!node || !node.style || typeof node.getBoundingClientRect !== "function")
-                return;
+                return tell();
             const fromH = fromHidden ? 0 : cssHeight(node);
             const fromO = fromHidden ? 0 : parseFloat(getComputedStyle(node).opacity) || 0;
             // A close still running is dropped, and its hand-over with it.
             node._arfFold = null;
             clearFold(node);
             if (noMotion())
-                return;
+                return tell();
             const cs = getComputedStyle(node);
             const tall = cssHeight(node);
             if (!(tall > 0))
-                return;
+                return tell();
             const pads = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"];
             const want = {};
             let edges = 0;
@@ -11195,6 +11225,7 @@ export function setup(ctx, overrides) {
                     node.removeEventListener("transitionend", done);
                 }
                 catch (_) { }
+                tell();
                 // A close started since then owns the styles now.
                 if (node._arfUnfold !== token)
                     return;
@@ -11204,9 +11235,14 @@ export function setup(ctx, overrides) {
                 clearFold(node);
             };
             node.addEventListener("transitionend", done);
-            setTimeout(() => done(), 500);
+            setTimeout(() => {
+                if (!waitWhileMoving(node, "height", () => done()))
+                    done();
+            }, 500);
         }
-        catch (_) { }
+        catch (_) {
+            tell();
+        }
     }
     // A box's height in its own CSS pixels. getBoundingClientRect gives screen
     // pixels, and Lumiverse applies its UI Scale as a zoom, so the two differ.
@@ -11292,6 +11328,33 @@ export function setup(ctx, overrides) {
     }
     // A paint that cannot wait for a leave to end: something new to show, or a
     // tab the reader pressed. Any leave still running is cut short.
+    // A row opening or closing under a switch holds back a rebuild of the tab
+    // while it moves, as a leave does. A rebuild draws it at its end, so the
+    // rest of the move would happen in one frame. A phone that is busy just
+    // after the tap starts the move late, and the rebuild for the change often
+    // lands in the middle of it. The returned function lets the rebuild go.
+    // A move that never reports its end lets it go after three seconds.
+    function holdPaint() {
+        leaving++;
+        const gen = leaveGen;
+        let freed = false;
+        const free = () => {
+            if (freed)
+                return;
+            freed = true;
+            clearTimeout(cap);
+            // Cut short by paintNow, which has drawn the panel already.
+            if (gen !== leaveGen)
+                return;
+            leaving--;
+            if (leaving === 0 && paintOwed) {
+                paintOwed = false;
+                paint();
+            }
+        };
+        const cap = setTimeout(free, 3000);
+        return free;
+    }
     function paintNow(was) {
         if (leaving > 0) {
             leaveGen++;
@@ -11303,7 +11366,8 @@ export function setup(ctx, overrides) {
     // A row on the tab found by its mark, or null.
     const onTab = (sel) => tab && tab.root ? tab.root.querySelector(sel) : null;
     const allOnTab = (sel) => tab && tab.root ? Array.from(tab.root.querySelectorAll(sel)) : [];
-    function foldAway(node, done) {
+    // cut runs instead of done when an open takes over before the close ends.
+    function foldAway(node, done, cut) {
         let ran = false;
         const token = {};
         node._arfFold = token;
@@ -11313,8 +11377,11 @@ export function setup(ctx, overrides) {
             ran = true;
             // An open started since then owns the styles now, and the box is
             // wanted after all.
-            if (node._arfFold !== token)
+            if (node._arfFold !== token) {
+                if (cut)
+                    cut();
                 return;
+            }
             node._arfFold = null;
             clearFold(node);
             done();
@@ -11409,7 +11476,10 @@ export function setup(ctx, overrides) {
             node.addEventListener("transitionend", end);
             // A transition that never runs, on a page that will not animate, must
             // still hand the block over.
-            setTimeout(finish, 600);
+            setTimeout(() => {
+                if (!waitWhileMoving(node, "height", finish))
+                    finish();
+            }, 600);
         }
         catch (_) {
             finish();
@@ -22140,7 +22210,6 @@ export function setup(ctx, overrides) {
         const ta = document.createElement("textarea");
         ta.className = "arf-field";
         ta.rows = 4;
-        ta.maxLength = INSTRUCTION_MAX;
         ta.value = instruction;
         ta.placeholder = "Sela has not met the harbor master yet. Keep his name out of her thoughts.";
         ta.setAttribute("data-arf-instruction", "box");

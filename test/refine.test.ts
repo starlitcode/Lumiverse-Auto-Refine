@@ -9997,6 +9997,13 @@ describe("word swaps", () => {
 
   // By hand: the swaps on any message, with no refine, even while the
   // automatic pass refines replies.
+  test("a word swap longer than 200 characters is used whole", async () => {
+    const long = "The gate at the end of the road had been painted green once, then gray, then green again, and every coat was peeling now, in long curls that the wind lifted and dropped all night against the iron bars of it.";
+    expect(long.length).toBeGreaterThan(200);
+    const h = await run("Wren looked up. " + long, [{ find: long, put: "The gate was old.", same: true, cut: "words" }]);
+    expect(h.body("m2")).toBe("Wren looked up. The gate was old.");
+  });
+
   test("by hand, the swaps leave a reply Lumiverse is still writing, and say why", async () => {
     const swaps = [{ find: "jolt", put: "shiver", same: true }];
     const h = await armed([], { refineOn: false, swapOn: true, swaps }, swapChat("A jolt woke the gate."));
@@ -11651,13 +11658,14 @@ describe("an instruction for one refine", () => {
     expect(h.sent.find((m: any) => m.type === "try_result").ok).toBe(true);
   });
 
-  test("an instruction longer than the box allows is cut to 2000 characters", async () => {
+  test("a long instruction is sent whole, with no character limit", async () => {
     const h = await armed(answer, { blocks: DEFAULT_BLOCKS });
     await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", instruction: "x".repeat(5000) });
     await wait(80);
     const body = /<this_time>[\s\S]*?\n\n(x+)\n<\/this_time>/.exec(said(h));
-    expect(body && body[1].length).toBe(2000);
+    expect(body && body[1].length).toBe(5000);
   });
+
 
   // The example in docs/prompt.md, under An instruction for one refine.
   test("the example in the docs", async () => {
