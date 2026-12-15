@@ -11360,12 +11360,13 @@ console.log("\nmodel setups");
     await typeNum(page, "costOut", "0.3");
     await type(page, "setupName", "The cheap one");
     await press(page, "new");
-    await settle(page);
+    await still(page);
 
     await typeNum(page, "costIn", "15");
     await typeNum(page, "costOut", "75");
+    await still(page);
     await press(page, "load");
-    await settle(page);
+    await still(page);
     const back = await page.evaluate(() => {
       const saved = JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1"));
       return { in: saved.costIn, out: saved.costOut };
