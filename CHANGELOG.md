@@ -15,6 +15,7 @@ _2026-12-14_
 - **See this chat's worn phrases.** On the Guardrails tab, **Show this chat's worn phrases**, under **Phrases to leave alone**, lists the phrases this chat keeps repeating, with how many replies have each. **Add as a swap** makes a word swap that takes out the sentence. **Leave alone** puts the phrase on **Phrases to leave alone**. No model is asked. See [Seeing the list](docs/prompt.md#seeing-the-list).
 - **Only once it is a habit.** A new tick box on each word swap. On, the first use in a reply stays, unless one of the last 5 replies has it too. See [Only once it is a habit](docs/swaps.md#only-once-it-is-a-habit).
 - **Leave words from your last message.** A new setting under **Swap words in each reply**, on by default. A word you wrote in your last message is no longer swapped in the reply to it. See [Words from your last message](docs/swaps.md#words-from-your-last-message).
+- **Check what is left of the sentence.** A new setting under **Trim the end of a sentence**, on by default. Before Cut filler takes out the end of a sentence, it asks your Decision model about what is left, in a second call. If that is still filler, the end does not go on its own: the whole sentence goes if it was sure enough, and stays if it was not. Turn it off to keep to one call. See [The end of a sentence](docs/filler.md#the-end-of-a-sentence).
 
 ### Changed
 

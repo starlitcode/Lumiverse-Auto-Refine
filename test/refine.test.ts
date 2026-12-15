@@ -10618,12 +10618,14 @@ describe("Cut filler", () => {
   // The end of a sentence: the model answers each sentence question and each
   // end question from its own table, found by a piece of the sentence.
   const ENDS = "Bram set the kettle on the iron ring, his jaw tight. The water began to tick as it warmed.";
-  const byKind = (whole: Record<string, number>, ends: Record<string, number>) => (_u: string, init: any) => {
+  // The second call's questions, about what is left of a sentence, use the
+  // third table when one is given, and the sentence table otherwise.
+  const byKind = (whole: Record<string, number>, ends: Record<string, number>, rest?: Record<string, number>) => (_u: string, init: any) => {
     const body = JSON.parse(init.body);
     const answers: Record<string, any> = {};
     for (const id of Object.keys(body.questions)) {
       const q = String(body.questions[id].instructions);
-      const table = id[0] === "e" ? ends : whole;
+      const table = id[0] === "e" ? ends : id[0] === "r" && rest ? rest : whole;
       const hit = Object.keys(table).find((k) => q.includes(k));
       answers[id] = { type: "noul", noul: hit ? table[hit] : 0.1 };
     }
@@ -10674,8 +10676,53 @@ describe("Cut filler", () => {
   });
 
   test("an end sure enough to go goes alone, even when the whole sentence is sure enough too", async () => {
-    const h = await run({ fillerCutMax: 100 }, ENDS, byKind({ "iron ring": 0.95 }, { "iron ring": 0.9 }));
+    // "jaw tight" is only in the whole sentence, so what is left once the end
+    // goes is not scored as filler.
+    const h = await run({ fillerCutMax: 100 }, ENDS, byKind({ "jaw tight": 0.95 }, { "iron ring": 0.9 }));
     expect(h.body("m2")).toBe("Bram set the kettle on the iron ring. The water began to tick as it warmed.");
+  });
+
+  test("before an end goes, what is left of the sentence is asked about in a second call", async () => {
+    const h = await run({ fillerCutMax: 100 }, ENDS, byKind({}, { "iron ring": 0.9 }));
+    expect(h.jevCalls.length).toBe(2);
+    expect(Object.keys(h.jevCalls[1].body.questions)).toEqual(["r0"]);
+    const { FILLER_CHECK } = __testing as any;
+    expect(h.jevCalls[1].body.questions.r0.instructions).toBe(FILLER_CHECK.split("{{sentence}}").join(JSON.stringify("Bram set the kettle on the iron ring.")));
+    expect(h.body("m2")).toBe("Bram set the kettle on the iron ring. The water began to tick as it warmed.");
+  });
+
+  test("when what is left is still filler, the whole sentence goes if it was sure enough", async () => {
+    const h = await run({ fillerCutMax: 100 }, ENDS, byKind({ "iron ring": 0.95 }, { "iron ring": 0.9 }));
+    expect(h.body("m2")).toBe("The water began to tick as it warmed.");
+    const said = h.sent.find((x: any) => x.type === "refined");
+    expect(said.swapped[0]).toMatch(/cut as filler, 95% sure$/);
+  });
+
+  test("when what is left is still filler and the whole sentence was not sure enough, the sentence stays", async () => {
+    // Only the shortened sentence ends in 'iron ring."'.
+    const h = await run({ fillerCutMax: 100 }, ENDS, byKind({ 'iron ring."': 0.9 }, { "iron ring": 0.9 }));
+    expect(h.body("m2")).toBe(ENDS);
+    // Beside a cut, the Log names the end that stayed.
+    const reply = ENDS + " His pulse quickened.";
+    const h2 = await run({ fillerCutMax: 100 }, reply, byKind({ 'iron ring."': 0.9, "pulse quickened": 0.9 }, { "iron ring": 0.9 }));
+    expect(h2.body("m2")).toBe(ENDS);
+    const said = h2.sent.find((x: any) => x.type === "refined");
+    expect(said.swapped).toContain('"his jaw tight" was left in: what was left of the sentence was still filler, and the whole sentence was not sure enough to go');
+  });
+
+  test("with Check what is left of the sentence off, an end goes on the first call alone", async () => {
+    const h = await run({ fillerCutMax: 100, fillerEndRecheck: false }, ENDS, byKind({ 'iron ring."': 0.9 }, { "iron ring": 0.9 }));
+    expect(h.jevCalls.length).toBe(1);
+    expect(h.body("m2")).toBe("Bram set the kettle on the iron ring. The water began to tick as it warmed.");
+  });
+
+  test("a second call that fails leaves the ends to go as the first call said", async () => {
+    let n = 0;
+    const first = byKind({}, { "iron ring": 0.9 });
+    const h = await run({ fillerCutMax: 100 }, ENDS, (u: string, init: any) => (++n === 1 ? first(u, init) : { status: 500, body: "the model is busy" }));
+    expect(h.body("m2")).toBe("Bram set the kettle on the iron ring. The water began to tick as it warmed.");
+    const said = h.sent.find((x: any) => x.type === "refined");
+    expect(said.swapped.some((l: string) => /could not be checked, so its end went as first judged/.test(l))).toBe(true);
   });
 
   test("a sentence sure enough to go goes whole when its end is not", async () => {
@@ -10686,8 +10733,10 @@ describe("Cut filler", () => {
   // The second example in docs/filler.md, with every setting left as it starts.
   test("the end example on the docs page", async () => {
     const reply = "Bram hung his coat by the door, his heart racing. The road outside was empty.";
-    const h = await run({}, reply, byKind({ "coat by the door": 0.45 }, { "his heart racing": 0.72 }));
+    const h = await run({}, reply, byKind({ "coat by the door": 0.45 }, { "his heart racing": 0.72 }, { "coat by the door": 0.2 }));
     expect(Object.keys(h.jevCalls[0].body.questions)).toEqual(["s0", "e0", "s1"]);
+    expect(Object.keys(h.jevCalls[1].body.questions)).toEqual(["r0"]);
+    expect(h.jevCalls[1].body.questions.r0.instructions).toContain('"Bram hung his coat by the door."');
     expect(h.body("m2")).toBe("Bram hung his coat by the door. The road outside was empty.");
     const said = h.sent.find((x: any) => x.type === "refined");
     expect(said.swapped).toEqual(['"his heart racing" cut from the end of a sentence as filler, 72% sure']);

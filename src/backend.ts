@@ -8084,6 +8084,11 @@ let fillerEndOver = 60;
 // The reader's own wording for the question about an end. Null leaves
 // FILLER_END_CHECK in use.
 let fillerEndCheck: string | null = null;
+// Before an end goes, what is left of its sentence is asked about again, in
+// a second call, with the question about a whole sentence. An end goes only
+// when what is left is not filler. When it still is, the whole sentence goes
+// if it was sure enough on its own, and otherwise the sentence stays.
+let fillerEndRecheck = true;
 // The sentences asked about in one call. Lumiverse takes up to 256
 // questions, a sentence and its end are two, and each one repeats its
 // sentence, so a very long reply has its first ones asked about and the Log
@@ -8238,21 +8243,72 @@ async function fillerCut(text: string, userId: string | undefined): Promise<{ te
   // as a whole because of its end. Taking out the end takes out less.
   // Otherwise a sentence sure enough to go goes whole.
   type Cut = { start: number; end: number; pct: number; tail: boolean; keep?: string };
+  const wholeOf = (a: Asked, pct: number): Cut => {
+    // A sentence wrapped in its own tags goes with them.
+    const w = wholeSentence(out0, a);
+    const all = w.start === a.start && w.end === a.end ? { start: a.outerStart, end: a.outerEnd } : w;
+    return { ...all, pct: pct, tail: false };
+  };
+  const ends: Array<{ a: Asked; pct: number }> = [];
   const scored: Cut[] = [];
   for (const a of asked) {
     const tp = a.tail ? pctOf(a.tail.id) : null;
     if (a.tail && tp != null && tp >= fillerEndOver) {
-      scored.push({ start: a.tail.start, end: a.tail.end, pct: tp, tail: true, keep: a.tail.keep });
+      ends.push({ a: a, pct: tp });
       continue;
     }
     const pct = pctOf(a.id);
-    if (pct != null && pct >= fillerOver) {
-      // A sentence wrapped in its own tags goes with them.
-      const w = wholeSentence(out0, a);
-      const all = w.start === a.start && w.end === a.end ? { start: a.outerStart, end: a.outerEnd } : w;
-      scored.push({ ...all, pct: pct, tail: false });
+    if (pct != null && pct >= fillerOver) scored.push(wholeOf(a, pct));
+  }
+  // What is left of each sentence once its end goes, asked about with the
+  // question about a whole sentence. Still filler, the end is not a clean
+  // cut: the whole sentence goes if it was sure enough, or the sentence
+  // stays. A second call that fails leaves the ends to go as the first call
+  // said.
+  let recheck: Record<string, number | null> | null = null;
+  let recheckCost = 0;
+  let recheckFailed = '';
+  if (fillerEndRecheck && ends.length) {
+    const again: Record<string, any> = {};
+    for (const { a } of ends) {
+      const t = a.tail as { start: number; end: number; keep?: string };
+      const cut = cutOut(out0, t.start, t.end, t.keep);
+      const left = cut.slice(a.start, a.end - (out0.length - cut.length));
+      again['r' + a.id.slice(1)] = { type: NOUL, instructions: fillerQuestion(check, swapUnmask(left, masked.parts).trim()) };
+    }
+    const got2 = await askJev(userId, { reply: String(text).slice(0, JEV_REPLY_MAX) }, again);
+    if (got2.error) {
+      recheckFailed = 'what was left of a sentence could not be checked, so its end went as first judged: ' + got2.error;
+      say('info', 'Cut filler: ' + recheckFailed);
+    }
+    else {
+      recheck = {};
+      recheckCost = got2.cost || 0;
+      for (const id of Object.keys(again)) {
+        const ans = got2.answers && got2.answers[id];
+        const p = Number(ans && ans.noul);
+        recheck[id] = Number.isFinite(p) ? Math.round(Math.max(0, Math.min(1, p)) * 100) : null;
+      }
     }
   }
+  const kept: string[] = [];
+  for (const { a, pct } of ends) {
+    const t = a.tail as { start: number; end: number; keep?: string };
+    const rest = recheck ? recheck['r' + a.id.slice(1)] : null;
+    if (rest == null || rest < fillerOver) {
+      scored.push({ start: t.start, end: t.end, pct: pct, tail: true, keep: t.keep });
+      continue;
+    }
+    const whole = pctOf(a.id);
+    if (whole != null && whole >= fillerOver) scored.push(wholeOf(a, whole));
+    else kept.push('"' + endWords(t).replace(/\s+/g, ' ').trim() + '"');
+  }
+  // Named in the Log beside the cuts, since the reader may wonder why an end
+  // that was sure enough stayed.
+  const keptSaid = kept.length
+    ? kept.slice(0, 5).join(', ') + (kept.length === 1 ? ' was' : ' were') + ' left in: what was left of the sentence was still filler, and the whole sentence was not sure enough to go'
+    : '';
+  if (keptSaid) say('info', 'Cut filler: ' + keptSaid);
   if (!scored.length) {
     say('info', 'Cut filler asked about ' + asked.length + (asked.length === 1 ? ' sentence' : ' sentences') + ' and found none at or over ' + fillerOver + '%');
     return none;
@@ -8294,11 +8350,15 @@ async function fillerCut(text: string, userId: string | undefined): Promise<{ te
   );
   if (held || heldEnds)
     said.push(keptIn(true) + (held + heldEnds === 1 ? ' was' : ' were') + ' left in, so that no more than ' + fillerCutMax + '% of the reply is taken out');
+  if (keptSaid) said.push(keptSaid);
+  if (recheckFailed) said.push(recheckFailed);
   let out = out0;
   for (const c of taken.slice().reverse()) out = cutOut(out, c.start, c.end, c.keep);
   const done = swapUnmask(out, masked.parts);
   if (!/[\p{L}\p{N}]/u.test(done.replace(/<[^>]*>/g, ''))) return none;
-  if (got.cost) say('info', 'Cut filler cost ' + got.cost);
+  // Both calls, when the second one was made.
+  const spentAll = (got.cost || 0) + recheckCost;
+  if (spentAll) say('info', 'Cut filler cost ' + spentAll);
   return { text: done, cuts: taken.length, said: said.slice(0, 40) };
 }
 
@@ -10318,6 +10378,8 @@ function applyRules(s: any): void {
   fillerTalk = s.fillerTalk !== false;
   fillerCheck = typeof s.fillerCheck === 'string' ? s.fillerCheck.trim() : null;
   fillerEnds = s.fillerEnds !== false;
+  // Absent on a panel older than this setting, which means on.
+  fillerEndRecheck = s.fillerEndRecheck !== false;
   fillerEndOver = Number(s.fillerEndOver);
   fillerEndOver = Number.isFinite(fillerEndOver) ? Math.max(1, Math.min(100, Math.round(fillerEndOver))) : 60;
   fillerEndCheck = typeof s.fillerEndCheck === 'string' ? s.fillerEndCheck.trim() : null;
