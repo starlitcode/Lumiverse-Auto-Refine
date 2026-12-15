@@ -143,6 +143,25 @@ const leftAll = async (page) => {
   await settle(page);
 };
 
+// A row under a switch opens and closes over several frames, and the panel
+// waits for that before it draws itself again. Waits for every such move in
+// the drawer to end, twice, since a redraw can start another.
+const still = async (page) => {
+  for (let i = 0; i < 2; i++) {
+    await page
+      .waitForFunction(
+        () =>
+          !document.querySelector("[data-arf-folding]") &&
+          !document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === "running" && a.effect && a.effect.target instanceof Element && !!a.effect.target.closest("#drawer")),
+        null,
+        { timeout: 4000 },
+      )
+      .catch(() => {});
+    await settle(page);
+    await settle(page);
+  }
+};
+
 // A row switched off closes over a few frames rather than going in one, the same
 // way a deleted block does, so anything asking whether it is gone waits that out
 // first. Long enough for the 240ms fold plus a frame either side.
@@ -2586,7 +2605,7 @@ console.log("\none model or two");
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 844 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     const errors = await inTab(browser, { viewport, touch }, async (page) => {
       await goTab(page, "Model");
-      await settle(page);
+      await still(page);
       const asked = await page.evaluate(() => window.__sent.filter((m) => m.type === "list_decision_connections").length);
       ok(label + ": the panel asks for the Decision connections on load", asked >= 1, String(asked));
       const one = await shown(page);
@@ -2597,7 +2616,7 @@ console.log("\none model or two");
       await pick(page, "judgeMode", "two");
       await closed(page);
       await answer(page, { list: LIST, state: "ok" });
-      await settle(page);
+      await still(page);
       const two = await shown(page);
       ok(label + ": with two, the connection, the checks and the line show", two.connection && two.checks && two.line, JSON.stringify(two));
       ok(label + ": and no key box, host or address", !two.oldParts, JSON.stringify(two));
@@ -2608,7 +2627,7 @@ console.log("\none model or two");
 
       // A connection with no key saved.
       await pick(page, "judgeConnection", "dc-2");
-      await settle(page);
+      await still(page);
       const noKey = await shown(page);
       ok(label + ": a connection with no key says so, and Test waits", /has no key saved/.test(noKey.problem) && noKey.testOff, JSON.stringify(noKey));
 
@@ -2616,40 +2635,40 @@ console.log("\none model or two");
       // connection is the one picked.
       await pick(page, "judgeConnection", "");
       await answer(page, { list: LIST.slice(0, 1), state: "ok" });
-      await settle(page);
+      await still(page);
       const single = await shown(page);
       ok(label + ": with one connection, the default, only the default choice is listed",
         single.options.join("|") === "Your default Decision connection (Quick checks)", JSON.stringify(single.options));
       await answer(page, { list: LIST, state: "ok" });
-      await settle(page);
+      await still(page);
       await pick(page, "judgeConnection", "dc-2");
-      await settle(page);
+      await still(page);
 
       // A connection that is gone is kept in the list and named.
       await answer(page, { list: LIST.slice(0, 1), state: "ok" });
-      await settle(page);
+      await still(page);
       const gone = await shown(page);
       ok(label + ": a picked connection that is gone is named in the list", gone.options.indexOf("A Decision connection that is gone") >= 0, JSON.stringify(gone.options));
       ok(label + ": and the card says to pick another", /picked is gone/.test(gone.problem), JSON.stringify(gone));
       await pick(page, "judgeConnection", "");
-      await settle(page);
+      await still(page);
 
       // No connections at all, and the other ways the list can come back.
       await answer(page, { list: [], state: "ok" });
-      await settle(page);
+      await still(page);
       ok(label + ": with none, it says where to add one", /under Decision models in Lumiverse's Connections panel/.test((await shown(page)).problem));
       await answer(page, { list: [], state: "old" });
-      await settle(page);
+      await still(page);
       ok(label + ": an older Lumiverse says to update it", /Update Lumiverse/.test((await shown(page)).problem));
       await answer(page, { list: [], state: "refused" });
-      await settle(page);
+      await still(page);
       ok(label + ": a refused permission says so", /permission is refused/.test((await shown(page)).problem));
 
       // Test asks the backend, through the connection in use.
       await answer(page, { list: LIST, state: "ok" });
-      await settle(page);
+      await still(page);
       await page.evaluate(() => document.querySelector('#drawer [data-arf-jev="test"]').click());
-      await settle(page);
+      await still(page);
       const test = await page.evaluate(() => window.__sent.filter((m) => m.type === "jev_test").length);
       ok(label + ": Test asks the backend", test === 1, String(test));
       const said = await page.evaluate(async () => {
@@ -2682,8 +2701,8 @@ console.log("\none model or two");
       const checksNow = () => page.evaluate(() => document.querySelector('#drawer [data-arf-field="judgeChecks"]').value);
       const pressBuiltIn = async () => {
         await page.evaluate(() => document.querySelector('#drawer [data-arf-jevchecks="builtin"]').click());
-        await settle(page);
-        await settle(page);
+        await still(page);
+        await still(page);
       };
       await page.evaluate(() => {
         window.__confirms = [];
@@ -2705,7 +2724,7 @@ console.log("\none model or two");
         ta.dispatchEvent(new Event("blur"));
       });
       await pick(page, "judgeConnection", "dc-1");
-      await settle(page);
+      await still(page);
       await page.evaluate(() => {
         window.__confirmSay = false;
       });
@@ -2736,7 +2755,7 @@ console.log("\none model or two");
   // one line.
   await inTab(browser, { saved: { judgeMode: "two", judgeWho: "span", spanOver: 42, judgeOver: 30 } }, async (page) => {
     await goTab(page, "Model");
-    await settle(page);
+    await still(page);
     const v = await page.evaluate(() => (document.querySelector('#drawer [data-arf-field="judgeOver"]') || {}).value);
     ok("an older setup's line for the model it picked is kept", v === "42", String(v));
   });
@@ -3215,6 +3234,7 @@ console.log("\na preset that names a model setup");
       JSON.parse(localStorage.getItem("lv-auto-refine:presets:v1") || "[]").map((p) => [p.name, p.setup]),
     );
     ok("the preset is saved with the setup it asks for", JSON.stringify(written).indexOf("Careful model") >= 0, JSON.stringify(written));
+    await still(page);
     ok("and on a preset of your own there is nothing to say", (await builtInNote()) === false);
 
     // Turn thinking off, then load the preset. The setup should put it back.
