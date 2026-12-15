@@ -24,7 +24,7 @@ _2026-12-14_
 
 ### Fixed
 
-- **Rows under a switch could close in one step.** On a busy phone, the rows under a switch, and the folds with an arrow, sometimes ran part of the way and then vanished, or opened the rest of the way at once. The tab could also be drawn again in the middle of the move, or in the same moment the move ended, which held the rows a little open and then took them away in one step. The tab is now drawn again only after the rows are seen closed, and they open and close smoothly to the end.
+- **Rows under a switch could close in one step.** On a busy phone, the rows under a switch, and the folds with an arrow, sometimes ran part of the way and then vanished, or opened the rest of the way at once. The tab could also be drawn again in the middle of the move, or in the same moment the move ended, which held the rows a little open and then took them away in one step. The tab is now drawn again only after the rows are seen closed, and they open and close smoothly to the end. Their words could also fade out first while the space stayed open, and then the space shut at once. The words now fade as the space closes.
 - **A cursor in a built-in block you cannot change.** A theme that colors the typing cursor in every box showed it in a locked block, and in the big view of one. Neither shows a cursor now.
 
 ---

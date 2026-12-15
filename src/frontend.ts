@@ -11368,14 +11368,14 @@ export function setup(ctx: Ctx, overrides?: any) {
       const ease = "240ms cubic-bezier(.2,.8,.28,1)";
       node.style.transition =
         "height " + ease + ",margin-bottom " + ease + ",margin-top " + ease + ",padding-top " + ease + ",padding-bottom " + ease +
-        ",border-top-width " + ease + ",border-bottom-width " + ease + ",transform " + ease +
-        ",opacity 200ms ease-out 60ms";
+        ",border-top-width " + ease + ",border-bottom-width " + ease;
       node.style.height = goal + "px";
       node.style.marginBottom = margin;
       node.style.marginTop = marginTop;
       for (const k of pads) node.style[k] = want[k];
-      node.style.opacity = "1";
-      node.style.transform = "none";
+      // The words come in over the last three quarters of the space, so the
+      // first of it opens before they show.
+      fadeWithHeight(node, fromHidden ? 0 : fromH, tall, fromO, 1, fromHidden ? -4 : 0, 0, 0.25);
       const token = {};
       node._arfUnfold = token;
       const done = (e?: any) => {
@@ -11398,6 +11398,33 @@ export function setup(ctx: Ctx, overrides?: any) {
     } catch (_) {
       tell();
     }
+  }
+
+  // The fade and the 4 pixel slide of an open or a close follow its height.
+  // Chrome moves an opacity or a transform on a drawing thread of its own,
+  // which keeps going while the page is busy, and a height only moves when
+  // the page is free. On a busy phone the words faded out while the box
+  // stayed full height, and the box then closed in a rush. So each frame sets
+  // them from how far the height has gone, and they stop wherever it stops.
+  // lead is the part of the travel that goes before the words start to
+  // change. The loop ends once the fold is over or another one takes the box.
+  function fadeWithHeight(node: any, fromH: number, toH: number, fromO: number, toO: number, fromY: number, toY: number, lead: number) {
+    const token = {};
+    node._arfFade = token;
+    const step = () => {
+      try {
+        if (node._arfFade !== token || !node.hasAttribute("data-arf-folding")) return;
+        const span = toH - fromH;
+        const p = span ? Math.max(0, Math.min(1, (cssHeight(node) - fromH) / span)) : 1;
+        const q = lead > 0 ? Math.max(0, (p - lead) / (1 - lead)) : p;
+        node.style.opacity = String(fromO + (toO - fromO) * q);
+        node.style.transform = "translateY(" + (fromY + (toY - fromY) * q) + "px)";
+        requestAnimationFrame(step);
+      } catch (_) {}
+    };
+    node.style.opacity = String(fromO);
+    node.style.transform = "translateY(" + fromY + "px)";
+    requestAnimationFrame(step);
   }
 
   // A box's height in its own CSS pixels. getBoundingClientRect gives screen
@@ -11599,19 +11626,17 @@ export function setup(ctx: Ctx, overrides?: any) {
       // movements because this one carries the page with it, and the same
       // distance over more frames is a smaller step in each.
       //
-      // The words fade and slide 4px up over the same time as the space
-      // closes, so they are seen until the end. A fade that ends first leaves
+      // The words fade and slide 4px up as the space closes, set from its
+      // height by fadeWithHeight, so they are seen until the end. A fade that ends first leaves
       // a tall fold as an empty gap that is still closing, which reads as the
       // fold being cut off partway.
       const ease = "220ms ease-out";
       node.style.transition =
         "height " + ease + ",margin-bottom " + ease + ",margin-top " + ease +
         ",padding-top " + ease + ",padding-bottom " + ease +
-        ",border-top-width " + ease + ",border-bottom-width " + ease +
-        ",opacity " + ease + ",transform " + ease;
+        ",border-top-width " + ease + ",border-bottom-width " + ease;
       node.style.height = "0px";
-      node.style.opacity = "0";
-      node.style.transform = "translateY(-4px)";
+      fadeWithHeight(node, tall, 0, parseFloat(was) || 0, 0, 0, -4, 0);
       // The gap under it closes too, or the last few pixels go all at once.
       node.style.marginBottom = gap > 0 ? -gap + "px" : "0px";
       // And a margin above it, such as a button's in a grid.

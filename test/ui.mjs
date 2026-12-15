@@ -18456,6 +18456,78 @@ for (const [label, viewport, touch] of [["phone", { width: 390, height: 860 }, t
   });
 }
 
+// A busy phone. Chrome moves an opacity on a drawing thread of its own,
+// which goes on while the page is busy, and a height only while the page is
+// free. A fade left to Chrome ran ahead of the height: the words were gone
+// while the box stood full height, and the box then shut in a rush. Read from
+// the frames Chrome draws, with the page held busy for 300ms just after the
+// tap: the words must not be mostly faded while the space has hardly moved.
+console.log("\nthe words fade with the height, even on a busy page");
+{
+  const many = ["jolt", "gaze", "orbs", "smirk", "padded"].map((w, i) => ({ find: w, put: "word" + i, same: true }));
+  const css =
+    "#drawer [data-arf-swap] [data-arf-swap-find]{background:#ff00ff!important;color:#ff00ff!important;border-color:#ff00ff!important}" +
+    "#drawer [data-arf-swap]:nth-child(2) [data-arf-swap-head]{background:#00ff00!important;color:#00ff00!important}";
+  await inTab(browser, { viewport: { width: 390, height: 860 }, touch: true, css, saved: { enabled: true, swapOn: true, swaps: many } }, async (page, errors) => {
+    await goTab(page, "Guardrails");
+    await settle(page);
+    await page.evaluate(() => document.querySelector("#drawer [data-arf-swap]").scrollIntoView({ block: "start" }));
+    // Each swap starts folded, so the first one is opened first.
+    await page.evaluate(() => document.querySelector("#drawer [data-arf-swap-head]").click());
+    await page.waitForTimeout(900);
+    const cdp = await page.context().newCDPSession(page);
+    const watch = async () => {
+      const frames = [];
+      const onFrame = async (f) => {
+        frames.push(Buffer.from(f.data, "base64"));
+        try { await cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }); } catch (_) {}
+      };
+      cdp.on("Page.screencastFrame", onFrame);
+      await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+      await page.waitForTimeout(250);
+      await page.evaluate(() => {
+        document.querySelector("#drawer [data-arf-swap-head]").click();
+        setTimeout(() => { const t = performance.now(); while (performance.now() - t < 300) {} }, 20);
+      });
+      await page.waitForTimeout(1000);
+      await cdp.send("Page.stopScreencast");
+      cdp.off("Page.screencastFrame", onFrame);
+      // Each frame: how bright the words are, and where the next swap's line is.
+      const read = frames.map((buf) => {
+        const w = buf.readUInt32BE(16);
+        const px = decodePixels(buf);
+        if (!px) return null;
+        let words = 0, line = -1;
+        for (let i = 0; i < px.length; i++) {
+          const p = px[i];
+          // Magenta over the dark panel: red and blue together, well over green.
+          if (Math.abs(p.r - p.b) < 40) words = Math.max(words, Math.min(p.r, p.b) - p.g);
+          if (line < 0 && p.g > 150 && p.r < 90 && p.b < 90) line = Math.floor(i / w);
+        }
+        return { words, line };
+      }).filter((x) => x && x.line >= 0);
+      if (read.length < 3) return { bad: ["too few frames: " + read.length] };
+      const a = read[0], z = read[read.length - 1];
+      const span = Math.abs(z.line - a.line);
+      // The words at their brightest and with none showing, from the frames
+      // where the box is open and shut.
+      const full = a.words, none = z.words;
+      const bad = [];
+      for (const f of read) {
+        const moved = span ? Math.abs(f.line - a.line) / span : 1;
+        const shown = full > none ? (f.words - none) / (full - none) : 1;
+        // Mostly faded while hardly closed. An open needs no check: the box
+        // clips its words, so they cannot show ahead of the space.
+        if (shown < 0.5 && moved < 0.2) bad.push(Math.round(shown * 100) + "% shown at " + Math.round(moved * 100) + "% of the way");
+      }
+      return { bad, span, frames: read.length, full, none };
+    };
+    const closing = await watch();
+    ok("closing a swap on a busy page, the words do not fade ahead of the space", closing.span > 100 && closing.bad.length === 0, JSON.stringify(closing));
+    ok("no page errors", !errors.length, errors.join(" | "));
+  });
+}
+
 console.log("\nword swaps on the Guardrails tab");
 for (const [label, viewport, touch, zoom] of [
   ["phone", { width: 390, height: 860 }, true, 1],
