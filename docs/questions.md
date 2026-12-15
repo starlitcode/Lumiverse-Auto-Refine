@@ -40,6 +40,10 @@ Yes. Turn on **Find phrases this chat has worn out**, on the Guardrails tab. It 
 
 It works on a reply after the chat model has written it. It does not change what the chat model is sent. See [Phrases this chat has worn out](prompt.md#phrases-this-chat-has-worn-out).
 
+**Can I see which phrases it found?**
+
+Yes. Press **Show this chat's worn phrases**, under **Phrases to leave alone** on the Guardrails tab. Each phrase can be added as a word swap, or left alone. See [Seeing the list](prompt.md#seeing-the-list).
+
 **Is there a limit on how much I can write?**
 
 No. Your prompt, its blocks, the notes, the checks, the word swaps and the instruction for one refine have no character limit. Everything you write is sent whole. A long prompt costs more on every refine, since a model charges for each word it is sent.
@@ -197,6 +201,13 @@ See [How a swap is matched](swaps.md#how-a-swap-is-matched).
 **Does a swap care about capital letters?**
 
 Not unless you ask it to. A swap for "jolt" also finds "Jolt" and "JOLT", and what it puts in takes the same capitals: "JOLT" becomes "SHIVER". Tick **Match capitals** on a swap when it should only find the capitals you typed, such as a name that is also a common word. See [Matching capitals](swaps.md#matching-capitals).
+
+**Why did a swap leave a word in the reply?**
+
+There are two common reasons:
+
+- You wrote that word in your last message. **Leave words from your last message**, on by default, keeps it in the reply to it. See [Words from your last message](swaps.md#words-from-your-last-message).
+- The swap has **Only once it is a habit** on, and none of the last 5 replies had the words. The first use stays. See [Only once it is a habit](swaps.md#only-once-it-is-a-habit).
 
 **How do I keep a swap out of dialogue?**
 

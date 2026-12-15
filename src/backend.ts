@@ -2163,6 +2163,8 @@ const PHRASE_MAX = 6;
 // How many to put in the prompt. A list of forty is a list a model skims; the
 // ones worth saying are the ones at the top of it.
 const WORN_SHOWN = 12;
+// How many the list on the Guardrails tab shows.
+const WORN_LISTED = 30;
 
 // Narration only. A character repeating a phrase is characterization, and
 // flagging somebody's catchphrase as slop would be telling them off for writing.
@@ -5551,6 +5553,19 @@ let wornListed: string[] = [];
 function gatherWorn(msgs: any[], upTo: number, name?: string, canon?: string): string {
   wornListed = [];
   if (!wornOn) return '';
+  const lines: string[] = [];
+  for (const one of wornFound(msgs, upTo, name, canon, WORN_SHOWN)) {
+    // Up to two other forms, so the habit is seen however it is written.
+    const also = one.forms.slice(0, 2);
+    wornListed.push(one.phrase, ...one.forms);
+    lines.push(one.phrase + (also.length ? ', also written as ' + also.join(' or ') : '') + ' (' + one.replies + ' replies)');
+  }
+  return lines.join('\n');
+}
+
+// The phrases the replies before upTo have worn out, at most max of them,
+// with the ones the reader left alone and the ones from the story taken off.
+function wornFound(msgs: any[], upTo: number, name: string | undefined, canon: string | undefined, max: number): Array<{ phrase: string; forms: string[]; replies: number }> {
   const replies: string[] = [];
   const until = upTo >= 0 ? upTo : msgs.length;
   for (let i = until - 1; i >= 0 && replies.length < wornBack; i--) {
@@ -5560,7 +5575,7 @@ function gatherWorn(msgs: any[], upTo: number, name?: string, canon?: string): s
     const body = splitThinking(String(m.content == null ? '' : m.content)).body.trim();
     if (body) replies.push(body);
   }
-  if (replies.length < wornLeast) return '';
+  if (replies.length < wornLeast) return [];
   // The speaker's name, and in a group chat every other name a reply was
   // posted under. A phrase such as "turned to Bram" repeats because Bram is
   // in the scene.
@@ -5575,7 +5590,7 @@ function gatherWorn(msgs: any[], upTo: number, name?: string, canon?: string): s
   // it, and telling somebody their own setting is a habit is telling them to stop
   // writing their story.
   const known = canon ? wordsOf(String(canon), new Set<string>()).join(' ') : '';
-  const lines: string[] = [];
+  const out: Array<{ phrase: string; forms: string[]; replies: number }> = [];
   for (const one of worn) {
     // Anything holding a phrase you have left alone is left alone too. Listing
     // "shiver ran down" and still being told about "a shiver ran down her spine"
@@ -5589,13 +5604,10 @@ function gatherWorn(msgs: any[], upTo: number, name?: string, canon?: string): s
     // saying "had crossed the same water" is the same thing said twice, and
     // asking for the whole phrase to match would miss every one of those.
     if (known && fromTheStory(one.phrase, known)) continue;
-    // Up to two other forms, so the habit is seen however it is written.
-    const also = one.forms.slice(0, 2);
-    wornListed.push(one.phrase, ...one.forms);
-    lines.push(one.phrase + (also.length ? ', also written as ' + also.join(' or ') : '') + ' (' + one.replies + ' replies)');
-    if (lines.length >= WORN_SHOWN) break;
+    out.push({ phrase: one.phrase, forms: one.forms.slice(), replies: one.replies });
+    if (out.length >= max) break;
   }
-  return lines.join('\n');
+  return out;
 }
 
 // What Lumiverse remembers of this chat beyond the messages in the chat history.
@@ -7364,6 +7376,11 @@ interface SwapRule {
   // Also swapped inside STORY_SHAPES. Fresh names sets it, so a name in an
   // in-story letter, profile or table matches the rest of the reply.
   inStory?: boolean;
+  // Only once it is a habit: the first use in a reply stays, unless one of
+  // the replies before it has the words too.
+  habit?: boolean;
+  // Set by swapsForChat for one reply: the first use in it stays.
+  keepFirst?: boolean;
 }
 let swapOn = false;
 let swapList: SwapRule[] = [];
@@ -7376,6 +7393,11 @@ let swapAsk = false;
 // they are a few words at a time. A reply is never emptied, whatever this
 // says.
 let swapCutMax = 30;
+// Words the reader wrote in the message a reply answers are not swapped in
+// that reply. On by default: the reader brought them into the story.
+let swapYours = true;
+// How many replies before a reply a swap kept for habits looks across.
+const SWAP_HABIT_BACK = 5;
 const SWAP_RULES_MAX = 100;
 const SWAP_FINDS_MAX = 30;
 const SWAP_PUTS_MAX = 40;
@@ -7395,7 +7417,7 @@ function swapRulesFrom(raw: any): SwapRule[] {
     if (!finds.length) continue;
     const puts = lines(r.put, SWAP_PUTS_MAX);
     const cut = !puts.length && (r.cut === 'end' || r.cut === 'sentence') ? r.cut : 'words';
-    out.push({ finds: finds, puts: puts, same: r.same !== false, cut: cut, noTalk: r.noTalk === true, exactCase: r.exactCase === true });
+    out.push({ finds: finds, puts: puts, same: r.same !== false, cut: cut, noTalk: r.noTalk === true, exactCase: r.exactCase === true, habit: r.habit === true });
     if (out.length >= SWAP_RULES_MAX) break;
   }
   return out;
@@ -7881,6 +7903,27 @@ function swapWords(
     const first = Array.from(t).find((c) => /\p{L}/u.test(c)) || '';
     return !!first && first === first.toUpperCase() && first !== first.toLowerCase();
   };
+  // A swap kept for habits leaves its first use alone: the earliest match of
+  // any of its words is held as a protected part, so no cut or swap reaches
+  // it, and the sentence around it is not taken out whole.
+  for (const rule of rules) {
+    if (!rule.keepFirst) continue;
+    let first: { start: number; end: number } | null = null;
+    for (const find of rule.finds) {
+      const re = swapPattern(find, rule.exactCase);
+      if (!re) continue;
+      for (const m of out.matchAll(re)) {
+        const at = (m.index || 0) + m[1].length;
+        if (rule.noTalk && inTalk(out, at)) continue;
+        if (rule.caps && (!capOf(m[2]) || hyphenWord(out, at, at + m[2].length))) continue;
+        if (!first || at < first.start) first = { start: at, end: at + m[2].length };
+        break;
+      }
+    }
+    if (!first || parts.length >= SW_TOKENS_MAX) continue;
+    parts.push(out.slice(first.start, first.end));
+    out = out.slice(0, first.start) + swToken(parts.length - 1) + out.slice(first.end);
+  }
 
   // Sentences and their ends. Each is a stretch to take out, or, for an end
   // that cannot be found, the words alone. A whole sentence that holds
@@ -9144,6 +9187,63 @@ function wroteCounts(list: string[] | undefined): { words: number; cuts: number 
   return { words: words, cuts: cuts };
 }
 
+// Whether a swap's words are in a text, matched the way the swap matches.
+function swapFoundIn(text: string, find: string, exactCase?: boolean): boolean {
+  const re = swapPattern(find, exactCase);
+  if (!re) return false;
+  for (const _m of String(text).matchAll(re)) return true;
+  return false;
+}
+
+// The reader's swaps fitted to the chat around one message. A word the
+// reader wrote in the message a reply answers is left out of that reply's
+// swaps. A swap kept for habits leaves its first use in the reply alone,
+// unless one of the SWAP_HABIT_BACK replies before it has the words too.
+// Nothing is read when neither is wanted.
+async function swapsForChat(own: SwapRule[], chatId: string, userId: string | undefined, at: SwapAt): Promise<SwapRule[]> {
+  const wantYours = swapYours && !at.mine && at.messageId != null;
+  const wantHabit = own.some((r) => r.habit);
+  if (!wantYours && !wantHabit) return own;
+  let earlier: string[] = [];
+  let yours = '';
+  if (at.messageId != null) {
+    let msgs: any[] = [];
+    try {
+      msgs = await spindle.chat.getMessages(chatId);
+    } catch (e: any) {
+      const why =
+        'the chat could not be read for your word swaps, so words from your last message were not checked, and swaps kept for habits left their first use: ' +
+        ((e && e.message) || 'no reason given');
+      say('warn', why);
+      replyTo(userId, { type: 'swap_trouble', why: why });
+      msgs = [];
+    }
+    const list = Array.isArray(msgs) ? msgs : [];
+    const here = list.findIndex((m: any) => m && m.id === at.messageId);
+    const upTo = here >= 0 ? here : list.length;
+    for (let i = upTo - 1; i >= 0; i--) {
+      const m = list[i];
+      if (!m) continue;
+      const body = splitThinking(String(m.content == null ? '' : m.content)).body;
+      if (m.role === 'user') {
+        if (!yours && wantYours) yours = body;
+        continue;
+      }
+      if (earlier.length < SWAP_HABIT_BACK && !hiddenFromPrompt(m) && body.trim()) earlier.push(body);
+      if (earlier.length >= SWAP_HABIT_BACK && (yours || !wantYours)) break;
+    }
+  }
+  const out: SwapRule[] = [];
+  for (const r of own) {
+    const finds = wantYours && yours ? r.finds.filter((f) => !swapFoundIn(yours, f, r.exactCase)) : r.finds;
+    if (finds.length < r.finds.length) say('info', 'a word swap was left out of this reply, since your last message has its words');
+    if (!finds.length) continue;
+    const keepFirst = !!r.habit && !earlier.some((t) => finds.some((f) => swapFoundIn(t, f, r.exactCase)));
+    out.push(finds === r.finds && !keepFirst ? r : { ...r, finds: finds, keepFirst: keepFirst });
+  }
+  return out;
+}
+
 async function swapIn(
   text: string,
   chatId: string,
@@ -9165,7 +9265,7 @@ async function swapIn(
     cutSaid = f.said;
     failed = f.failed;
   }
-  const own = swapOn ? swapList : [];
+  const own = swapOn && swapList.length ? await swapsForChat(swapList, chatId, userId, at) : [];
   // Fresh names, on a whole reply only: a name the reader writes is theirs,
   // and a part of a reply would give one name two new names, one inside the
   // part and one outside it.
@@ -10225,6 +10325,8 @@ function applyRules(s: any): void {
   fillerOver = Number.isFinite(fillerOver) ? Math.max(1, Math.min(100, Math.round(fillerOver))) : 70;
   fillerCutMax = Number(s.fillerCutMax);
   fillerCutMax = Number.isFinite(fillerCutMax) ? Math.max(1, Math.min(100, Math.round(fillerCutMax))) : 30;
+  // Absent on a panel older than this setting, which means on.
+  swapYours = s.swapYours !== false;
   swapCutMax = Number(s.swapCutMax);
   swapCutMax = Number.isFinite(swapCutMax) ? Math.max(1, Math.min(100, Math.round(swapCutMax))) : 30;
   wornOn = !!s.wornOn;
@@ -11520,6 +11622,40 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
     // Which build this half is on. Asked on every panel load rather than only
     // announced at startup: this module comes up once and stays up, so a panel
     // opened at any point after that missed the announcement.
+    // The phrases the open chat has worn out, for the list on the Guardrails
+    // tab. Counted across the whole chat the same way a refine counts them, so
+    // the list shows what the next refine would send.
+    if (payload.type === 'list_worn') {
+      const rid = payload.requestId;
+      const chatId = payload.chatId ? String(payload.chatId) : '';
+      const answer = (list: any[], why: string) => replyTo(userId, { type: 'worn_list', requestId: rid, chatId: chatId, list: list, why: why });
+      if (!chatId) return answer([], 'No chat is open. Open a chat to see its phrases.');
+      let msgs: any[] = [];
+      try {
+        msgs = await spindle.chat.getMessages(chatId);
+      } catch (e: any) {
+        return answer([], 'The chat could not be read: ' + ((e && e.message) || 'no reason given') + '. Try again in a moment.');
+      }
+      if (!Array.isArray(msgs) || !msgs.length) return answer([], 'This chat has no replies yet.');
+      const last = msgs[msgs.length - 1];
+      const cardBy = cardReplyFor(msgs, last);
+      const card = await gatherCard(chatId, userId, cardBy ? speakerOf(cardBy) : '', cardBy ? speakerIdOf(cardBy) : '');
+      const lore = await gatherLore(chatId, userId);
+      const found = wornFound(msgs, -1, card.name, card.text + '\n' + lore, WORN_LISTED);
+      if (found.length) return answer(found.map((f) => ({ phrase: f.phrase, forms: f.forms.slice(0, 4), replies: f.replies })), '');
+      let replies = 0;
+      for (let i = msgs.length - 1; i >= 0 && replies < wornBack; i--) {
+        const m = msgs[i];
+        if (m && m.role !== 'user' && !hiddenFromPrompt(m) && splitThinking(String(m.content == null ? '' : m.content)).body.trim()) replies++;
+      }
+      return answer(
+        [],
+        replies < wornLeast
+          ? 'This chat has ' + replies + (replies === 1 ? ' reply' : ' replies') + '. A phrase has to be in ' + wornLeast + ' replies to count.'
+          : 'No phrase is in ' + wornLeast + ' of the last ' + replies + ' replies yet.',
+      );
+    }
+
     // The reader's Decision connections, for the panel's picker.
     if (payload.type === 'list_decision_connections') {
       const got = await decisionConnections(userId);

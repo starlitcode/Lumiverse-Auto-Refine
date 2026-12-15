@@ -10405,7 +10405,9 @@ describe("Cut filler", () => {
 
   test("with a refine, Cut filler and word swaps work on the rewrite, in the same write, after the refine's own checks", async () => {
     const rewrite = "Bram lit the stove in the cold kitchen. His pulse quickened. The kettle ticked as it heated on the iron ring. A long moment went by.";
-    const h = await armed(["<REFINED>" + rewrite + "</REFINED>"], { fillerOn: true, fillerCutMax: 100, swapOn: true, swaps: [{ find: "kettle", put: "pot", same: true }] }, chat(), { jev: (_u: string, init: any) => answer(init) });
+    const h = await armed(["<REFINED>" + rewrite + "</REFINED>"], // The reader's own message has "kettle", which Leave words from your last
+    // message would keep, so it is off here.
+    { fillerOn: true, fillerCutMax: 100, swapOn: true, swapYours: false, swaps: [{ find: "kettle", put: "pot", same: true }] }, chat(), { jev: (_u: string, init: any) => answer(init) });
     await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2" });
     await wait(120);
     expect(h.asked.length).toBe(1);
@@ -11196,6 +11198,101 @@ describe("Fresh names", () => {
 // Swaps with nothing to put instead can take out the whole sentence, or the
 // end of it, and can leave dialogue alone. A limit keeps them from taking out
 // too much of a reply, and a reply is never emptied.
+describe("swaps kept for habits, words from your last message, and the worn phrase list", () => {
+  const run = async (messages: Msg[], swaps: any[], over: any = {}, opts: any = {}) => {
+    const h = await armed([], { refineOn: false, swapOn: true, swapCutMax: 100, swaps, ...over }, messages, opts);
+    await h.ended({ chatId: "c1", messageId: messages[messages.length - 1].id, generationId: "g-" + Math.random() });
+    await wait(60);
+    return h;
+  };
+  const quiet: Msg[] = [
+    { id: "m0", role: "assistant", content: "The ferry came in late." },
+    { id: "m1", role: "user", content: "i wait on the dock" },
+  ];
+
+  test("Only once it is a habit keeps the first use in a reply, and swaps the rest", async () => {
+    const h = await run(quiet.concat([{ id: "m2", role: "assistant", content: "Bram waved. Bram left." }]), [
+      { find: "Bram", put: "Ilse", same: true, habit: true },
+    ]);
+    expect(h.body("m2")).toBe("Bram waved. Ilse left.");
+    const off = await run(quiet.concat([{ id: "m2", role: "assistant", content: "Bram waved. Bram left." }]), [
+      { find: "Bram", put: "Ilse", same: true },
+    ]);
+    expect(off.body("m2")).toBe("Ilse waved. Ilse left.");
+  });
+
+  test("Only once it is a habit keeps the first sentence when the swap takes out sentences", async () => {
+    const reply = "Her breath hitched at the rail. The ferry docked. Her breath hitched again.";
+    const h = await run(quiet.concat([{ id: "m2", role: "assistant", content: reply }]), [
+      { find: "breath hitched", put: "", same: true, cut: "sentence", habit: true },
+    ]);
+    expect(h.body("m2")).toBe("Her breath hitched at the rail. The ferry docked.");
+  });
+
+  test("Only once it is a habit swaps every use when one of the last 5 replies has it", async () => {
+    const msgs: Msg[] = [
+      { id: "m0", role: "assistant", content: "Her breath hitched when the horn sounded." },
+      { id: "m1", role: "user", content: "i wait on the dock" },
+      { id: "m2", role: "assistant", content: "The ferry docked. Her breath hitched at the rail." },
+    ];
+    const h = await run(msgs, [{ find: "breath hitched", put: "", same: true, cut: "sentence", habit: true }]);
+    expect(h.body("m2")).toBe("The ferry docked.");
+  });
+
+  test("Only once it is a habit looks back 5 replies and no further", async () => {
+    const msgs: Msg[] = [{ id: "a0", role: "assistant", content: "Bram waved from the stern." }];
+    for (let i = 1; i <= 5; i++)
+      msgs.push({ id: "u" + i, role: "user", content: "go on" }, { id: "a" + i, role: "assistant", content: "The ferry rocked." });
+    msgs.push({ id: "u6", role: "user", content: "go on" }, { id: "m9", role: "assistant", content: "Bram waved. Bram left." });
+    const h = await run(msgs, [{ find: "Bram", put: "Ilse", same: true, habit: true }]);
+    expect(h.body("m9")).toBe("Bram waved. Ilse left.");
+  });
+
+  test("a word from your last message is not swapped in the reply to it", async () => {
+    const msgs = quiet.concat([{ id: "m2", role: "assistant", content: "The dock creaked under her." }]);
+    const h = await run(msgs, [{ find: "dock", put: "pier", same: true }]);
+    expect(h.body("m2")).toBe("The dock creaked under her.");
+    const off = await run(msgs, [{ find: "dock", put: "pier", same: true }], { swapYours: false });
+    expect(off.body("m2")).toBe("The pier creaked under her.");
+  });
+
+  test("only the words you wrote are left: the other words of the same swap still go", async () => {
+    const msgs = quiet.concat([{ id: "m2", role: "assistant", content: "The dock creaked. The wharf was empty." }]);
+    const h = await run(msgs, [{ find: "dock\nwharf", put: "pier", same: true }]);
+    expect(h.body("m2")).toBe("The dock creaked. The pier was empty.");
+  });
+
+  test("the list of worn phrases names each one with how many replies have it", async () => {
+    const msgs: Msg[] = [
+      { id: "m0", role: "assistant", content: "The horn sounded and a chill crept down her spine." },
+      { id: "m1", role: "user", content: "i wait" },
+      { id: "m2", role: "assistant", content: "Rain came and a chill crept down her spine again." },
+      { id: "m3", role: "user", content: "i keep waiting" },
+      { id: "m4", role: "assistant", content: "The ferry left, and a chill crept down her spine." },
+    ];
+    const h = await armed([], { wornOn: true, wornLeast: 2 }, msgs);
+    await h.front({ type: "list_worn", requestId: "w", chatId: "c1" });
+    await wait(50);
+    const got = h.sent.find((m: any) => m.type === "worn_list" && m.requestId === "w");
+    expect(got.why).toBe("");
+    const row = got.list.find((r: any) => /chill crept down/.test(r.phrase));
+    expect(row).toBeTruthy();
+    expect(row.replies).toBe(3);
+  });
+
+  test("the list of worn phrases says why it is empty", async () => {
+    const h = await armed([], { wornOn: true, wornLeast: 3 }, quiet.concat([{ id: "m2", role: "assistant", content: "The ferry left." }]));
+    await h.front({ type: "list_worn", requestId: "w", chatId: "c1" });
+    await wait(50);
+    const got = h.sent.find((m: any) => m.type === "worn_list" && m.requestId === "w");
+    expect(got.list).toEqual([]);
+    expect(got.why).toBe("This chat has 2 replies. A phrase has to be in 3 replies to count.");
+    await h.front({ type: "list_worn", requestId: "x" });
+    await wait(20);
+    expect(h.sent.find((m: any) => m.type === "worn_list" && m.requestId === "x").why).toMatch(/No chat is open/);
+  });
+});
+
 describe("word swaps that take out a sentence or its end", () => {
   const chat = (reply: string): Msg[] => [
     { id: "m0", role: "assistant", content: "The tide is out, and the pier is empty." },

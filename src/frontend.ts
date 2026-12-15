@@ -74,7 +74,9 @@ const SWAP_SEARCH_FROM = 6;
 // cut is what goes when there is nothing to put instead: the words, the end
 // of the sentence, or the whole sentence. noTalk leaves dialogue alone.
 // exactCase finds the words only with the capitals they were typed with.
-type Swap = { find: string; put: string; same: boolean; cut: "words" | "end" | "sentence"; noTalk: boolean; exactCase: boolean };
+// habit leaves the first use in a reply alone, unless one of the last 5
+// replies has the words too.
+type Swap = { find: string; put: string; same: boolean; cut: "words" | "end" | "sentence"; noTalk: boolean; exactCase: boolean; habit: boolean };
 // Word swaps from storage or a file, made into the shape the panel edits.
 function cleanSwaps(got: any[]): Swap[] {
   return got
@@ -87,6 +89,7 @@ function cleanSwaps(got: any[]): Swap[] {
       cut: r.cut === "end" || r.cut === "sentence" ? r.cut : "words",
       noTalk: r.noTalk === true,
       exactCase: r.exactCase === true,
+      habit: r.habit === true,
     }));
 }
 // The settings, grouped the way somebody thinks about them. Import, export,
@@ -212,7 +215,7 @@ const PARTS: Array<{ id: string; label: string; what: string; keys: string[] }> 
     id: "swaps",
     label: "Word swaps, Cut filler and Fresh names",
     what: "The words and phrases swapped in each reply, Cut filler and Fresh names. The names already picked in each chat stay on your account and are not in a file.",
-    keys: ["swapOn", "swapAsk", "swapCutMax", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndCheck", "namesOn", "namesAsk", "namesBy", "namesList", "namesWhat", "namesWhere", "namesFrom"],
+    keys: ["swapOn", "swapAsk", "swapCutMax", "swapYours", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndCheck", "namesOn", "namesAsk", "namesBy", "namesList", "namesWhat", "namesWhere", "namesFrom"],
   },
   {
     id: "switches",
@@ -808,6 +811,9 @@ const CONFIG = {
   // The most of a reply, in percent, that swaps taking out a whole sentence
   // or its end may remove. 30 by default. A reply is never emptied.
   swapCutMax: 30,
+  // Words you wrote in the message a reply answers are not swapped in that
+  // reply. On by default.
+  swapYours: true,
   swaps: [] as Swap[],
   // Cut filler: the Decision model is asked about each sentence of a new
   // reply, and the ones it is sure enough are filler are taken out. Off by
@@ -5639,6 +5645,20 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Decision connections for extensions, "refused" when the permission is,
   // and "failed" with why.
   let decisions: { list: DecisionConnection[]; state: string; why: string } = { list: [], state: "wait", why: "" };
+  // The worn-out phrases listed on the Guardrails tab, for the chat they were
+  // read from. Kept outside the tab, so a redraw keeps the list.
+  type WornRow = { phrase: string; forms: string[]; replies: number };
+  // found is how many the server listed, so a list emptied by the buttons is
+  // not read as a chat with nothing worn out.
+  let wornView: { state: "idle" | "wait" | "done" | "failed"; id: string; chatId: any; list: WornRow[]; found: number; why: string; said: string } = {
+    state: "idle",
+    id: "",
+    chatId: null,
+    list: [],
+    found: 0,
+    why: "",
+    said: "",
+  };
   // The status line's own nodes, so the running clock can be written into them
   // without repainting the panel around whatever somebody is typing in.
   let liveEls: { dot: any; text: any } | null = null;
@@ -7034,6 +7054,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     // A box that cannot be typed in, such as a block of a built-in prompt,
     // takes no mark when it is tapped. It can still be focused to select and
     // copy from, and a ring there said it was waiting for typing.
+    // Important, since a theme that colors the cursor in every box often
+    // marks that rule important too.
+    "input.arf-field[readonly],textarea.arf-field[readonly]{caret-color:transparent!important}" +
     "input.arf-field[readonly]:focus,textarea.arf-field[readonly]:focus{" +
     "box-shadow:none;border-color:var(--lumiverse-border,rgba(147,112,219,.12))}" +
     // The search box gets nothing on focus, not even that border change. It is
@@ -7898,6 +7921,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     "font-variant-numeric:tabular-nums}" +
     ".arf-well.arf-mono{font-size:12px}" +
     ".arf-grow{flex:1;min-width:0}" +
+    // A worn phrase and its two buttons. On a phone the phrase takes the
+    // line and the buttons go under it, rather than squeezing the words into
+    // a narrow column.
+    ".arf-worn-row{flex-wrap:wrap;row-gap:6px}.arf-worn-row>.arf-grow{flex:1 1 14em}.arf-worn-acts{flex:none}" +
     // ---- a checkbox comfortable under a mouse is too small for a finger ----
     // The width of the screen does not say which is in use. This asks directly.
     "@media (pointer: coarse){" +
@@ -11429,11 +11456,24 @@ export function setup(ctx: Ctx, overrides?: any) {
         // Cut short by paintNow, which has drawn the panel already.
         if (gen !== leaveGen) return;
         leaving--;
-        if (leaving === 0 && paintOwed) {
-          paintOwed = false;
-          paint();
-        }
+        paintOwedSoon();
       });
+  }
+  // The paint held back by a move, once the last move has ended. Two frames
+  // later, so the move's last frame is drawn first. The rebuild can take a
+  // tenth of a second on a phone, and run in the same instant the move ends
+  // it held the rows at their last drawn height, a few pixels open, for that
+  // long, and then they went in one step.
+  function paintOwedSoon() {
+    if (leaving > 0 || !paintOwed) return;
+    const gen = leaveGen;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (tornDown || gen !== leaveGen || leaving > 0 || !paintOwed) return;
+        paintOwed = false;
+        paint();
+      }),
+    );
   }
   // A paint that cannot wait for a leave to end: something new to show, or a
   // tab the reader pressed. Any leave still running is cut short.
@@ -11454,10 +11494,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       // Cut short by paintNow, which has drawn the panel already.
       if (gen !== leaveGen) return;
       leaving--;
-      if (leaving === 0 && paintOwed) {
-        paintOwed = false;
-        paint();
-      }
+      paintOwedSoon();
     };
     const cap = setTimeout(free, 3000);
     return free;
@@ -12912,7 +12949,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // No blinking cursor in it: it cannot be typed in, and a cursor says it can.
     if (locked) {
       ta.readOnly = true;
-      ta.style.caretColor = "transparent";
+      ta.style.setProperty("caret-color", "transparent", "important");
       ta.style.opacity = "0.75";
       ta.title = "Part of " + currentPick() + ", which cannot be changed. Save it as your own first.";
     }
@@ -14231,6 +14268,100 @@ export function setup(ctx: Ctx, overrides?: any) {
     return wrap;
   }
 
+  // The phrases this chat keeps repeating, listed on a press. Each can become
+  // a word swap that takes out the sentence, or go on Phrases to leave alone.
+  // Read from the open chat with the same count as {{overused}}, and no model
+  // is asked.
+  function askWorn() {
+    if (lastChatId == null) {
+      wornView = { state: "failed", id: "", chatId: null, list: [], found: 0, why: "No chat is open. Open a chat to see its phrases.", said: "" };
+      paint(rowsShowing());
+      return;
+    }
+    const id = newId();
+    wornView = { state: "wait", id: id, chatId: lastChatId, list: [], found: 0, why: "", said: "" };
+    send({ type: "list_worn", requestId: id, chatId: lastChatId });
+    whenNoAnswer(
+      () => wornView.id === id && wornView.state === "wait",
+      () => {
+        wornView = { ...wornView, state: "failed", why: "No answer came from the server. Try again in a moment." };
+        paint(rowsShowing());
+      },
+    );
+    paint(rowsShowing());
+  }
+  function buildWornList(): HTMLElement {
+    const box = el("div", "arf-col arf-under");
+    box.setAttribute("data-arf-worn", "1");
+    box.appendChild(helpNote("Lists the phrases found in this chat now. Add one as a swap to take out its sentence, or leave it alone."));
+    const top = el("div", "arf-row");
+    const go = button(wornView.state === "done" || wornView.state === "failed" ? "Look again" : "Show this chat's worn phrases", false);
+    go.setAttribute("data-arf-worn-go", "1");
+    go.disabled = wornView.state === "wait";
+    go.addEventListener("click", () => askWorn());
+    top.appendChild(go);
+    box.appendChild(top);
+    const stale = wornView.state !== "idle" && wornView.chatId !== lastChatId;
+    if (wornView.state === "wait") box.appendChild(note("Reading this chat..."));
+    else if (stale) box.appendChild(note("This list was for another chat. Press Look again."));
+    else if (wornView.state === "failed" || (wornView.state === "done" && !wornView.found))
+      box.appendChild(note(wornView.why || "No phrase is worn out in this chat yet."));
+    if (wornView.said) {
+      const said = note(wornView.said);
+      said.setAttribute("data-arf-worn-said", "1");
+      box.appendChild(said);
+    }
+    if (wornView.state !== "done" || stale) return hangsOff(box, "wornOn", "worn phrase list");
+    for (const row of wornView.list) {
+      const line = el("div", "arf-row arf-worn-row");
+      line.setAttribute("data-arf-worn-row", row.phrase);
+      const words = el("span", "arf-grow", "\u201c" + row.phrase + "\u201d, in " + row.replies + " replies");
+      line.appendChild(words);
+      const acts = el("div", "arf-row arf-worn-acts");
+      line.appendChild(acts);
+      const add = button("Add as a swap", false);
+      add.setAttribute("data-arf-worn-add", "1");
+      add.setAttribute("aria-label", "Add " + row.phrase + " as a swap");
+      add.addEventListener("click", () => {
+        const finds = [row.phrase].concat(row.forms.filter((f) => f && f !== row.phrase));
+        const have = new Set<string>();
+        for (const w of Array.isArray(cfg.swaps) ? cfg.swaps : [])
+          for (const l of String(w.find || "").split("\n")) if (l.trim()) have.add(l.trim().toLowerCase());
+        const fresh = finds.filter((f) => !have.has(f.toLowerCase()));
+        let said: string;
+        if (!fresh.length) said = "\u201c" + row.phrase + "\u201d is already in your word swaps.";
+        else {
+          const one: Swap = { find: fresh.join("\n"), put: "", same: true, cut: "sentence", noTalk: true, exactCase: false, habit: false };
+          cfg.swaps = (Array.isArray(cfg.swaps) ? cfg.swaps : []).concat([one]);
+          persist(true);
+          said =
+            "Added \u201c" + row.phrase + "\u201d to your word swaps. It takes out the sentence, and leaves dialogue alone." +
+            (cfg.swapOn ? "" : " Word swaps is off, so it does nothing until you turn it on.");
+        }
+        wornView = { ...wornView, list: wornView.list.filter((r) => r !== row), said: said };
+        paint(rowsShowing());
+      });
+      acts.appendChild(add);
+      const fine = button("Leave alone", false);
+      fine.setAttribute("data-arf-worn-fine", "1");
+      fine.setAttribute("aria-label", "Leave " + row.phrase + " alone");
+      fine.addEventListener("click", () => {
+        const now = String(cfg.wornFine || "");
+        cfg.wornFine = (now.trim() ? now.replace(/\s+$/, "") + "\n" : "") + row.phrase;
+        persist(true);
+        wornView = {
+          ...wornView,
+          list: wornView.list.filter((r) => r !== row),
+          said: "\u201c" + row.phrase + "\u201d is now on Phrases to leave alone.",
+        };
+        paint(rowsShowing());
+      });
+      acts.appendChild(fine);
+      box.appendChild(line);
+    }
+    return hangsOff(box, "wornOn", "worn phrase list");
+  }
+
   function buildSafetyCard(): HTMLElement {
     const wrap = card("Before it writes");
     for (const f of LIMIT_FIELDS.filter(
@@ -14241,6 +14372,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       // card. A selector box three settings away from the thing it answers for
       // is a box nobody connects to that thing.
       if (f.key === "asSwipe") wrap.appendChild(buildSwipeChild());
+      if (f.key === "wornFine") wrap.appendChild(buildWornList());
       if (f.key === "refineGreeting")
         wrap.appendChild(
           hangsOff(
@@ -14384,6 +14516,16 @@ export function setup(ctx: Ctx, overrides?: any) {
         needs: { key: "swapOn" },
         under: true,
         hint: "30 by default. Counts swaps that take out a whole sentence or the end of one. A reply is never emptied.",
+      }),
+    );
+    wrap.appendChild(
+      fieldRow({
+        key: "swapYours",
+        label: "Leave words from your last message",
+        type: "bool",
+        needs: { key: "swapOn" },
+        under: true,
+        hint: "On by default. A word you wrote in the message a reply answers is not swapped in that reply.",
       }),
     );
     const under = hangsOff(el("div", "arf-col arf-under"), "swapOn", "word swaps");
@@ -14578,6 +14720,17 @@ export function setup(ctx: Ctx, overrides?: any) {
           },
         ),
       );
+      box.appendChild(
+        tick(
+          "Only once it is a habit",
+          "Off by default. On, the first use in a reply stays, unless one of the last 5 replies has it too.",
+          "data-arf-swap-habit",
+          () => one.habit === true,
+          (on) => {
+            one.habit = on;
+          },
+        ),
+      );
       const end = el("div", "arf-row");
       end.appendChild(el("span", "arf-grow"));
       const drop = button("Delete", false);
@@ -14663,7 +14816,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     filterSwaps();
     add.addEventListener("click", () => {
       if (swaps().length >= SWAPS_MAX) return;
-      const one: Swap = { find: "", put: "", same: true, cut: "words", noTalk: false, exactCase: false };
+      const one: Swap = { find: "", put: "", same: true, cut: "words", noTalk: false, exactCase: false, habit: false };
       cfg.swaps = swaps().concat([one]);
       // A new swap starts open, and the search is cleared so it can be seen.
       swapsOpen.add(one);
@@ -17264,7 +17417,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // since a cursor says it can be typed in.
     if (!done) {
       ta.readOnly = true;
-      ta.style.caretColor = "transparent";
+      ta.style.setProperty("caret-color", "transparent", "important");
     }
     box.appendChild(ta);
 
@@ -21573,6 +21726,26 @@ export function setup(ctx: Ctx, overrides?: any) {
               log("judge", WhoName() + " could not decide (" + String(msg.why || "no reason given") + "), so the reply is refined anyway", true);
             else if (msg.refine) log("judge", WhoName() + by + " says refine: " + each + cost, true);
             else log("judge", WhoName() + by + " says leave it: " + each + cost, true);
+            return;
+          }
+          if (msg.type === "worn_list") {
+            if (msg.requestId !== wornView.id) return;
+            const list = Array.isArray(msg.list) ? msg.list : [];
+            wornView = {
+              ...wornView,
+              state: "done",
+              list: list
+                .filter((r: any) => r && typeof r.phrase === "string" && r.phrase)
+                .map((r: any) => ({
+                  phrase: String(r.phrase),
+                  forms: Array.isArray(r.forms) ? r.forms.map((f: any) => String(f)).filter(Boolean) : [],
+                  replies: Math.max(0, Number(r.replies) || 0),
+                })),
+              found: list.length,
+              why: String(msg.why || ""),
+              said: "",
+            };
+            paint(rowsShowing());
             return;
           }
           if (msg.type === "decision_connections") {

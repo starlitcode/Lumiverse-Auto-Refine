@@ -10,6 +10,12 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 _2026-12-14_
 
+### Added
+
+- **See this chat's worn phrases.** On the Guardrails tab, **Show this chat's worn phrases**, under **Phrases to leave alone**, lists the phrases this chat keeps repeating, with how many replies have each. **Add as a swap** makes a word swap that takes out the sentence. **Leave alone** puts the phrase on **Phrases to leave alone**. No model is asked. See [Seeing the list](docs/prompt.md#seeing-the-list).
+- **Only once it is a habit.** A new tick box on each word swap. On, the first use in a reply stays, unless one of the last 5 replies has it too. See [Only once it is a habit](docs/swaps.md#only-once-it-is-a-habit).
+- **Leave words from your last message.** A new setting under **Swap words in each reply**, on by default. A word you wrote in your last message is no longer swapped in the reply to it. See [Words from your last message](docs/swaps.md#words-from-your-last-message).
+
 ### Changed
 
 - **No character limits on what you write.** The instruction for one refine took 2,000 characters at most. Each line of a word swap was cut at 200 characters. The notes sent after a refusal, the checks, Cut filler's questions, the notes for fresh names and the other texts you can change were cut at 500 to 4,000 characters before they were sent. All of them are now sent whole.
@@ -17,7 +23,8 @@ _2026-12-14_
 
 ### Fixed
 
-- **Rows under a switch could close in one step.** On a busy phone, the rows under a switch, and the folds with an arrow, sometimes ran part of the way and then vanished, or opened the rest of the way at once. The tab could also be drawn again in the middle of the move. They now open and close smoothly to the end.
+- **Rows under a switch could close in one step.** On a busy phone, the rows under a switch, and the folds with an arrow, sometimes ran part of the way and then vanished, or opened the rest of the way at once. The tab could also be drawn again in the middle of the move, or in the same moment the move ended, which held the rows a little open and then took them away in one step. The tab is now drawn again only after the rows are seen closed, and they open and close smoothly to the end.
+- **A cursor in a built-in block you cannot change.** A theme that colors the typing cursor in every box showed it in a locked block, and in the big view of one. Neither shows a cursor now.
 
 ---
 

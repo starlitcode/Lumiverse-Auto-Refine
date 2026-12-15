@@ -114,7 +114,9 @@ Two skills are available. Load them before starting work.
   page for a moment after the tap, then reads the height every frame.
 - `paint()` rebuilds the whole tab, so it waits while a row under a
   switch opens or closes (`holdPaint`). A rebuild in the middle of the
-  move replaces the row, and it jumps.
+  move replaces the row, and it jumps. Once the move ends, the rebuild
+  waits two more frames (`paintOwedSoon`), so the closed rows are drawn
+  before a slow phone spends a moment on the rebuild.
 - Nothing a person writes has a character limit: prompts, blocks,
   instructions, word swaps, notes and checks are kept and sent whole.
 - `test/host-calls.test.ts` needs a `try {` within 60 lines above every
