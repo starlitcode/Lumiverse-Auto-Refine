@@ -545,6 +545,15 @@ It adds no extra call, because it reads replies the refine already has. It does 
 
 **Phrases to leave alone** takes one phrase a line. Nothing listed there is ever reported. Use it when a repeated phrase is part of your story, or when a long chat starts flagging its own setting.
 
+### Seeing the list
+
+Under **Phrases to leave alone**, **Show this chat's worn phrases** lists the phrases found in the open chat, with how many replies have each one. It counts them the same way `{{overused}}` does, and no model is asked. Each phrase has two buttons:
+
+- **Add as a swap** adds a [word swap](swaps.md) for the phrase and the other forms it was written in. The swap takes out the whole sentence, and leaves dialogue alone. A phrase already in your word swaps is not added twice. The swap does nothing while **Swap words in each reply** is off.
+- **Leave alone** adds the phrase to **Phrases to leave alone**, so it is not reported again.
+
+When the list is empty, it says why, such as a chat with too few replies to count. **Look again** reads the chat again.
+
 ## Several passes instead of one
 
 A refine is one model call by default. **How many passes a refine makes**, on the Guardrails tab, can make it several, each pass given what the one before it wrote. For example, one pass cuts filler and the next fixes rhythm, so no single prompt has to do both.

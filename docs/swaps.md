@@ -9,6 +9,8 @@
 - A swap with nothing to put instead takes the words out. It can also take out the whole sentence, or the end of the sentence.
 - **Leave dialogue alone** keeps a swap away from words inside quotation marks.
 - **Match capitals** makes a swap find only words with the capitals you typed.
+- **Only once it is a habit** leaves the first use in a reply alone, unless one of the last 5 replies has it too.
+- **Leave words from your last message**, on by default, keeps a word you wrote in the reply to it.
 - **Most of a reply a cut may take out** stops sentence cuts from taking out too much. A reply is never emptied.
 - **Ask before swapping**, off by default, holds a reply's swaps until you say yes.
 - They are off by default. Turn them on in the **Word swaps** card on the **Guardrails** tab.
@@ -24,8 +26,9 @@
 7. Leave **Keep the same pick in a chat** on for names. Turn it off for words where a new pick each time is fine.
 8. To leave words inside quotation marks alone, turn on **Leave dialogue alone**.
 9. To swap a word only when its capitals match, such as a name that is also a common word, turn on **Match capitals**.
-10. To see each reply's swaps before they are saved, turn on **Ask before swapping**, under **Swap words in each reply**.
-11. The swaps are used on the next reply. The Log says what was swapped.
+10. To let a phrase stay once in a while, and only swap it when it keeps coming back, turn on **Only once it is a habit**.
+11. To see each reply's swaps before they are saved, turn on **Ask before swapping**, under **Swap words in each reply**.
+12. The swaps are used on the next reply. The Log says what was swapped.
 
 ### A long list
 
@@ -178,6 +181,32 @@ After the swaps:
 - It is for a name that is also a common word, such as "Reed" and "reed".
 - A word at the start of a sentence has a capital. To swap it there too, add it with a capital on its own line under **Find**.
 - It works for every swap, including one that takes out a sentence or its end.
+
+## Only once it is a habit
+
+**Only once it is a habit** is a tick box on each swap, off by default. It is for a phrase that is fine once in a while, and only a problem when the model keeps writing it.
+
+- On, the first time the swap's words are in a reply, they stay.
+- Every later time in the same reply is swapped as usual.
+- If one of the last 5 replies before it also has the words, every time is swapped, the first one too.
+- For a swap that takes out a sentence, the sentence with the first use stays.
+- Only replies count as the last 5. Your own messages, and messages hidden from the model, are skipped.
+
+An example, with a swap for "breath hitched" that takes out the whole sentence:
+
+- None of the last 5 replies has "breath hitched". A new reply reads "Her breath hitched at the rail. The ferry docked. Her breath hitched again." It is saved as "Her breath hitched at the rail. The ferry docked."
+- Two replies back, a reply had "Her breath hitched when the horn sounded." A new reply reads "The ferry docked. Her breath hitched at the rail." It is saved as "The ferry docked."
+
+## Words from your last message
+
+**Leave words from your last message** is under **Swap words in each reply**, on by default.
+
+- On, a word you wrote in your last message is not swapped in the reply to it. You brought that word into the story, so the reply keeps it.
+- Only the words you wrote are left. Other words in the same swap are still swapped.
+- It looks at the one message the reply answers: the last of your messages before it.
+- It does not apply to a refine of your own message.
+
+An example, with a swap for "dock" and "wharf", both to "pier". You write "i wait on the dock". The reply reads "The dock creaked. The wharf was empty." It is saved as "The dock creaked. The pier was empty."
 
 ## When swaps are made
 

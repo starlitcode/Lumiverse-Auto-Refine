@@ -5323,6 +5323,138 @@ console.log("\nrows under a switch close smoothly on a busy page");
   }
 }
 
+console.log("\nthe list of worn phrases, and the new swap options");
+{
+  // The list is asked for on a press, for the open chat, and each phrase can
+  // become a swap or go on Phrases to leave alone. Each swap has Only once it
+  // is a habit, and Leave words from your last message sits under the switch.
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    await inTab(browser, { viewport, touch, saved: { enabled: true, wornOn: true, swapOn: false, wornFine: "salt on the wind", swaps: [{ find: "jolt", put: "start", same: true }] } }, async (page) => {
+      await page.evaluate(() => {
+        const ask = window.__sent.filter((m) => m.type === "active_chat").pop();
+        window.__fromBackend({ type: "active_chat", requestId: ask ? ask.requestId : "x", chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
+      });
+      await goTab(page, "Guardrails");
+      await still(page);
+      const go = page.locator("#drawer [data-arf-worn-go]");
+      ok(label + ": the list has a button to show it", (await go.count()) === 1);
+      await go.click();
+      const asked = await page.evaluate(() => window.__sent.filter((m) => m.type === "list_worn").pop() || null);
+      ok(label + ": the press asks the server for the open chat's list", !!asked && asked.chatId === "c1", JSON.stringify(asked));
+      await page.evaluate((id) => {
+        window.__fromBackend({ type: "worn_list", requestId: id, chatId: "c1", why: "", list: [
+          { phrase: "her breath hitched", forms: ["her breath hitched", "his breath hitches"], replies: 5 },
+          { phrase: "the lamp guttered low", forms: ["the lamp guttered low"], replies: 3 },
+        ] });
+      }, asked && asked.requestId);
+      await still(page);
+      if (process.env.WORN_SHOT) {
+        await page.evaluate(() => document.querySelector("#drawer [data-arf-worn]").scrollIntoView({ block: "center" }));
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: process.env.WORN_SHOT + "-list-" + label + ".png" });
+      }
+      const rows = await page.evaluate(() => Array.from(document.querySelectorAll("#drawer [data-arf-worn-row]")).map((r) => ({ text: r.textContent, h: Math.min(...Array.from(r.querySelectorAll("button")).map((b) => b.getBoundingClientRect().height)) })));
+      ok(label + ": each phrase is listed with its count", rows.length === 2 && /her breath hitched/.test(rows[0].text) && /5 replies/.test(rows[0].text), JSON.stringify(rows));
+      if (touch) ok(label + ": its buttons are at least 32 pixels high", rows.every((r) => r.h >= 32), JSON.stringify(rows.map((r) => r.h)));
+      await page.locator('#drawer [data-arf-worn-row="her breath hitched"] [data-arf-worn-add]').click();
+      await still(page);
+      const added = await page.evaluate(() => {
+        const last = window.__sent.filter((m) => m.type === "set_settings").pop();
+        const sw = last && last.settings && last.settings.swaps;
+        return { swap: sw ? sw[sw.length - 1] : null, said: (document.querySelector("#drawer [data-arf-worn-said]") || {}).textContent || "", left: document.querySelectorAll("#drawer [data-arf-worn-row]").length };
+      });
+      ok(label + ": Add as a swap adds a swap for the phrase and its other forms", !!added.swap && added.swap.find === "her breath hitched\nhis breath hitches", JSON.stringify(added.swap));
+      ok(label + ": which takes out the sentence and leaves dialogue alone", !!added.swap && added.swap.cut === "sentence" && added.swap.noTalk === true && added.swap.put === "", JSON.stringify(added.swap));
+      ok(label + ": the line under the list says so, and that word swaps are off", /Added/.test(added.said) && /Word swaps is off/.test(added.said) && added.left === 1, JSON.stringify(added));
+      await page.locator('#drawer [data-arf-worn-row="the lamp guttered low"] [data-arf-worn-fine]').click();
+      await still(page);
+      const fine = await page.evaluate(() => {
+        const last = window.__sent.filter((m) => m.type === "set_settings").pop();
+        return { fine: last && last.settings && last.settings.wornFine, left: document.querySelectorAll("#drawer [data-arf-worn-row]").length };
+      });
+      ok(label + ": Leave alone adds it under the phrases already there", fine.fine === "salt on the wind\nthe lamp guttered low" && fine.left === 0, JSON.stringify(fine));
+      const emptied = await page.evaluate(() => (document.querySelector("#drawer [data-arf-worn]") || {}).textContent || "");
+      ok(label + ": a list emptied by the buttons does not say the chat has nothing worn out", !/No phrase is worn out/.test(emptied), emptied);
+      // The swap options, with word swaps on.
+      await page.evaluate(() => {
+        const sw = document.querySelector('#drawer [data-arf-row="swapOn"] input[type="checkbox"]');
+        if (sw && !sw.checked) sw.click();
+      });
+      await still(page);
+      const opts = await page.evaluate(() => {
+        const row = document.querySelector('#drawer [data-arf-row="swapYours"]');
+        const box = row && row.querySelector('input[type="checkbox"]');
+        return { yours: !!row && !!row.offsetParent, yoursOn: !!box && box.checked, habit: document.querySelectorAll("#drawer [data-arf-swap-habit]").length };
+      });
+      ok(label + ": Leave words from your last message shows under the switch, on", opts.yours && opts.yoursOn, JSON.stringify(opts));
+      ok(label + ": each swap has Only once it is a habit", opts.habit >= 1, JSON.stringify(opts));
+      const wide = await page.evaluate(() => {
+        const out = [];
+        if (document.documentElement.scrollWidth > window.innerWidth + 1) out.push("page " + document.documentElement.scrollWidth);
+        for (const n of document.querySelectorAll("#drawer [data-arf-worn], #drawer [data-arf-worn] *, #drawer [data-arf-row=swapYours]"))
+          if (n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== "visible") out.push((n.className || n.tagName) + " " + n.scrollWidth + ">" + n.clientWidth);
+        return out;
+      });
+      ok(label + ": nothing runs off the side", !wide.length, wide.slice(0, 4).join("; "));
+      if (process.env.WORN_SHOT) {
+        await page.evaluate(() => { const n = document.querySelector("#drawer [data-arf-row=wornOn]") || document.querySelector("#drawer [data-arf-worn]"); n.scrollIntoView({ block: "start" }); });
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: process.env.WORN_SHOT + "-" + label + ".png" });
+      }
+    });
+  }
+}
+
+console.log("\nthe rows are drawn closed before the tab is drawn again");
+{
+  // The tab is rebuilt once a switch's rows have closed. On a slow phone the
+  // rebuild takes a moment. Run in the same instant the close ends, it held
+  // the rows at their last drawn height, still a little open, for that
+  // moment, and then they went in one step. The rows must be drawn closed
+  // first. Read on a page slowed six times, as a phone is, and four times
+  // over, since where the last frame falls changes from one close to the
+  // next.
+  for (const key of ["namesOn", "fillerOn"]) {
+    await inTab(browser, { viewport: { width: 390, height: 800 }, touch: true, saved: { enabled: true, [key]: true } }, async (page) => {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+      await goTab(page, "Guardrails");
+      await page.waitForTimeout(800);
+      const r = await page.evaluate(async (key) => {
+        const find = () => document.querySelector('#drawer [data-arf-row="' + key + '"] input[type="checkbox"]');
+        const runs = [];
+        for (let n = 0; n < 4; n++) {
+          if (!find().checked) {
+            find().click();
+            await new Promise((d) => setTimeout(d, 1500));
+          }
+          const it = find();
+          const card = it.closest(".arf-card");
+          card.scrollIntoView({ block: "start" });
+          await new Promise((d) => setTimeout(d, 400 + n * 37));
+          const frames = [];
+          const t0 = performance.now();
+          it.click();
+          await new Promise((done) => {
+            const tick = () => {
+              const now = find();
+              frames.push({ same: !!now && now.closest(".arf-card") === card, moving: document.querySelectorAll("#drawer [data-arf-folding]").length });
+              if (performance.now() - t0 < 1500) requestAnimationFrame(tick);
+              else done();
+            };
+            requestAnimationFrame(tick);
+          });
+          const at = frames.findIndex((f) => !f.same);
+          runs.push(at > 0 ? frames[at - 1].moving : "not drawn again");
+        }
+        return runs;
+      }, key);
+      ok(key + ": each of four closes is drawn closed before the tab is drawn again", r.every((x) => x === 0), JSON.stringify(r));
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    });
+  }
+}
+
 console.log("\nwhat a switch brings out moves with it, and nothing in a fold is squeezed");
 {
   // Three things that came and went in one step. A warning that a switch
@@ -10065,6 +10197,9 @@ console.log("\nreading the request at full size");
         .click();
     });
     await settle(page);
+    // A theme that colors the cursor in every box, marked important, as
+    // custom themes often do.
+    await page.addStyleTag({ content: "textarea,input{caret-color:#ff2fa0!important}" });
     const view = await page.evaluate(() => {
       const over = document.querySelector(".arf-over");
       const ta = over && over.querySelector("textarea");
@@ -12302,7 +12437,13 @@ console.log("\na built-in prompt cannot be typed into");
   // A fresh install is not in this state. The picker starts on nothing and is
   // only ever set by picking, so somebody who has never opened the list can
   // type into every block.
-  const look = (page) =>
+  // A theme that colors the cursor in every box, marked important, as custom
+  // themes often do.
+  const look = async (page) => {
+    await page.addStyleTag({ content: "textarea,input{caret-color:#ff2fa0!important}" });
+    return look2(page);
+  };
+  const look2 = (page) =>
     page.evaluate(() => {
       const ta = document.querySelector('#drawer [data-arf-field^="blocktext:"]');
       const row = ta ? ta.closest("[data-arf-block]") : null;
