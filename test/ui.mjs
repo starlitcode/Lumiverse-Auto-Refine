@@ -17490,8 +17490,8 @@ console.log("\nthe tabs stay at the top");
       });
       ok(label + ": the tab is long enough to scroll", got.room > 300, JSON.stringify(got));
       ok(label + ": at rest nothing is drawn behind the strip, and the strip has the cards' color, no blur and no shadow", got.restHolder && !got.restStuck && got.restSolid && !got.restShadow, JSON.stringify(got));
-      // At the very top, over the drawer's padding, so no row shows above it.
-      ok(label + ": scrolled down, the strip sits at the top edge of the drawer, over its padding", got.pad > 0 && got.atTop === 0, JSON.stringify(got));
+      // Eight pixels below the drawer's top edge, over its padding.
+      ok(label + ": scrolled down, the strip sits 8 pixels below the top edge of the drawer, over its padding", got.pad > 8 && got.atTop === 8, JSON.stringify(got));
       ok(label + ": and it holds the tabs, not the search box", got.hasTabs, JSON.stringify(got));
       ok(label + ": held there, the strip has an opaque color under its own, no blur, and a shadow", got.heldStuck && got.heldOpaque && got.heldShadow && got.covers, JSON.stringify(got));
       ok(label + ": scrolled back up, it is in its own place with its rest color and no shadow", got.back === got.rest && got.rest > 0 && !got.backStuck && !got.backShadow && got.backSolid, JSON.stringify(got));
@@ -17509,15 +17509,29 @@ console.log("\nthe tabs stay at the top");
       };
       await page.evaluate(() => { document.getElementById("drawer").scrollTop = 0; });
       await page.waitForTimeout(400);
+      // A spot in the gap between the held strip and the drawer's top edge,
+      // across the middle, where the rows pass under it.
+      const gapSpot = async () => {
+        const at = await page.evaluate(() => {
+          const r = document.querySelector("#drawer [data-arf-stick] .arf-tabs").getBoundingClientRect();
+          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top) - 4 };
+        });
+        const px = decodePixels(await page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } }));
+        return px ? px[0] : null;
+      };
       const restPx = await spot();
       const shown = [];
+      const gaps = [];
       for (const part of [0.25, 0.5, 1]) {
         await page.evaluate((part) => { const d = document.getElementById("drawer"); d.scrollTop = (d.scrollHeight - d.clientHeight) * part; }, part);
         await page.waitForTimeout(400);
         shown.push(await spot());
+        gaps.push(await gapSpot());
       }
       const near = (a, b) => !!a && !!b && Math.abs(a.r - b.r) <= 2 && Math.abs(a.g - b.g) <= 2 && Math.abs(a.b - b.b) <= 2;
       ok(label + ": held over the rows, the strip is drawn in its rest color", shown.every((p) => near(p, restPx)), JSON.stringify({ restPx, shown }));
+      // SCROLLS draws the drawer in rgb(26,22,38).
+      ok(label + ": held over the rows, the gap above the strip shows the drawer's color and no row", gaps.every((p) => near(p, { r: 26, g: 22, b: 38 })), JSON.stringify(gaps));
     });
     // Away to another drawer tab and back. The host hides the panel and shows
     // it again with the scroll where it was, and no scroll event comes. A
@@ -17568,7 +17582,8 @@ console.log("\nthe tabs stay at the top");
           // shadow, so that is what is read here.
           const solid = () => getComputedStyle(strip()).boxShadow !== "none";
           const where = () => bar().getBoundingClientRect().top - drawer.getBoundingClientRect().top;
-          // Held, the strip is at the drawer's top edge, over its padding.
+          // Held, the strip is 8 pixels below the drawer's top edge, over its
+          // padding.
           const rest = where();
           const restSolid = solid();
           const at = (gap) => {
@@ -17579,7 +17594,7 @@ console.log("\nthe tabs stay at the top");
           const near = { gap: Math.round(where()), moving: solid() };
           await new Promise((r) => setTimeout(r, 400));
           near.still = solid();
-          at(2);
+          at(10);
           await frame();
           const edge = { gap: Math.round(where()), moving: solid() };
           await new Promise((r) => setTimeout(r, 400));
@@ -17598,8 +17613,8 @@ console.log("\nthe tabs stay at the top");
         });
         ok(label + ", " + which + ": at rest the strip has no shadow", !got.restSolid, JSON.stringify(got));
         ok(label + ", " + which + ": one strip height short of the top, it has no shadow, moving or still", got.near.gap > 20 && !got.near.moving && !got.near.still, JSON.stringify(got.near));
-        ok(label + ", " + which + ": two pixels short of the top, it has no shadow either", got.edge.gap > 0 && got.edge.gap <= 3 && !got.edge.moving && !got.edge.still, JSON.stringify(got.edge));
-        ok(label + ", " + which + ": held at the top, it has its shadow", got.held.gap === 0 && got.held.solid, JSON.stringify(got.held));
+        ok(label + ", " + which + ": two pixels short of where it is held, it has no shadow either", got.edge.gap > 8 && got.edge.gap <= 11 && !got.edge.moving && !got.edge.still, JSON.stringify(got.edge));
+        ok(label + ", " + which + ": held at the top, it has its shadow", got.held.gap === 8 && got.held.solid, JSON.stringify(got.held));
         ok(label + ", " + which + ": a repaint while it is held keeps the shadow at once", got.fresh && got.repaintSolid, JSON.stringify(got));
       });
     }

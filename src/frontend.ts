@@ -6762,6 +6762,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   // drawer's. With a pattern, the two layers of the raised color are laid
   // over the drawer's color, so the pattern does not show through it there.
   const STRIP_UNDER = "var(--lumiverse-bg-deep,rgb(10,8,18))";
+  // How far below the drawer's top edge the strip is held, in pixels.
+  const STRIP_GAP = 8;
   const STRIP_FILL = "var(--lumiverse-fill-subtle,rgba(0,0,0,.1))";
   const STRIP_HELD =
     "background-color:" + STRIP_UNDER + ";" +
@@ -6929,10 +6931,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Its width is also a container size, so the tabs can be fitted to the
     // room the strip has. The first line is for an engine that does not know
     // scroll-state, which drops the second line whole.
-    // Held at the top of the box Lumiverse scrolls, over its padding. With
-    // top at 0 it stops that padding short of the edge, and the rows that
-    // scroll by show above it. --arf-pad is that padding, set by markStuck.
-    ".arf-stick{position:sticky;top:calc(-1 * var(--arf-pad,0px));z-index:4;container-type:inline-size;container-type:inline-size scroll-state}" +
+    // Held, it stops STRIP_GAP pixels below the top edge of the box
+    // Lumiverse scrolls, so it does not sit flush against the edge. With top
+    // at 0 it would stop the box's padding short of the edge instead.
+    // --arf-pad is that padding, set by markStuck. The band above it is the
+    // drawer's own color, one pixel taller than the gap, so the rows that
+    // scroll by do not show between the strip and the edge.
+    ".arf-stick{position:sticky;top:calc(" + STRIP_GAP + "px - var(--arf-pad,0px));z-index:4;container-type:inline-size;container-type:inline-size scroll-state}" +
+    '.arf-stick::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:' + (STRIP_GAP + 1) + "px;" +
+    "background:" + STRIP_UNDER + ";opacity:0;pointer-events:none}" +
+    ".arf-stick.arf-stuck::before{opacity:1}" +
+    "@container scroll-state(stuck: top){.arf-stick::before{opacity:1}}" +
     ".arf-stick .arf-tabs{transition:box-shadow .18s ease}" +
     ".arf-stick.arf-stuck .arf-tabs{" + STRIP_SHADOW + STRIP_HELD + "}" +
     ".arf[data-arf-pattern] .arf-stick.arf-stuck .arf-tabs{" + PAT_HELD + "}" +
