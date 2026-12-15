@@ -13,6 +13,7 @@ _2026-12-14_
 ### Changed
 
 - **No character limits on what you write.** The instruction for one refine took 2,000 characters at most. Each line of a word swap was cut at 200 characters. The notes sent after a refusal, the checks, Cut filler's questions, the notes for fresh names and the other texts you can change were cut at 500 to 4,000 characters before they were sent. All of them are now sent whole.
+- **A gap above the held tabs.** Scrolled down, the row of tabs now stops 8 pixels below the top edge of the drawer, with the drawer's own color above it. Before, it sat flush against the edge.
 
 ### Fixed
 
