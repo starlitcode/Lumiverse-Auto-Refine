@@ -18779,7 +18779,7 @@ for (const [label, viewport, touch, zoom] of [
   await inTab(browser, { viewport, touch, css: zoom === 1 ? "" : "html{zoom:" + zoom + "}", saved: { enabled: true } }, async (page, errors) => {
     await goTab(page, "Guardrails");
     await settle(page);
-    const rows = ["judgeConnection", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndCheck"];
+    const rows = ["judgeConnection", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndRecheck", "fillerEndCheck"];
     const seen = async () => {
       const out = {};
       for (const k of rows) out[k] = await onScreen(page, k);
@@ -18824,9 +18824,10 @@ for (const [label, viewport, touch, zoom] of [
     const ends = await page.evaluate(() => {
       const f = (k) => document.querySelector('#drawer [data-arf-field="' + k + '"]');
       const b = document.querySelector('#drawer [data-arf-fillerendcheck="builtin"]');
-      return { on: f("fillerEnds").checked, over: f("fillerEndOver").value, check: f("fillerEndCheck").value, builtIn: !!b && !!b.offsetParent && /Use the built-in text/.test(b.textContent) };
+      return { on: f("fillerEnds").checked, over: f("fillerEndOver").value, recheck: f("fillerEndRecheck").checked, check: f("fillerEndCheck").value, builtIn: !!b && !!b.offsetParent && /Use the built-in text/.test(b.textContent) };
     });
     ok(label + ": Trim the end of a sentence starts on, at 60% sure", ends.on === true && ends.over === "60", JSON.stringify({ on: ends.on, over: ends.over }));
+    ok(label + ": Check what is left of the sentence starts on", ends.recheck === true, JSON.stringify({ recheck: ends.recheck }));
     ok(
       label + ": the question about an end is in its own box, with {{end}} and {{sentence}}, and its own Use the built-in text",
       /^The end of this sentence from `reply` is filler: \{\{end\}\}\nThe whole sentence is \{\{sentence\}\}\n/.test(ends.check) && ends.builtIn,
@@ -18841,6 +18842,7 @@ for (const [label, viewport, touch, zoom] of [
     await page.waitForTimeout(500);
     const endsOff = {
       over: await onScreen(page, "fillerEndOver"),
+      recheck: await onScreen(page, "fillerEndRecheck"),
       check: await onScreen(page, "fillerEndCheck"),
       builtIn: await page.evaluate(() => {
         const b = document.querySelector('#drawer [data-arf-fillerendcheck="builtin"]');
@@ -18848,7 +18850,7 @@ for (const [label, viewport, touch, zoom] of [
       }),
       sentence: await onScreen(page, "fillerCheck"),
     };
-    ok(label + ": Trim the end of a sentence off hides its line and its question, and the rest stays", !endsOff.over && !endsOff.check && !endsOff.builtIn && endsOff.sentence, JSON.stringify(endsOff));
+    ok(label + ": Trim the end of a sentence off hides its line and its question, and the rest stays", !endsOff.over && !endsOff.recheck && !endsOff.check && !endsOff.builtIn && endsOff.sentence, JSON.stringify(endsOff));
     const endsSaved = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").pop().settings);
     ok(label + ": and that is saved", endsSaved.fillerEnds === false, JSON.stringify({ ends: endsSaved.fillerEnds }));
     await page.evaluate(() => document.querySelector('#drawer [data-arf-field="fillerEnds"]').click());

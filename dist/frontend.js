@@ -198,7 +198,7 @@ const PARTS = [
         id: "swaps",
         label: "Word swaps, Cut filler and Fresh names",
         what: "The words and phrases swapped in each reply, Cut filler and Fresh names. The names already picked in each chat stay on your account and are not in a file.",
-        keys: ["swapOn", "swapAsk", "swapCutMax", "swapYours", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndCheck", "namesOn", "namesAsk", "namesBy", "namesList", "namesWhat", "namesWhere", "namesFrom"],
+        keys: ["swapOn", "swapAsk", "swapCutMax", "swapYours", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndRecheck", "fillerEndCheck", "namesOn", "namesAsk", "namesBy", "namesList", "namesWhat", "namesWhere", "namesFrom"],
     },
     {
         id: "switches",
@@ -805,6 +805,9 @@ const CONFIG = {
     fillerEnds: true,
     // How sure the Decision model must be, in percent, for an end to go.
     fillerEndOver: 60,
+    // Before an end goes, what is left of its sentence is asked about again,
+    // in a second call. On by default.
+    fillerEndRecheck: true,
     // What it asks about the end of a sentence.
     fillerEndCheck: FILLER_END_CHECK,
     // Fresh names: a stock name that a reply gives someone or somewhere new is
@@ -3014,6 +3017,15 @@ const FILLER_FIELDS = [
         also: { key: "fillerEnds" },
         under: true,
         hint: "60 by default. An end that is sure enough goes alone, even when the whole sentence is sure enough too.",
+    },
+    {
+        key: "fillerEndRecheck",
+        label: "Check what is left of the sentence",
+        type: "bool",
+        needs: { key: "fillerOn" },
+        also: { key: "fillerEnds" },
+        under: true,
+        hint: "On by default. Before an end goes, what is left is asked about in a second call. Still filler, the end goes only with its whole sentence.",
     },
     {
         key: "fillerEndCheck",
