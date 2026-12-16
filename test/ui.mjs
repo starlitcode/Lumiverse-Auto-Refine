@@ -18528,6 +18528,51 @@ console.log("\nthe words fade with the height, even on a busy page");
   });
 }
 
+// A height moved by a CSS transition follows the clock. When the page is
+// busy for a moment just after a tap, the next frame shows where the clock
+// says it should be, often the end, and the rows under it jump there. Each
+// frame moves the fold a little instead, so a busy moment only pauses it.
+// Read every frame: where the next swap starts, while the first one closes
+// and opens with the page held busy just after the tap.
+console.log("\na fold keeps moving after a busy moment");
+for (const [busy, after] of [[300, 20], [150, 20], [300, 60]]) {
+  const many = ["jolt", "gaze", "orbs"].map((w, i) => ({ find: w, put: "word" + i, same: true }));
+  await inTab(browser, { viewport: { width: 390, height: 860 }, touch: true, saved: { enabled: true, swapOn: true, swaps: many } }, async (page, errors) => {
+    await goTab(page, "Guardrails");
+    await settle(page);
+    await page.evaluate(() => {
+      document.querySelector("#drawer [data-arf-swap]").scrollIntoView({ block: "start" });
+      document.querySelector("#drawer [data-arf-swap-head]").click();
+    });
+    await page.waitForTimeout(900);
+    await page.evaluate(() => {
+      window.__ys = [];
+      const loop = () => {
+        const next = document.querySelectorAll("#drawer [data-arf-swap]")[1];
+        window.__ys.push([performance.now(), next ? next.getBoundingClientRect().top : -1]);
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    });
+    for (const way of ["close", "open"]) {
+      const t = await page.evaluate(([busy, after]) => {
+        const t = performance.now();
+        document.querySelector("#drawer [data-arf-swap-head]").click();
+        setTimeout(() => { const s = performance.now(); while (performance.now() - s < busy) {} }, after);
+        return t;
+      }, [busy, after]);
+      await page.waitForTimeout(900);
+      const ys = await page.evaluate((t) => window.__ys.filter((y) => y[0] >= t).map((y) => y[1]), t);
+      const steps = ys.slice(1).map((v, i) => v - ys[i]).filter((d) => Math.abs(d) > 0.5);
+      const travel = Math.abs(ys[ys.length - 1] - ys[0]);
+      const biggest = steps.length ? Math.max(...steps.map(Math.abs)) : 0;
+      ok("busy for " + busy + " ms, " + after + " ms after the tap: the " + way + " moves a little each frame (" + steps.map(Math.round).join(",") + ")",
+        travel > 20 && steps.length >= 6 && biggest <= travel * 0.45, "travel " + Math.round(travel));
+    }
+    ok("no page errors", !errors.length, errors.join(" | "));
+  });
+}
+
 console.log("\nword swaps on the Guardrails tab");
 for (const [label, viewport, touch, zoom] of [
   ["phone", { width: 390, height: 860 }, true, 1],

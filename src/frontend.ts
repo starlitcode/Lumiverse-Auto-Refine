@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.77.0";
+const VERSION = "1.77.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -11362,27 +11362,18 @@ export function setup(ctx: Ctx, overrides?: any) {
         for (const k of pads) node.style[k] = "0px";
         node.style.transform = "translateY(-4px)";
       }
-      void node.offsetWidth;
       // The curve the pop-up card uses: it moves on the first frame and lands
-      // softly.
-      const ease = "240ms cubic-bezier(.2,.8,.28,1)";
-      node.style.transition =
-        "height " + ease + ",margin-bottom " + ease + ",margin-top " + ease + ",padding-top " + ease + ",padding-bottom " + ease +
-        ",border-top-width " + ease + ",border-bottom-width " + ease;
-      node.style.height = goal + "px";
-      node.style.marginBottom = margin;
-      node.style.marginTop = marginTop;
-      for (const k of pads) node.style[k] = want[k];
-      // The words come in over the last three quarters of the space, so the
-      // first of it opens before they show.
-      fadeWithHeight(node, fromHidden ? 0 : fromH, tall, fromO, 1, fromHidden ? -4 : 0, 0, 0.25);
+      // softly. The words come in over the last three quarters of the space,
+      // so the first of it opens before they show.
+      const moves: Array<[string, number, number]> = [["height", fromH, goal]];
+      if (fromHidden) {
+        moves.push(["marginBottom", gap > 0 ? -gap : 0, parseFloat(margin) || 0]);
+        moves.push(["marginTop", 0, parseFloat(marginTop) || 0]);
+        for (const k of pads) moves.push([k, 0, parseFloat(want[k]) || 0]);
+      }
       const token = {};
       node._arfUnfold = token;
-      const done = (e?: any) => {
-        if (e && (e.target !== node || e.propertyName !== "height")) return;
-        try {
-          node.removeEventListener("transitionend", done);
-        } catch (_) {}
+      stepFold(node, moves, [fromO, 1, fromHidden ? -4 : 0, 0, 0.25], 240, [0.2, 0.8, 0.28, 1], () => {
         tell();
         // A close started since then owns the styles now.
         if (node._arfUnfold !== token) return;
@@ -11390,41 +11381,87 @@ export function setup(ctx: Ctx, overrides?: any) {
         // Its own height back, or a block that grows as you type into it would
         // be held at whatever it measured on arrival.
         clearFold(node);
-      };
-      node.addEventListener("transitionend", done);
-      setTimeout(() => {
-        if (!waitWhileMoving(node, "height", () => done())) done();
-      }, 500);
+      });
     } catch (_) {
       tell();
     }
   }
 
-  // The fade and the 4 pixel slide of an open or a close follow its height.
-  // Chrome moves an opacity or a transform on a drawing thread of its own,
-  // which keeps going while the page is busy, and a height only moves when
-  // the page is free. On a busy phone the words faded out while the box
-  // stayed full height, and the box then closed in a rush. So each frame sets
-  // them from how far the height has gone, and they stop wherever it stops.
-  // lead is the part of the travel that goes before the words start to
-  // change. The loop ends once the fold is over or another one takes the box.
-  function fadeWithHeight(node: any, fromH: number, toH: number, fromO: number, toO: number, fromY: number, toY: number, lead: number) {
+  // Moves a box that opens or closes, one frame at a time, from the styles it
+  // has to the ones it is going to, and fades and slides its words with it.
+  // A CSS transition runs on the clock: when a busy page holds up the frames
+  // for a moment, the next frame shows where the clock says the box should
+  // be, which can be the end, and the box opens or shuts in one step. Each
+  // frame here moves the box by the time since the last frame, but never by
+  // more than FOLD_FRAME_MS, so a frame held up only pauses the move.
+  //
+  // moves is a list of style names with the pixels each goes from and to.
+  // The words go from fromO to toO in opacity and from fromY to toY in a
+  // slide, over the part of the travel after lead. curve is a cubic bezier
+  // curve. done runs once, at the end, unless another move takes the box
+  // first. A page that draws no frames, such as a tab in the background, is
+  // given the end at once.
+  const FOLD_FRAME_MS = 34;
+  function curveAt(c: number[], x: number): number {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    const [x1, y1, x2, y2] = c;
+    const at = (a: number, b: number, t: number) => 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t;
+    let lo = 0, hi = 1, t = x;
+    for (let i = 0; i < 24; i++) {
+      t = (lo + hi) / 2;
+      if (at(x1, x2, t) < x) lo = t;
+      else hi = t;
+    }
+    return at(y1, y2, t);
+  }
+  function stepFold(node: any, moves: Array<[string, number, number]>, fade: number[], ms: number, curve: number[], done: () => void) {
     const token = {};
-    node._arfFade = token;
-    const step = () => {
-      try {
-        if (node._arfFade !== token || !node.hasAttribute("data-arf-folding")) return;
-        const span = toH - fromH;
-        const p = span ? Math.max(0, Math.min(1, (cssHeight(node) - fromH) / span)) : 1;
-        const q = lead > 0 ? Math.max(0, (p - lead) / (1 - lead)) : p;
-        node.style.opacity = String(fromO + (toO - fromO) * q);
-        node.style.transform = "translateY(" + (fromY + (toY - fromY) * q) + "px)";
-        requestAnimationFrame(step);
-      } catch (_) {}
+    node._arfStep = token;
+    const [fromO, toO, fromY, toY, lead] = fade;
+    const put = (k: number) => {
+      const e = curveAt(curve, k);
+      for (const [name, a, b] of moves) node.style[name] = a + (b - a) * e + "px";
+      const q = lead > 0 ? Math.max(0, (e - lead) / (1 - lead)) : e;
+      node.style.opacity = String(fromO + (toO - fromO) * q);
+      node.style.transform = "translateY(" + (fromY + (toY - fromY) * q) + "px)";
     };
-    node.style.opacity = String(fromO);
-    node.style.transform = "translateY(" + fromY + "px)";
+    let spent = 0;
+    let last = 0;
+    let frames = 0;
+    let ended = false;
+    const end = () => {
+      if (ended || node._arfStep !== token) return;
+      ended = true;
+      node._arfStep = null;
+      put(1);
+      done();
+    };
+    const step = (now: number) => {
+      try {
+        if (ended || node._arfStep !== token) return;
+        frames++;
+        if (last) spent += Math.min(FOLD_FRAME_MS, Math.max(0, now - last));
+        last = now;
+        if (spent >= ms || !node.isConnected) return end();
+        put(spent / ms);
+        requestAnimationFrame(step);
+      } catch (_) {
+        end();
+      }
+    };
+    put(0);
     requestAnimationFrame(step);
+    // No frame at all for a long while means a page that does not draw. A
+    // page that is only busy draws again, and its frames carry on the move.
+    let seen = -1;
+    const watch = () => {
+      if (ended || node._arfStep !== token) return;
+      if (frames === seen || (typeof document !== "undefined" && document.hidden)) return end();
+      seen = frames;
+      setTimeout(watch, 1500);
+    };
+    setTimeout(watch, 1500);
   }
 
   // A box's height in its own CSS pixels. getBoundingClientRect gives screen
@@ -11459,6 +11496,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // and the box's own styles are left as they are.
   function clearFold(node: any) {
     try {
+      node._arfStep = null;
       const own = node._ownStyle;
       if (own) for (const k of FOLD_STYLES) node.style[k] = own[k] || "";
       node._ownStyle = null;
@@ -11613,9 +11651,6 @@ export function setup(ctx: Ctx, overrides?: any) {
       node.setAttribute("data-arf-folding", "1");
       node.style.overflow = "hidden";
       node.style.opacity = was;
-      // Read the layout between the two, or the browser sees one value being set
-      // and nothing to travel between.
-      void node.offsetWidth;
       // Ease-out, so it moves on the first frame and lands softly. At 45 frames
       // a second each frame takes 16%, 15%, 14% and so on of the travel, and no
       // step is much bigger than the one before it.
@@ -11626,43 +11661,23 @@ export function setup(ctx: Ctx, overrides?: any) {
       // movements because this one carries the page with it, and the same
       // distance over more frames is a smaller step in each.
       //
-      // The words fade and slide 4px up as the space closes, set from its
-      // height by fadeWithHeight, so they are seen until the end. A fade that ends first leaves
+      // The words fade and slide 4px up as the space closes, moved with it by
+      // stepFold, so they are seen until the end. A fade that ends first leaves
       // a tall fold as an empty gap that is still closing, which reads as the
       // fold being cut off partway.
-      const ease = "220ms ease-out";
-      node.style.transition =
-        "height " + ease + ",margin-bottom " + ease + ",margin-top " + ease +
-        ",padding-top " + ease + ",padding-bottom " + ease +
-        ",border-top-width " + ease + ",border-bottom-width " + ease;
-      node.style.height = "0px";
-      fadeWithHeight(node, tall, 0, parseFloat(was) || 0, 0, 0, -4, 0);
+      //
       // The gap under it closes too, or the last few pixels go all at once.
-      node.style.marginBottom = gap > 0 ? -gap + "px" : "0px";
-      // And a margin above it, such as a button's in a grid.
-      node.style.marginTop = "0px";
-      // And its own padding and edge. A height of nothing still leaves those
-      // standing, so a block let down to zero was thirty pixels tall and the
-      // last thirty went in one frame at the end of the travel.
-      node.style.paddingTop = "0px";
-      node.style.paddingBottom = "0px";
-      node.style.borderTopWidth = "0px";
-      node.style.borderBottomWidth = "0px";
-      // The height is the last to finish. The fade ends first and is not the
-      // end of the fold.
-      const end = (e?: any) => {
-        if (e && (e.target !== node || e.propertyName !== "height")) return;
-        try {
-          node.removeEventListener("transitionend", end);
-        } catch (_) {}
-        finish();
-      };
-      node.addEventListener("transitionend", end);
-      // A transition that never runs, on a page that will not animate, must
-      // still hand the block over.
-      setTimeout(() => {
-        if (!waitWhileMoving(node, "height", finish)) finish();
-      }, 600);
+      // So do a margin above it, such as a button's in a grid, and its own
+      // padding and edge. A height of nothing still leaves those standing, so
+      // a block let down to zero was thirty pixels tall and the last thirty
+      // went in one frame at the end of the travel.
+      const moves: Array<[string, number, number]> = [
+        ["height", Math.max(0, tall - edges), 0],
+        ["marginBottom", parseFloat(how.marginBottom) || 0, gap > 0 ? -gap : 0],
+        ["marginTop", parseFloat(how.marginTop) || 0, 0],
+      ];
+      for (const k of ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"]) moves.push([k, parseFloat((how as any)[k]) || 0, 0]);
+      stepFold(node, moves, [parseFloat(was) || 0, 0, 0, -4, 0], 220, [0, 0, 0.58, 1], finish);
     } catch (_) {
       finish();
     }
