@@ -18,6 +18,7 @@ _2026-12-15_
 
 ### Changed
 
+- **The four built-in prompts read more naturally.** A few lines had a stock list of three, an opener repeated as a pattern, or the same point said twice. They are reworded. The prompts ask for the same things as before. If you built your own prompt from one of them, the panel tells you the built-in prompts changed.
 - **Plainer wording in three questions sent to the Decision model.** **What it asks about each sentence** and **What it asks about the end of a sentence** for Cut filler, and **What it asks about each name** for Fresh names, no longer list examples that each start with "a". They ask the same thing. If you still have the old wording, the panel tells you and lets you take the new one.
 
 ---
