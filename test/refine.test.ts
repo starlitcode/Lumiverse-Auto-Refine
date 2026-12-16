@@ -6704,7 +6704,7 @@ describe("putting a refine back", () => {
   });
 });
 
-// A provider that would not take the call at all.
+// A provider that stays busy on every try.
 //
 // This is the common case for anybody not paying per token: a free tier meters
 // per minute, a shared key runs out, a local server answers 503 while it is

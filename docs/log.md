@@ -20,7 +20,7 @@ The **Log** tab shows what Auto Refine is doing now and what it has done. It als
   - Hidden lines are still kept. **Debug info** still includes them.
 - **Debug info** copies a report you can add to a bug report. It is optional, but it helps show exactly what went wrong.
   - Before you report a problem, check [Questions people ask](questions.md). Many problems are answered there.
-  - **What it carries** chooses what goes in: your settings, the shape of your prompt, the counts, the recent log, where you are, and your browser.
+  - **What goes in the report** has a tick for each part: your settings, the shape of your prompt, the counts, the recent log, where you are, and your browser.
   - What your blocks say is never included, only their names, roles and macros.
   - **Your settings** names the provider and model of your Decision connection, and lists every setting you changed, with its default beside it. A default that is empty says "empty". Text you wrote shows only as its length, and an address only as set or empty.
   - The time at the top is your own time, with your time zone. Each recent line says which kind of line it is.

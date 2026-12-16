@@ -4330,8 +4330,8 @@ function judgeInner(answer: any, original: string, worn?: string[], exact?: bool
   // characters is six, which refuses every rewrite of "it was fine" that is not
   // the same length as it. So the allowance is the share or a floor in
   // characters, whichever is larger: a passage long enough for the share to
-  // matter is judged by the share exactly as before, and a short one is judged
-  // by something that leaves room to write.
+  // matter is judged by the share alone, and a short one is judged by
+  // something that leaves room to write.
   const room = Math.max(GROW_FLOOR, (orig.length * maxGrowthPct) / 100);
   const cut = Math.max(SHRINK_FLOOR, (orig.length * minShrinkPct) / 100);
   const by = text.length - orig.length;
@@ -7049,7 +7049,7 @@ async function refineRun(
       ready = got.verdict;
     } else answer = await askModel(input, m.role === 'user', scene, userId, pass.blocks, undefined, undefined, note, model, run, waits < rateWaits);
     if (answer.error) {
-      // The provider would not take the call. Waiting is what fixes that, and
+      // The provider was busy. Waiting is what fixes that, and
       // nothing has been spent, so it is worth waiting for: a free tier meters
       // per minute and a local server answers 503 while it loads a model, and
       // both clear on their own. A wrong key does not, and is not waited on.
