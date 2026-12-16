@@ -7,8 +7,8 @@
 - Providers charge by the token. A token is a small piece of text, often part of a word. You pay for the tokens sent and the tokens the model writes back.
 - A local model, on your own computer, costs nothing per call.
 - Two kinds of model are used:
-  - **The refine model**, in **Refine using** on the Model tab. It writes the rewrite. This is the bigger cost.
-  - **The Decision model**, in **Which Decision connection**. It answers short questions with a choice or a number, and writes no text. Its calls are small.
+  - **The refine model** in **Refine using** on the Model tab. It writes the rewrite. This is the bigger cost.
+  - **The Decision model** in **Which Decision connection**. It answers short questions with a choice or a number, and writes no text. Its calls are small.
 - Everything else Auto Refine does runs in code, with no model call, and costs nothing.
 - With the settings it starts with, Auto Refine calls no model at all until you refine something or switch on **Refine every new reply automatically**.
 

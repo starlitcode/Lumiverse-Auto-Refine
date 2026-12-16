@@ -18,7 +18,7 @@ In the **Auto Refine** tab of Lumiverse's sidebar drawer. There is no settings w
 
 **Which model should it use?**
 
-A fast, cheaper model that follows instructions well. It does not need to be the model you chat with. Pick it in **Refine using**, on the Model tab. Left on its default, it uses the model you chat with. See [What to use](recommended.md#start-here).
+A fast, cheaper model that follows instructions well. It does not need to be the model you chat with. Pick it in **Refine using** on the Model tab. Left on its default, it uses the model you chat with. See [What to use](recommended.md#start-here).
 
 **Can I write my own prompt?**
 
@@ -30,7 +30,7 @@ Yes. On the Guardrails tab, set **How many passes a refine makes** to **Several 
 
 **Does it catch phrases the model keeps repeating across replies?**
 
-Yes. Turn on **Find phrases this chat has worn out**, on the Guardrails tab. It is off by default.
+Yes. Turn on **Find phrases this chat has worn out** on the Guardrails tab. It is off by default.
 
 - It reads the narration of the last 60 replies in the chat, and finds phrases that are in 3 replies or more. Both numbers can be changed under the switch.
 - Each built-in prompt sends that list to the model, so the rewrite says something else.
@@ -87,7 +87,7 @@ A rewrite may grow the reply by 60% at most, and shrink it by 40% at most. Those
 
 **Why does it not refine the greeting?**
 
-A person wrote the greeting, so it is not refined by default. Turn on **Refine the greeting**, on the Guardrails tab, to refine it with a button. The automatic pass never refines it. See [The greeting](guardrails.md#the-greeting).
+A person wrote the greeting, so it is not refined by default. Turn on **Refine the greeting** on the Guardrails tab to refine it with a button. The automatic pass never refines it. See [The greeting](guardrails.md#the-greeting).
 
 **Why was a refusal not refined?**
 
@@ -113,15 +113,15 @@ Yes. Auto Retry goes first. A reply Auto Retry is about to retry is not refined,
 
 **How do I undo a refine?**
 
-Press **Put it back** under **Refines you can put back**, above the tabs. It lists the last 5 refines in the chat. An update or a restart of Lumiverse clears the list, unless **Keep them through an update** is on, on the Guardrails tab. See [Putting one back](guardrails.md#putting-one-back).
+Press **Put it back** under **Refines you can put back** above the tabs. It lists the last 5 refines in the chat. An update or a restart of Lumiverse clears the list, unless **Keep them through an update** is on, on the Guardrails tab. See [Putting one back](guardrails.md#putting-one-back).
 
 **Can I always keep the original?**
 
-Yes. Turn on **Add the refine as a swipe instead of writing over the reply**, on the Guardrails tab. The original then stays one swipe back, even after an update. See [Before it writes](guardrails.md#before-it-writes).
+Yes. Turn on **Add the refine as a swipe instead of writing over the reply** on the Guardrails tab. The original then stays one swipe back, even after an update. See [Before it writes](guardrails.md#before-it-writes).
 
 **Can I see a rewrite before it is saved?**
 
-Yes. Turn on **Ask before saving a refine**, on the Guardrails tab. Each rewrite then waits for **Accept it** or **Turn it down**. You can also change it first with **Edit it**. See [Before it writes](guardrails.md#before-it-writes).
+Yes. Turn on **Ask before saving a refine** on the Guardrails tab. Each rewrite then waits for **Accept it** or **Turn it down**. You can also change it first with **Edit it**. See [Before it writes](guardrails.md#before-it-writes).
 
 ## What a refine does not change
 
@@ -131,11 +131,11 @@ No. **Hide markup from the model** is on to start. Each piece of markup is swapp
 
 **My model's thinking was rewritten. Why?**
 
-Thinking in a tag it does not know is rewritten like the rest of the reply. These tag names are already known: think, thinking, thought, thoughts, reasoning, reflection, scratchpad and analysis. Add your model's tag name under **Extra thinking tag names**, on the Guardrails tab. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
+Thinking in a tag it does not know is rewritten like the rest of the reply. These tag names are already known: think, thinking, thought, thoughts, reasoning, reflection, scratchpad and analysis. Add your model's tag name under **Extra thinking tag names** on the Guardrails tab. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
 
 **Why does the rewrite keep changing my speech tags to "said"?**
 
-The built-in prompts tell the model to keep the verb a speech tag came with, such as "admitted" or "corrected". With a prompt of your own, add that rule to one of its blocks, in your own words. If a model still changes them, try a lower **Temperature** on the Model tab, or another model. Some models follow rules better than others. See [For replies](prompt.md#for-replies).
+The built-in prompts tell the model to keep the verb a speech tag came with, such as "admitted" or "corrected". With a prompt of your own, add that rule to one of its blocks in your own words. If a model still changes them, try a lower **Temperature** on the Model tab, or another model. Some models follow rules better than others. See [For replies](prompt.md#for-replies).
 
 **Will a refine rename my characters?**
 
@@ -153,7 +153,7 @@ With the settings it starts with, a refine often sends between 6,000 and 12,000 
 
 **How do I see the cost in money?**
 
-Type your provider's prices in **Input price, per million tokens** and **Output price, per million tokens**, on the Model tab. Both start at 0, which hides all costs. See [What a refine costs](prompt.md#what-a-refine-costs).
+Type your provider's prices in **Input price, per million tokens** and **Output price, per million tokens** on the Model tab. Both start at 0, which hides all costs. See [What a refine costs](prompt.md#what-a-refine-costs).
 
 **Why does the cost it shows not match my bill?**
 
@@ -171,7 +171,7 @@ The checks on a rewrite, word swaps, Fresh names set to **Free**, **Put it back*
 
 **What is a Decision connection, and how do I add one?**
 
-It is a connection in Lumiverse to a small model that answers with scores or a choice, and writes no text. Add one in Lumiverse's **Connections** panel, under **Decision models**. Then pick it in Auto Refine under **Which Decision connection**, or set it as your default. Lumiverse keeps its key, and Auto Refine never sees it. See [Setting it up](two-models.md#setting-it-up).
+It is a connection in Lumiverse to a small model that answers with scores or a choice, and writes no text. Add one in Lumiverse's **Connections** panel under **Decision models**. Then pick it in Auto Refine under **Which Decision connection**, or set it as your default. Lumiverse keeps its key, and Auto Refine never sees it. See [Setting it up](two-models.md#setting-it-up).
 
 **Two models did not refine a reply that needed it. Why?**
 
@@ -185,7 +185,7 @@ The reply is refined, the same as with one model. The Log says why it could not 
 
 **Do word swaps cost anything?**
 
-No. A swap is made on your server, with no model call. See [Word swaps](swaps.md#in-short).
+No. A swap is made on your server with no model call. See [Word swaps](swaps.md#in-short).
 
 **Why did my swap miss another form of the same word?**
 
@@ -252,7 +252,7 @@ Yes. Family names on the **Stock names** list, such as Voss or Vance, are change
 
 **Can I see the new names before they go in?**
 
-Yes. Turn on **Ask before giving new names**, under **Give new characters fresh names**. The new names then wait for your yes. See [The settings](names.md#the-settings).
+Yes. Turn on **Ask before giving new names** under **Give new characters fresh names**. The new names then wait for your yes. See [The settings](names.md#the-settings).
 
 **Can a refine bring in a stock name?**
 

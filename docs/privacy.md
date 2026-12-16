@@ -2,11 +2,11 @@
 
 ## What leaves your machine
 
-With one model, which is the default, only one thing: the model call that does the refining. It goes through Lumiverse to the provider you set up, on the connection you picked.
+With one model, which is the default, only one thing: the model call that does the refining. It goes through Lumiverse to the provider you set up on the connection you picked.
 
-With **If it refuses, try another connection** on, a refine that is refused, empty or cut off is sent again, on the connection under **Which other connection**, with the same tries. It is the same request. See [Trying another connection](guardrails.md#trying-another-connection).
+With **If it refuses, try another connection** on, a refine that is refused, empty or cut off is sent again on the connection under **Which other connection**, with the same tries. It is the same request. See [Trying another connection](guardrails.md#trying-another-connection).
 
-With two models there is a second call, to the second model you picked. See [The second model](#the-second-model) below.
+With two models there is a second call to the second model you picked. See [The second model](#the-second-model) below.
 
 The refine call carries the blocks on the Prompt tab, and nothing else:
 
@@ -47,7 +47,7 @@ Nothing else goes to the second model. Your card, your own messages, the rest of
 
 A refine you start yourself is only sent to it when **Let it check refines you start yourself** is on. A selection and your own messages are never sent to it.
 
-The key for the Decision connection is kept by Lumiverse, with the connection. Auto Refine never sees it. The panel is only told whether one is saved.
+The key for the Decision connection is kept by Lumiverse with the connection. Auto Refine never sees it. The panel is only told whether one is saved.
 
 Older versions kept a key for the second model in Lumiverse's secure store. This version deletes those keys the first time it loads your settings.
 
@@ -79,10 +79,10 @@ The names it picks from are part of Auto Refine. No outside site is asked.
 | --- | --- | --- |
 | `generation` | Runs the refine. Reads your connection profiles, to count tokens for the model that answers, to find the thinking tags a connection uses, and for **Fit the wait to the model**, which reads each connection's address and thinking level. Nothing read there is sent anywhere. | Nothing is refined, and the panel says so. |
 | `chat_mutation` | Saves the rewrite over the message. | Refines run, but nothing can be saved. |
-| `chats` | Knows which chat you are in and which card it belongs to. On a server shared by several accounts, checks that a chat the panel names is on your account before it is read or refined. Reads what Lumiverse remembers of the chat, for `{{memories}}`. It only reads memories, never changes them. With **Refine using** left on its default, reads which connection and model the chat is set to. | It uses the last chat it saw a reply in, sends no card, and leaves out memories. A refine goes to your default connection. A chat the panel names cannot be checked to be yours. |
+| `chats` | Knows which chat you are in and which card it belongs to. On a server shared by several accounts, checks that a chat the panel names is on your account before it is read or refined. Reads what Lumiverse remembers of the chat for `{{memories}}`. It only reads memories, never changes them. With **Refine using** left on its default, reads which connection and model the chat is set to. | It uses the last chat it saw a reply in, sends no card, and leaves out memories. A refine goes to your default connection. A chat the panel names cannot be checked to be yours. |
 | `interceptor` | Lets Auto Refine see which connection you chat with, so **The model I am chatting with** really uses it. It does not read, keep or change your prompt. | If you have not picked a model under **Refine using**, it uses the chat's own connection, or your default one if the chat has none. |
-| `characters` | Reads the character card, so a rewrite keeps each character's voice. With Fresh names on, reads every card in the chat, to leave their names alone. | The card block is left out. Refining carries on. Fresh names says it cannot read the card. |
-| `world_books` | Reads the lorebook entries this chat has active, so a rewrite does not contradict them. With Fresh names on, reads every entry of the chat's lorebooks, to leave the names in them alone. | The lore block is left out. Refining carries on. Fresh names says it cannot read the lorebooks. |
+| `characters` | Reads the character card, so a rewrite keeps each character's voice. With Fresh names on, reads every card in the chat to leave their names alone. | The card block is left out. Refining carries on. Fresh names says it cannot read the card. |
+| `world_books` | Reads the lorebook entries this chat has active, so a rewrite does not contradict them. With Fresh names on, reads every entry of the chat's lorebooks to leave the names in them alone. | The lore block is left out. Refining carries on. Fresh names says it cannot read the lorebooks. |
 | `ui_panels` | The floating button, which is off by default. | Everything works except that button, and the panel says so. |
 | `decisions` | Asks your Decision connection, with two models, Cut filler, or Fresh names set to Hybrid or Always ask. All three are off by default. | Two-model mode refines every reply, like one model, Cut filler cuts nothing, and Fresh names gives only the new names it works out alone, as with Free. Nothing else changes. |
 
@@ -93,7 +93,7 @@ The ones that read your chat, card and lore make a rewrite sound like your chara
 **Refine what I am typing** reads and writes the chat input box directly, because Lumiverse gives extensions no other way to reach it. It is off by default.
 
 - It only reads the box you are typing in.
-- The text goes to the same place a refine goes: your provider, on your connection.
+- The text goes to the same place a refine goes: your provider on your connection.
 - It is not sent anywhere else, and it is not saved to your chat.
 
 **Pick it for me** reads the page only while you use it.

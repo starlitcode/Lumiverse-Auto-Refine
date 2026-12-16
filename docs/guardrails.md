@@ -29,7 +29,7 @@ See [Protecting what is not prose](prompt.md#protecting-what-is-not-prose).
 
 ### What it refuses to save
 
-Each check is described further down this page, from [The greeting](#the-greeting) on.
+Each check is described further down this page from [The greeting](#the-greeting) on.
 
 - **Longest a rewrite may get** and **Shortest a rewrite may get** are the two length limits. See [The rewrite is the wrong size](#the-rewrite-is-the-wrong-size).
 - **Refuse an answer that declines the job**, **Refuse an answer that talks about the edit** and **Refuse a rewrite that sanitized the reply** each have a switch. If all three are off, the panel warns you.
@@ -40,7 +40,7 @@ Each check is described further down this page, from [The greeting](#the-greetin
 ### Before it writes
 
 - **Refine something that has been refined before** is off by default.
-  - Off, a reply whose text is still the refined text is not refined again, by any button or by the automatic pass.
+  - Off, a reply whose text is still the refined text is not refined again by any button or by the automatic pass.
   - A reply you swiped, regenerated or edited holds different words, so it is refined either way. This is what lets it work alongside [Auto Retry](https://github.com/starlitcode/Lumiverse-Auto-Retry).
   - If Lumiverse reports the same reply twice, it is still only refined once.
 - **Refine the greeting** is off by default. A warning under it says the greeting is written by the card's author. See [The greeting](#the-greeting).
@@ -54,7 +54,7 @@ Each check is described further down this page, from [The greeting](#the-greetin
   - On, the rewrite is added as a new swipe, and the original stays one swipe back.
   - The original stays in the chat, so this way back survives an update and a restart with no other setting.
   - **Put it back** then removes that swipe. It refuses if you have added another swipe since.
-  - **Where the next-swipe arrow is** is under it. You only need it if a Lumiverse update changes the swipe arrows. It works like **Where the input box is**, under **Refining the draft in your input box**. Its **Pick it for me** takes the next / swipe arrow you hold on a reply.
+  - **Where the next-swipe arrow is** is under it. You only need it if a Lumiverse update changes the swipe arrows. It works like **Where the input box is** under **Refining the draft in your input box**. Its **Pick it for me** takes the next / swipe arrow you hold on a reply.
 - **Keep what a refine replaced** keeps the original, so you can put it back. It is on by default. **Keep them through an update** is under it. See [Putting one back](#putting-one-back).
 - **Ask before saving a refine** holds every refine until you decide.
   - It appears in a **Waiting for you** card at the top of the tab, with **Accept it** and **Turn it down**. The card shows what changed, marked the same way as every before and after.
@@ -64,7 +64,7 @@ Each check is described further down this page, from [The greeting](#the-greetin
     - An empty box is not saved. The card stays, so you can type again or turn it down.
     - **Put it back** brings back the reply as it was before the refine, the same as for any refine.
     - The edit is kept only while the page is open.
-  - When the tab is not open, the question also comes up on screen as **Save this refine?**, on the same card a finished refine uses. It comes up even with **Show the before and after on screen** off. Answering either one answers both. Closing it without an answer leaves the question waiting in the tab.
+  - When the tab is not open, the question also comes up on screen as **Save this refine?** on the same card a finished refine uses. It comes up even with **Show the before and after on screen** off. Answering either one answers both. Closing it without an answer leaves the question waiting in the tab.
   - The floating button's menu can answer it too. A tap on the button only opens the tab.
 - **Your own messages** are only refined when you press a button on one. They use their own prompt, under **For your messages** on the Prompt tab.
 
@@ -81,7 +81,7 @@ See [Word swaps](swaps.md).
 
 See [Cut filler](filler.md).
 
-- **Cut filler from each reply** is off by default. On, each new reply's sentences go to your Decision model in one call, and the ones it is sure are filler are taken out. It costs one Decision call per reply, and one more when an end of a sentence is sure enough to go, while **Check what is left of the sentence** is on.
+- **Cut filler from each reply** is off by default. On, each new reply's sentences go to your Decision model in one call, and the ones it is sure are filler are taken out. It costs one Decision call per reply, and one more when an end of a sentence is sure enough to go while **Check what is left of the sentence** is on.
   - Under it: **Ask before cutting**, **Cut when it is at least this sure (%)**, **Leave dialogue alone**, **Most of a reply it may take out (%)**, **What it asks about each sentence**, with **Use the built-in text**, and **Trim the end of a sentence**, on by default.
   - Under **Trim the end of a sentence**: **Cut an end when it is at least this sure (%)**, 60 by default, and **What it asks about the end of a sentence**, with **Use the built-in text**. See [The settings](filler.md#the-settings).
   - Under it: **Which Decision connection**, the same setting as on the Model tab. Empty uses your default Decision connection. If it cannot be asked, a line under it says why.
@@ -100,7 +100,7 @@ See [Fresh names](names.md).
 
 The opening message is written by a person, so it is not refined. The automatic pass skips it, the buttons skip it, and asking for it by name is refused.
 
-In a group chat, each member who joins after the chat starts adds a greeting of their own, in the middle of the chat. Each of these is a greeting too.
+In a group chat, each member who joins after the chat starts adds a greeting of their own in the middle of the chat. Each of these is a greeting too.
 
 **Refine the greeting**, on the Guardrails tab, changes this. It is off by default.
 
@@ -229,7 +229,7 @@ Because the list is narrow, it misses some real softening. That is on purpose. A
 
 ### The word that arrives in its place
 
-When a model softens a scene, it often swaps a blunt word for a softer one: killed becomes unalived, blood becomes crimson liquid, sex becomes intimacy. The same check looks for these swaps, from a built-in list of pairs.
+When a model softens a scene, it often swaps a blunt word for a softer one: killed becomes unalived, blood becomes crimson liquid, sex becomes intimacy. The same check looks for these swaps from a built-in list of pairs.
 
 A pair only counts when **both halves happen**:
 
@@ -287,7 +287,7 @@ What to know:
 
 ## Trying another connection
 
-**If it refuses, try another connection** is off by default. It is on the Guardrails tab, under the notes.
+**If it refuses, try another connection** is off by default. It is on the Guardrails tab under the notes.
 
 In short:
 
@@ -299,7 +299,7 @@ The steps:
 
 1. The refine connection is asked, with the tries **Ask again when a check fails** allows.
 2. Its last answer fails in one of these ways: the model declined, a provider's filter stopped it, it answered with nothing, or it was cut off before it finished.
-3. The connection under **Which other connection** gets the same request, with a fresh count of tries.
+3. The connection under **Which other connection** gets the same request with a fresh count of tries.
 4. Its rewrite goes through every check, the same as any rewrite.
 5. If it fails too, the reply stays as it was. The Log gives both reasons.
 
@@ -357,7 +357,7 @@ But the same test cannot tell new writing from a loop, such as:
 - Lumiverse announcing the same reply under new ids
 - a chat being swiped through very fast
 
-So the automatic pass refines one reply at most twelve times, for as long as Lumiverse is running. It is a safety stop. Nobody reaches it in normal use.
+So the automatic pass refines one reply at most twelve times for as long as Lumiverse is running. It is a safety stop. Nobody reaches it in normal use.
 
 Pressing the refine button on a reply always works, whatever the count. The Log says when the automatic pass has stopped on a reply, and why.
 
@@ -402,7 +402,7 @@ The status line counts down while it waits. **Stop** ends the wait and the call.
 
 ### A call that had started
 
-A call streams when the answer comes in a piece at a time, while the model writes it.
+A call streams when the answer comes in a piece at a time while the model writes it.
 
 A provider charges for an answer from the moment the model starts writing it. A call that failed after that point was already paid for, and sending it again would be paid for a second time. So:
 
@@ -436,7 +436,7 @@ A refine reads the reply, sends it to a model, and writes the answer back. That 
 - If the reply changed before the answer arrived, **the refine is dropped and nothing is written**. The refine can be run again on the new text. An edit written over cannot be recovered.
 - This covers you editing the reply while you wait, and another extension writing to it at the same time.
 - **Thinking moved out of the reply does not count as a change.** If only the thinking at the start or end of the reply was moved, for example into the Reasoning box, the refine is saved. It is saved without the thinking that was moved out.
-- **Another extension rewriting its own hidden block does not count either.** Some extensions rewrite their block in a reply right after the reply ends. If only that block changed, the refine is saved, with the block as the extension left it. See [Another extension's blocks](prompt.md#another-extensions-blocks).
+- **Another extension rewriting its own hidden block does not count either.** Some extensions rewrite their block in a reply right after the reply ends. If only that block changed, the refine is saved with the block as the extension left it. See [Another extension's blocks](prompt.md#another-extensions-blocks).
 - If the reply cannot be read again at all, the refine goes ahead. A failed read does not mean anything changed.
 
 ## A reply written again while it is being refined
@@ -477,9 +477,9 @@ Your server keeps the last 30 refines for each account at most. It is there to u
 1. Open the fold. Each change is listed: the words taken out are struck through, and the words put in are not.
 2. Press **Put this back** beside one change.
 3. That change goes back in your chat. Every other change of the refine stays.
-4. The before and after is drawn again, with one change fewer.
+4. The before and after is drawn again with one change fewer.
 
-What it sends: nothing to a model. Your server writes the message once, with that one change undone.
+What it sends: nothing to a model. Your server writes the message once with that one change undone.
 
 An example. A refine turned "Ines shut the door quietly and sat down hard on the bed." into "Ines shut the door and sat down on the bed." The fold lists two changes: "quietly" and "hard". You press **Put this back** beside "hard". The reply now reads "Ines shut the door and sat down hard on the bed."
 

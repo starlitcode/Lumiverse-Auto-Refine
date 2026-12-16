@@ -32,9 +32,9 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 - **Read them side by side** or **Read them together** switches every before-and-after on screen between two columns and one text with the changes colored. The next card opens the way you left it. On a narrow screen, the columns stack.
 - **Lumiverse notification when a refine finishes** is off by default.
   - It sends a short Lumiverse notification when a refine or Cut filler finishes, and one when a run through the whole chat ends.
-  - It says the same as the card's title, and names the other parts that ran, such as **Reply refined, with word swaps and Cut filler.**
+  - It says the same as the card's title, and names the other parts that ran, such as **Reply refined with word swaps and Cut filler.**
   - It does not change **Show the before and after on screen**. Turn on both to get the card and the notification, or turn off the card to get only the notification.
-  - With both on, the card can cover the notification. That depends on **Toast position** in Lumiverse's own settings, under **Notifications**.
+  - With both on, the card can cover the notification. That depends on **Toast position** in Lumiverse's own settings under **Notifications**.
   - Messages about a problem, such as a refine that could not run, show either way.
   - A notification that comes while you are away waits until you are back. See [When you are away](model.md#when-you-are-away).
 - The sound is off by default. With no file chosen, it is a short built-in sound.
@@ -49,7 +49,7 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 - Hold it, or right-click it, to open its menu: the tab, refining every reply, stopping a refine, putting one back, refining your draft, hiding the button, and the main switch.
 - Holding fills a ring around the edge. The menu opens when the ring is full. Let go early and nothing happens.
 - Its mark is an eye. It is shut when nothing is running. While a refine runs, it is open and its pupil moves from side to side. It blinks once when a refine finishes, and closes without a blink when you stop one.
-- Drag it where you want it. It stays there, in this browser.
+- Drag it where you want it. It stays there in this browser.
 - If your device is set to reduce motion, the eye stays still and there is no ring.
 
 **A button in the chat's row of controls** adds a button to Lumiverse's own row of chat buttons. A tap refines the latest reply.
@@ -78,7 +78,7 @@ Both chat buttons copy the look of the Lumiverse button next to them, so your th
 **Keep the eye still** stops every eye this extension draws from moving: on the drawer tab, the floating button, the chat buttons and the button on each message. It is off by default.
 
 - At rest, the eye is shut.
-- While a refine runs, the eye is open, with no pupil moving and no blink.
+- While a refine runs, the eye is open with no pupil moving and no blink.
 - Pointing at a button does not open its eye.
 
 **Pattern behind the panel** draws a faint pattern behind this tab: Diamonds, Stripes, Dots, Hearts or Stars. It is None by default.
@@ -92,7 +92,7 @@ Both chat buttons copy the look of the Lumiverse button next to them, so your th
 
 - Lower lets more of the pattern show through the cards and the tab strip.
 - Higher makes them more solid. 100 is solid.
-- Auto Retry has the same setting, with the same default.
+- Auto Retry has the same setting with the same default.
 
 **Color of cut words** and **Color of added words** set the colors used in every before and after: on the card, in the panel and on the Log tab.
 
@@ -109,13 +109,13 @@ Both chat buttons copy the look of the Lumiverse button next to them, so your th
 
 **Reduce motion** stops everything in Auto Refine from moving or fading. It is off by default.
 
-- On, the panel, the card, the descriptions, the floating button, every eye and the text of a message change at once, with no fade or slide.
+- On, the panel, the card, the descriptions, the floating button, every eye and the text of a message change at once with no fade or slide.
 - With it off, the card, the full-size editor and a setting's description fade in and slide a little, and fade out when they close. Nothing grows.
 - With it off, rows that show under a switch, folds, a block's text on the Prompt tab and the color editor open and close smoothly, and the settings below move with them. Pressing again while one moves sends it back the other way.
-- With it off, when a refine, a cut, a word swap or a put back is saved, the new text of the message fades in while the old text fades out over it. The message takes its new height at once. A message off screen, or one that holds a part drawn by another extension, changes at once.
+- With it off, when a refine, cut, word swap or put back is saved, the new text of the message fades in while the old text fades out over it. The message takes its new height at once. A message off screen, or one that holds a part drawn by another extension, changes at once.
 - Lumiverse can take a moment to build the new text, such as while Lumiverse's display regex scripts (find-and-replace rules) run on it. It hides the text until it is built, and on newer versions the whole message. While it builds, the message stays on screen with the old text, at its old height. This also happens with **Reduce motion** on. The new text then shows at once.
 - The eye works as it does with **Keep the eye still**: shut at rest and open while a refine runs.
-- A device set to reduce motion gets the same, with the switch off.
+- A device set to reduce motion gets the same with the switch off.
 - With the switch off, the floating button shrinks a little when pressed, and a switch's knob springs past its end and back. With it on, both keep their size and place.
 - Buttons and the open tab have a raised edge along the bottom, like a key. With the switch off, a pressed button or tab goes down 2 pixels and comes back up when let go. With it on, the edge stays and a pressed button does not move.
 

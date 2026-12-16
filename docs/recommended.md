@@ -13,7 +13,7 @@ Settings that work well for most people, and when to change them. Everything her
 | **Every other sampler** | Model tab | Blank. |
 | **Messages of chat history to send** | Context tab | 4, the default. |
 | **Give up waiting after** | Model tab | 240, the default. |
-| **Two models** | Model tab | Off, until you want to spend less. |
+| **Two models** | Model tab | Off until you want to spend less. |
 
 ## Thinking on or off
 
@@ -72,9 +72,9 @@ The Log tab shows how long each refine took, so you can compare settings.
 
 ## When the rewrite changes too much
 
-- Use **A judge** or **A line judge** as they come, before you add your own rules.
+- Use **A judge** or **A line judge** as they come before you add your own rules.
 - Lower the temperature.
-- Turn **Ask before saving a refine** on (Guardrails tab), to see each rewrite before it is saved.
+- Turn **Ask before saving a refine** on (Guardrails tab) to see each rewrite before it is saved.
 - Look at [Making your own prompt](rules.md) for how to write rules a model follows.
 
 ## When the rewrite changes nothing

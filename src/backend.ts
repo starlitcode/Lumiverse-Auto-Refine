@@ -4227,7 +4227,7 @@ function judgeTagged(got: { text: string; outside: string }, original: string, w
   // declining to edit it and saying why, which the prompts ask for. "It already
   // read well" would put words in its mouth, so the reason points at its own.
   if (out.same && got.outside)
-    out.why = 'the model handed it back unchanged and said why. Its words are on the Log tab, under What the model said outside the rewrite';
+    out.why = 'the model handed it back unchanged and said why. Its words are on the Log tab under What the model said outside the rewrite';
   return out;
 }
 
@@ -8100,7 +8100,7 @@ const FILLER_SENTENCES_MAX = 120;
 // added on a line of its own at the end, so every sentence is still named.
 const FILLER_CHECK =
   'This sentence from `reply` is filler: {{sentence}}\n' +
-  'Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that repeats an earlier sentence in `reply`. `reply` reads the same without it.';
+  'Filler is a stock line about the body or a pause, like a held breath or a lingering glance. A line that repeats an earlier sentence in `reply` is filler too. `reply` reads the same without it.';
 function fillerQuestion(check: string, sentence: string): string {
   const quoted = JSON.stringify(sentence);
   return check.indexOf('{{sentence}}') >= 0 ? check.split('{{sentence}}').join(quoted) : check + '\n' + quoted;
@@ -8112,7 +8112,7 @@ function fillerQuestion(check: string, sentence: string): string {
 const FILLER_END_CHECK =
   'The end of this sentence from `reply` is filler: {{end}}\n' +
   'The whole sentence is {{sentence}}\n' +
-  'Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw. The sentence reads the same without its end.';
+  'Filler is a stock line about the body or a pause, like a held breath or a lingering glance. The sentence reads the same without its end.';
 function fillerEndQuestion(check: string, sentence: string, end: string): string {
   const s = JSON.stringify(sentence);
   const e = JSON.stringify(end);
@@ -8445,8 +8445,8 @@ const NAMES_WHAT =
   'woman_family: a family name, used for a woman.\n' +
   'man_family: a family name, used for a man.\n' +
   'family: a family name, for someone whose gender `reply` does not show.\n' +
-  'place: a place, such as a town, a kingdom, a river or a forest.\n' +
-  'other: not a name here, such as a word at the start of a sentence, an animal or a thing.';
+  'place: a place, such as a town or a river.\n' +
+  'other: not a name here. It may be the first word of a sentence, or a word for an animal or an object.';
 const NAMES_KINDS = ['woman', 'man', 'person', 'woman_family', 'man_family', 'family', 'place', 'other'];
 
 // Which tradition fits a name. The same text as the panel's box.
@@ -8976,7 +8976,7 @@ async function freshNames(
   if (read.missed.length) {
     const why =
       'Fresh names could not read ' + read.missed.join(' or ') + ', so no name was changed. ' +
-      'Check that Auto Refine has the Characters and World Books permissions, under Extensions.';
+      'Check that Auto Refine has the Characters and World Books permissions under Extensions.';
     say('warn', why);
     const told = namesTold.get(userKey(userId)) || new Set<string>();
     if (!told.has(why)) {
@@ -9841,7 +9841,7 @@ function decisionTrouble(e: any): string {
   const raw = String((e && e.message) || e || '');
   if (PERSONAL_INSTALL.test(raw)) return PERSONAL_WORDS;
   if (/permission/i.test(raw) && /decision/i.test(raw))
-    return 'the Decision models permission is refused. Grant it to Auto Refine in Lumiverse, under Extensions';
+    return 'the Decision models permission is refused. Grant it to Auto Refine in Lumiverse under Extensions';
   if (/No default Decision connection/i.test(raw))
     return 'there is no default Decision connection. Set one up under Decision models in Lumiverse\'s Connections panel, or pick one under Which Decision connection';
   if (/Decision connection not found/i.test(raw))
