@@ -161,7 +161,7 @@ After the swaps:
 - "Her pulse skipped a beat." was taken out whole.
 - ", jaw tight" was taken out from the comma.
 - "jaw tight" in the dialogue stayed, because **Leave dialogue alone** is on. With it off, those words would go, and the dialogue would read "Keep your out there".
-- The two cuts are about a fifth of the reply, so the limit of 30 let both through.
+- The two cuts are about a fifth of the reply. That is under the limit of 30%, so both were cut.
 
 ## Leaving dialogue alone
 

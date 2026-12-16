@@ -12,7 +12,7 @@ The **Guardrails** tab holds what a rewrite is checked against before it is save
 
 See [Protecting what is not prose](prompt.md#protecting-what-is-not-prose).
 
-- **Hide markup from the model** and **Hide plain italic and bold too** keep formatting out of the rewrite.
+- **Hide markup from the model** and **Hide plain italic and bold too** hide formatting from the model, so a rewrite cannot change it.
 - **What the model is told about the stand-ins** is the text `{{protect_notes}}` puts in. You can change it. **Use the built-in text** puts it back.
 - **Keep the reply's own reasoning out of the refine** keeps the model's thinking out.
 - **Extra thinking tag names** is folded under it. Thinking in these tags is already recognized: think, thinking, thought, thoughts, reasoning, reflection, scratchpad and analysis. Only add a name if your model uses a different one. Thinking that is not recognized is rewritten like prose and saved over the reply.
@@ -40,11 +40,11 @@ Each check is described further down this page, from [The greeting](#the-greetin
 ### Before it writes
 
 - **Refine something that has been refined before** is off by default.
-  - Off, a reply that still holds its refine is not refined again, by any button or by the automatic pass.
+  - Off, a reply whose text is still the refined text is not refined again, by any button or by the automatic pass.
   - A reply you swiped, regenerated or edited holds different words, so it is refined either way. This is what lets it work alongside [Auto Retry](https://github.com/starlitcode/Lumiverse-Auto-Retry).
-  - One reply announced twice is still only refined once.
+  - If Lumiverse reports the same reply twice, it is still only refined once.
 - **Refine the greeting** is off by default. A warning under it says the greeting is written by the card's author. See [The greeting](#the-greeting).
-- **Wait out a provider that will not take the call** waits and tries again, twice by default, when the provider is busy or a local model is loading. See [Waiting out a provider that will not take the call](#waiting-out-a-provider-that-will-not-take-the-call).
+- **Times to ask again when the provider is busy** waits and tries again, twice by default, when the provider is busy or a local model is loading. See [When the provider is busy](#when-the-provider-is-busy).
 - **Seconds between automatic refines** puts a gap between automatic refines, for a provider that limits calls per minute. A reply that arrives too soon waits, with a countdown, and is then refined. It is 0, no gap, by default. Refines you start yourself never wait.
 - **Ask again when a check fails** retries a refine that failed a check a second try could fix. It is 0 by default. See [Asking again](#asking-again).
   - **Send a note when it asks again** is off by default. On, an ask made again after a refusal, softened rewrite, empty answer or broken rewrite ends with a note that says what went wrong. See [A note when it asks again](#a-note-when-it-asks-again).
@@ -54,7 +54,7 @@ Each check is described further down this page, from [The greeting](#the-greetin
   - On, the rewrite is added as a new swipe, and the original stays one swipe back.
   - The original stays in the chat, so this way back survives an update and a restart with no other setting.
   - **Put it back** then removes that swipe. It refuses if you have added another swipe since.
-  - **Your next / swipe button** is under it. You only need it if a Lumiverse update renames the swipe arrows. It works like **Where the input box is**, under **Refining the draft in your input box**. Its **Pick it for me** takes the next / swipe arrow you hold on a reply.
+  - **Where the next-swipe arrow is** is under it. You only need it if a Lumiverse update changes the swipe arrows. It works like **Where the input box is**, under **Refining the draft in your input box**. Its **Pick it for me** takes the next / swipe arrow you hold on a reply.
 - **Keep what a refine replaced** keeps the original, so you can put it back. It is on by default. **Keep them through an update** is under it. See [Putting one back](#putting-one-back).
 - **Ask before saving a refine** holds every refine until you decide.
   - It appears in a **Waiting for you** card at the top of the tab, with **Accept it** and **Turn it down**. The card shows what changed, marked the same way as every before and after.
@@ -222,7 +222,7 @@ A softened rewrite is not a refusal, is the right length, and keeps every stand-
 It is built to avoid false alarms:
 
 - The built-in list only holds words that are hard to use innocently. Everyday words like hit, skin or pain are left out, because they are normal description.
-- The reply needs at least three strong words before the check can fire.
+- The reply needs at least three strong words before the check runs.
 - **Strong words a rewrite can lose (%)** sets how many may be dropped, 60% by default, so losing one or two counts as an ordinary edit.
 
 Because the list is narrow, it misses some real softening. That is on purpose. A missed one leaves your reply as it was. A false one would throw away a good rewrite. **Words of your own to watch** is for the words that matter in your own writing.
@@ -361,9 +361,9 @@ So the automatic pass refines one reply at most twelve times, for as long as Lum
 
 Pressing the refine button on a reply always works, whatever the count. The Log says when the automatic pass has stopped on a reply, and why.
 
-## Waiting out a provider that will not take the call
+## When the provider is busy
 
-**Wait out a provider that will not take the call** is on by default, and tries twice. It is different from **Ask again when a check fails**:
+**Times to ask again when the provider is busy** is on by default, and tries twice. It is different from **Ask again when a check fails**:
 
 - A failed check was paid for. The model read the prompt and wrote something.
 - A refused call was never read, so nothing was spent. Waiting and asking again gets the refine you already asked for.

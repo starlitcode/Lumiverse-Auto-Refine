@@ -19,7 +19,7 @@ Auto Refine asks it through one of your **Decision connections** in Lumiverse. L
 
 ### An example
 
-Your line, **Refine when a check reaches**, is 30%. Two replies come in.
+Your number in **Refine when a check reaches** is 30%. Two replies come in.
 
 - **Reply A:** "Pell set the kettle on the stove and counted the cups. Four. Someone was missing." The second model gives every check a low score, such as 4% or 9%. None reaches 30%, so the reply is left as it is, and no refine is paid for.
 - **Reply B:** "Pell's heart hammered. It wasn't fear, it was something worse. She reached for the door, then pulled back." The second model scores the stock phrase check at 88% and the "it wasn't X, it was Y" check at 92%. Both reach 30%, so the reply is refined.
@@ -73,13 +73,13 @@ The ones it starts with:
 `reply` ends with a question to the user about what they do next, as in "What do you do?".
 ```
 
-Each one has to be false of a clean reply. A reply is refined when any one check reaches the line, so a check that is true of almost every reply sends every reply through. For example, "repeats a word" is true of any reply that uses a name twice.
+Each one has to be false of a clean reply. A reply is refined when any one check reaches your number, so a check that is true of almost every reply makes every reply get refined. For example, "repeats a word" is true of any reply that uses a name twice.
 
-All but the first two match rules the built-in reply prompts carry, with the same examples. So a reply the second model sends through is one the refine has a rule for. Write your own to match what your prompt fixes. A check for something your prompt never touches refines replies for a reason the refine will not act on.
+All but the first two match rules the built-in reply prompts carry, with the same examples. So a reply the second model picks for a refine is one the refine has a rule for. Write your own to match what your prompt fixes. A check for something your prompt does not fix sends replies to the refine model, and the refine model then has no rule to fix it with.
 
 ### How the second model reads a check
 
-The second model is not a chat model. It reads the meaning of a check, not only its words. But it scores whether the statement you wrote is true of the reply, and it does not stretch a check to cover what you meant. So a check that describes a different pattern from the one you have in mind scores low, even on a reply that has your pattern.
+The second model is not a chat model. It reads the meaning of a check, not only its words. But it scores whether the statement you wrote is true of the reply, and it does not guess what you meant. So a check that describes a different pattern from the one you have in mind scores low, even on a reply that has your pattern.
 
 For example, a check that says "says what something was not before saying what it was, as in 'it wasn't a request, it was a command'" does not catch "The kettle didn't whistle. It screamed." That line is about what something did, not what it was. The statement in the check is false of it, so it scores low. The built-in check names both forms for this reason.
 
@@ -93,31 +93,31 @@ Write each check so that:
 
 To test a check, find a reply that has the problem and refine it with **Let it check refines you start yourself** on. The decision card on the Log tab shows the score for each check. If a reply you know has the problem scores low, add an example shaped like it.
 
-**Refine when a check reaches** is the line. A reply is refined when any check reaches it. Lower refines more replies, higher refines fewer. It is 30 percent by default.
+**Refine when a check reaches** is your number. A reply is refined when any check reaches it. Lower refines more replies, higher refines fewer. It is 30 percent by default.
 
 ### Where the defaults come from
 
 - The default comes from testing during the beta. It is a starting point, not a measured or correct value.
 - Decision models are new, and their makers can change them. A model that changes can score differently.
 - So the default can change in a later version, if testing finds one that works better.
-- Models do not all score on the same scale. If you switch to another model, check your line again.
+- Models do not all score on the same scale. If you switch to another model, check your number again.
 
-To find the line that suits you:
+To find the number that suits you:
 
 1. Turn on **Let it check refines you start yourself**.
 2. Refine a few replies. Include some you know have a problem and some you know are fine.
 3. Read the scores in the decision card on the Log tab.
-4. If a reply you know has a problem scores under your line, lower the line.
-5. If replies that were fine keep reaching your line, raise it.
+4. If a reply you know has a problem scores under your number, lower it.
+5. If replies that were fine keep reaching your number, raise it.
 
-The check from **Also check for worn-out phrases** is different. It asks whether the reply uses a phrase from a list, so a reply that does often scores well over 50%. The line matters most for the other checks.
+The check from **Also check for worn-out phrases** is different. It asks whether the reply uses a phrase from a list, so a reply that uses one often scores well over 50%. Your number matters most for the other checks.
 
-It goes from 1 to 99. The two ends are left out because each one makes the second model a cost with no use:
+It goes from 1 to 99. The two ends are left out because at either one, you pay for the second model and get nothing from it:
 
-- At 100, a check would have to score exactly 100%. That almost never happens, so nearly every reply would be left alone, and each one would still cost a call. To stop refining, switch automatic refining off.
-- At 0, every check always reaches the line, so every reply is refined. That is the same as one model, with a call added. To refine every reply, pick one model.
+- At 100, a check would have to score exactly 100%. That almost never happens, so nearly every reply would not be refined, and each one would still cost a call. To stop refining, switch automatic refining off.
+- At 0, every check always reaches your number, so every reply is refined. That is the same as one model, with a call added. To refine every reply, pick one model.
 
-**Also check for worn-out phrases** adds one more check: whether the reply uses a phrase this chat has worn out. The list is the one `{{overused}}` fills in, so it only has anything in it while **Find phrases this chat has worn out** is on, on the Guardrails tab. The reply being judged is not counted in that list, only the ones before it. A reply you hid from the prompt is not counted either.
+**Also check for worn-out phrases** adds one more check: whether the reply uses a phrase this chat has worn out. The list is the one `{{overused}}` fills in, so it only has anything in it while **Find phrases this chat has worn out** is on, on the Guardrails tab. The reply being checked is not counted in that list, only the ones before it. A reply you hid from the prompt is not counted either.
 
 The check it sends is in **How it asks**, under the switch. You can change it. Call the list `worn_phrases` and the reply `reply`, both in backticks. An empty box asks nothing about worn phrases. **Use the built-in checks** under it puts the built-in one back:
 
@@ -133,7 +133,7 @@ By default the second model only reads the reply. It does not see the reply befo
 
 - The last reply before this one is sent too, without its thinking. Your own messages are skipped, and so is a reply you hid from the prompt.
 - The checks in **What it compares**, the box under the switch, are asked as well.
-- They use the same line as your other checks, under **Refine when a check reaches**.
+- They use the same number as your other checks, under **Refine when a check reaches**.
 - They are not asked when there is no reply before this one, such as on the first reply of a chat.
 - With **Have it check the rewrite** on, the rewrite is compared with the same reply.
 
@@ -147,7 +147,7 @@ The ones it compares with:
 `reply` ends the same way as `previous_reply`, such as both ending on a character waiting for an answer.
 ```
 
-Each one is about repeating, with an example. A reply that carries the same scene on, in the same place, should stay under the line.
+Each one is about repeating, with an example. A reply that continues the same scene, in the same place, should score under your number.
 
 **What it compares** is yours to change. Write one check a line. Call this reply `reply` and the one before it `previous_reply`, both in backticks. An empty box asks none of them.
 
@@ -158,7 +158,7 @@ A check in **What the second model checks** can name `previous_reply` too. It is
 If you make a mistake in **What the second model checks** or **What it compares**, press **Use the built-in checks** under that box.
 
 - It asks first, because what you wrote is not kept.
-- It only changes the checks. The connection, the line and the number of models stay as they are.
+- It only changes the checks. The connection, your number in **Refine when a check reaches** and the number of models stay as they are.
 
 ## When it is asked
 
@@ -170,12 +170,12 @@ A refine you start yourself goes straight to the refine model by default. That c
 - The button on a message.
 - **Refine every reply here**.
 
-Pressing one is you deciding the replies need a refine, so the second model is not asked and nothing is sent to it.
+When you press one, you have decided the replies need a refine, so the second model is not asked and nothing is sent to it.
 
 **Let it check refines you start yourself** changes that. On, the second model reads each reply first, the same as on the automatic pass:
 
-- If a check reaches your line, the reply is refined.
-- If none does, the reply is left alone, and the Log and the decision card say so.
+- If a check reaches your number, the reply is refined.
+- If none does, the reply is not refined, and the Log and the decision card say so.
 - With **Refine every reply here**, the replies are read one at a time, and only the ones picked out are refined.
 - Each reply read costs one call, as well as the refine when there is one.
 
@@ -199,12 +199,12 @@ If your prompt is your own, add a block with `{{checks_found}}` in it instead. I
 
 What the refine model is given:
 
-- A short lead-in. It is the text in **What the refine model is told about the checks**, on the Model tab. You can change it, and **Use the built-in text** puts it back. In it, `{{second_model}}` becomes the name of the model that answered, and `{{checks_line}}` becomes your line. The built-in lead-in says another model scored the passage against checks you wrote, and that each check is a lead to check. Where a check does not fit the passage, the model is told to leave that part alone. An empty box sends the checks with no lead-in.
-- Each check that reached your line, strongest first, with its score, like `- reply repeats itself. (91%)`. The backticks are taken out, and `previous_reply` is written as "the reply before it".
+- A short lead-in. It is the text in **What the refine model is told about the checks**, on the Model tab. You can change it, and **Use the built-in text** puts it back. In it, `{{second_model}}` becomes the name of the model that answered, and `{{checks_line}}` becomes your number. The built-in lead-in says another model scored the passage against checks you wrote, and that each check is a possible problem to look at, not a sure one. Where a check does not fit the passage, the model is told not to change that part. An empty box sends the checks with no lead-in.
+- Each check that reached your number, highest score first, with its score, like `- reply repeats itself. (91%)`. The backticks are taken out, and `previous_reply` is written as "the reply before it".
 
 The block is empty, and left out of the prompt, whenever the second model did not read the reply or could not decide. That includes one model, a selection, and a button refine with **Let it check refines you start yourself** off.
 
-The second model can be wrong, which is why the lead-in calls the checks leads. Your other rules still apply as they are.
+The second model can be wrong, which is why the lead-in calls the checks possible problems. Your other rules still apply as they are.
 
 To see that it was sent:
 
@@ -215,7 +215,7 @@ To see that it was sent:
 
 **Have it check the rewrite**, in **One model or two**, is off by default. On, the second model also reads what the refine model wrote:
 
-- If no check reaches your line, the rewrite is saved.
+- If no check reaches your number, the rewrite is saved.
 - If a check still does, the reply is refined once more, starting from the rewrite. **Checks Found** then holds what was found in the rewrite.
 - It happens once. The second rewrite is saved without another check.
 - With several passes set up, the second refine runs every pass again, so it costs as many calls as the first.
@@ -224,25 +224,25 @@ To see that it was sent:
 
 It only happens on a refine the second model read first. A refine that skipped it is not checked afterward either.
 
-While it runs, the panel says, for example, "jev-latest is reading the rewrite", then "Refining once more" if a check reached the line. **Stop** works at both points, and nothing is saved.
+While it runs, the panel says, for example, "jev-latest is reading the rewrite", then "Refining once more" if a check reached your number. **Stop** works at both points, and nothing is saved.
 
 ## It can be wrong
 
 The second model gives each check a chance, not a certain answer. It is a small model, and it makes mistakes:
 
-- It can score a check low on a reply that has the problem. The reply is left alone.
+- It can score a check low on a reply that has the problem. The reply is not refined.
 - It can score a check high on a reply that is fine. The reply is refined when it did not need it.
-- A score close to your line is the least certain. With a line of 30, a reply at 27% was nearly refined, and one at 33% was nearly left alone.
+- A score close to your number is the least certain. With 30, a reply at 27% was nearly refined, and one at 33% was nearly not refined.
 
-When a reply is left alone, the decision card on the Log tab says the second model can be wrong, and how to refine that reply anyway.
+When a reply is not refined, the decision card on the Log tab says the second model can be wrong, and how to refine that reply anyway.
 
 When it gets a reply wrong:
 
 - Press the refine button on the message. With **Let it check refines you start yourself** off, which is the default, a refine you start goes straight to the refine model.
 - If it keeps missing one kind of problem, add an example of that kind to the check. See [How the second model reads a check](#how-the-second-model-reads-a-check).
-- If it lets too much through, lower **Refine when a check reaches**. If it refines too much, raise it.
+- If it misses too many replies that need a refine, lower **Refine when a check reaches**. If it refines too much, raise it.
 
-The refine model is told the same. **Checks Found** calls each check a lead, and says to leave alone any part a check does not fit.
+The refine model is told the same. **Checks Found** calls each check a possible problem, and says not to change any part a check does not fit.
 
 ## When it cannot answer
 
@@ -253,10 +253,10 @@ The reply is refined, the same as with one model. This happens when there is no 
 The decision card, on the Log tab, shows the last reply the second model read. It is named after the model of the Decision connection in use, such as **What jev-latest decided**. It is there while two models are on.
 
 - Whether the reply was refined or left alone, or why the model could not decide.
-- Each check with its percentage and a bar. A mark on each bar shows your line. A check that reached it is in bold.
+- Each check with its percentage and a bar. A mark on each bar shows your number. A check that reached it is in bold.
 - Which model answered, and what the answer cost.
 - A count since the page opened: how many replies were read, how many were left alone, and so how many refines you did not pay for. Use it to see whether two models are saving you anything.
-- With **Have it check the rewrite** on, a read of a rewrite shows here too, marked **rewrite kept** or **refined again**. It is counted apart from the replies, as rewrites read and how many were sent back.
+- With **Have it check the rewrite** on, a read of a rewrite shows here too, marked **rewrite kept** or **refined again**. It is counted apart from the replies, as rewrites read and how many were refined again.
 - **Clear** empties the card and the count. It is kept only until you close the tab, like the Log.
 
 Every answer also goes in the Log as one line:
@@ -266,7 +266,7 @@ jev-latest (typesafe/jev-1.14) says leave it: reply uses the same phrase of thre
 jev-latest (typesafe/jev-1.14) says refine: reply contains a stock phrase, such as a shiver ran down his spine 71%; ...
 ```
 
-A reply left alone is shown in the same place as a refine that did not run, with its highest percentage. If the second model is letting through replies you would have refined, lower the line or add the check it is missing. If it refines replies that were fine, raise the line or drop the check that keeps firing.
+A reply that was not refined is shown in the same place as a refine that did not run, with its highest percentage. If the second model does not refine replies you would have refined, lower your number or add the check it is missing. If it refines replies that were fine, raise your number or take out the check that keeps scoring high.
 
 ### Reading a test
 
@@ -297,7 +297,7 @@ Older versions reached the second model themselves, with the host, model name an
 - The keys you saved for the second model are deleted from Lumiverse's secure store the first time this version loads your settings.
 - Your host, model and address settings are dropped.
 - Your checks, and every other setting on the card, are kept.
-- **Refine when a check reaches** was kept per model. The line of the model you had picked is kept as the one line.
+- **Refine when a check reaches** was kept per model. The number of the model you had picked is kept as the one number.
 
 To go on using two models, add a Decision connection in Lumiverse for the model you used, as above.
 

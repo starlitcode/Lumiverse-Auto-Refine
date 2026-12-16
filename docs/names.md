@@ -4,7 +4,7 @@
 
 - Models give new characters the same few names, such as Elara, Kael or Thorne. **Fresh names** changes those names to real names that fit.
 - It looks for the names on a list you can read and change. The built-in list has 302 first names, family names and places. Each line says what kind of name it is, such as `Elara (woman)`.
-- Only a name a model makes up as it goes is changed, such as a guard or a village on the way. Main characters, your own character, and anyone named before keep their names. See [When a name is left alone](#when-a-name-is-left-alone).
+- Only a name a model makes up for someone or somewhere new is changed, such as a guard or a village. Main characters, your own character, and anyone named before keep their names. See [When a name is left alone](#when-a-name-is-left-alone).
 - For each new name, it needs two things: what kind of name it is, such as the first name of a woman or a place, and which naming tradition fits it, such as Irish or Japanese.
 - Auto Refine then picks a real name of that kind, held by real people of that tradition.
 - **How it works out each name** says who decides those two things. See [Free, Hybrid and Always ask](#free-hybrid-and-always-ask).
@@ -222,7 +222,7 @@ A new name is made as a word swap, so the before and after card and the Log coun
 
 ## When a name is left alone
 
-Fresh names is for the characters and places a model makes up as it goes, such as a guard, an innkeeper or a village on the way. A name that is already part of the story was given on purpose, and is never changed. That covers main characters, your own character, and side characters named before.
+Fresh names is for the characters and places a model makes up for someone or somewhere new, such as a guard, an innkeeper or a village. A name that is already part of the story was given on purpose, and is never changed. That covers main characters, your own character, and side characters named before.
 
 A stock name is left alone when it is in any of these:
 
@@ -246,7 +246,7 @@ Every card and entry is read whole, so a name at the end of a long description c
 
 If a card or a lorebook cannot be read, such as when the **Characters** or **World Books** permission is off, no name is changed. A name written only there could belong to a main character. A notification says so once, and the Log says it every time.
 
-After **Put it back**, the stock name is back in the chat, so later replies leave it alone too.
+After **Put it back**, the stock name is back in the chat, so Fresh names does not change it in later replies either.
 
 ## When it cannot ask
 
@@ -254,7 +254,7 @@ This is for Hybrid and Always ask. Free never asks.
 
 No new name is given, except, with Hybrid, the ones Auto Refine was sure of. The reason is said in plain words. A notification says it the first time, and the Log says it every time. While Fresh names is on, a line under **Which Decision connection** on the card says it too. The reasons are the same as for [Cut filler](filler.md#when-it-cannot-ask). A stock name already given a new name in the chat still gets it, since that needs no question.
 
-The stock name stays in that reply, so it is now part of the chat, and later replies leave it alone. To give it a new name, press **Swaps, filler and names on the latest reply** once the model can be asked again.
+The stock name stays in that reply, so it is now part of the chat, and Fresh names does not change it in later replies. To give it a new name, press **Swaps, filler and names on the latest reply** once the model can be asked again.
 
 ## Limits
 

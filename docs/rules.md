@@ -143,7 +143,7 @@ Every switched-on block is sent on every refine.
 - Chat history is how much of the chat is sent with the reply. More history helps a model keep track of the story. A refine only edits one reply, so it needs less history than your roleplay model does. Set it with **Messages of chat history to send** on the **Context** tab.
 
 - **One subject per block.** Give each block one job.
-- **Cut rules that never fire.** If a rule has not changed anything in a week, take it out.
+- **Take out rules that never change anything.** If a rule has not changed anything in a week, take it out.
 - **Put the rules you care about most near the bottom.** A rule close to the passage is followed more closely.
 
 **Example of one block with one job:**

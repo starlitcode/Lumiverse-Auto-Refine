@@ -42,11 +42,11 @@ It works on a reply after the chat model has written it. It does not change what
 
 **Can I see which phrases it found?**
 
-Yes. Press **Show this chat's worn phrases**, under **Phrases to leave alone** on the Guardrails tab. Each phrase can be added as a word swap, or left alone. See [Seeing the list](prompt.md#seeing-the-list).
+Yes. Press **Show this chat's worn phrases**, under **Phrases to leave alone** on the Guardrails tab. Each phrase can be added as a word swap, or kept as it is. See [Seeing the list](prompt.md#seeing-the-list).
 
 **Is there a limit on how much I can write?**
 
-No. Your prompt, its blocks, the notes, the checks, the word swaps and the instruction for one refine have no character limit. Everything you write is sent whole. A long prompt costs more on every refine, since a model charges for each word it is sent.
+No. Your prompt, its blocks, the notes, the checks, the word swaps and the instruction for one refine have no character limit. Everything you write is sent whole. A long prompt costs more on every refine, since the provider charges for every token sent.
 
 **Should I turn thinking on?**
 
@@ -66,7 +66,7 @@ Yes. Press **Turn off here** in the **This chat** card on the Setup tab. Other c
 
 **Can it refine my own messages?**
 
-Yes, but only when you press a button. Your own messages are never refined automatically. They have their own prompt, which fixes mistakes and leaves your style alone. See [Every way to refine](settings.md#every-way-to-refine).
+Yes, but only when you press a button. Your own messages are never refined automatically. They have their own prompt, which fixes mistakes and keeps your style. See [Every way to refine](settings.md#every-way-to-refine).
 
 ## When it leaves a reply as it was
 
@@ -87,7 +87,7 @@ A rewrite may grow the reply by 60% at most, and shrink it by 40% at most. Those
 
 **Why does it not refine the greeting?**
 
-A person wrote the greeting, so it is left alone. Turn on **Refine the greeting**, on the Guardrails tab, to refine it with a button. The automatic pass never refines it. See [The greeting](guardrails.md#the-greeting).
+A person wrote the greeting, so it is not refined by default. Turn on **Refine the greeting**, on the Guardrails tab, to refine it with a button. The automatic pass never refines it. See [The greeting](guardrails.md#the-greeting).
 
 **Why was a refusal not refined?**
 
@@ -95,7 +95,7 @@ A person wrote the greeting, so it is left alone. Turn on **Refine the greeting*
 
 **Why will it not refine a reply a second time?**
 
-**Refine something that has been refined before** is off to start. A reply that still holds its refine is not refined again. A reply you swiped, regenerated or edited has new words, so it is refined. See [Before it writes](guardrails.md#before-it-writes).
+**Refine something that has been refined before** is off to start. A reply whose text is still the refined text is not refined again. A reply you swiped, regenerated or edited has new words, so it is refined. See [Before it writes](guardrails.md#before-it-writes).
 
 **Why was a refine stopped before it finished?**
 
@@ -107,7 +107,7 @@ Most of the time is the model. To make it faster, turn **Let it think first** of
 
 **Does it work with Auto Retry?**
 
-Yes. Auto Retry goes first. A reply Auto Retry is about to retry is left alone, and the reply it gets back is refined as usual. See [A reply Auto Retry is going to retry](guardrails.md#a-reply-auto-retry-is-going-to-retry).
+Yes. Auto Retry goes first. A reply Auto Retry is about to retry is not refined, and the reply it gets back is refined as usual. See [A reply Auto Retry is going to retry](guardrails.md#a-reply-auto-retry-is-going-to-retry).
 
 ## Undoing a refine
 
@@ -123,7 +123,7 @@ Yes. Turn on **Add the refine as a swipe instead of writing over the reply**, on
 
 Yes. Turn on **Ask before saving a refine**, on the Guardrails tab. Each rewrite then waits for **Accept it** or **Turn it down**. You can also change it first with **Edit it**. See [Before it writes](guardrails.md#before-it-writes).
 
-## What a refine leaves alone
+## What a refine does not change
 
 **Will a refine change my tags, code or colors?**
 
@@ -157,7 +157,7 @@ Type your provider's prices in **Input price, per million tokens** and **Output 
 
 **Why does the cost it shows not match my bill?**
 
-It is worked out from the prompt Auto Refine builds, so anything your provider adds is not in it. It also prices every token at the full rate. Read it as the most a refine could cost, not your exact bill. See [What a refine costs](prompt.md#what-a-refine-costs).
+It is an estimate. It counts the tokens of the prompt Auto Refine builds and of the answer, and prices every token at the full rate. A provider discount, such as for cached tokens, makes the real cost lower. Anything your provider adds around the prompt makes it higher. Your provider may also count tokens differently. See [What a refine costs](prompt.md#what-a-refine-costs).
 
 **How do I spend less?**
 
@@ -173,7 +173,7 @@ The checks on a rewrite, word swaps, Fresh names set to **Free**, **Put it back*
 
 It is a connection in Lumiverse to a small model that answers with scores or a choice, and writes no text. Add one in Lumiverse's **Connections** panel, under **Decision models**. Then pick it in Auto Refine under **Which Decision connection**, or set it as your default. Lumiverse keeps its key, and Auto Refine never sees it. See [Setting it up](two-models.md#setting-it-up).
 
-**Two models left a reply alone that needed a refine. Why?**
+**Two models did not refine a reply that needed it. Why?**
 
 The second model is small, and it can be wrong. Refine that reply with a button, such as **Refine the latest reply**. A refine you start yourself goes straight to the refine model. If it misses too much, lower **Refine when a check reaches**. See [It can be wrong](two-models.md#it-can-be-wrong).
 
@@ -189,7 +189,7 @@ No. A swap is made on your server, with no model call. See [Word swaps](swaps.md
 
 **Why did my swap miss another form of the same word?**
 
-A swap only finds the whole words you typed under **Find**. It does not find other forms of a word, and it does not change endings. For example, a swap for "jolt" leaves "jolted" and "jolting" alone.
+A swap only finds the whole words you typed under **Find**. It does not find other forms of a word, and it does not change endings. For example, a swap for "jolt" does not change "jolted" or "jolting".
 
 To catch the other forms, add them yourself:
 
@@ -198,7 +198,7 @@ To catch the other forms, add them yourself:
 
 See [How a swap is matched](swaps.md#how-a-swap-is-matched).
 
-**Does a swap care about capital letters?**
+**Does a swap match capital letters?**
 
 Not unless you ask it to. A swap for "jolt" also finds "Jolt" and "JOLT", and what it puts in takes the same capitals: "JOLT" becomes "SHIVER". Tick **Match capitals** on a swap when it should only find the capitals you typed, such as a name that is also a common word. See [Matching capitals](swaps.md#matching-capitals).
 

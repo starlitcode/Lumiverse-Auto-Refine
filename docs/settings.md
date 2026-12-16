@@ -1,6 +1,6 @@
 # Settings
 
-Auto Refine lives in a tab in Lumiverse's sidebar drawer. Open it from the drawer, or find it with `Ctrl+K`. It has no settings window. Its settings are only in the drawer tab.
+Auto Refine is a tab in Lumiverse's sidebar drawer. Open it from the drawer, or find it with `Ctrl+K`. It has no settings window. Its settings are only in the drawer tab.
 
 It is a tab so you can keep it open while you write, and see what the last refine changed.
 
@@ -22,9 +22,9 @@ The rest of this page covers what is not on one tab: how settings are saved, the
 - **There is no Save button.** Everything saves as you change it.
 - **Only deleting a preset and starting again throw anything away**, and both ask first.
 - **Your settings follow your account.** They are saved to Lumiverse under your account, so a different browser or device finds the same setup. This browser also keeps a copy, so the panel opens instantly and keeps working if your account cannot be reached.
-- **The account copy wins.** When the panel opens, it uses this browser's copy until your account's copy arrives, then switches to the account's. Only a change you make is saved to your account. Opening Lumiverse on another device never saves that device's copy over yours. If the panel opens before the extension's server side has started, it asks your account again once that side is ready.
-- **A tab left open catches up.** Come back to a tab after more than 30 seconds away and it loads your settings and presets from your account again. So an old tab on your phone does not bring back an older prompt.
-- **A save that does not arrive is sent again.** Your account answers each save. Lumiverse can drop a save without a word, such as while your phone has lost its connection or during an update. A save with no answer is sent again. After a minute, a warning says it is saved in this browser only.
+- **Your account's copy is used.** When the panel opens, it uses this browser's copy until your account's copy arrives, then switches to the account's. Only a change you make is saved to your account. Opening Lumiverse on another device never saves that device's copy over yours. If the panel opens before the extension's server side has started, it asks your account again once that side is ready.
+- **A browser tab left open loads your settings again.** Come back to a browser tab after more than 30 seconds away and it loads your settings and presets from your account again. So an old tab on your phone does not bring back an older prompt.
+- **A save that does not arrive is sent again.** Your account answers each save. Lumiverse can lose a save without showing an error, such as while your phone has lost its connection or during an update. A save with no answer is sent again. After a minute, a warning says it is saved in this browser only.
 - **A change that never arrived is sent up at the next load.** When your account still holds the copy this browser last saw there, nobody has saved since, so the change made here goes up. When another device has saved since, the account's copy is used.
 - **If a save to your account fails, the panel says so.**
 - **On a server with several accounts**, each account's settings and presets are stored separately. No account can read another's.
@@ -62,12 +62,12 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 - **Refine the part I selected** shows while part of a reply is selected.
 - **Swaps, filler and names on the latest reply** shows while [Word swaps](swaps.md), [Cut filler](filler.md) or [Fresh names](names.md) is on. It makes them on the latest reply, with no refine. See [By hand](swaps.md#by-hand).
 - **Refine every new reply automatically** is the automatic pass. It is off by default.
-  - It leaves an impersonation alone. An impersonation writes your side, as a draft in your input box or as a message of yours, and is not a reply.
+  - It does not refine an impersonation. An impersonation is text Lumiverse writes for your character, as a draft in your input box or as a message of yours. It is not a reply.
 
 **Your messages:**
 
 - **Refine my latest message** refines the last message you sent in this chat, with the prompt for your messages.
-- **Refine all my messages here** goes through every message you sent in this chat, oldest first, one model call each. It asks before it starts. Replies are left alone.
+- **Refine all my messages here** goes through every message you sent in this chat, oldest first, one model call each. It asks before it starts. Replies are not changed.
 - **Refine what I am typing** shows when **Refining the draft in your input box** is switched on.
 - **Swaps and filler on my latest message** shows while Word swaps or Cut filler is on. It makes them on the last message you sent, with no refine. Fresh names never changes your own message.
 
@@ -86,7 +86,7 @@ Below them:
   - To always keep a way back to the original, turn on **Add the refine as a swipe instead of writing over the reply** on the Guardrails tab.
   - The newest is open.
   - The others are in one fold, **Older refines**. Each is named by its time and its first words.
-  - When a sixth refine comes in, the oldest one goes.
+  - When a sixth refine comes in, the oldest one is taken off the list.
   - **Dismiss them all** clears the list. It does not change any reply.
 
 The greeting is not refined unless **Refine the greeting** is on. Your own messages are never refined automatically, only when you press a button for them. See [Every way to refine](#every-way-to-refine).
@@ -95,7 +95,7 @@ The greeting is not refined unless **Refine the greeting** is on. Your own messa
 
 ### In short
 
-- Auto Retry goes first. A reply it is about to retry is left alone.
+- Auto Retry goes first. A reply it is about to retry is not refined.
 - With the automatic refine on, the reply is rewritten first, with the prompt from the preset that is loaded.
 - Then **Cut filler** reads the rewrite, and then **Word swaps** run on it.
 - With no refine, **Cut filler** and **Word swaps** still run, on the reply as it came in.
@@ -104,11 +104,11 @@ The greeting is not refined unless **Refine the greeting** is on. Your own messa
 
 ### The steps
 
-1. **Auto Retry.** If Auto Retry is going to retry the reply, Auto Refine leaves it, since a new reply is on the way. If Auto Retry is still judging the reply, Auto Refine waits for its answer.
+1. **Auto Retry.** If Auto Retry is going to retry the reply, Auto Refine does not refine it, since a new reply is coming. If Auto Retry is still checking the reply, Auto Refine waits for its answer.
 2. **Two models.** With **How many models** set to two, the Decision model reads the reply and says whether it needs a refine. See [Two models](two-models.md).
 3. **The refine.** With **Refine every new reply automatically** on, and a refine needed, the refine model rewrites the reply. It uses the prompt on the Prompt tab, which is the preset you loaded last.
 4. **The checks.** [What it refuses to save](guardrails.md) looks at the rewrite. A rewrite that fails a check is dropped, and the reply is kept as it came in.
-5. **Cut filler.** With **Cut filler from each reply** on, the Decision model reads the rewrite, or the reply if there is no rewrite, and its sure filler sentences are taken out. See [Cut filler](filler.md).
+5. **Cut filler.** With **Cut filler from each reply** on, the Decision model reads the rewrite, or the reply if there is no rewrite, and the sentences it is sure are filler are taken out. See [Cut filler](filler.md).
 6. **Fresh names and word swaps.** With **Give new characters fresh names** on, new stock names get real names that fit. With Hybrid, the default, the Decision model is asked only about names Auto Refine cannot work out. With **Swap words in each reply** on, your swaps run too. Both are made on what is left, at the same time. See [Fresh names](names.md) and [Word swaps](swaps.md).
 7. **Asking first.** With **Ask before saving a refine**, **Ask before cutting**, **Ask before swapping** or **Ask before giving new names** on, the result waits for your yes. A rewrite with cuts or swaps in it asks once for all of it.
 8. **The write.** The result is saved over the reply in one write. In the chat, the new text fades in over the old text, unless **Reduce motion** is on. **Put it back** brings back the reply as it came in.
@@ -122,7 +122,7 @@ Theo has the automatic refine on, **Cut filler** on, and one word swap: **jaw ti
 1. The refine model rewrites it:
    > Mara pushed the gate open, and the hinges groaned. Her breath caught. She crossed into the yard, jaw tight.
 2. The rewrite passes every check.
-3. Cut filler sends the rewrite to the Decision model. It is 95% sure "Her breath caught." is filler, so that sentence goes. It is not sure enough about the end of any sentence, so no end goes.
+3. Cut filler sends the rewrite to the Decision model. It is 95% sure "Her breath caught." is filler, so that sentence is cut. It is not sure enough about the end of any sentence, so no end is cut.
 4. The word swap takes out ", jaw tight".
 5. It is saved in one write:
    > Mara pushed the gate open, and the hinges groaned. She crossed into the yard.
@@ -153,7 +153,7 @@ Each row is one thing you can refine, and every place its button is.
 What each kind uses:
 
 - A reply is refined with the prompt on the Prompt tab.
-- Your own message is refined with the prompt under **For your messages**, on the Prompt tab. It fixes mistakes and leaves your style alone.
+- Your own message is refined with the prompt under **For your messages**, on the Prompt tab. It fixes mistakes and keeps your style.
 - Refining a message you already sent changes the saved message. The reply the model already wrote stays as it is. Every later reply reads the fixed version.
 - What you are typing is rewritten in the input box. Nothing is written to the chat until you send it.
 

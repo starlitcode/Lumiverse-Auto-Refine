@@ -5947,7 +5947,7 @@ console.log("\nthe status dot stays beside a long status line");
           sideways: document.documentElement.scrollWidth > window.innerWidth + 1,
         };
       });
-      ok(label + ": the status line is there", !!got && /would not take the call/.test(got.text), JSON.stringify(got));
+      ok(label + ": the status line is there", !!got && /The provider was busy/.test(got.text), JSON.stringify(got));
       if (label === "phone") ok("phone: the line is long enough to wrap, or this proves nothing", !!got && got.lines >= 2, JSON.stringify(got));
       ok(label + ": the dot sits beside the words, on their first line", !!got && got.beside && got.firstLine, JSON.stringify(got));
       // The countdown comes first, so a line that wraps keeps it on the first
@@ -6106,7 +6106,7 @@ console.log("\nthe Stop button stays put while the status line changes");
         ok(say + "the line went through every step", seen.some((w) => /Trying\sagain\sin\s4s\s\(1\sof\s3\)/.test(w.text)) && seen.some((w) => /Trying\sagain\sin\s33s\s\(2\sof\s3\)/.test(w.text)) && seen.some((w) => /^Writing/.test(w.text)), JSON.stringify(seen.map((w) => w.text)));
         const tops = seen.map((w) => w.top);
         ok(say + "the Stop button never moves", tops.every((t) => t != null && Math.abs(t - tops[0]) <= 1), JSON.stringify(tops));
-        ok(say + "the countdown and the reason are on lines of their own", seen.filter((w) => /Trying again/.test(w.text)).every((w) => /\)\.\nThe provider would not take the call\.$/.test(w.text)), JSON.stringify(seen.map((w) => w.text)));
+        ok(say + "the countdown and the reason are on lines of their own", seen.filter((w) => /Trying again/.test(w.text)).every((w) => /\)\.\nThe provider was busy\.$/.test(w.text)), JSON.stringify(seen.map((w) => w.text)));
         const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
         ok(say + "nothing runs off the side", !sideways, "");
       });
@@ -12978,7 +12978,7 @@ console.log("\nwhen a default moves under somebody who was on it");
     'button[aria-label*="next swipe" i], button[aria-label*="swipe right" i], button[title*="swipe" i]';
   await inTab(browser, { saved: { asSwipe: true, swipeSelector: OLD_SWIPE } }, async (page) => {
     const said = await seen(page);
-    ok("the old swipe list is told about, by its name", !!said && said.indexOf("Your next / swipe button") >= 0, JSON.stringify(said));
+    ok("the old swipe list is told about, by its name", !!said && said.indexOf("Where the next-swipe arrow is") >= 0, JSON.stringify(said));
     await press(page, "take");
     const now = await page.evaluate(() => JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1")).swipeSelector);
     ok("and Take it puts in the list that finds the swipe box", /^\[data-component="SwipeControls"\] button:last-of-type/.test(now) && now.indexOf("swipe-right") < 0, now);

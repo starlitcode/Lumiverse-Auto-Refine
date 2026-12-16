@@ -60,7 +60,7 @@ Most of the time is the model, not the extension. A refine is one model call. It
 - an answer fails a check and **Ask again when a check fails** asks again
 - the rewrite is refused, empty or cut off, and **If it refuses, try another connection** asks the other connection
 - **Two models** is on, and the second model reads the reply first
-- the provider is busy, and **Wait out a provider that will not take the call** waits
+- the provider is busy, and **Times to ask again when the provider is busy** waits
 
 To make it faster:
 
