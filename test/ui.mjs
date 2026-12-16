@@ -3135,7 +3135,7 @@ console.log("\nfolding the blocks");
         btn.click();
         await wait(700);
       }
-      const look = () => ({ hidden: body.hidden, height: body.style.height, moving: /[1-9]/.test(getComputedStyle(body).transitionDuration) });
+      const look = () => ({ hidden: body.hidden, height: body.style.height, moving: body.hasAttribute("data-arf-folding") });
       btn.click();
       const shutting = look();
       await wait(700);
@@ -18525,6 +18525,57 @@ console.log("\nthe words fade with the height, even on a busy page");
     const closing = await watch();
     ok("closing a swap on a busy page, the words do not fade ahead of the space", closing.span > 100 && closing.bad.length === 0, JSON.stringify(closing));
     ok("no page errors", !errors.length, errors.join(" | "));
+  });
+}
+
+// A block taller than the room left on screen opens mostly out of sight.
+// Moved over its whole height, everything that can be seen happened in the
+// first frame or two. Only the part in sight is moved, so what is seen moves
+// a little each frame. Read where the next block is, held to the bottom of
+// the box that scrolls, on every frame.
+console.log("\na tall block opens and closes smoothly where it can be seen");
+for (const [label, viewport, touch] of [["phone", { width: 390, height: 860 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+  // A block of long text, taller than the screen.
+  await inTab(browser, { viewport, touch, css: "#drawer .arf-block textarea{min-height:1600px!important}" }, async (page, errors) => {
+    await goTab(page, "Prompt");
+    await settle(page);
+    const out = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const blocks = [...document.querySelectorAll("#drawer .arf-block")];
+      // The tallest block, open, measured, then folded to start.
+      let pick = null, most = 0;
+      for (const b of blocks.slice(0, -1)) if (b.getBoundingClientRect().height > most) { most = b.getBoundingClientRect().height; pick = b; }
+      const btn = pick.querySelector(".arf-blockfold");
+      if (btn.getAttribute("aria-expanded") === "true") { btn.click(); await wait(800); }
+      pick.scrollIntoView({ block: "start" });
+      await wait(100);
+      const next = blocks[blocks.indexOf(pick) + 1];
+      let sc = pick.parentElement;
+      while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+      const bottom = () => (sc ? sc.getBoundingClientRect().bottom : innerHeight);
+      const rec = async () => {
+        const ys = [];
+        const t0 = performance.now();
+        while (performance.now() - t0 < 600) {
+          await new Promise((r) => requestAnimationFrame(r));
+          ys.push(Math.min(bottom(), next.getBoundingClientRect().top));
+        }
+        return ys;
+      };
+      btn.click();
+      const opened = await rec();
+      btn.click();
+      const shut = await rec();
+      return { opened, shut, most: Math.round(most), room: Math.round(bottom()) };
+    });
+    for (const [way, ys] of [["opening", out.opened], ["closing", out.shut]]) {
+      const steps = ys.slice(1).map((v, i) => v - ys[i]).filter((d) => Math.abs(d) > 0.5);
+      const travel = Math.abs(ys[ys.length - 1] - ys[0]);
+      const biggest = steps.length ? Math.max(...steps.map(Math.abs)) : 0;
+      ok(label + ": " + way + " a tall block, what can be seen moves a little each frame (" + steps.map(Math.round).join(",") + ")",
+        travel > 100 && steps.length >= 6 && biggest <= travel * 0.4, JSON.stringify({ travel, most: out.most, room: out.room }));
+    }
+    ok(label + ": no page errors", !errors.length, errors.join(" | "));
   });
 }
 
