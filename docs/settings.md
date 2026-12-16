@@ -60,16 +60,16 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 - **Refine the latest reply** refines one reply now. While it runs, the buttons change to **Stop this refine**.
 - **Refine every reply here** goes through the chat you are in, oldest first, one model call each. It asks before it starts.
 - **Refine the part I selected** shows while part of a reply is selected.
-- **Swaps, filler and names on the latest reply** shows while [Word swaps](swaps.md), [Cut filler](filler.md) or [Fresh names](names.md) is on. It makes them on the latest reply, with no refine. See [By hand](swaps.md#by-hand).
+- **Swaps, filler and names on the latest reply** shows while [Word swaps](swaps.md), [Cut filler](filler.md) or [Fresh names](names.md) is on. It makes them on the latest reply with no refine. See [By hand](swaps.md#by-hand).
 - **Refine every new reply automatically** is the automatic pass. It is off by default.
   - It does not refine an impersonation. An impersonation is text Lumiverse writes for your character, as a draft in your input box or as a message of yours. It is not a reply.
 
 **Your messages:**
 
-- **Refine my latest message** refines the last message you sent in this chat, with the prompt for your messages.
+- **Refine my latest message** refines the last message you sent in this chat with the prompt for your messages.
 - **Refine all my messages here** goes through every message you sent in this chat, oldest first, one model call each. It asks before it starts. Replies are not changed.
 - **Refine what I am typing** shows when **Refining the draft in your input box** is switched on.
-- **Swaps and filler on my latest message** shows while Word swaps or Cut filler is on. It makes them on the last message you sent, with no refine. Fresh names never changes your own message.
+- **Swaps and filler on my latest message** shows while Word swaps or Cut filler is on. It makes them on the last message you sent with no refine. Fresh names never changes your own message.
 
 Below them:
 
@@ -96,9 +96,9 @@ The greeting is not refined unless **Refine the greeting** is on. Your own messa
 ### In short
 
 - Auto Retry goes first. A reply it is about to retry is not refined.
-- With the automatic refine on, the reply is rewritten first, with the prompt from the preset that is loaded.
+- With the automatic refine on, the reply is rewritten first with the prompt from the preset that is loaded.
 - Then **Cut filler** reads the rewrite, and then **Word swaps** run on it.
-- With no refine, **Cut filler** and **Word swaps** still run, on the reply as it came in.
+- With no refine, **Cut filler** and **Word swaps** still run on the reply as it came in.
 - Everything is saved in one write, so one **Put it back** undoes all of it.
 - A preset only sets the prompt. It never turns **Cut filler** or **Word swaps** on or off, and never changes their settings.
 
@@ -109,7 +109,7 @@ The greeting is not refined unless **Refine the greeting** is on. Your own messa
 3. **The refine.** With **Refine every new reply automatically** on, and a refine needed, the refine model rewrites the reply. It uses the prompt on the Prompt tab, which is the preset you loaded last.
 4. **The checks.** [What it refuses to save](guardrails.md) looks at the rewrite. A rewrite that fails a check is dropped, and the reply is kept as it came in.
 5. **Cut filler.** With **Cut filler from each reply** on, the Decision model reads the rewrite, or the reply if there is no rewrite, and the sentences it is sure are filler are taken out. See [Cut filler](filler.md).
-6. **Fresh names and word swaps.** With **Give new characters fresh names** on, new stock names get real names that fit. With Hybrid, the default, the Decision model is asked only about names Auto Refine cannot work out. With **Swap words in each reply** on, your swaps run too. Both are made on what is left, at the same time. See [Fresh names](names.md) and [Word swaps](swaps.md).
+6. **Fresh names and word swaps.** With **Give new characters fresh names** on, new stock names get real names that fit. With Hybrid, the default, the Decision model is asked only about names Auto Refine cannot work out. With **Swap words in each reply** on, your swaps run too. Both are made on what is left at the same time. See [Fresh names](names.md) and [Word swaps](swaps.md).
 7. **Asking first.** With **Ask before saving a refine**, **Ask before cutting**, **Ask before swapping** or **Ask before giving new names** on, the result waits for your yes. A rewrite with cuts or swaps in it asks once for all of it.
 8. **The write.** The result is saved over the reply in one write. In the chat, the new text fades in over the old text, unless **Reduce motion** is on. **Put it back** brings back the reply as it came in.
 
@@ -146,14 +146,14 @@ Each row is one thing you can refine, and every place its button is.
 | **A reroll Auto Retry adds** with **Several tries at once** | Nothing to press. The automatic pass refines it like any new reply. | The automatic pass, and [Auto Retry](https://github.com/starlitcode/Lumiverse-Auto-Retry) 5.11.0 or later |
 | **A reply Auto Retry adds** with **Several tries at once**, after a turn that saved no reply | Nothing to press. The automatic pass refines it like any new reply. | The automatic pass, and [Auto Retry](https://github.com/starlitcode/Lumiverse-Auto-Retry) 5.20.6 or later |
 | **Part of a message**, a reply or one of yours | Select the text, then press **Refine the part I selected**: above the tabs, in the floating button's menu, in the Extras menu, or on the chat buttons. | No |
-| **What you are typing**, before you send it | Above the tabs. The floating button's menu, or the Extras menu. | **Refining the draft in your input box**, on the Setup tab |
+| **What you are typing** before you send it | Above the tabs. The floating button's menu, or the Extras menu. | **Refining the draft in your input box** on the Setup tab |
 
 **What to refine**, on the Setup tab, hides the rows for the side you do not refine.
 
 What each kind uses:
 
 - A reply is refined with the prompt on the Prompt tab.
-- Your own message is refined with the prompt under **For your messages**, on the Prompt tab. It fixes mistakes and keeps your style.
+- Your own message is refined with the prompt under **For your messages** on the Prompt tab. It fixes mistakes and keeps your style.
 - Refining a message you already sent changes the saved message. The reply the model already wrote stays as it is. Every later reply reads the fixed version.
 - What you are typing is rewritten in the input box. Nothing is written to the chat until you send it.
 

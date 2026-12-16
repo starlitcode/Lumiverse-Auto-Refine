@@ -8574,11 +8574,11 @@ console.log("\nthe card says what changed the text, and whose message it was");
     { name: "a refine of a reply", what: { kind: "refine", mine: false, words: 0, cuts: 0 },
       title: "Reply refined", parts: "Prompt", toast: "Reply refined." },
     { name: "a refine of your message with swaps and cuts", what: { kind: "refine", mine: true, words: 2, cuts: 1 },
-      title: "Your message refined", parts: "Prompt,Word swaps,Cut filler", toast: "Your message refined, with word swaps and Cut filler." },
+      title: "Your message refined", parts: "Prompt,Word swaps,Cut filler", toast: "Your message refined with word swaps and Cut filler." },
     { name: "Cut filler alone on a reply", kind: "swap", what: { kind: "swap", mine: false, words: 0, cuts: 2 },
       title: "Filler cut from a reply", parts: "Cut filler", toast: "Filler cut from a reply." },
     { name: "Cut filler and swaps on your message", kind: "swap", what: { kind: "swap", mine: true, words: 1, cuts: 1 },
-      title: "Filler cut from your message", parts: "Word swaps,Cut filler", toast: "Filler cut from your message, with word swaps." },
+      title: "Filler cut from your message", parts: "Word swaps,Cut filler", toast: "Filler cut from your message with word swaps." },
     { name: "a snip", kind: "snip", what: { kind: "snip", mine: false, words: 0, cuts: 0 },
       title: "Taken out of a reply", parts: "Take it out", toast: "" },
   ];
@@ -9367,7 +9367,7 @@ console.log("\nthe working, read as prose");
           chatId: "c1",
           messageId: "m1",
           same: true,
-          why: "the model handed it back unchanged and said why. Its words are on the Log tab, under What the model said outside the rewrite",
+          why: "the model handed it back unchanged and said why. Its words are on the Log tab under What the model said outside the rewrite",
           notes: "The stars around this line are the character's own emphasis, so I left it.\n<REFINED>*Run,* he said.</REFINED>",
         });
       });
@@ -12595,7 +12595,7 @@ console.log("\na built-in prompt cannot be typed into");
         ok(label + ": the line is shown inside the panel", out.before.shown && out.before.inside && !out.sideways, JSON.stringify(out));
         ok(label + ": while some passes run, it does not say none do", !/No pass runs/.test(t), t);
         ok(label + ": with every name skipped, it says replies run once",
-          out.none.shown && /No pass runs, so replies run once, with your prompt for replies\./.test(String(out.none.text)), JSON.stringify(out.none));
+          out.none.shown && /No pass runs, so replies run once with your prompt for replies\./.test(String(out.none.text)), JSON.stringify(out.none));
         ok(label + ": and goes once the list is fixed", out.after.shown === false, JSON.stringify(out.after));
       },
     );
@@ -12659,7 +12659,7 @@ console.log("\na built-in prompt cannot be typed into");
           return note ? note.textContent : null;
         });
         ok(label + ": with every name skipped, it says your messages run once",
-          /No pass runs, so your messages run once, with your prompt for them\./.test(String(none)), String(none));
+          /No pass runs, so your messages run once with your prompt for them\./.test(String(none)), String(none));
         ok(label + ": the box fits the panel", out.inside && !out.sideways, JSON.stringify(out));
       },
     );

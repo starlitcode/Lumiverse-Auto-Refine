@@ -352,13 +352,13 @@ const WORN_CHECK = "`reply` contains at least one phrase listed in `worn_phrases
 // as the backend's. {{sentence}} is where each sentence goes.
 const FILLER_CHECK =
   "This sentence from `reply` is filler: {{sentence}}\n" +
-  "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that repeats an earlier sentence in `reply`. `reply` reads the same without it.";
+  "Filler is a stock line about the body or a pause, like a held breath or a lingering glance. A line that repeats an earlier sentence in `reply` is filler too. `reply` reads the same without it.";
 // What it asks about the end of a sentence, the same text as the backend's.
 // {{end}} is where the end goes and {{sentence}} the whole sentence.
 const FILLER_END_CHECK =
   "The end of this sentence from `reply` is filler: {{end}}\n" +
   "The whole sentence is {{sentence}}\n" +
-  "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw. The sentence reads the same without its end.";
+  "Filler is a stock line about the body or a pause, like a held breath or a lingering glance. The sentence reads the same without its end.";
 
 // Fresh names: the stock names it looks for when the reader has not written
 // their own, the same list as the backend's. The word in brackets says what
@@ -414,8 +414,8 @@ const NAMES_WHAT =
   "woman_family: a family name, used for a woman.\n" +
   "man_family: a family name, used for a man.\n" +
   "family: a family name, for someone whose gender `reply` does not show.\n" +
-  "place: a place, such as a town, a kingdom, a river or a forest.\n" +
-  "other: not a name here, such as a word at the start of a sentence, an animal or a thing.";
+  "place: a place, such as a town or a river.\n" +
+  "other: not a name here. It may be the first word of a sentence, or a word for an animal or an object.";
 // What it asks about which naming tradition fits, the same text as the
 // backend's.
 const NAMES_WHERE =
@@ -2396,7 +2396,7 @@ const BUILT_IN_PROMPTS: BuiltIn[] = [
     mine: false,
     blocks: THINKS_LONG,
     thinking: "inherit",
-    what: "The same job, with a score for each area. It checks the five Hot Spots and the Roll Call, keeps the voice the reply was written in, and checks its own rewrite before it answers. Needs a model that reasons.",
+    what: "The same job with a score for each area. It checks the five Hot Spots and the Roll Call, keeps the voice the reply was written in, and checks its own rewrite before it answers. Needs a model that reasons.",
   },
   {
     name: "A line judge",
@@ -2569,6 +2569,45 @@ const MOVED_DEFAULTS: Array<{ key: string; was: any; label: string; why: string;
     label: "What it asks about each sentence",
     why: "a sentence that says something again is now one that repeats an earlier sentence. Before, the first time it was said could be cut as well.",
     needs: { key: "fillerOn", is: true },
+  },
+  {
+    key: "fillerCheck",
+    // The question as 1.77.0 had it.
+    was:
+      "This sentence from `reply` is filler: {{sentence}}\n" +
+      "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that repeats an earlier sentence in `reply`. `reply` reads the same without it.",
+    label: "What it asks about each sentence",
+    why: "the question is worded more plainly with the same meaning.",
+    needs: { key: "fillerOn", is: true },
+  },
+  {
+    key: "fillerEndCheck",
+    // The question as 1.77.0 had it.
+    was:
+      "The end of this sentence from `reply` is filler: {{end}}\n" +
+      "The whole sentence is {{sentence}}\n" +
+      "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw. The sentence reads the same without its end.",
+    label: "What it asks about the end of a sentence",
+    why: "the question is worded more plainly with the same meaning.",
+    needs: { key: "fillerOn", is: true },
+    also: { key: "fillerEnds", is: true },
+  },
+  {
+    key: "namesWhat",
+    // The question as 1.77.0 had it.
+    was:
+      "In `reply`, {{name}} is a name that has not come up before. What does it name?\n" +
+      "woman: the first name of a woman.\n" +
+      "man: the first name of a man.\n" +
+      "person: the first name of someone whose gender `reply` does not show.\n" +
+      "woman_family: a family name, used for a woman.\n" +
+      "man_family: a family name, used for a man.\n" +
+      "family: a family name, for someone whose gender `reply` does not show.\n" +
+      "place: a place, such as a town, a kingdom, a river or a forest.\n" +
+      "other: not a name here, such as a word at the start of a sentence, an animal or a thing.",
+    label: "What it asks about each name",
+    why: "the question is worded more plainly with the same meaning.",
+    needs: { key: "namesOn", is: true },
   },
 ];
 
@@ -3152,7 +3191,7 @@ const FILLER_CONNECTION: Field = {
   options: [],
   needs: { key: "fillerOn" },
   under: true,
-  hint: "Cut filler asks through it. The same one is used for two models, on the Model tab.",
+  hint: "Cut filler asks through it. The same one is used for two models on the Model tab.",
 };
 
 const FILLER_FIELDS: Field[] = [
@@ -4204,7 +4243,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       out.push("Only six passes run. " + list(extra) + (extra.length === 1 ? " is skipped." : " are skipped."));
     // Every name skipped is the same as an empty list, which runs once.
     if (out.length && !runs.length)
-      out.push(yours ? "No pass runs, so your messages run once, with your prompt for them." : "No pass runs, so replies run once, with your prompt for replies.");
+      out.push(yours ? "No pass runs, so your messages run once with your prompt for them." : "No pass runs, so replies run once with your prompt for replies.");
     return out.join(" ");
   }
 
@@ -9848,7 +9887,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   function buildInstruction(): HTMLElement {
     const f = fold(ONCE_TITLE, (body) => {
-      body.appendChild(helpNote("Sent once, with the next refine you start with a button. Then the box empties."));
+      body.appendChild(helpNote("Sent once with the next refine you start with a button. Then the box empties."));
       const ta = document.createElement("textarea");
       ta.className = "arf-field";
       ta.rows = 2;
@@ -10090,7 +10129,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         "Swaps, filler and names on the latest reply",
         "data-arf-cuts",
         false,
-        "Makes your word swaps, Cut filler and Fresh names on the latest reply, with no refine.",
+        "Makes your word swaps, Cut filler and Fresh names on the latest reply with no refine.",
       ),
     );
 
@@ -10103,7 +10142,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     mineNow.disabled = !!stopMine || lastChatId == null;
     mineNow.style.opacity = mineNow.disabled ? "0.5" : "1";
     mineNow.style.cursor = mineNow.disabled ? "not-allowed" : "pointer";
-    mineNow.title = stopMine || "Refines the last message you sent in this chat, with the prompt for your messages.";
+    mineNow.title = stopMine || "Refines the last message you sent in this chat with the prompt for your messages.";
     mineNow.addEventListener("click", () => refineMineNow());
     mine.appendChild(mineNow);
 
@@ -10121,7 +10160,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         "Swaps and filler on my latest message",
         "data-arf-cuts-mine",
         true,
-        "Makes your word swaps and asks Cut filler about your latest message, with no refine.",
+        "Makes your word swaps and asks Cut filler about your latest message with no refine.",
       ),
     );
     // A selection can be in a reply or in one of your messages, so this one
@@ -10141,7 +10180,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       draft.title = inputWaiting
         ? "Already refining your draft."
         : noDraft ||
-          "Rewrites what is in the chat's input box, before you send it. Nothing is written to the chat.";
+          "Rewrites what is in the chat's input box before you send it. Nothing is written to the chat.";
       draft.addEventListener("click", () => refineInput());
       // Built either way and hidden while the switch is off, so switching it on
       // brings the button out where it stands.
@@ -10241,7 +10280,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (w.words) more.push("word swaps");
       if (w.cuts) more.push("Cut filler");
     } else if (w && w.kind === "swap" && w.cuts && w.words) more.push("word swaps");
-    return wroteTitle(w) + (more.length ? ", with " + more.join(" and ") : "") + ".";
+    return wroteTitle(w) + (more.length ? " with " + more.join(" and ") : "") + ".";
   }
 
   // Every refine in this chat that can still be put back, newest first. It used
@@ -12056,7 +12095,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       // which is a second of reading for something worth more than that. Said
       // rather than left to be missed twice.
       if (keptNotes)
-        body.appendChild(helpNote("Its notes are on the Log tab, under What the model said outside the rewrite."));
+        body.appendChild(helpNote("Its notes are on the Log tab under What the model said outside the rewrite."));
       box.appendChild(body);
 
       const row = el("div", "arf-row arf-pop-row");
@@ -13780,7 +13819,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     testRow.appendChild(acts);
     // An answer goes at the next press or edit in the card, and the line
     // then says what Test does.
-    const testSays = problem ? "" : "Test asks " + whoName() + " one small question, with nothing from any chat in it.";
+    const testSays = problem ? "" : "Test asks " + whoName() + " one small question with nothing from any chat in it.";
     const said = note(jevSaid || testSays);
     said.setAttribute("data-arf-jevsaid", "1");
     said.setAttribute("data-arf-said", "jev");
@@ -14777,7 +14816,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         row.appendChild(box);
         return row;
       };
-      box.appendChild(area("Find", "One word or phrase per line. Each is matched as whole words, with capitals ignored unless Match capitals is on.", "find", "data-arf-swap-find"));
+      box.appendChild(area("Find", "One word or phrase per line. Each is matched as whole words with capitals ignored unless Match capitals is on.", "find", "data-arf-swap-find"));
       box.appendChild(
         area("Put instead", "One choice per line, picked at random. Leave it empty to take the words out.", "put", "data-arf-swap-put"),
       );

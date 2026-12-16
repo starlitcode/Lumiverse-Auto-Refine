@@ -10467,7 +10467,7 @@ describe("Cut filler", () => {
     // Four sentences, and the end "as it warmed on the iron ring".
     expect(qs.length).toBe(5);
     expect(qs[1]).toBe(
-      'This sentence from `reply` is filler: "His pulse quickened."\nFiller is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that repeats an earlier sentence in `reply`. `reply` reads the same without it.',
+      'This sentence from `reply` is filler: "His pulse quickened."\nFiller is a stock line about the body or a pause, like a held breath or a lingering glance. A line that repeats an earlier sentence in `reply` is filler too. `reply` reads the same without it.',
     );
   });
 
@@ -10645,7 +10645,7 @@ describe("Cut filler", () => {
     expect(Object.keys(qs)).toEqual(["s0", "e0", "s1", "e1"]);
     expect(qs.e1.instructions).toContain('filler: "as it warmed"');
     expect(qs.e0.instructions).toBe(
-      'The end of this sentence from `reply` is filler: "his jaw tight"\nThe whole sentence is "Bram set the kettle on the iron ring, his jaw tight."\nFiller is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw. The sentence reads the same without its end.',
+      'The end of this sentence from `reply` is filler: "his jaw tight"\nThe whole sentence is "Bram set the kettle on the iron ring, his jaw tight."\nFiller is a stock line about the body or a pause, like a held breath or a lingering glance. The sentence reads the same without its end.',
     );
   });
 
@@ -11054,7 +11054,7 @@ describe("Fresh names", () => {
       expect(h.body("m2")).toBe("Lyra waved at Kael.");
       const told = h.sent.filter((x: any) => x.type === "swap_trouble");
       expect(told.length).toBe(1);
-      expect(told[0].why).toBe("Fresh names could not read the character card, so no name was changed. Check that Auto Refine has the Characters and World Books permissions, under Extensions.");
+      expect(told[0].why).toBe("Fresh names could not read the character card, so no name was changed. Check that Auto Refine has the Characters and World Books permissions under Extensions.");
     });
     test("a lorebook that cannot be read changes no name either", async () => {
       const h = await left("Kael waved.", { chatMeta: { chat_world_book_ids: ["b1"] }, booksFail: "Permission denied: world_books" });

@@ -19,7 +19,7 @@
 1. Open the **Guardrails** tab and find the **Fresh names** card.
 2. Switch on **Give new characters fresh names**.
 3. Pick **How it works out each name**. With **Free**, skip to step 6.
-4. For Hybrid or Always ask, set up a Decision connection in Lumiverse, under **Decision models** in the Connections panel. A small, fast model is enough. Make sure Auto Refine has the **Decision models** permission, under Extensions in Lumiverse.
+4. For Hybrid or Always ask, set up a Decision connection in Lumiverse under **Decision models** in the Connections panel. A small, fast model is enough. Make sure Auto Refine has the **Decision models** permission under Extensions in Lumiverse.
 5. To use a Decision connection other than your default one, pick it under **Which Decision connection**. It is the same setting as the one for two models and for [Cut filler](filler.md).
 6. Read **Stock names**. Add the names your model reaches for, one per line, each with its kind in brackets. Take out any you want to keep.
 7. Open **Naming traditions** and untick any you never want, such as all but the European ones for a story set in Europe.
@@ -31,8 +31,8 @@ For each new reply:
 
 1. Auto Refine looks for the stock names in the reply. Only a name that starts with a capital letter counts, so "a raven" is left alone when Raven is on the list.
 2. It reads what the story already holds. A stock name found in any of it was given on purpose, such as a main character's name, and is left alone. See [When a name is left alone](#when-a-name-is-left-alone).
-3. A stock name changed earlier in the chat gets the same new name again, with no question asked.
-4. For the rest, Auto Refine works out what kind of name each is, and which naming tradition fits. See [Free, Hybrid and Always ask](#free-hybrid-and-always-ask). Two stock names side by side, such as "Elias Thorne", are one person, with one tradition.
+3. A stock name changed earlier in the chat gets the same new name again with no question asked.
+4. For the rest, Auto Refine works out what kind of name each is, and which naming tradition fits. See [Free, Hybrid and Always ask](#free-hybrid-and-always-ask). Two stock names side by side, such as "Elias Thorne", are one person with one tradition.
 5. With Hybrid, what it could not work out is asked in one call to your Decision model. With Always ask, every new name is asked about. With Free, no model is asked.
 6. Auto Refine picks a new name of that kind from that tradition. A name held by more people is picked more often. A name the chat already uses, one on the stock list, or one your own word swaps put in, is never picked. A place of more than one word is not picked when any of its words is in the story.
 7. The new name goes in everywhere the stock name is in the reply, in the same write as the word swaps.
@@ -97,8 +97,8 @@ person: the first name of someone whose gender `reply` does not show.
 woman_family: a family name, used for a woman.
 man_family: a family name, used for a man.
 family: a family name, for someone whose gender `reply` does not show.
-place: a place, such as a town, a kingdom, a river or a forest.
-other: not a name here, such as a word at the start of a sentence, an animal or a thing.
+place: a place, such as a town or a river.
+other: not a name here. It may be the first word of a sentence, or a word for an animal or an object.
 ```
 
 The answers it can give are the eight words before the colons. A question of your own should keep them, since Auto Refine reads the answer by them.
@@ -113,7 +113,7 @@ A question of your own without `{{name}}` has the name added on a line of its ow
 
 These are not sent:
 
-- the rest of the chat, the cards, your persona and the lorebooks. They are read on your server, to see which names the story already uses.
+- the rest of the chat, the cards, your persona and the lorebooks. They are read on your server to see which names the story already uses.
 - a reply with no new stock name in it
 - with Hybrid, a reply whose new names Auto Refine was sure of
 
@@ -121,7 +121,7 @@ See [Privacy](privacy.md#fresh-names) for who receives it.
 
 ## An example
 
-A story is set on a cold northern coast. Fresh names is on, with **Hybrid** and all traditions ticked. An earlier reply says:
+A story is set on a cold northern coast. Fresh names is on with **Hybrid** and all traditions ticked. An earlier reply says:
 
 > Toril stepped off the cart at Skarvik with one bag and no coat.
 
@@ -149,7 +149,7 @@ The Log shows one line for each name:
 "Kael" for "Lennart". Fresh names: the first name of a man, new in this chat, from Swedish, Norwegian or Danish names
 ```
 
-If a later reply in the same chat says Kael again, it becomes Lennart again, with no call.
+If a later reply in the same chat says Kael again, it becomes Lennart again with no call.
 
 If the card had said "Her mother, Ingrid Solberg, and her uncle Sigurd still fish there with Astrid and Leif", Auto Refine would have been sure of the tradition from those names, and no call would have gone out. Each line in the Log would then end with "with no model call".
 
@@ -200,19 +200,19 @@ All of these are under **Give new characters fresh names**, and show only while 
 | **Ask before giving new names** | Off | The new names in a reply wait for your yes, the same way **Ask before saving a refine** holds a refine. |
 | **How it works out each name** | Hybrid | Free, Hybrid or Always ask. See [Free, Hybrid and Always ask](#free-hybrid-and-always-ask). |
 | **Which Decision connection** | Your default | The connection asked. The same setting as for two models and for Cut filler. Hidden with Free. |
-| **Stock names** | The built-in list | The names looked for, one per line. A name can be a first name, a family name or a place, such as Whispering Woods. Its kind goes after it in brackets, such as `Whispering Woods (place)`. **Use the built-in text** puts the built-in list back. |
+| **Stock names** | The built-in list | The names looked for, one per line. A name can be a first name, family name or place, such as Whispering Woods. Its kind goes after it in brackets, such as `Whispering Woods (place)`. **Use the built-in text** puts the built-in list back. |
 | **What it asks about each name** | The built-in text | **Use the built-in text** puts the built-in one back. Hidden with Free. |
 | **What it asks about the naming tradition** | The built-in text | **Use the built-in text** puts the built-in one back. Hidden with Free. |
 | **Naming traditions** | All ticked | The traditions the model can pick from. With none ticked, no name is changed. |
 
-[Ask before swapping](swaps.md#asking-first) holds the new names too, while **Swap words in each reply** is on. **Ask before giving new names** holds them with word swaps off.
+[Ask before swapping](swaps.md#asking-first) holds the new names too while **Swap words in each reply** is on. **Ask before giving new names** holds them with word swaps off.
 
 ## When it runs
 
 Fresh names runs at the same time as the [word swaps](swaps.md), after [Cut filler](filler.md). See [What happens to a new reply](settings.md#what-happens-to-a-new-reply) for the whole order.
 
 - **A new reply**, whether or not the automatic refine is on.
-- **A refine.** The new names go into the rewrite, in the same write.
+- **A refine.** The new names go into the rewrite in the same write.
 - **By hand**, with **Swaps, filler and names on the latest reply**. See [By hand](swaps.md#by-hand).
 - Never on your own messages. A name you write is yours.
 - Not on the greeting, unless **Refine the greeting** is on.
@@ -222,11 +222,11 @@ A new name is made as a word swap, so the before and after card and the Log coun
 
 ## When a name is left alone
 
-Fresh names is for the characters and places a model makes up for someone or somewhere new, such as a guard, an innkeeper or a village. A name that is already part of the story was given on purpose, and is never changed. That covers main characters, your own character, and side characters named before.
+Fresh names is for the characters and places a model makes up for someone or somewhere new, such as a guard, innkeeper or village. A name that is already part of the story was given on purpose, and is never changed. That covers main characters, your own character, and side characters named before.
 
 A stock name is left alone when it is in any of these:
 
-- An earlier message, from the model or from you.
+- An earlier message from the model or from you.
 - The name a message is posted under, including the reply being checked. So the character speaking keeps their name, even in their first reply.
 - Any field of the character card, such as the description, a greeting or the creator's notes. In a group chat, the card of every member, including one who has not spoken yet.
 - Your persona's name or description.
@@ -261,13 +261,13 @@ The stock name stays in that reply, so it is now part of the chat, and Fresh nam
 - Up to 12 new names in one reply are asked about. Names Auto Refine is sure of with Hybrid do not count. The rest are left as they are, and the Log says so.
 - Working out the kind and the tradition with no model can be wrong. A word that starts a sentence and is not a name here, such as "Raven feathers lay on the sill", is changed when nothing else in the story shows it is a word. **Put it back** undoes it, and **Always ask** catches it.
 - Only whole words are found, the same as a [word swap](swaps.md#how-a-swap-is-matched). "Kaelen" is not found by "Kael".
-- A name is changed in the parts of a reply that a refine and word swaps leave alone but that are still part of the story. So a letter, a profile or a badge gets the same new name as the rest of the reply. These parts are:
+- A name is changed in the parts of a reply that a refine and word swaps leave alone but that are still part of the story. So a letter, profile or badge gets the same new name as the rest of the reply. These parts are:
   - code, in single or triple backticks, or between `~~~`;
   - tables;
   - tracker lines, such as `Location: ...`, a line that starts with an emoji, or a box drawn with lines such as ║;
   - `[[...]]` and `【...】` brackets, and spoiler bars.
 - A name written in capitals gets its new name in capitals.
-- A name is not changed inside a link, a web address, an HTML tag, or another extension's block.
+- A name is not changed inside a link, web address, HTML tag or another extension's block.
 - The model's own thinking keeps the stock name, while **Keep the reply's own reasoning out of the refine** is on.
 - The new names kept for each chat share the 300 picks each chat keeps for [word swaps](swaps.md#limits).
 

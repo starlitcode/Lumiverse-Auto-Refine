@@ -40,7 +40,7 @@ These are not about quality. Without them, a refine does not work, or it saves t
 - If you ask the model for scores or notes, ask for them outside `<REFINED>`. Anything inside the tags goes into your chat.
 - To see the notes while the model writes, put them in `<REFINE_NOTES>`. Keep them to notes, such as scores. A request for the model's reasoning in its answer can be declined. See [Asking again](guardrails.md#asking-again).
 
-**The easy way to get all five:** start from a built-in prompt, as in Step 1. Keep the **Passage**, **Hand It In** and **Protected Formatting** blocks, and change the rest.
+**The easy way to get all five:** start from a built-in prompt as in Step 1. Keep the **Passage**, **Hand It In** and **Protected Formatting** blocks, and change the rest.
 
 **Your own messages have their own prompt.** If you refine what you wrote yourself, that prompt needs all five as well.
 
@@ -48,7 +48,7 @@ These are not about quality. Without them, a refine does not work, or it saves t
 
 1. Start from a built-in prompt and save it under your own name.
 2. Read some of your replies and write down what annoys you.
-3. Group what you found by kind, with two or three examples each.
+3. Group what you found by kind with two or three examples each.
 4. Write each rule as "cut this, and write this instead".
 5. Keep it short.
 6. Test it on one reply, then change one thing at a time.
@@ -101,7 +101,7 @@ A kind of phrase is stronger. The model learns the pattern and catches the versi
 - his heart thundered
 ```
 
-**Strong:** the kind, with a few examples.
+**Strong:** the kind with a few examples.
 
 ```
 - bodies on autopilot: a hammering heart, a racing pulse, a dropping stomach
@@ -193,9 +193,9 @@ The built-in prompts use tags. That is one choice, not a rule. Mixing formats in
 
 A model that reasons and a model that does not need different prompts.
 
-**A model that does not reason** follows a list better than an idea. It writes its answer once, from start to end. It cannot go back and check it.
+**A model that does not reason** follows a list better than an idea. It writes its answer once from start to end. It cannot go back and check it.
 
-- Give it the list of kinds, with examples.
+- Give it the list of kinds with examples.
 - Ask for the rewrite and nothing else.
 - Write rules it can follow while it writes: "cut X", "keep Y", "a line in doubt stays".
 - Do not ask it to check its work. "Look again before you hand it in", "reread yours" and "score it in your head" ask for a step it does not have. It ignores them, or writes the check into the answer.
@@ -233,7 +233,7 @@ You can also write rules about your own story:
 ## Step 8: Test it
 
 1. Open a chat with a reply you want to test on.
-2. Press **Refine the latest reply**, above the tabs.
+2. Press **Refine the latest reply** above the tabs.
 3. Read the before and the after on the card.
 4. If you do not like it, press **Put it back**.
 
@@ -283,7 +283,7 @@ The rules can stay near the top. The steps only say how to use them. This is for
 
 These go wrong without any warning, so every prompt needs them. The built-in prompts have all of them. If you start from one, you already have them.
 
-**Keep the point of view.** Say that the passage keeps its person, its tense, and the character whose head it is told from. Without this, first person can come back as third person, with another character's thoughts in it.
+**Keep the point of view.** Say that the passage keeps its person, its tense, and the character whose head it is told from. Without this, first person can come back as third person with another character's thoughts in it.
 
 **Keep the strength.** Say that the passage comes back as strong as it went in. A model rewriting roleplay tends to soften it: less heat, vaguer violence, politer swearing.
 

@@ -16,7 +16,7 @@ A Lumiverse extension. It sends a finished reply to a model with the rules you w
 - **Refines replies.** Press a button to refine the latest reply, or go through every reply in a chat. Automatic refining of each new reply is off until you turn it on.
 - **Refines part of a reply.** Select some text and refine only that, or take it out.
 - **Refines messages you have already sent.** Refine your latest message, all of your messages in a chat, or one message from its own button. This is never done automatically. Your messages get their own prompt, which fixes mistakes and keeps your style.
-- **Refines what you are still typing.** An optional button rewrites the draft in the input box, before you send it.
+- **Refines what you are still typing.** An optional button rewrites the draft in the input box before you send it.
 - **Shows what changed.** After a refine, the tab shows the before and after, either mixed in one text or side by side.
 
 [Every way to refine](docs/settings.md#every-way-to-refine) lists each button, where it is, and what it needs.
@@ -94,14 +94,14 @@ The whole request is a list of blocks you can edit, reorder, switch off or add t
 
 Four prompts come with it:
 
-- **A judge**, for replies. It improves how a reply reads and keeps what happens the same.
-- **A line judge**, for your own messages. It fixes mistakes and keeps your style.
-- Each has a smaller version **that thinks**, for a model that reasons.
+- **A judge** for replies. It improves how a reply reads and keeps what happens the same.
+- **A line judge** for your own messages. It fixes mistakes and keeps your style.
+- Each has a smaller version **that thinks** for a model that reasons.
 
 All four change only a line that clearly breaks a rule. The rest is left as it is.
 
 - The two that think score each area first, and write the scores down.
-- The two plain ones state the same limit as a plain rule. They do not ask the model to check its work, because a model that does not think writes its answer straight through, with no step to check it.
+- The two plain ones state the same limit as a plain rule. They do not ask the model to check its work, because a model that does not think writes its answer straight through with no step to check it.
 
 All four work with one character or several, and in group chats. See [The scorecard](docs/prompt.md#the-scorecard).
 
@@ -124,7 +124,7 @@ All four work with one character or several, and in group chats. See [The scorec
 - [Making your own prompt](docs/rules.md): a step-by-step guide to a prompt that fits your story and your model
 - [Presets](docs/prompt.md#presets) and [Import and export](docs/prompt.md#import-and-export)
 - [What it refuses to save](docs/guardrails.md): the checks on what comes back
-- [Word swaps](docs/swaps.md): words, phrases and sentences replaced or taken out in each reply, with no model call
+- [Word swaps](docs/swaps.md): words, phrases and sentences replaced or taken out in each reply with no model call
 - [Cut filler](docs/filler.md): sentences your Decision model is sure are filler, taken out of each reply
 - [Fresh names](docs/names.md): the stock names a model gives new characters, changed to real names that fit
 - [Two models](docs/two-models.md): a second model picks which replies to refine
@@ -165,7 +165,7 @@ Before you ask, read [Questions people ask](docs/questions.md). If it does not a
 
 ## Made for adults
 
-Auto Refine is for adults, 18 and older. It is not for sexual content involving minors, and I do not support anyone using it for that. I do not help anyone who tells me they are under 18, with anything. [The one thing they do not edit](docs/prompt.md#the-one-thing-they-do-not-edit) says exactly how the built-in prompts handle it.
+Auto Refine is for adults, 18 and older. It is not for sexual content involving minors, and I do not support anyone using it for that. I do not help anyone who tells me they are under 18 with anything. [The one thing they do not edit](docs/prompt.md#the-one-thing-they-do-not-edit) says exactly how the built-in prompts handle it.
 
 ## Credits
 

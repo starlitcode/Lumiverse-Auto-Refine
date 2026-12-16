@@ -75,7 +75,7 @@ The ones it starts with:
 
 Each one has to be false of a clean reply. A reply is refined when any one check reaches your number, so a check that is true of almost every reply makes every reply get refined. For example, "repeats a word" is true of any reply that uses a name twice.
 
-All but the first two match rules the built-in reply prompts carry, with the same examples. So a reply the second model picks for a refine is one the refine has a rule for. Write your own to match what your prompt fixes. A check for something your prompt does not fix sends replies to the refine model, and the refine model then has no rule to fix it with.
+All but the first two match rules the built-in reply prompts carry with the same examples. So a reply the second model picks for a refine is one the refine has a rule for. Write your own to match what your prompt fixes. A check for something your prompt does not fix sends replies to the refine model, and the refine model then has no rule to fix it with.
 
 ### How the second model reads a check
 
@@ -115,11 +115,11 @@ The check from **Also check for worn-out phrases** is different. It asks whether
 It goes from 1 to 99. The two ends are left out because at either one, you pay for the second model and get nothing from it:
 
 - At 100, a check would have to score exactly 100%. That almost never happens, so nearly every reply would not be refined, and each one would still cost a call. To stop refining, switch automatic refining off.
-- At 0, every check always reaches your number, so every reply is refined. That is the same as one model, with a call added. To refine every reply, pick one model.
+- At 0, every check always reaches your number, so every reply is refined. That is the same as one model with a call added. To refine every reply, pick one model.
 
 **Also check for worn-out phrases** adds one more check: whether the reply uses a phrase this chat has worn out. The list is the one `{{overused}}` fills in, so it only has anything in it while **Find phrases this chat has worn out** is on, on the Guardrails tab. The reply being checked is not counted in that list, only the ones before it. A reply you hid from the prompt is not counted either.
 
-The check it sends is in **How it asks**, under the switch. You can change it. Call the list `worn_phrases` and the reply `reply`, both in backticks. An empty box asks nothing about worn phrases. **Use the built-in checks** under it puts the built-in one back:
+The check it sends is in **How it asks** under the switch. You can change it. Call the list `worn_phrases` and the reply `reply`, both in backticks. An empty box asks nothing about worn phrases. **Use the built-in checks** under it puts the built-in one back:
 
 ```
 `reply` contains at least one phrase listed in `worn_phrases`.
@@ -131,7 +131,7 @@ By default the second model only reads the reply. It does not see the reply befo
 
 **Also compare with the reply before it** changes that. It is off by default. On:
 
-- The last reply before this one is sent too, without its thinking. Your own messages are skipped, and so is a reply you hid from the prompt.
+- The last reply before this one is sent too without its thinking. Your own messages are skipped, and so is a reply you hid from the prompt.
 - The checks in **What it compares**, the box under the switch, are asked as well.
 - They use the same number as your other checks, under **Refine when a check reaches**.
 - They are not asked when there is no reply before this one, such as on the first reply of a chat.
@@ -147,7 +147,7 @@ The ones it compares with:
 `reply` ends the same way as `previous_reply`, such as both ending on a character waiting for an answer.
 ```
 
-Each one is about repeating, with an example. A reply that continues the same scene, in the same place, should score under your number.
+Each one is about repeating with an example. A reply that continues the same scene, in the same place, should score under your number.
 
 **What it compares** is yours to change. Write one check a line. Call this reply `reply` and the one before it `previous_reply`, both in backticks. An empty box asks none of them.
 
@@ -199,7 +199,7 @@ If your prompt is your own, add a block with `{{checks_found}}` in it instead. I
 
 What the refine model is given:
 
-- A short lead-in. It is the text in **What the refine model is told about the checks**, on the Model tab. You can change it, and **Use the built-in text** puts it back. In it, `{{second_model}}` becomes the name of the model that answered, and `{{checks_line}}` becomes your number. The built-in lead-in says another model scored the passage against checks you wrote, and that each check is a possible problem to look at, not a sure one. Where a check does not fit the passage, the model is told not to change that part. An empty box sends the checks with no lead-in.
+- A short lead-in. It is the text in **What the refine model is told about the checks** on the Model tab. You can change it, and **Use the built-in text** puts it back. In it, `{{second_model}}` becomes the name of the model that answered, and `{{checks_line}}` becomes your number. The built-in lead-in says another model scored the passage against checks you wrote, and that each check is a possible problem to look at, not a sure one. Where a check does not fit the passage, the model is told not to change that part. An empty box sends the checks with no lead-in.
 - Each check that reached your number, highest score first, with its score, like `- reply repeats itself. (91%)`. The backticks are taken out, and `previous_reply` is written as "the reply before it".
 
 The block is empty, and left out of the prompt, whenever the second model did not read the reply or could not decide. That includes one model, a selection, and a button refine with **Let it check refines you start yourself** off.

@@ -14,12 +14,12 @@
 
 ## Steps
 
-1. Set up a Decision connection in Lumiverse, under **Decision models** in the Connections panel. A small, fast model is enough.
-2. Make sure Auto Refine has the **Decision models** permission, under Extensions in Lumiverse.
+1. Set up a Decision connection in Lumiverse under **Decision models** in the Connections panel. A small, fast model is enough.
+2. Make sure Auto Refine has the **Decision models** permission under Extensions in Lumiverse.
 3. Open the **Guardrails** tab and find the **Cut filler** card.
 4. Switch on **Cut filler from each reply**.
 5. Leave **Cut when it is at least this sure (%)** at 70 to start. A lower number cuts more sentences, and more of them by mistake.
-6. Leave **Cut an end when it is at least this sure (%)** at 60 to start. It is the same kind of number, for the end of a sentence.
+6. Leave **Cut an end when it is at least this sure (%)** at 60 to start. It is the same kind of number for the end of a sentence.
 7. To use a Decision connection other than your default one, pick it under **Which Decision connection**, straight under the switch. It is the same setting as the one for two models on the **Model** tab.
 8. To see each reply's cuts before they are saved, turn on **Ask before cutting**.
 9. The next reply is checked. When something is cut, the before and after card comes up, with **Put it back**. The Log shows each sentence or end that was cut, and how sure the model was.
@@ -36,7 +36,7 @@ The built-in question is:
 
 ```
 This sentence from `reply` is filler: {{sentence}}
-Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that repeats an earlier sentence in `reply`. `reply` reads the same without it.
+Filler is a stock line about the body or a pause, like a held breath or a lingering glance. A line that repeats an earlier sentence in `reply` is filler too. `reply` reads the same without it.
 ```
 
 A question of your own without `{{sentence}}` has the sentence added on a line of its own at the end, so every question still names its sentence.
@@ -46,7 +46,7 @@ The built-in question about the end of a sentence is:
 ```
 The end of this sentence from `reply` is filler: {{end}}
 The whole sentence is {{sentence}}
-Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw. The sentence reads the same without its end.
+Filler is a stock line about the body or a pause, like a held breath or a lingering glance. The sentence reads the same without its end.
 ```
 
 `{{end}}` is where the end goes, and `{{sentence}}` is the whole sentence, each in quotation marks. A question of your own without `{{end}}` has the end added on a line of its own at the end.
@@ -96,9 +96,9 @@ The Log says:
 A sentence can be fine except for its end, such as "She set down the cup, jaw tight." With **Trim the end of a sentence** on, Cut filler can take out just the end.
 
 1. The end is the part after the last comma, semicolon, dash, "and" or "but", when at least two words come before it. An "as" or a "while" that starts a clause counts too, as in "She set down the cup as her pulse raced". An "as" that compares, as in "as long as", and "a while" do not. A comma, semicolon or dash just before the "and", "but", "as" or "while" goes with it, so no comma is left before the period. It is the same end a [word swap](swaps.md#taking-out-a-sentence-or-its-end) takes with **The end of the sentence**.
-2. The end gets a question of its own, in the same call as the sentence's question.
+2. The end gets a question of its own in the same call as the sentence's question.
 3. If the model is at least as sure as **Cut an end when it is at least this sure (%)**, the end can be cut. This holds even when the whole sentence also scored high enough, since cutting the end takes out less.
-4. With **Check what is left of the sentence** on, what is left of the sentence is asked about in a second call, with the question for a whole sentence.
+4. With **Check what is left of the sentence** on, what is left of the sentence is asked about in a second call with the question for a whole sentence.
    - If the rest scores under **Cut when it is at least this sure (%)**, only the end is cut.
    - If the rest scores at or over it, the rest is also filler. The whole sentence is cut if it scored high enough in the first call. If it did not, the sentence stays as it was, and the Log says why.
    - If the second call fails, each end is cut or kept by the first answer, and the Log says so.
@@ -134,7 +134,7 @@ All of these are under **Cut filler from each reply**, and show only while it is
 | **Ask before cutting** | Off | The cuts wait for your yes, the same way **Ask before saving a refine** holds a refine. |
 | **Cut when it is at least this sure (%)** | 70 | A sentence is cut when the model is at least this sure it is filler. From 1 to 100. |
 | **Leave dialogue alone** | On | A sentence with dialogue in it is not sent or cut. |
-| **Most of a reply it may take out (%)** | 30 | The sentences the model is surest about are cut first, while they fit under this. From 1 to 100. |
+| **Most of a reply it may take out (%)** | 30 | The sentences the model is surest about are cut first while they fit under this. From 1 to 100. |
 | **What it asks about each sentence** | The built-in text | The question sent for each sentence. **Use the built-in text** puts the built-in one back. |
 | **Trim the end of a sentence** | On | The end of a sentence is asked about too, and can be cut by itself. See [The end of a sentence](#the-end-of-a-sentence). |
 | **Cut an end when it is at least this sure (%)** | 60 | An end is cut when the model is at least this sure it is filler. From 1 to 100. Shows while **Trim the end of a sentence** is on. |
@@ -153,7 +153,7 @@ All of these are under **Cut filler from each reply**, and show only while it is
 
 ### Why 60 for an end
 
-60 comes from the same test, with 20 more made-up replies. Ten of them had a sentence with a filler end, such as ", her hands trembling".
+60 comes from the same test with 20 more made-up replies. Ten of them had a sentence with a filler end, such as ", her hands trembling".
 
 - The filler ends scored from 64% to 78%.
 - The other ends scored 55% at most. These are ends that say what happens, such as ", and it broke on the tiles".
@@ -168,14 +168,14 @@ Another Decision model can score the same sentences higher or lower. If it cuts 
 Cut filler runs after the refine and before the word swaps. See [What happens to a new reply](settings.md#what-happens-to-a-new-reply) for the whole order.
 
 - **A new reply**, whether or not the automatic refine is on.
-- **A refine of a whole reply.** The cuts are made on the rewrite, in the same write.
+- **A refine of a whole reply.** The cuts are made on the rewrite in the same write.
 - Not on **a refine of part of a reply**, since a part has too little text for the model to tell what is filler.
 - Not on the greeting, unless **Refine the greeting** is on.
 - **Your own messages** only when **What to refine**, on the Setup tab, includes them, and only from a refine or a button you press.
 - **By hand**, with **Swaps, filler and names on the latest reply** or **Swaps and filler on my latest message**. See [By hand](swaps.md#by-hand).
 - Not with Auto Refine off, or switched off in the chat.
 
-Cut filler goes first, then your [Word swaps](swaps.md), in the same write. One **Put it back** undoes both.
+Cut filler goes first, then your [Word swaps](swaps.md) in the same write. One **Put it back** undoes both.
 
 ## When it cannot ask
 

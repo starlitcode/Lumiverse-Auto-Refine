@@ -27,14 +27,14 @@
 8. To leave words inside quotation marks alone, turn on **Leave dialogue alone**.
 9. To swap a word only when its capitals match, such as a name that is also a common word, turn on **Match capitals**.
 10. To let a phrase stay once in a while, and only swap it when it keeps coming back, turn on **Only once it is a habit**.
-11. To see each reply's swaps before they are saved, turn on **Ask before swapping**, under **Swap words in each reply**.
+11. To see each reply's swaps before they are saved, turn on **Ask before swapping** under **Swap words in each reply**.
 12. The swaps are used on the next reply. The Log says what was swapped.
 
 ### A long list
 
 - Each swap folds to one line, such as `gaze → look, glance`. Press the line to open the swap, and again to close it.
 - A new swap starts open.
-- With 6 swaps or more, a search box shows above the list, with a count. Type part of a word to show only the swaps that hold it, in **Find** or **Put instead**.
+- With 6 swaps or more, a search box shows above the list, with a count. Type part of a word to show only the swaps that hold it in **Find** or **Put instead**.
 
 ## What it sends
 
@@ -104,7 +104,7 @@ A swap with nothing under **Put instead** takes the words out, and tidies what i
 
 - **Only the words**, the default. The words are taken out, as in [Taking out words](#taking-words-out).
 - **The end of the sentence.** The words go, and so does the part of the sentence before them, back to the last comma, semicolon, dash, "and", "but", or "as" or "while" that starts a clause. "Tamsin leaned on the post, knuckles white." becomes "Tamsin leaned on the post." "Tamsin waited at the gate as her pulse raced." becomes "Tamsin waited at the gate." A comma, semicolon or dash just before the "and", "but", "as" or "while" goes with the end, so no comma is left before the period.
-- **The whole sentence.** The sentence that holds the words goes. "Her pulse skipped a beat." is taken out whole, with the space next to it.
+- **The whole sentence.** The sentence that holds the words goes. "Her pulse skipped a beat." is taken out whole with the space next to it.
 
 ### When the end of a sentence cannot be taken
 

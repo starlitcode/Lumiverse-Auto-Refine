@@ -16,6 +16,10 @@ _2026-12-15_
 - **Tall parts opened in a jump.** A fold taller than the screen also opened mostly out of sight, so the part you could see jumped open. Now only the part you can see moves, and it moves over the whole open and close.
 - **Hints and messages that were hard to follow.** Many hints, notes, Log lines and pop-ups said something loosely, such as a reply that "lands" or a provider that "will not take the call". They now say what happens. Two settings have clearer names: **Wait out a provider that will not take the call** is now **Times to ask again when the provider is busy**, and **Your next / swipe button** is now **Where the next-swipe arrow is**. The **Rendered** button by the request preview now says **Readable**, and **What it carries** in Debug info is now **What goes in the report**.
 
+### Changed
+
+- **Plainer wording in three questions sent to the Decision model.** **What it asks about each sentence** and **What it asks about the end of a sentence** for Cut filler, and **What it asks about each name** for Fresh names, no longer list examples that each start with "a". They ask the same thing. If you still have the old wording, the panel tells you and lets you take the new one.
+
 ---
 
 ## 1.77.0
@@ -24,10 +28,10 @@ _2026-12-15_
 
 ### Added
 
-- **See this chat's worn phrases.** On the Guardrails tab, **Show this chat's worn phrases**, under **Phrases to leave alone**, lists the phrases this chat keeps repeating, with how many replies have each. **Add as a swap** makes a word swap that takes out the sentence. **Leave alone** puts the phrase on **Phrases to leave alone**. No model is asked. See [Seeing the list](docs/prompt.md#seeing-the-list).
+- **See this chat's worn phrases.** On the Guardrails tab, **Show this chat's worn phrases**, under **Phrases to leave alone**, lists the phrases this chat keeps repeating with how many replies have each. **Add as a swap** makes a word swap that takes out the sentence. **Leave alone** puts the phrase on **Phrases to leave alone**. No model is asked. See [Seeing the list](docs/prompt.md#seeing-the-list).
 - **Only once it is a habit.** A new tick box on each word swap. On, the first use in a reply stays, unless one of the last 5 replies has it too. See [Only once it is a habit](docs/swaps.md#only-once-it-is-a-habit).
 - **Leave words from your last message.** A new setting under **Swap words in each reply**, on by default. A word you wrote in your last message is no longer swapped in the reply to it. See [Words from your last message](docs/swaps.md#words-from-your-last-message).
-- **Check what is left of the sentence.** A new setting under **Trim the end of a sentence**, on by default. Before Cut filler takes out the end of a sentence, it asks your Decision model about what is left, in a second call. If that is still filler, the end does not go on its own: the whole sentence goes if it was sure enough, and stays if it was not. Turn it off to keep to one call. See [The end of a sentence](docs/filler.md#the-end-of-a-sentence).
+- **Check what is left of the sentence.** A new setting under **Trim the end of a sentence**, on by default. Before Cut filler takes out the end of a sentence, it asks your Decision model about what is left in a second call. If that is still filler, the end does not go on its own: the whole sentence goes if it was sure enough, and stays if it was not. Turn it off to keep to one call. See [The end of a sentence](docs/filler.md#the-end-of-a-sentence).
 
 ### Changed
 
@@ -82,7 +86,7 @@ _2026-12-13_
 
 ### Added
 
-- **Match capitals, on each word swap.** A tick box under **Leave dialogue alone**, off by default. On, the swap finds only words written with the same capitals as under **Find**, and puts the choice in as typed. It is for a name that is also a common word, such as "Reed" and "reed". See [Matching capitals](docs/swaps.md#matching-capitals).
+- **Match capitals on each word swap.** A tick box under **Leave dialogue alone**, off by default. On, the swap finds only words written with the same capitals as under **Find**, and puts the choice in as typed. It is for a name that is also a common word, such as "Reed" and "reed". See [Matching capitals](docs/swaps.md#matching-capitals).
 
 ### Changed
 
@@ -91,7 +95,7 @@ _2026-12-13_
 ### Fixed
 
 - **Word swaps and Cut filler skipped sentences next to a tag.** A sentence right before or after a tag, such as the `<font>` tags that color dialogue, was treated as holding the tag. A word swap set to **The end of the sentence** took only the words, and one set to **The whole sentence** did nothing. Cut filler did not ask about the sentence at all. Now a tag that only wraps a sentence from outside is left out of it, and stays where it is. A sentence wrapped in its own tags, such as one in italics, is taken out with them. See [When a whole sentence cannot be taken](docs/swaps.md#when-a-whole-sentence-cannot-be-taken).
-- **Cut filler took a quotation mark with a sentence of dialogue.** With **Leave dialogue alone** off, cutting the first sentence of a longer quote took its opening mark too, and cutting the last took its closing mark. The rest of the quote was left without it. Now the mark stays with the rest of the quote. A quote that is one sentence goes whole, with both marks.
+- **Cut filler took a quotation mark with a sentence of dialogue.** With **Leave dialogue alone** off, cutting the first sentence of a longer quote took its opening mark too, and cutting the last took its closing mark. The rest of the quote was left without it. Now the mark stays with the rest of the quote. A quote that is one sentence goes whole with both marks.
 - **Rows showed above the tabs while they were held at the top.** Lumiverse leaves a small space at the top of the drawer, and the tabs stopped below it. Rows that scrolled up could be seen in that space. The tabs now sit at the very top of the drawer.
 
 ---
@@ -114,7 +118,7 @@ _2026-12-11_
 - **The greeting message no longer says a person wrote it.** A greeting can be regenerated by a model. The message now says the greeting is not refined while **Refine the greeting** is off.
 - **In a group chat, your own message is sent with the right card.** A refine of your message sent the card of the chat's first character. It now sends the card of the character whose reply your message answers.
 - **Counts read correctly for one.** Such as "1 character" and "1 sentence" in the Log and on the card, not "1 characters".
-- **Small wording fixes.** Debug info names its version, time and Lumiverse lines the same way as Auto Retry and Auto Foley. Some long hints under settings are now one line, with the detail in the docs.
+- **Small wording fixes.** Debug info names its version, time and Lumiverse lines the same way as Auto Retry and Auto Foley. Some long hints under settings are now one line with the detail in the docs.
 - **The docs on group chats.** The Prompt page now says which card goes with your own message, that macros are filled for the sent card's character, and that `{{group}}` and `{{groupOthers}}` come back empty from Lumiverse when an extension fills them. `{{overused}}` says which names it leaves alone.
 
 ---
@@ -175,9 +179,9 @@ _2026-12-09_
 - **Fresh names.** Models give new characters the same few names, such as Elara, Kael or Thorne. A new card on the Guardrails tab, **Fresh names**, changes those names to real names that fit.
   - It looks for the names on **Stock names**, a list you can read and change. The built-in list has 302 first names, family names and places.
   - Only a name a model makes up as it goes is changed, such as a guard or a village on the way. A name already part of the story is left alone: in the chat, on any card in it, in your persona, in an author's note, or in any entry of the chat's lorebooks. So is one you wrote yourself, and the name a reply is posted under. If a card or a lorebook cannot be read, no name is changed.
-  - A name in code, a table or a tracker line, such as a letter or a profile in a code block, is changed with the rest of the reply. One written in capitals gets its new name in capitals. A name in a link, a web address or an HTML tag is left alone.
+  - A name in code, a table or a tracker line, such as a letter or a profile in a code block, is changed with the rest of the reply. One written in capitals gets its new name in capitals. A name in a link, web address or HTML tag is left alone.
   - **Ask before giving new names**, off by default, holds the new names in a reply for your yes, the same way **Ask before saving a refine** holds a refine.
-  - For each new name it needs two things: what kind of name it is, such as the first name of a woman, a family name or a place, and which of 34 naming traditions fits it. Auto Refine then picks a real name of that kind, held by people of that tradition.
+  - For each new name it needs two things: what kind of name it is, such as a woman's first name, family name or place, and which of 34 naming traditions fits it. Auto Refine then picks a real name of that kind, held by people of that tradition.
   - **How it works out each name** says who decides those two things. **Free** works them out from the list and the story, with no model, so it costs nothing. **Hybrid**, the default, works out what it can and asks your Decision model only about the rest. **Always ask** asks your Decision model about every new name.
   - Each line of **Stock names** says what kind of name it is, such as `Elara (woman)`, so Free and Hybrid know it with no model. The naming tradition is worked out from the names already in the story.
   - The names come from Wikidata and are part of Auto Refine, so no outside site is asked.
@@ -255,7 +259,7 @@ _2026-12-07_
 - **Refines you can put back are no longer lost after an update.** With **Keep them through an update** on, a browser that still held the switch off from an older visit could make the list skip the saved copy, and the next refine then saved over it. The saved copy is now read as soon as the account's settings say the switch is on.
 - **Put it back after an update leaves a changed reply alone.** After Lumiverse restarted, **Put it back** could write the old text over a reply that was edited or swiped since the refine. It now checks the reply against what the refine left, as it does before a restart, and says the message has changed.
 - **Each account keeps its own 30 refines to put back.** On a server with more than one account, one account's refines could push another account's off the list, and off its saved copy. The limit of 30 is now counted for each account.
-- **A change made just as the panel catches up with the account is not written over it.** A tab opened again after a while asks the account for its settings. A change made before that answer came was written to the account straight away, from this browser's older copy. It is now held until the answer comes, and the account's copy is used.
+- **A change made just as the panel catches up with the account is not written over it.** A tab opened again after a while asks the account for its settings. A change made before that answer came was written to the account straight away from this browser's older copy. It is now held until the answer comes, and the account's copy is used.
 - **Two accounts in one browser no longer share settings.** When a second account with nothing saved yet opened the panel in a browser the first account used, the first account's settings, presets, model setups and chats switched off went up into the second account. Now this browser marks whose copy it holds. Another account's copy is not used or sent up, and the second account starts on the defaults.
 - **Take out what I selected tidies the punctuation.** Taking out the last words after a comma left the comma in front of the period, such as "slow and careful,." It now tidies the gap the same way as a word swap:
   - A comma left in front of a period goes, so the sentence ends "slow and careful."
@@ -298,7 +302,7 @@ _2026-12-06_
 
 ### Added
 
-- **The new text fades in.** When a refine, a cut, a word swap or a put back is saved, the new text of the message fades in while the old text fades out over it. The message takes its new height at once, the same as before. **Reduce motion** turns the fade off. A message off screen, or one that holds a part drawn by another extension, changes at once.
+- **The new text fades in.** When a refine, cut, word swap or put back is saved, the new text of the message fades in while the old text fades out over it. The message takes its new height at once, the same as before. **Reduce motion** turns the fade off. A message off screen, or one that holds a part drawn by another extension, changes at once.
   - While Lumiverse builds the new text, such as while display regex scripts run on it, the message stays on screen with the old text and at its old height. Lumiverse hides the text, and on newer versions the whole message, until it is built. This also happens with **Reduce motion** on.
   - See [Reduce motion](docs/setup.md#ways-to-reach-it).
 
@@ -421,12 +425,12 @@ _2026-12-02_
 - **An instruction for one refine.** A fold under the refine buttons, **An instruction for this refine**, has a box. What you type there, such as "keep only the first paragraph", goes with the next refine you start with a button, then the box empties. It reaches the model through a new macro, `{{instruction}}`, and shows in **See what gets sent** and the Log. The automatic pass never sends it. See [An instruction for one refine](docs/prompt.md#an-instruction-for-one-refine).
 - **Edit a rewrite before you accept it.** With **Ask before saving a refine** on, the **Waiting for you** card has **Edit it**. It shows the rewrite in a box. Change it, then press **Accept it** to save your version. **Put it back** still brings back the reply as it was before the refine. See [The Guardrails tab](docs/guardrails.md#the-guardrails-tab).
 - **Put back one change at a time.** Under the before and after of a refine with two changes or more, on the tab and on the card on the page, **Put back one change at a time** lists each change with **Put this back**. One change goes back, and the rest of the refine stays. **Put it back** still brings back the whole reply. See [One change at a time](docs/guardrails.md#one-change-at-a-time).
-- **Answer with edits.** A switch on the Guardrails tab, under **Reading the answer**, off by default. On, the model sends only its changes, as edits. Each edit quotes some words from the passage and says what goes in their place. Auto Refine makes the edits, so every character the model did not quote stays exactly as it was, and the result goes through every check as before. The Log says how many edits were made, and why any were not. The four built-in prompts have a new block for it, **Hand In Edits**, which is sent in place of **Hand It In** while the switch is on. It uses a new macro, `{{edits_format}}`, which puts in the text in **How the model is told to write its edits**. You can change that text, and **Use the built-in text** puts it back. The Prompt tab tells you the built-in prompts have changed if you loaded one before. See [Answering with edits](docs/prompt.md#answering-with-edits).
+- **Answer with edits.** A switch on the Guardrails tab, under **Reading the answer**, off by default. On, the model sends only its changes as edits. Each edit quotes some words from the passage and says what goes in their place. Auto Refine makes the edits, so every character the model did not quote stays exactly as it was, and the result goes through every check as before. The Log says how many edits were made, and why any were not. The four built-in prompts have a new block for it, **Hand In Edits**, which is sent in place of **Hand It In** while the switch is on. It uses a new macro, `{{edits_format}}`, which puts in the text in **How the model is told to write its edits**. You can change that text, and **Use the built-in text** puts it back. The Prompt tab tells you the built-in prompts have changed if you loaded one before. See [Answering with edits](docs/prompt.md#answering-with-edits).
 - **A rewrite that brings in a worn-out phrase is refused.** While `{{overused}}` is sent, a rewrite that has a phrase from that list, in any of its forms, that the reply did not have is refused, and the Log names the phrase. See [A rewrite that brings in a worn-out phrase](docs/guardrails.md#a-rewrite-that-brings-in-a-worn-out-phrase).
 
 ### Changed
 
-- **The four built-in prompts have a This Time block.** It sends `{{instruction}}`, under the passage. It is left out when the box is empty, so a refine with no instruction is sent as before. The Prompt tab tells you the built-in prompts have changed if you loaded one before. A prompt of your own does not have the block. Load a built-in prompt again, or add a block with `{{instruction}}`, to use an instruction.
+- **The four built-in prompts have a This Time block.** It sends `{{instruction}}` under the passage. It is left out when the box is empty, so a refine with no instruction is sent as before. The Prompt tab tells you the built-in prompts have changed if you loaded one before. A prompt of your own does not have the block. Load a built-in prompt again, or add a block with `{{instruction}}`, to use an instruction.
 - **The Limits tab is now called Guardrails.** It holds what a rewrite is checked against before it is saved, what is hidden from the model, and what happens before a refine is written. The part of a preset named **Limits and protection** is now **Guardrails and protection**. On a small phone with UI Scale above 100%, the tab labels are a little smaller, so every label fits whole.
 - **Worn-out phrases count every form of one habit.** "his jaw tightened", "her jaw tightens" and "their jaw tightening" now count as one phrase, so a habit written in different forms reaches the line. The list shows the form used most often, then up to two others. See [Phrases this chat has worn out](docs/prompt.md#phrases-this-chat-has-worn-out).
 - **A page on GitHub for each tab.** Each tab in the panel now has its own page, named after the tab: [Prompt](docs/prompt.md#the-prompt-tab), [Context](docs/context.md), [Model](docs/model.md), [Guardrails](docs/guardrails.md#the-guardrails-tab), [Log](docs/log.md) and [Setup](docs/setup.md). [Settings](docs/settings.md) keeps what is not on one tab, with a link to each tab's page.
@@ -434,7 +438,7 @@ _2026-12-02_
 ### Fixed
 
 - **Tab labels are whole on a narrow phone.** On a phone about 390 pixels wide or less with Lumiverse's **UI Scale** above 100%, the tab labels were cut short with dots. The space beside each label now shrinks instead.
-- **Stop no longer starts Cut filler.** Pressing **Stop this refine** during a refine you started by hand, or during **Refine every reply here**, still made word swaps on the reply and asked your Decision model about filler, which cost a call after you asked it to stop. Now a stop leaves the reply as it came in, with no word swaps and no Cut filler call.
+- **Stop no longer starts Cut filler.** Pressing **Stop this refine** during a refine you started by hand, or during **Refine every reply here**, still made word swaps on the reply and asked your Decision model about filler, which cost a call after you asked it to stop. Now a stop leaves the reply as it came in with no word swaps and no Cut filler call.
 
 ---
 
@@ -474,7 +478,7 @@ _2026-11-29_
 - **A greeting in the middle of a group chat is left alone.** A member who joins after the chat starts adds a greeting of their own. With **Refine the greeting** off, it was refined like a reply, by the buttons and by **Refine every reply here**.
 - **A reply left for Auto Retry is refined when the retry is called off in a group chat.** When the next member's reply started, the reply left for a retry was forgotten, so it was never refined when Auto Retry called the retry off. It is now kept until a start writes that same reply again.
 - **Other members' names are not called worn phrases.** In a group chat, `{{overused}}` could list a phrase such as "turned to Bram" because Bram is in the scene. It now leaves out the name of every character a reply in the chat was posted under.
-- **Words taken out after an opening mark leave a clean start.** A swap that took out the first words of an action, a quote or a list item, such as "Suddenly," in `*Suddenly, the door opened.*`, left the comma and a small letter behind. The comma now goes and the next word gets a capital, the same as at the start of a line.
+- **Words taken out after an opening mark leave a clean start.** A swap that took out the first words of an action, quote or list item, such as "Suddenly," in `*Suddenly, the door opened.*`, left the comma and a small letter behind. The comma now goes and the next word gets a capital, the same as at the start of a line.
 - **An end inside its own markup takes the markup with it.** Cutting the end of `He waited, **his pulse racing**.` left `He waited**.` The closing marks now go with the end. Where they come after the period, the period is kept.
 - **An end of a sentence is never cut through a quote.** With **Leave dialogue alone** off, Cut filler could cut the end of `"We go now," he said.` and leave the quote open. An end with a quotation mark in it is no longer asked about or cut.
 - **Curly single quotes count as dialogue.** A sentence in ‘curly single quotes’ was not seen as dialogue, so a whole-sentence cut could take it out.
@@ -506,7 +510,7 @@ _2026-11-28_
 - **An account with no money is said as out of credits.** The second model's provider can answer an empty account with the words Google uses for a rate limit, "You exceeded your current quota", with no limit named. The Log said it was a limit and "not about the money in your account". It now says the account is out of credits.
 - **A free limit per day is said as a limit.** A provider's free limit per day that says to add credits was said as the account being out of credits. It now says the limit for the day was reached.
 - **The limit given is the one on requests.** When Google lists a limit on tokens before the one on requests, the Log gave the number for tokens as the number of requests.
-- **A failed Cut filler call is said on a run by hand.** When the Decision model could not be asked, **Word swaps and Cut filler on the latest reply** said there was nothing to swap or cut, from the second press on. It now says why Cut filler could not ask, each time.
+- **A failed Cut filler call is said on a run by hand.** When the Decision model could not be asked, **Word swaps and Cut filler on the latest reply** said there was nothing to swap or cut from the second press on. It now says why Cut filler could not ask, each time.
 - **Swaps by hand finish in a tab that was in the background.** On a phone, a tab in the background could miss the answer, and the panel then said the refine never came back. The answer is now kept, so the panel picks it up when it comes back to the front.
 - **The buttons for swaps by hand stay hidden with nothing to swap.** A word swap row with no word to find made them show, and pressing one said both were switched off.
 
@@ -518,13 +522,13 @@ _2026-11-28_
 
 ### Added
 
-- **Word swaps and Cut filler by hand.** **Word swaps and Cut filler on the latest reply** and **Word swaps and Cut filler on my latest message** make them on a message with no refine. They are on the Auto Refine tab and in the floating button's menu, while Word swaps or Cut filler is on. A notice says when there is nothing to swap or cut. See [By hand](docs/swaps.md#by-hand).
+- **Word swaps and Cut filler by hand.** **Word swaps and Cut filler on the latest reply** and **Word swaps and Cut filler on my latest message** make them on a message with no refine. They are on the Auto Refine tab and in the floating button's menu while Word swaps or Cut filler is on. A notice says when there is nothing to swap or cut. See [By hand](docs/swaps.md#by-hand).
 - **Cut filler says when its Decision connection cannot be asked.** While Cut filler is on, a line under its **Which Decision connection** says what is wrong, such as no Decision connection set up or the one picked being gone, and that Cut filler cuts nothing until then.
 
 ### Fixed
 
 - **A limit per minute from Google is waited out.** When a Gemini model on Google AI Studio reached its limit of requests in a minute, Google's answer also said to check your plan and billing details. Auto Refine read the word "billing" as a problem that waiting cannot fix, so it did not try again. It now waits and tries again when the answer names a limit per minute. A limit per day still stops it, since only the next day clears it, and Google's form of it, such as "requests_per_model_per_day", is now read as one.
-- **A limit on the second model is said plainly.** When the Decision connection reached a rate limit, the Log showed the provider's message cut short, before Google names the limit. It now says whether the account is out of credits or reached a limit, gives the limit per minute or per day when the provider names it, and says when Google's daily limit resets.
+- **A limit on the second model is said plainly.** When the Decision connection reached a rate limit, the Log showed the provider's message cut short before Google names the limit. It now says whether the account is out of credits or reached a limit, gives the limit per minute or per day when the provider names it, and says when Google's daily limit resets.
 - **The Log names an end cut as a filler cut.** An end of a sentence that Cut filler took out was listed as a word swap "with no model call", though the Decision model was asked.
 
 ### Changed
@@ -541,7 +545,7 @@ _2026-11-28_
 
 ### Added
 
-- **Trim the end of a sentence**, under **Cut filler from each reply**, on by default. The part of a sentence after its last comma, semicolon, dash, "and" or "but" gets a question of its own, in the same call. When the model is sure enough, only that end goes, so "She set down the cup, jaw tight." becomes "She set down the cup." This holds even when the whole sentence is sure enough too, since taking out the end takes out less. The Log shows each end cut and how sure the model was. See [The end of a sentence](docs/filler.md#the-end-of-a-sentence).
+- **Trim the end of a sentence**, under **Cut filler from each reply**, on by default. The part of a sentence after its last comma, semicolon, dash, "and" or "but" gets a question of its own in the same call. When the model is sure enough, only that end goes, so "She set down the cup, jaw tight." becomes "She set down the cup." This holds even when the whole sentence is sure enough too, since taking out the end takes out less. The Log shows each end cut and how sure the model was. See [The end of a sentence](docs/filler.md#the-end-of-a-sentence).
 - **Cut an end when it is at least this sure (%)**, under **Trim the end of a sentence**, 60 by default. In a test with jev-latest, filler ends scored from 64% to 78%, and other ends 55% at most. See [Why 60 for an end](docs/filler.md#why-60-for-an-end).
 - **What it asks about the end of a sentence**, under **Trim the end of a sentence**, with `{{end}}` where the end goes and `{{sentence}}` for the whole sentence, and **Use the built-in text** to go back.
 
@@ -599,7 +603,7 @@ _2026-11-27_
 
 ### Changed
 
-- **A question that deletes something looks like one.** When the panel asks before deleting a block, a swap, a preset or a setup, or before putting built-in text over yours, it is drawn as a danger, in red. That was already so in Lumiverse's own dialog. When it asks on the button instead, by pressing again, the notification is now red as well, where it was blue.
+- **A question that deletes something looks like one.** When the panel asks before deleting a block, swap, preset or setup, or before putting built-in text over yours, it is drawn as a danger, in red. That was already so in Lumiverse's own dialog. When it asks on the button instead, by pressing again, the notification is now red as well, where it was blue.
 - **Thinking starts at Low.** **How much thinking** now starts at Low instead of Medium. Low is enough for a rewrite, and a higher level takes longer and costs more. If you are on Medium, the panel offers you the new default.
 - **A call is no longer sent again after it started answering.** **Wait out a provider that will not take the call** waited and asked again after errors that can come after the model started writing, such as 504 or a dropped connection, when the provider may already have charged for the call. A stream that broke partway was also sent again as a plain call. Now a call is only sent again when nothing of the answer came back. A rate limit (429), a busy server (503 or 529), or a connection that could not be made always counts as nothing came back. When a call fails after part of the answer arrived, the reply is left as it was, and the Log says why. See [A call that had started](docs/guardrails.md#a-call-that-had-started).
 
@@ -609,7 +613,7 @@ _2026-11-27_
 - **Replies you can put back are no longer lost when your account cannot be read.** With **Keep them through an update** on, a failed read of the saved list left it looking empty, and the next refine saved over it. Now nothing is saved over a list that could not be read, a notification says so, and it is read again next time. The same goes for the names your word swaps picked.
 - **Settings that cannot be read from your account are not overwritten.** A failed read was taken as nothing saved, and this browser's copy was written over the account's, which could undo changes made on another device. Now the panel keeps this browser's copy, writes nothing to the account, says "Your settings could not be read from your account. They are kept in this browser only for now.", and asks again in 10 seconds. Presets, model setups and the chats switched off work the same way.
 - **Test on the Decision connection counts and gives up.** It now counts the seconds while it waits, cannot be pressed again until it has an answer, and gives up after 60 seconds, saying so.
-- **Selecting text in a new reply works without a reload.** With **What to refine** set to one side, a reply that arrived while Auto Refine was asking whose each message is could be left out of the answer. That reply then had no button, and selecting its text brought up no bar, until Lumiverse was reloaded. It is now asked about again.
+- **Selecting text in a new reply works without a reload.** With **What to refine** set to one side, a reply that arrived while Auto Refine was asking whose each message is could be left out of the answer. That reply then had no button, and selecting its text brought up no bar until Lumiverse was reloaded. It is now asked about again.
 - **A false warning that the run through the chat stopped answering.** During **Refine every reply here**, the panel warned that the run had stopped answering when one reply took longer than the wait and 30 seconds, such as during a wait for a busy provider, with two models, or on a long refine. The backend was still working. The panel now waits while the backend says it is still working. It warns when the backend goes quiet, or when one reply has run for over an hour.
 
 ---
@@ -793,7 +797,7 @@ _2026-11-09_
 
 ### Fixed
 
-- **A few sentences said again and again were not caught.** **Refuse a broken rewrite** only caught a loop of words that ran to the end. A rewrite can also say one sentence six times and then another six times, or repeat the same two or three sentences in turn many times, and then stop repeating and go on. A rewrite like that is now refused, and your reply is kept. A line said a few times for effect, a chant in quotation marks, and lines written out after a colon are still kept. Auto Retry has the same check, for replies and their thinking.
+- **A few sentences said again and again were not caught.** **Refuse a broken rewrite** only caught a loop of words that ran to the end. A rewrite can also say one sentence six times and then another six times, or repeat the same two or three sentences in turn many times, and then stop repeating and go on. A rewrite like that is now refused, and your reply is kept. A line said a few times for effect, a chant in quotation marks, and lines written out after a colon are still kept. Auto Retry has the same check for replies and their thinking.
 
 ---
 
@@ -915,7 +919,7 @@ _2026-10-26_
 
 
 - **A refine could change another extension's block in a reply.** Another extension can ask the model to write data into a reply, inside a tag it named, such as `<note-card>…</note-card>`. Only the two tags were hidden from the refine, so the words inside could be rewritten, and that extension could then act on the block a second time. A block whose tag name has a hyphen is now hidden whole, even with **Hide markup from the model** off. The second model no longer reads these blocks either. See [Another extension's blocks](docs/prompt.md#another-extensions-blocks).
-- **A refine was thrown away when another extension rewrote its own block at the same time.** If only that block changed while the refine was out, the refine is now saved, with the block as the other extension left it.
+- **A refine was thrown away when another extension rewrote its own block at the same time.** If only that block changed while the refine was out, the refine is now saved with the block as the other extension left it.
 - **Another extension's card inside a reply was treated as part of the reply.** Selecting its text brought up the bar to refine it. With **Hold to select text in messages** on, the card could be selected and a hold on it did not open Lumiverse's menu. The card is now left alone.
 - **A new install was told a default had changed under it.** The line saying a default moved showed to anyone holding the old value, even someone who installed after the move. For example, a new install that turned on **Lumiverse notification when a refine finishes** was told it was on the old default. A new install is now marked as told when it starts. Each moved default is also answered on its own, so a later one does not bring back one you already answered. The four lines about defaults that moved in 1.35.0 and 1.44.0 are taken out, since an install made after 1.44.0 cannot be told apart from an older one.
 
@@ -958,11 +962,11 @@ _2026-10-25_
 
 - **The model I am chatting with refined on your default connection.** With **Refine using** on **The model I am chatting with**, a refine named no connection, so Lumiverse sent it to your default connection. That is not always the one you chat with. A refine now uses the connection you chat with. Without the `interceptor` permission, it uses the chat's own connection, or your default one if the chat has none. See [Model](docs/model.md).
 - **The note under a permission put every word after "Without it:" in lowercase.** That included the start of a second sentence. Only the first letter is lowercase now.
-- **Reporting a problem left out most settings.** Its **Your settings** part said it carried every switch and number. It showed about 20 settings, and nothing about the second model. It now names the second model, its host, the model name sent and its line. It also lists every setting you changed, with its default. Text you wrote shows only as its length, and an address or an account shows only as set or empty.
+- **Reporting a problem left out most settings.** Its **Your settings** part said it carried every switch and number. It showed about 20 settings, and nothing about the second model. It now names the second model, its host, the model name sent and its line. It also lists every setting you changed with its default. Text you wrote shows only as its length, and an address or an account shows only as set or empty.
 
 ### Changed
 
-- **Reporting a problem is easier to read.** The time at the top is your own time, with your time zone. The recent lines say they are newest first, and each says which kind of line it is. See [Log](docs/log.md).
+- **Reporting a problem is easier to read.** The time at the top is your own time with your time zone. The recent lines say they are newest first, and each says which kind of line it is. See [Log](docs/log.md).
 
 ---
 
@@ -1120,7 +1124,7 @@ _2026-10-19_
 ### Fixed
 
 - **Selecting a name or a date could offer an earlier selection.** With **Hold to select text in messages** on, selecting something outside a reply, such as the character's name or the line with the message's number and date, left the last selection in place. The bar could come up for it, and **Refine it** refined text that was no longer selected. A selection outside a reply now clears the last one, and never brings up the bar.
-- **A selection that ran past the reply was not picked up.** A drag that went a little past the reply's text, into blank space above or below it, brought up no bar. It is now trimmed to the reply's text, in either direction.
+- **A selection that ran past the reply was not picked up.** A drag that went a little past the reply's text, into blank space above or below it, brought up no bar. It is now trimmed to the reply's text in either direction.
 - **The bar sat away from a selection made backwards.** It always sat below the last line, far from the end being dragged when you selected from the end back to the start. It now sits by the end you are moving. On a phone, once you stop, it sits below the selection, clear of the phone's own copy menu.
 - **The chats you switched Auto Refine off in did not follow your account.** The list was kept in one browser only. On another browser or device, Auto Refine was on again in those chats, and the automatic pass could refine replies there. The list is now saved to your account, so every browser has the same chats switched off. The first browser to open after updating sends its list up, so nothing is lost.
 - **A character card written on purpose was refused as a broken rewrite.** **Refuse a broken rewrite** threw away a rewrite that wrote out a character card, or a prompt format such as `[INST]`, on purpose. Card data or a marker at the very start of the rewrite, or after a colon such as "Here is the card:", is now left alone, along with the rest of that example. Card data or a marker that runs on after the story still counts.
@@ -1133,7 +1137,7 @@ _2026-10-18_
 
 ### Fixed
 
-- **The before and after showed the thinking.** The thinking at the start of a reply is held back from the refine and put back as it was. The card still showed it, with its tags taken out, so it read as part of the reply. Every before and after now leaves it out, in both views, and a line above the marked text says so. The short preview of an older refine in the put-back list starts at the reply too, with no tags. **Read it in full** still shows it.
+- **The before and after showed the thinking.** The thinking at the start of a reply is held back from the refine and put back as it was. The card still showed it, with its tags taken out, so it read as part of the reply. Every before and after now leaves it out, in both views, and a line above the marked text says so. The short preview of an older refine in the put-back list starts at the reply too with no tags. **Read it in full** still shows it.
 
 ### Fixed again
 
@@ -1187,7 +1191,7 @@ _2026-10-17_
 
 ### Fixed
 
-- **The passes hint for replies left out what an empty list does.** The hint under **The passes, in order** now says that an empty list runs replies once, with your prompt for replies. The hint for your own messages already said this for them.
+- **The passes hint for replies left out what an empty list does.** The hint under **The passes, in order** now says that an empty list runs replies once with your prompt for replies. The hint for your own messages already said this for them.
 - **A list where every pass is skipped did not say what runs instead.** The line under each passes box now ends with "No pass runs" and says the message runs once with its usual prompt.
 
 ---
@@ -1340,9 +1344,9 @@ _2026-10-11_
 
 ### Added
 
-- **Send a note when it asks again.** A new switch on the Limits tab, under **Ask again when a check fails**. It is off by default, and shows once **Ask again when a check fails** is above 0. On:
-  - After a refusal, a softened rewrite or an empty answer, the next ask ends with a note that says what went wrong.
-  - Each of the three has its own note, in the fold **What the notes say**. Each comes with built-in text that you can change, and **Use the built-in text** puts it back.
+- **Send a note when it asks again.** A new switch on the Limits tab under **Ask again when a check fails**. It is off by default, and shows once **Ask again when a check fails** is above 0. On:
+  - After a refusal, softened rewrite or empty answer, the next ask ends with a note that says what went wrong.
+  - Each of the three has its own note in the fold **What the notes say**. Each comes with built-in text that you can change, and **Use the built-in text** puts it back.
   - **Who the notes come from** sets the note's role. It is User by default, and the built-in notes are written as you.
   - The Log says which note went with an ask.
   - See [A note when it asks again](docs/guardrails.md#a-note-when-it-asks-again).
@@ -1359,7 +1363,7 @@ _2026-10-10_
 
 ### Added
 
-- **Hold to select text in messages.** A new switch on the Setup tab, under **A button on every message**. It is off by default. On:
+- **Hold to select text in messages.** A new switch on the Setup tab under **A button on every message**. It is off by default. On:
   - Holding message text on a phone selects it, instead of opening Lumiverse's menu. Holding anywhere else on a message still opens that menu.
   - Message text can be selected even where another extension stops it from being selected.
   - A small bar comes up by the selection, with **Refine it**, **Take it out** and **Copy**.
@@ -1377,7 +1381,7 @@ _2026-10-09_
 
 ### Added
 
-- **Keep them through an update.** A new switch on the Limits tab, under **Keep what a refine replaced**. It is off by default. On, the list of refines you can put back is saved on your server for your account, so an update or a restart of Lumiverse does not clear it. Turning it off empties the saved copy.
+- **Keep them through an update.** A new switch on the Limits tab under **Keep what a refine replaced**. It is off by default. On, the list of refines you can put back is saved on your server for your account, so an update or a restart of Lumiverse does not clear it. Turning it off empties the saved copy.
 - **Kimi's thinking format is recognized.** Working inside `◁think▷` … `◁/think▷` is held back and never sent to be rewritten.
 - **Your own thinking markers are recognized.** A **Prefix** and **Suffix** saved on a connection in Lumiverse's **Reasoning** settings are read, and thinking between them is held back like any other thinking. Markers set only in the global Reasoning settings cannot be read by an extension.
 - **Refine the greeting.** A new switch on the Limits tab, off by default. On, the first message of a chat can be refined like any reply, by a button or by **Refine every reply here**. The automatic pass never refines it. A warning under it says the greeting is written by the card's author, and that a refine can change its formatting or what it says.
@@ -1396,7 +1400,7 @@ _2026-10-09_
 
 - **Thinking that never closes, in the fixed-token formats, is held back.** A reply cut off inside Cohere's `<|START_THINKING|>`, Seed-OSS's `<seed:think>` or `<|begin_of_thought|>` was sent to be rewritten as if it were prose. It is now treated as working, and the refine stops and says why, the same as for `<think>`.
 - **The refining model's own thinking with only a closing tag is kept out of your chat.** A local model whose template opens the thinking in the prompt answers with its working, then `</think>`, then the rewrite. With the tags off, that working was saved as part of the rewrite. Everything up to the closing tag is now removed.
-- **All, None, Fold all and Open all move like a single press.** **All** and **None** turned every switch at once, with no slide. **Fold all** and **Open all** did the same with the blocks on the Prompt tab. Each switch now stretches, slides and springs into place, and each block now folds and opens, the same as when you press one by itself.
+- **All, None, Fold all and Open all move like a single press.** **All** and **None** turned every switch at once with no slide. **Fold all** and **Open all** did the same with the blocks on the Prompt tab. Each switch now stretches, slides and springs into place, and each block now folds and opens, the same as when you press one by itself.
 
 ---
 
@@ -1446,7 +1450,7 @@ _2026-10-09_
 ### Changed
 
 - **The floating button shrinks a little when pressed.** In 1.32.0 it stopped shrinking and only got lighter. It now shrinks a little and gets lighter, and grows back when you let go. With Reduce motion on, it only gets lighter.
-- **The before-and-after card fades in and glows once.** It appeared at once. It now fades in and slides up a little, and its edge glows softly once and goes back to normal. The glow is slow, so it does not blink. Closing it fades it out. The full-size editor fades in and out the same way. With Reduce motion on, both appear and go at once, with no glow.
+- **The before-and-after card fades in and glows once.** It appeared at once. It now fades in and slides up a little, and its edge glows softly once and goes back to normal. The glow is slow, so it does not blink. Closing it fades it out. The full-size editor fades in and out the same way. With Reduce motion on, both appear and go at once with no glow.
 - **One built-in check in What the second model checks is narrower.** It caught an action followed by a comment on how it came out, such as "he smiled, slow and easy". Plain description has that shape too, so fine replies were refined. It now asks for a comment that judges the action, such as "and it sounded wrong".
 - **The lead-in to the checks says the user picked them.** It said the checks were written by the user. Most people use the built-in checks, so it now says "checks the user picked".
 - **The built-in note about the stand-ins is plainer.** It ended by telling the model to treat each stand-in "as a single character you cannot spell". It now says "Do not change, split, translate or remove any of them."
@@ -1521,7 +1525,7 @@ _2026-10-08_
 
 ### Added
 
-- **It needs no key, for a model you run yourself.** Under **Another address** there is a new switch, off by default. Switched on, no key is sent, **Test** works with no key saved, and `http://` works at any address. See [A model you run yourself](docs/two-models.md).
+- **It needs no key for a model you run yourself.** Under **Another address** there is a new switch, off by default. Switched on, no key is sent, **Test** works with no key saved, and `http://` works at any address. See [A model you run yourself](docs/two-models.md).
 - **Leave a refusal as it is.** A new switch, on by default. A short reply where the model refused is not refined by the automatic pass, so no call is spent on it. The refine button still works on it. See [A reply that is a refusal](docs/guardrails.md#a-reply-that-is-a-refusal).
 - **Drop an answer with no tags.** A new switch under **Take the answer from between the tags**, on by default. When your prompt asks for `<REFINED>` tags and the answer has none, the model did not follow the format, and the rewrite is thrown away. Before, the whole answer was saved. See [The answer it asks for](docs/prompt.md#the-answer-it-asks-for).
 - **Refuse a rewrite that loses \* marks.** A new check, off by default. On, a rewrite with fewer \* marks than the reply, or with one left unpaired, is thrown away. See [The \* marks around actions](docs/guardrails.md#the--marks-around-actions).
@@ -1636,7 +1640,7 @@ _2026-10-02_
 
 ### Added
 
-- **Mercury Decide, a third second model.** It is made by Inception and is free on OpenRouter for now. Pick it under **Which second model** on the Model tab, with two models on. It answers the same checks as Jev and Span, and an OpenRouter key works for it. It has its own **Refine when a check reaches**, 40 by default, because it scores most checks close to 0 or close to 100. See [Mercury Decide](docs/two-models.md).
+- **Mercury Decide, a third second model.** It is made by Inception and is free on OpenRouter for now. Pick it under **Which second model** on the Model tab with two models on. It answers the same checks as Jev and Span, and an OpenRouter key works for it. It has its own **Refine when a check reaches**, 40 by default, because it scores most checks close to 0 or close to 100. See [Mercury Decide](docs/two-models.md).
 - **D1 and Solar Decide, two more second models.** D1 is made by Liquid AI. It is paid on OpenRouter, and it can also be reached on Liquid's own API, with a key from your Liquid account. Solar Decide is made by Upstage, and it is paid on OpenRouter. Each has its own **Refine when a check reaches**, 50 by default. Neither line has been measured yet, so the docs say how to adjust it. See [D1](docs/two-models.md) and [Solar Decide](docs/two-models.md).
 - **Kev 4B, a small second model.** It is an open model made by Jared Palmer, and it is paid on OpenRouter. It is small, so it can miss more than the larger models, and a very long reply can be too much for it. It has its own **Refine when a check reaches**, 50 by default, not measured yet. See [Kev 4B](docs/two-models.md).
 
@@ -1733,7 +1737,7 @@ _2026-09-27_
 - **A host that repeated your key in an error message could put it in the Log.** From there it could go into a bug report. The key is now taken out of anything a host says, and shows as [your key].
 - **Another address sent your key over plain http:// when the address used it.** Over http the key could be read on the way.
   - The key is now only sent to an https:// address, or to an http:// address on the same computer: localhost, 127.0.0.1, [::1] or host.docker.internal.
-  - For another http:// address you run yourself, such as another Docker container, switch on **Let the key go over http://**, under the address. It is off by default.
+  - For another http:// address you run yourself, such as another Docker container, switch on **Let the key go over http://** under the address. It is off by default.
   - Any other address gets a line in the Log and under **Test** that says why.
 
 ### Changed
@@ -1751,7 +1755,7 @@ _2026-09-27_
 
 ### Added
 
-- **Refine when a check reaches is kept for each second model.** Span has a line of its own, 25 by default, since Span gives lower scores than Jev on the same reply. The panel shows the line for the model you picked. A line you set yourself before this version is used for Span too, until you change it. See [What the second model checks](docs/two-models.md#what-the-second-model-checks).
+- **Refine when a check reaches is kept for each second model.** Span has a line of its own, 25 by default, since Span gives lower scores than Jev on the same reply. The panel shows the line for the model you picked. A line you set yourself before this version is used for Span too until you change it. See [What the second model checks](docs/two-models.md#what-the-second-model-checks).
 
 ### Changed
 
@@ -1814,7 +1818,7 @@ _2026-09-26_
 
 ### Added
 
-- **Span, a second choice for the second model.** Span is a scoring model from Respan. Pick it under **Which second model**, in **One model or two**. It answers the same checks as Jev. See [Two models](docs/two-models.md).
+- **Span, a second choice for the second model.** Span is a scoring model from Respan. Pick it under **Which second model** in **One model or two**. It answers the same checks as Jev. See [Two models](docs/two-models.md).
 - **Which Span.** Span-01 Lite, free, Span-01 Lite, paid, and Span-01. On Respan's own API these are called span-01-free and span-01-pro. See [Which Span](docs/two-models.md).
 - **Respan as a host**, under **Where it is reached**, while Span is picked.
 - **Another address takes Respan's scores format.** An address ending in `/scores` is sent the kind of request Respan's own API takes. See [Another address](docs/two-models.md).
@@ -1885,7 +1889,7 @@ _2026-09-26_
 
 - **The paragraph about adults is reworded.** It now says that sex scenes are between adults, 18 and older. A sexual scene involving anyone younger, or anyone written to seem younger, is handed back unedited with a note saying why. It no longer uses alarm words, which can make a model refuse to edit a scene between adults. What it protects is the same. See [The one thing they do not edit](docs/prompt.md#the-one-thing-they-do-not-edit).
 - **The built-in prompts use the word "call" far less.** It was in most blocks. Two blocks in the prompts for your own messages are renamed: **Not Your Call** is now **Hands Off**, and **The Call** is now **The Ruling**.
-- **The two plain built-in prompts no longer ask the model to check its work.** A model that does not reason writes its answer once, from start to end. It has no step to score in its head, look again or reread. So **A judge** and **A line judge** now say what to change and what to leave, as rules it can follow while it writes:
+- **The two plain built-in prompts no longer ask the model to check its work.** A model that does not reason writes its answer once from start to end. It has no step to score in its head, look again or reread. So **A judge** and **A line judge** now say what to change and what to leave, as rules it can follow while it writes:
   - Their **Scorecard** block says to change only a line that clearly breaks a rule and could be quoted. A line in doubt stays. It no longer gives scores out of 100.
   - **Clean Run** says the rewrite comes out about as long as the original, or shorter. It no longer says to look again.
   - **Echoes** and **Rhythm** no longer ask for a second read.
@@ -1967,7 +1971,7 @@ _2026-09-24_
 
 - **What Jev Found**, a block in both built-in prompts for replies, switched off. With two models, it hands the refine model the checks Jev found in the reply, strongest first, with their scores. A short lead-in says each one is a lead to check, not an order, since Jev can be wrong. The block is left out whenever Jev did not read the reply. See [Passing on what Jev found](docs/two-models.md#passing-on-what-the-checks-found).
 - **`{{jev_found}}`**, the macro that block uses, for a prompt of your own.
-- **Have Jev check the rewrite**, in **One model or two**, off by default. On, Jev also reads what the refine model wrote. If a check still reaches your line, the reply is refined once more, with what Jev found in the rewrite. It happens once, and costs one more Jev call per refine. See [Having Jev check the rewrite](docs/two-models.md#having-it-check-the-rewrite).
+- **Have Jev check the rewrite**, in **One model or two**, off by default. On, Jev also reads what the refine model wrote. If a check still reaches your line, the reply is refined once more with what Jev found in the rewrite. It happens once, and costs one more Jev call per refine. See [Having Jev check the rewrite](docs/two-models.md#having-it-check-the-rewrite).
 - **The One model or two card says when nothing takes what Jev finds**, and where to switch it on.
 
 ### Changed
@@ -2024,7 +2028,7 @@ _2026-09-24_
 
 ### Fixed
 
-- **An older prompt could come back.** Opening Lumiverse on a device saved that device's copy of your settings to your account before your account's copy was read. A phone opened after you changed a prompt on a computer put the old prompt back, on every device. Now only a change you make is saved to your account, changes are saved in the order you made them, and a tab you come back to after a while loads your settings from your account again. See [How settings are saved](docs/settings.md#how-settings-are-saved).
+- **An older prompt could come back.** Opening Lumiverse on a device saved that device's copy of your settings to your account before your account's copy was read. A phone opened after you changed a prompt on a computer put the old prompt back on every device. Now only a change you make is saved to your account, changes are saved in the order you made them, and a tab you come back to after a while loads your settings from your account again. See [How settings are saved](docs/settings.md#how-settings-are-saved).
 - **The refine buttons lit up on the home screen.** A reply or a refine finishing in a chat that was not open, such as one you had just left or one in another tab, made the panel act as if you were in that chat. The buttons now stay grayed out until a chat is open.
 - **A deleted block stuck and then jumped shut.** The space it leaves now starts closing straight away. The same goes for every row that closes when a switch turns it off.
 
@@ -2181,7 +2185,7 @@ _2026-09-18_
 
 - **Two buttons for the part you selected.** Suggested by a Discord user.
 
-  **Refine the part I selected** does what the panel entry of the same name does, without opening the panel.
+  **Refine the part I selected** does what the panel entry of the same name does without opening the panel.
 
   **Take out what I selected** deletes the selection. There is no model call, so it costs nothing and is as quick as pressing it.
 
@@ -2309,7 +2313,7 @@ _2026-09-14_
 
 - **Four more reasoning formats are recognized, so the working inside them is no longer rewritten and saved over the reply.** Harmony, which gpt-oss writes, Gemma 4, Cohere Command A Reasoning, and Seed-OSS.
 
-  None of these could be reached by adding a name under **Extra reasoning tag names**. The three wrappers already recognized are matched by tag name, with the same name closing the block. In all four of these the tag is not what names the reasoning: the word sits in the content, and the block closes on a different token again. Harmony has no closer of its own at all, and runs to the next control token.
+  None of these could be reached by adding a name under **Extra reasoning tag names**. The three wrappers already recognized are matched by tag name with the same name closing the block. In all four of these the tag is not what names the reasoning: the word sits in the content, and the block closes on a different token again. Harmony has no closer of its own at all, and runs to the next control token.
 
   The `final` channel is the reply, not working, and is refined like any other passage. A pattern that had taken it would have deleted the answer rather than the reasoning in front of it.
 
@@ -2351,7 +2355,7 @@ _2026-09-14_
 
   It only counts when **both halves happen**: the soft word is in the rewrite and was not in your reply, and the blunt word it stands in for was in your reply and is gone. Either on its own proves nothing, since a model can write eliminate about a possibility and a refine can drop the word kill while tightening a line. Needing both is what lets ordinary words like defeat, intimacy and shaft sit on the list without it firing all day.
 
-  One confirmed swap is enough, with no fraction to clear. That is what this half is for: a reply whose only killed came back unalived was softened, and the counting check cannot see it, because one word going is below the floor it needs before it will speak.
+  One confirmed swap is enough with no fraction to clear. That is what this half is for: a reply whose only killed came back unalived was softened, and the counting check cannot see it, because one word going is below the floor it needs before it will speak.
 
   A refused rewrite is refused the same way as any other: your reply is left exactly as it was, and **Ask again when a check fails** covers it if you have that on.
 
@@ -2363,7 +2367,7 @@ _2026-09-14_
 
 ### Fixed
 
-- **Picking a preset loads it now, so a save can no longer go to the wrong one.** Picking one put its name in the name box and left your rules exactly as they were. The panel then showed one preset while the picker named another, and pressing **Update selected** wrote what was on screen over the preset you had just picked. The preset you overwrote was gone, with nothing to get it back from.
+- **Picking a preset loads it now, so a save can no longer go to the wrong one.** Picking one put its name in the name box and left your rules exactly as they were. The panel then showed one preset while the picker named another, and pressing **Update selected** wrote what was on screen over the preset you had just picked. The preset you overwrote was gone with nothing to get it back from.
 
   Choosing one in the list loads it straight away. What you are looking at always matches what the picker says, which is what makes **Update selected** safe to press.
 
@@ -2391,7 +2395,7 @@ _2026-09-13_
 
   Nothing about the button has changed. It is in the same place, and it works the same way.
 
-- **A problem report now says which version each half of the extension is running.** Auto Refine is two files. Lumiverse loads one of them in your browser and runs the other on the server. Updating restarts the server side and leaves an open tab alone, so a tab you had open before the update goes on running the old panel against the new server side, until you reload it.
+- **A problem report now says which version each half of the extension is running.** Auto Refine is two files. Lumiverse loads one of them in your browser and runs the other on the server. Updating restarts the server side and leaves an open tab alone, so a tab you had open before the update goes on running the old panel against the new server side until you reload it.
 
   The report only ever printed the panel's version and presented it as the version of the whole thing. It now prints both, and says plainly when they do not match. The Log says so too, as soon as it finds out.
 
@@ -2565,7 +2569,7 @@ _2026-09-10_
 - **Refine a reply that has been refined before**, off by default, on the Limits tab under the automatic pass. Off means "still holding the refine it was given", not "has an id this pass has seen": a reply you swiped, regenerated, deleted a swipe from or edited is holding different words, and different words are a reply the pass has never seen, so it is refined either way. That is what keeps the pass working alongside [Auto Retry](https://github.com/starlitcode/Lumiverse-Auto-Retry), since every reply Auto Retry re-rolls is a new one. On, the same reply goes through again even when nothing about it changed. Either way a build that announces one generation twice buys one refine, not two, and pressing a button always refines what you pressed it on.
 - **It waits out a provider that will not take the call.** A "too many requests", a shared key at its limit, or a local server answering 503 while it loads a model is not a bad answer, because there was no answer and nothing was spent. **Wait out a provider that will not take the call** on the Limits tab does this twice by default, waiting longer each time, and where the provider says how long to wait, that is what it waits. It never waits on a wrong key or a prompt too long for the model, since waiting cannot fix either. The status line counts down while it waits, and Stop ends the wait as well as the call.
 - **Add the refine as a reroll instead of writing over the reply**, on the Limits tab, off by default. On, the rewrite goes in beside the reply as another reroll and the original stays one swipe back. That is Lumiverse's own way back, it survives a reload, and the arrows for it are already on the message, where **Put it back** is held in memory and gone the moment you close the tab. **Put it back** then takes that reroll off again rather than writing the original over it, and it refuses where you have rolled another one since. A build that does not give a message rerolls writes over the reply as before.
-- **A ceiling on how many times the automatic pass will refine one reply**, at twelve. A swipe, a regenerate or an edit is new writing and is refined, which is the point above. What that cannot see is a loop: another extension rewriting what this one wrote, or a build announcing the same generation under new ids. Twelve is far past anything anyone does by hand, so it is a stop on something going wrong rather than a budget. Pressing the button still refines it, and the Log says why the pass stopped.
+- **A ceiling on how many times the automatic pass will refine one reply**, at twelve. A swipe, regenerate or edit is new writing and is refined, which is the point above. What that cannot see is a loop: another extension rewriting what this one wrote, or a build announcing the same generation under new ids. Twelve is far past anything anyone does by hand, so it is a stop on something going wrong rather than a budget. Pressing the button still refines it, and the Log says why the pass stopped.
 - **Blocks fold shut on the Prompt tab.** A caret on each one, and **Fold them all** for the list. A folded block is its switch and its name, so a prompt of twenty is a list you can read at once rather than twenty text boxes to scroll past. Which are folded is remembered, and it is not part of a preset: it is where you were looking, not part of the request.
 - **A row that hangs off a switch closes rather than vanishing.** The same movement a deleted block makes, so the panel below travels instead of jumping by the row's whole height in one frame.
 
@@ -2585,7 +2589,7 @@ _2026-09-06_
 - **Every built-in prompt holds the point of view and the strength of what it is given.** A reply written in first person, present tense, from inside one head could come back in polished third with another character's thoughts in it, and nothing about that read as an error. And a model rewriting roleplay softens it: the heat comes down, the violence goes vague, the crude word turns polite. Limits could already refuse a rewrite that sanitized a reply, but that is a call already paid for, so the prompts ask first. Both are said in what the passage keeps rather than in what the model is forbidden.
 - **There is one prompt, and it is the one on the Prompt tab.** A second copy sat in the backend to fall back on before your settings had crossed over, and it had drifted: four blocks fewer, including the one that keeps markup away from the model, and an opening paragraph the panel stopped using. A refine that ran on it would have reported your prompt and sent that. The copy is gone, and a refine asked for in the moment before your settings arrive says so and sends nothing.
 - **The built-in prompts stop using the phrases they exist to cut.** Two opened on "you are the second pair of eyes", which is both the stock way to open a prompt and a stock phrase. "A beat" and "a fragment lands" used writing-workshop metaphors in the same breath as asking for plain writing, and "their hand" for the way somebody writes said nothing to anyone reading the block list. A check holds them to it, built from what was actually taken out rather than a guess at what might creep in.
-- **The preset menu offers the four for the list you are editing.** All eight were listed under two headings, so loading a **For your messages** one while editing replies changed the prompt you were not looking at and left the one in front of you alone, with nothing saying so. Your own are still offered whichever list you are on, since one of yours can carry either.
+- **The preset menu offers the four for the list you are editing.** All eight were listed under two headings, so loading a **For your messages** one while editing replies changed the prompt you were not looking at and left the one in front of you alone with nothing saying so. Your own are still offered whichever list you are on, since one of yours can carry either.
 - **Importing the same file twice changes nothing.** Presets and model setups went in beside what you had, so a second import handed you the same preset again under a "(copy)" name, and with a cap on the list it pushed your own oldest one out to make room for it. They go by name now, the way [Auto Retry](https://github.com/starlitcode/Lumiverse-Auto-Retry)'s always have: one that matches a name you have replaces it, one that matches it exactly is left alone, and the panel says which of the three happened to each.
 - **The macro list puts each meaning behind a ?**, the same one every other row on the panel uses. They were spelled out under each macro, which made a list you scan for a half remembered name into ten paragraphs; `{{protect_notes}}` alone ran longer than the other nine together.
 - **The Prompt tab says when your block order costs you prompt caching.** Reuse runs from the front of a prompt up to the first thing that changed, so a block below the passage or the run-up is sent as new on every refine. The line counts how many are down there. It is a line rather than a warning because a rule below the passage is followed more closely, so it is a trade you may want to make.
