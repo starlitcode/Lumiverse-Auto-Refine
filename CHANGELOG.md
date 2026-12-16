@@ -14,6 +14,7 @@ _2026-12-15_
 
 - **Fixed again: rows under a switch could open or close in one step.** 1.77.0 said this was fixed, but it missed one case. When the page was busy for a moment just after a tap, the rows under a switch and the folds with an arrow could still jump the rest of the way at once. A phone can be busy for a moment even when it feels fast. Each frame now moves them a little, so a busy moment only pauses them. They also start to open more slowly, so the first frame no longer looks like a jump.
 - **Tall parts opened in a jump.** A fold taller than the screen also opened mostly out of sight, so the part you could see jumped open. Now only the part you can see moves, and it moves over the whole open and close.
+- **Hints and messages that were hard to follow.** Many hints, notes, Log lines and pop-ups said something loosely, such as a reply that "lands" or a provider that "will not take the call". They now say what happens. Two settings have clearer names: **Wait out a provider that will not take the call** is now **Times to ask again when the provider is busy**, and **Your next / swipe button** is now **Where the next-swipe arrow is**.
 
 ---
 

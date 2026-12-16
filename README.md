@@ -8,20 +8,20 @@ A Lumiverse extension. It sends a finished reply to a model with the rules you w
 
 **Have a question?** Read [Questions people ask](docs/questions.md) first. Most questions are answered there.
 
-- **It leaves the greeting alone.** A person wrote that message. **Refine the greeting**, off by default, is the only way to change this.
+- **It does not change the greeting.** A person wrote that message. Turn on **Refine the greeting**, off by default, to refine it.
 - **Nothing is written that you cannot undo.** **Put it back** restores the wording a refine replaced.
 
 ## What it does
 
 - **Refines replies.** Press a button to refine the latest reply, or go through every reply in a chat. Automatic refining of each new reply is off until you turn it on.
 - **Refines part of a reply.** Select some text and refine only that, or take it out.
-- **Refines messages you have already sent.** Refine your latest message, all of your messages in a chat, or one message from its own button. This is never done automatically. Your messages get their own prompt, which fixes mistakes and leaves your style alone.
+- **Refines messages you have already sent.** Refine your latest message, all of your messages in a chat, or one message from its own button. This is never done automatically. Your messages get their own prompt, which fixes mistakes and keeps your style.
 - **Refines what you are still typing.** An optional button rewrites the draft in the input box, before you send it.
 - **Shows what changed.** After a refine, the tab shows the before and after, either mixed in one text or side by side.
 
 [Every way to refine](docs/settings.md#every-way-to-refine) lists each button, where it is, and what it needs.
 
-It lives in a tab in the sidebar drawer, so you can keep it open while you write.
+It is a tab in the sidebar drawer, so you can keep it open while you write.
 
 ## Install
 
@@ -39,7 +39,7 @@ A prompt comes with it, so switching it on is all the setup you need. Everything
 ## You are in control
 
 - **The switch at the top** stops everything. No refine runs and no model is called.
-- **Turn off here**, on the Setup tab, leaves one chat alone.
+- **Turn off here**, on the Setup tab, turns it off in this chat only.
 - **What to refine**, on the Setup tab, picks replies, your own messages, or both. The buttons for the other side are hidden.
 - **Ask before saving a refine** shows you each rewrite before it is written.
 - **Put it back** undoes a refine.
@@ -57,7 +57,7 @@ Also:
 
 - The model's own thinking is never sent, so a rewrite cannot change it.
 - The original is kept so you can put it back, even after a reload. An update or a restart of Lumiverse clears it, unless you keep it through one on the Guardrails tab.
-- Every check says why it fired, in the Log tab.
+- The Log tab says which check stopped a rewrite, and why.
 
 More in [What it refuses to save](docs/guardrails.md).
 
@@ -82,11 +82,11 @@ A refine is a second model call on every reply it refines. Providers charge by t
 - **Let it think first** (Model tab): off by default. Rewriting does not need a reasoning model.
 - **How much it is told** (Context tab): less chat history means a cheaper call.
 - **Answer with edits** (Guardrails tab): off by default. The model sends only its changes instead of the whole reply, so it writes less when it changes little.
-- **Two models** (Model tab): a small second model, through one of your Decision connections, checks each reply first, so only the ones that need it are refined. It can be wrong, so a reply that needs a refine is sometimes left alone. See [It can be wrong](docs/two-models.md#it-can-be-wrong).
+- **Two models** (Model tab): a small second model, through one of your Decision connections, checks each reply first, so only the ones that need it are refined. It can be wrong, so a reply that needs a refine is sometimes not refined. See [It can be wrong](docs/two-models.md#it-can-be-wrong).
 
 **Several rewrites at once** (Guardrails tab) costs more, because each rewrite it writes is a whole call. It is off by default.
 
-Put your provider's prices on the Model tab to see costs in money instead of tokens. On a free tier or a local model, **Wait out a provider that will not take the call** (Guardrails tab) waits and tries again when the provider is busy.
+Put your provider's prices on the Model tab to see costs in money instead of tokens. On a free tier or a local model, **Times to ask again when the provider is busy** (Guardrails tab) waits and tries again when the provider is busy.
 
 ## Your prompt
 
@@ -94,14 +94,14 @@ The whole request is a list of blocks you can edit, reorder, switch off or add t
 
 Four prompts come with it:
 
-- **A judge**, for replies. It improves how a reply reads and leaves what happens alone.
-- **A line judge**, for your own messages. It fixes mistakes and leaves your style alone.
+- **A judge**, for replies. It improves how a reply reads and keeps what happens the same.
+- **A line judge**, for your own messages. It fixes mistakes and keeps your style.
 - Each has a smaller version **that thinks**, for a model that reasons.
 
-All four change only a line the model could quote as breaking a rule. The rest is left as it is.
+All four change only a line that clearly breaks a rule. The rest is left as it is.
 
 - The two that think score each area first, and write the scores down.
-- The two plain ones give the same limit as a plain rule. They do not ask the model to check its work, because a model that does not think writes its answer in one go.
+- The two plain ones state the same limit as a plain rule. They do not ask the model to check its work, because a model that does not think writes its answer straight through, with no step to check it.
 
 All four work with one character or several, and in group chats. See [The scorecard](docs/prompt.md#the-scorecard).
 

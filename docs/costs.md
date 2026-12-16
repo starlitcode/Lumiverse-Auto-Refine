@@ -31,10 +31,10 @@ These never call a model:
 | **How many passes a refine makes**: several | Refine model | Each refine | 1 for each pass |
 | **Several rewrites at once** | Refine model | Each refine | 1 for each rewrite, all paid for, even the ones not kept |
 | **Ask again when a check fails** | Refine model | When a rewrite fails a check | Up to the number you set, 0 by default |
-| **Wait out a provider that will not take the call** | Refine model | When the provider is busy or rate limited | Up to the number you set, 2 by default. A call the provider turned away is usually not billed. |
+| **Times to ask again when the provider is busy** | Refine model | When the provider is busy or rate limited | Up to the number you set, 2 by default. A call the provider turned away is usually not billed. |
 | **If it refuses, try another connection** | Refine model, on the other connection | When the rewrite is refused | The same calls again, on the other connection |
-| **How many models**: Two | Decision model | Each reply, before it is refined | 1, and the refine is skipped when no check reaches your line |
-| **Have it check the rewrite** | Decision model, then maybe the refine model | After a refine, with two models | 1, and 1 more refine when a check still reaches your line |
+| **How many models**: Two | Decision model | Each reply, before it is refined | 1, and the refine is skipped when no check reaches your number in **Refine when a check reaches** |
+| **Have it check the rewrite** | Decision model, then maybe the refine model | After a refine, with two models | 1, and 1 more refine when a check still reaches that number |
 | **Cut filler from each reply** | Decision model | Each reply | 1, and 1 more when an end of a sentence is sure enough to go, while **Check what is left of the sentence** is on |
 | [Fresh names](names.md), **Hybrid** | Decision model | A reply with a new stock name it cannot work out alone | 1 |
 | [Fresh names](names.md), **Always ask** | Decision model | A reply with a new stock name | 1 |

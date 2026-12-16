@@ -6981,7 +6981,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
                 if (waits < rateWaits && rateLimited(answer.error)) {
                     waits++;
                     const ms = rateWait(waits, answer.error);
-                    say('info', 'the provider would not take the call, waiting ' + Math.round(ms / 1000) + 's: ' + answer.error);
+                    say('info', 'the provider was busy, waiting ' + Math.round(ms / 1000) + 's: ' + answer.error);
                     tell(userId, {
                         type: 'refine_progress',
                         stage: 'waiting',
@@ -8210,7 +8210,7 @@ async function fillerCut(text, userId) {
         }
         const got2 = await askJev(userId, { reply: String(text).slice(0, JEV_REPLY_MAX) }, again);
         if (got2.error) {
-            recheckFailed = 'what was left of a sentence could not be checked, so its end went as first judged: ' + got2.error;
+            recheckFailed = 'what was left of a sentence could not be checked, so each end was cut or kept by the first answer: ' + got2.error;
             say('info', 'Cut filler: ' + recheckFailed);
         }
         else {
@@ -10493,7 +10493,7 @@ async function autoPass(p, who) {
             leftForRetry.delete(leftForRetry.keys().next().value);
     };
     if (await verdictFor(p.chatId))
-        say('info', 'Auto Retry said it was judging this reply and gave no verdict in time, so the ' + (swapsOnly ? 'word swaps and Cut filler go' : 'refine goes') + ' ahead');
+        say('info', 'Auto Retry was still checking this reply and did not answer in time, so the ' + (swapsOnly ? 'word swaps and Cut filler run' : 'refine runs') + ' anyway');
     if (retryPending(p.chatId)) {
         leave();
         return stand(whyLeftForRetry(p.chatId), messageId);

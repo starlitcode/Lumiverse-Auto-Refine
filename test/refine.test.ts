@@ -10722,7 +10722,7 @@ describe("Cut filler", () => {
     const h = await run({ fillerCutMax: 100 }, ENDS, (u: string, init: any) => (++n === 1 ? first(u, init) : { status: 500, body: "the model is busy" }));
     expect(h.body("m2")).toBe("Bram set the kettle on the iron ring. The water began to tick as it warmed.");
     const said = h.sent.find((x: any) => x.type === "refined");
-    expect(said.swapped.some((l: string) => /could not be checked, so its end went as first judged/.test(l))).toBe(true);
+    expect(said.swapped.some((l: string) => /could not be checked, so each end was cut or kept by the first answer/.test(l))).toBe(true);
   });
 
   test("a sentence sure enough to go goes whole when its end is not", async () => {

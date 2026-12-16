@@ -4,9 +4,9 @@
 
 - **Cut filler** takes sentences out of each new reply when your Decision model is sure they are filler.
 - Nothing is rewritten. A sentence is kept as it is, taken out whole, or loses its end.
-- **Trim the end of a sentence** is on by default. The part after the last comma, dash, "and", "but", "as" or "while" can go on its own, such as ", jaw tight".
-- **Check what is left of the sentence** is on by default. Before an end goes, what is left of its sentence is asked about again. If that is still filler, the end does not go on its own.
-- It costs one Decision call for each reply, and a second, shorter call when an end is sure enough to go.
+- **Trim the end of a sentence** is on by default. The part after the last comma, dash, "and", "but", "as" or "while" can be cut by itself, such as ", jaw tight".
+- **Check what is left of the sentence** is on by default. Before an end is cut, the rest of its sentence is asked about again. If the rest is also filler, the end is not cut by itself. The whole sentence is cut if it scored high enough. If not, nothing is cut.
+- It costs one Decision call for each reply, and a second, shorter call when the model is sure enough that an end is filler.
 - What it asks the model is in a box you can read and change, with **Use the built-in text** to go back.
 - **Leave dialogue alone** is on by default, so a sentence with dialogue in it is not sent or cut. With it off, a sentence cut from a longer quote leaves the quote's opening or closing mark, so the rest of the quote stays in quotation marks.
 - **Most of a reply it may take out** is 30% by default. A reply is never emptied.
@@ -51,7 +51,7 @@ Filler is a stock line about a body, a look or a pause, such as a held breath, a
 
 `{{end}}` is where the end goes, and `{{sentence}}` is the whole sentence, each in quotation marks. A question of your own without `{{end}}` has the end added on a line of its own at the end.
 
-With **Check what is left of the sentence** on, a second call goes when at least one end is sure enough to go. It holds the reply again, and one question for each such end, made from **What it asks about each sentence**. In that question, `{{sentence}}` is the sentence with its end taken out.
+With **Check what is left of the sentence** on, a second call is sent when the model is sure enough that at least one end is filler. It holds the reply again, and one question for each such end, made from **What it asks about each sentence**. In that question, `{{sentence}}` is the sentence with its end taken out.
 
 Lumiverse asks the model how likely each question is to be true, from 0 to 1. Auto Refine shows that as a percent.
 
@@ -80,7 +80,7 @@ Auto Refine sends the reply and five questions in one call: one for each sentenc
 | The end: as it warmed on the iron ring | 10% |
 | A long moment passed. | 93% |
 
-Two sentences are at or over 70%. Together they are more than 30% of the reply, so only the surest one goes. The reply is saved as:
+Two sentences are at or over 70%. Together they are more than 30% of the reply, so only the one the model is surest about is cut. The reply is saved as:
 
 > Bram lit the stove in the cold kitchen. The kettle ticked as it warmed on the iron ring. A long moment passed.
 
@@ -97,12 +97,12 @@ A sentence can be fine except for its end, such as "She set down the cup, jaw ti
 
 1. The end is the part after the last comma, semicolon, dash, "and" or "but", when at least two words come before it. An "as" or a "while" that starts a clause counts too, as in "She set down the cup as her pulse raced". An "as" that compares, as in "as long as", and "a while" do not. A comma, semicolon or dash just before the "and", "but", "as" or "while" goes with it, so no comma is left before the period. It is the same end a [word swap](swaps.md#taking-out-a-sentence-or-its-end) takes with **The end of the sentence**.
 2. The end gets a question of its own, in the same call as the sentence's question.
-3. If the model is at least as sure as **Cut an end when it is at least this sure (%)**, the end can go. This holds even when the whole sentence is sure enough too, since taking out the end takes out less.
+3. If the model is at least as sure as **Cut an end when it is at least this sure (%)**, the end can be cut. This holds even when the whole sentence also scored high enough, since cutting the end takes out less.
 4. With **Check what is left of the sentence** on, what is left of the sentence is asked about in a second call, with the question for a whole sentence.
-   - Under **Cut when it is at least this sure (%)**: only the end goes.
-   - At or over it: what is left is still filler. The whole sentence goes if it was sure enough on its own. If it was not, the sentence stays as it was, and the Log says why.
-   - If the second call fails, the ends go as the first call judged them, and the Log says so.
-5. If the end is not sure enough, the sentence goes whole if it is at least as sure as **Cut when it is at least this sure (%)**.
+   - If the rest scores under **Cut when it is at least this sure (%)**, only the end is cut.
+   - If the rest scores at or over it, the rest is also filler. The whole sentence is cut if it scored high enough in the first call. If it did not, the sentence stays as it was, and the Log says why.
+   - If the second call fails, each end is cut or kept by the first answer, and the Log says so.
+5. If the end did not score high enough, the whole sentence is cut if it scored at least **Cut when it is at least this sure (%)**.
 6. An end counts toward **Most of a reply it may take out (%)**, the same as a sentence.
 
 For example, Inés's next reply is:
@@ -117,7 +117,7 @@ Auto Refine sends three questions: one for each sentence, and one for the end "h
 | The end: his heart racing | 72% |
 | The road outside was empty. | 10% |
 
-The end is over 60%, so Auto Refine asks a second question, about what is left: "Bram hung his coat by the door." The model is 20% sure that is filler. That is under 70%, so the end goes. The reply is saved as:
+The end is over 60%, so Auto Refine asks a second question, about what is left: "Bram hung his coat by the door." The model is 20% sure that is filler. That is under 70%, so the end is cut. The reply is saved as:
 
 > Bram hung his coat by the door. The road outside was empty.
 
@@ -132,13 +132,13 @@ All of these are under **Cut filler from each reply**, and show only while it is
 | Setting | Starts at | What it does |
 | --- | --- | --- |
 | **Ask before cutting** | Off | The cuts wait for your yes, the same way **Ask before saving a refine** holds a refine. |
-| **Cut when it is at least this sure (%)** | 70 | A sentence goes when the model is at least this sure it is filler. From 1 to 100. |
+| **Cut when it is at least this sure (%)** | 70 | A sentence is cut when the model is at least this sure it is filler. From 1 to 100. |
 | **Leave dialogue alone** | On | A sentence with dialogue in it is not sent or cut. |
-| **Most of a reply it may take out (%)** | 30 | The surest sentences go first, while they fit under this. From 1 to 100. |
+| **Most of a reply it may take out (%)** | 30 | The sentences the model is surest about are cut first, while they fit under this. From 1 to 100. |
 | **What it asks about each sentence** | The built-in text | The question sent for each sentence. **Use the built-in text** puts the built-in one back. |
-| **Trim the end of a sentence** | On | The end of a sentence is asked about too, and can go on its own. See [The end of a sentence](#the-end-of-a-sentence). |
-| **Cut an end when it is at least this sure (%)** | 60 | An end goes when the model is at least this sure it is filler. From 1 to 100. Shows while **Trim the end of a sentence** is on. |
-| **Check what is left of the sentence** | On | Before an end goes, what is left of its sentence is asked about in a second call. If that is still filler, the end does not go on its own. Shows while **Trim the end of a sentence** is on. |
+| **Trim the end of a sentence** | On | The end of a sentence is asked about too, and can be cut by itself. See [The end of a sentence](#the-end-of-a-sentence). |
+| **Cut an end when it is at least this sure (%)** | 60 | An end is cut when the model is at least this sure it is filler. From 1 to 100. Shows while **Trim the end of a sentence** is on. |
+| **Check what is left of the sentence** | On | Before an end is cut, the rest of its sentence is asked about in a second call. If the rest is also filler, the end is not cut by itself. Shows while **Trim the end of a sentence** is on. |
 | **What it asks about the end of a sentence** | The built-in text | The question sent for each end. **Use the built-in text** puts the built-in one back. Shows while **Trim the end of a sentence** is on. |
 
 ## Why 70
@@ -149,7 +149,7 @@ All of these are under **Cut filler from each reply**, and show only while it is
 - The other sentences scored 72% at most.
 - At 90, 1 of the 48 filler sentences was cut.
 - At 70, 32 to 34 were cut, over three runs. No sentence that was not filler was cut.
-- One sentence that was not filler scored 72%. **Most of a reply it may take out (%)** kept it in, since the surest sentences go first.
+- One sentence that was not filler scored 72%. **Most of a reply it may take out (%)** kept it in, since the sentences the model is surest about are cut first.
 
 ### Why 60 for an end
 
@@ -169,7 +169,7 @@ Cut filler runs after the refine and before the word swaps. See [What happens to
 
 - **A new reply**, whether or not the automatic refine is on.
 - **A refine of a whole reply.** The cuts are made on the rewrite, in the same write.
-- Not on **a refine of part of a reply**, since a part has too little around it to judge.
+- Not on **a refine of part of a reply**, since a part has too little text for the model to tell what is filler.
 - Not on the greeting, unless **Refine the greeting** is on.
 - **Your own messages** only when **What to refine**, on the Setup tab, includes them, and only from a refine or a button you press.
 - **By hand**, with **Swaps, filler and names on the latest reply** or **Swaps and filler on my latest message**. See [By hand](swaps.md#by-hand).

@@ -245,12 +245,12 @@ const PERMS = [
         id: "chats",
         label: "Chats",
         why: "Says which chat you are in and which card it belongs to, reads what Lumiverse remembers of it, behind {{memories}}, and reads which connection the chat is set to.",
-        without: "It falls back to the last chat it saw a reply in, so the per-chat switch and the buttons can act on a chat you have left, the memories block is left out, and a refine goes to your default connection.",
+        without: "Auto Refine uses the last chat it saw a reply in. The switch for this chat and the buttons can act on a chat you have left. The memories block is left out. A refine uses your default connection.",
     },
     {
         id: "characters",
         label: "Characters",
-        why: "Reads the card behind {{description}} and the rest.",
+        why: "Reads the character card, for {{description}} and the other card macros.",
         without: "Those macros come back empty and their blocks are left out. Refining carries on.",
     },
     {
@@ -610,7 +610,7 @@ const SWIPE_PICKS = [
     'button[aria-label*="next swipe" i]',
 ];
 // The label on the swipe selector's row, which the moved-default line names.
-const SWIPE_LABEL = "Your next / swipe button";
+const SWIPE_LABEL = "Where the next-swipe arrow is";
 const INPUT_LABEL = "Where the input box is";
 // Class and id names Lumiverse makes fresh for each build, such as
 // _card_19912_336. A selector built on one stops matching after an update, so
@@ -1127,11 +1127,11 @@ const MACROS = [
     {
         tag: "{{checks_found}}",
         what: "Only with two models, when the second model read the reply and picked it out for a " +
-            "refine. The checks that reached your line, strongest first, one per line " +
+            "refine. The checks that reached your number in Refine when a check reaches, highest score first, one per line " +
             "with the score, so a line reads \"- reply repeats itself. (91%)\". " +
             "They come after the lead-in in What the refine model is told about the checks, on the " +
-            "Model tab, where you can read and change it. Only checks at or over your line are listed. Empty on " +
-            "every other refine, which leaves the block carrying it out of the prompt.",
+            "Model tab, where you can read and change it. Only checks at or over that number are listed. Empty on " +
+            "every other refine, and then the block that holds it is left out of the prompt.",
         ours: true,
     },
     {
@@ -2260,7 +2260,7 @@ const BUILT_IN_PROMPTS = [
         mine: false,
         blocks: THINKS_LONG,
         thinking: "inherit",
-        what: "The same job, given as a bar to clear. It checks five hot spots and the roll call, keeps the voice the reply was written in, and reviews its own rewrite before handing it in. Needs a model that reasons.",
+        what: "The same job, with a score for each area. It checks the five Hot Spots and the Roll Call, keeps the voice the reply was written in, and checks its own rewrite before it answers. Needs a model that reasons.",
     },
     {
         name: "A line judge",
@@ -2276,7 +2276,7 @@ const BUILT_IN_PROMPTS = [
         mine: true,
         blocks: YOURS_THINKS_LONG,
         thinking: "inherit",
-        what: "The same job, worked out rather than listed: one call for telling a mistake from a choice, the hot spots, a scorecard, and what is never a repair. Needs a model that reasons.",
+        what: "The same job, as steps: how to tell a mistake from a choice, the Hot Spots, a score for each area, and what does not count as a fix. Needs a model that reasons.",
     },
 ];
 const BUILT_IN = BUILT_IN_PROMPTS.map((p) => p.name);
@@ -2453,7 +2453,7 @@ const SHIELD_FIELDS = [
         type: "lines",
         needs: { key: "protectOn" },
         under: true,
-        hint: "Optional. One regular expression per line, capitals ignored. Code, links and tags are already kept. A broken one is named under this box.",
+        hint: "Optional. One regular expression (a search pattern) per line, capitals ignored. Code, links and tags are already kept. A broken one is named under this box.",
     },
     {
         key: "shieldKeep",
@@ -2635,11 +2635,11 @@ const GUARD_FIELDS = [
     {
         key: "rateWaits",
         int: true,
-        label: "Wait out a provider that will not take the call",
+        label: "Times to ask again when the provider is busy",
         type: "num",
         min: 0,
         max: 5,
-        hint: "How many times to wait and ask again when the provider is busy or loading a model. 2 by default. A call is only sent again when nothing of the answer came back.",
+        hint: "How many times to wait and ask again when the provider is busy or loading a model. 2 by default. Only a call that got no answer is sent again.",
     },
     {
         key: "refineGap",
@@ -2648,7 +2648,7 @@ const GUARD_FIELDS = [
         type: "num",
         min: 0,
         max: 120,
-        hint: "A reply that lands sooner waits for the gap and is then refined. 0 for no gap. Refines you start yourself do not wait.",
+        hint: "Each automatic refine starts at least this many seconds after the last one. A reply that comes sooner waits. 0 for no wait. Refines you start yourself do not wait.",
     },
 ];
 // What the floating button offers once it is switched on. Kept out of the main
@@ -2663,7 +2663,7 @@ const WIDGET_FIELDS = [
         max: 96,
         needs: { key: "widgetOn" },
         under: true,
-        hint: "How wide the button is, in pixels. 44 is about a comfortable thumb. Larger is easier to hit on a phone, smaller keeps it out of the way.",
+        hint: "How wide the button is, in pixels. 44 is about the width of a thumb. Larger is easier to hit on a phone, smaller keeps it out of the way.",
     },
 ];
 // The sampler values that reach the request. Anything not on this list is not
@@ -2684,7 +2684,7 @@ const SAMPLER_FIELDS = [
         min: 0,
         max: 1,
         step: "0.01",
-        hint: "Keeps only the likeliest words, up to this share of the chance. 1 keeps them all. Lower keeps fewer.",
+        hint: "The model picks only from its likeliest words, until their chances add up to this. 1 keeps them all. Lower keeps fewer.",
     },
     {
         id: "top_k",
@@ -2740,7 +2740,7 @@ const SAMPLER_FIELDS = [
         min: 0,
         max: 2,
         step: "0.05",
-        hint: "Makes repeated words less likely, under the name local models use. 1 is off. Raising it can work against your own rules.",
+        hint: "Makes repeated words less likely. Local models use this one. 1 is off. Too high can make it change words your rules keep.",
     },
 ];
 // The note about the stand-ins, on the Guardrails tab. Named here rather than
@@ -2851,7 +2851,7 @@ const JUDGE_FIELDS = [
         label: "Have it check the rewrite",
         type: "bool",
         needs: { key: "judgeMode", is: "two" },
-        hint: "Off by default. The second model also reads the rewrite. If a check still reaches your line, the reply is refined once more.",
+        hint: "Off by default. The second model also reads the rewrite. If a check still scores at or over your number in Refine when a check reaches, the reply is refined once more.",
     },
     {
         key: "judgeFoundLead",
@@ -2859,7 +2859,7 @@ const JUDGE_FIELDS = [
         type: "lines",
         rows: 5,
         needs: { key: "judgeMode", is: "two" },
-        hint: "Goes before the checks in {{checks_found}}. {{second_model}} is the second model's name and {{checks_line}} is your line.",
+        hint: "Goes before the checks in {{checks_found}}. {{second_model}} is the second model's name and {{checks_line}} is your number in Refine when a check reaches.",
     },
 ];
 // Every field that another can hang off, by key, so a row can ask whether the
@@ -2987,7 +2987,7 @@ const FILLER_FIELDS = [
         max: 100,
         needs: { key: "fillerOn" },
         under: true,
-        hint: "30 by default. The surest sentences go first. A reply is never emptied.",
+        hint: "30 by default. The sentences it is surest about are cut first. A reply is never emptied.",
     },
     {
         key: "fillerCheck",
@@ -3004,7 +3004,7 @@ const FILLER_FIELDS = [
         type: "bool",
         needs: { key: "fillerOn" },
         under: true,
-        hint: 'On by default. The part after the last comma, dash, "and" or "but" in a sentence can go on its own.',
+        hint: 'On by default. The part after the last comma, dash, "and" or "but" in a sentence can be cut by itself.',
     },
     {
         key: "fillerEndOver",
@@ -3016,7 +3016,7 @@ const FILLER_FIELDS = [
         needs: { key: "fillerOn" },
         also: { key: "fillerEnds" },
         under: true,
-        hint: "60 by default. An end that is sure enough goes alone, even when the whole sentence is sure enough too.",
+        hint: "60 by default. At or over this, only the end is cut, even if the whole sentence also scored high enough.",
     },
     {
         key: "fillerEndRecheck",
@@ -3025,7 +3025,7 @@ const FILLER_FIELDS = [
         needs: { key: "fillerOn" },
         also: { key: "fillerEnds" },
         under: true,
-        hint: "On by default. Before an end goes, what is left is asked about in a second call. Still filler, the end goes only with its whole sentence.",
+        hint: "On by default. A second call asks about the rest of the sentence. If the rest is also filler, the end is not cut alone.",
     },
     {
         key: "fillerEndCheck",
@@ -3079,7 +3079,7 @@ const NAMES_FIELDS = [
         rows: 8,
         needs: { key: "namesOn" },
         under: true,
-        hint: "One per line, with its kind in brackets: woman, man, person, family or place. One the chat already uses is left alone.",
+        hint: "One per line, with its kind in brackets: woman, man, person, family or place. A name the chat already uses is never changed.",
     },
     {
         key: "namesWhat",
@@ -3188,7 +3188,7 @@ const LIMIT_FIELDS = [
         max: 200,
         needs: { key: "wornOn" },
         under: true,
-        hint: "Counting back from the one being refined. Fewer follows the last stretch of writing; more finds a habit that has been there all along.",
+        hint: "Counted back from the reply being refined. A low number finds recent habits. A high number also finds older ones.",
     },
     {
         key: "wornLeast",
@@ -5591,7 +5591,7 @@ export function setup(ctx, overrides) {
     // Two lines at the least, since the line with a countdown is two lines and
     // it can come at any point in a refine. On a narrow panel the countdown
     // itself can wrap, so it is measured with the widest numbers it can show.
-    const holdStatus = (words) => holdTall(words, "status", 2, Number(cfg.rateWaits) > 0 ? keep("Trying again in 99s (9 of 9).") + "\nThe provider would not take the call." : undefined);
+    const holdStatus = (words) => holdTall(words, "status", 2, Number(cfg.rateWaits) > 0 ? keep("Trying again in 99s (9 of 9).") + "\nThe provider was busy." : undefined);
     let clock = null;
     let runStartedAt = 0;
     // When the model call running now began. The backend gives each call to the
@@ -5834,7 +5834,7 @@ export function setup(ctx, overrides) {
             if (waitGap)
                 return keep("Starting in " + left + "s.") + "\nWaiting for the gap between refines.";
             return (keep("Trying again in " + left + "s" + (waitAt ? " (" + waitAt + " of " + waitOf + ")" : "") + ".") +
-                "\nThe provider would not take the call.");
+                "\nThe provider was busy.");
         }
         // Which try this is, because a refine that takes three times as
         // long reads as broken unless it says why.
@@ -5955,7 +5955,7 @@ export function setup(ctx, overrides) {
             sweep = null;
             sweepAsk = null;
             log("problem", "the run through the chat stopped answering after reply " + got.at + " of " + got.of);
-            toast("The run through the chat stopped answering. What it had already saved is kept.", true, "warning");
+            toast("Refine every reply here stopped answering. The replies it already refined are kept.", true, "warning");
             paint();
         }, (cap + 30) * 1000);
     }
@@ -13106,7 +13106,7 @@ export function setup(ctx, overrides) {
                 row._arfHint = m.what;
                 body.appendChild(row);
             }
-            body.appendChild(note("This list is not every macro. The ones marked Lumiverse are the host's own, and any other Lumiverse macro works here too, even if it is not listed, such as one you use in a character card or a preset. A macro nobody can answer is left as you typed it rather than being blanked."));
+            body.appendChild(note("This list is not every macro. The ones marked Lumiverse are Lumiverse's own. Any other Lumiverse macro works here too, even if it is not listed, such as one you use in a character card or a preset. A macro Lumiverse does not know is sent as you typed it, not as empty text."));
         }));
         return wrap;
     }
@@ -13141,7 +13141,7 @@ export function setup(ctx, overrides) {
             key: "historyCut",
             label: "Leave out of the chat history",
             type: "lines",
-            hint: "Optional. One regular expression per line, capitals ignored. What it matches is taken out of {{history}}. Your chat is not changed.",
+            hint: "Optional. One regular expression (a search pattern) per line, capitals ignored. What it matches is taken out of {{history}}. Your chat is not changed.",
         }));
         wrap.appendChild(noteWhile("historyBad", () => historyBad.length > 0, () => "These patterns could not be read and are doing nothing: " + historyBad.join("; "), bad));
         wrap.appendChild(fieldRow({
@@ -13151,7 +13151,7 @@ export function setup(ctx, overrides) {
             type: "num",
             min: 0,
             max: 200000,
-            hint: "A ceiling on the entries this chat has active. Whole entries are kept or dropped. 0 sends none, which is the same as switching the block off.",
+            hint: "The most lorebook text to send, in tokens. Whole entries are kept or dropped. 0 sends none, the same as switching the block off.",
         }));
         wrap.appendChild(fieldRow({
             key: "loreNames",
@@ -13167,7 +13167,7 @@ export function setup(ctx, overrides) {
             type: "num",
             min: 0,
             max: 200000,
-            hint: "For {{reply_thinking}}, such as the Writers Plan block. Longer thinking keeps its end. 0 sends all of it.",
+            hint: "For {{reply_thinking}}, such as the Writers Plan block. Longer thinking is cut from the start, so its end is kept. 0 sends all of it.",
         }));
         wrap.appendChild(note("Counted with Lumiverse's own tokenizer where it will answer, and estimated at four characters a token where it will not."));
         return wrap;
@@ -13992,7 +13992,7 @@ export function setup(ctx, overrides) {
             key: "streamProgress",
             label: "Say how much has come back",
             type: "bool",
-            hint: "On by default. Streams the refine so the line under the switch can count what has arrived. The answer is judged when it is complete either way.",
+            hint: "On by default. Streams the refine so the line under the switch can count what has arrived. On or off, the checks read the answer only once all of it has arrived.",
         }));
         return wrap;
     }
@@ -14177,7 +14177,7 @@ export function setup(ctx, overrides) {
             key: "fillerOn",
             label: "Cut filler from each reply",
             type: "bool",
-            hint: "Off by default. On, each new reply's sentences go to your Decision model in one call, which costs one Decision call per reply.",
+            hint: "Off by default. On, each new reply's sentences go to your Decision connection in one call, which costs one Decision call per reply.",
         }));
         // Its connection first, with what is wrong with it under it. Built
         // either way and hidden while nothing is wrong, like the one on the
@@ -14233,7 +14233,7 @@ export function setup(ctx, overrides) {
                 wrap.appendChild(builtInRow("namesWhere", NAMES_WHERE, "What it asks about the naming tradition", "nameswhere", asks));
         }
         wrap.appendChild(hangsOff(fold("Naming traditions", (body) => {
-            body.appendChild(helpNote("The answers it can give. A name is picked from the people of the places named."));
+            body.appendChild(helpNote("The answers it can give. Each new name comes from one of the traditions ticked here."));
             body.appendChild(partsPicker("namesFrom", NAME_TRADITIONS));
         }), "namesOn", "names traditions"));
         const where = note("The Log shows each name changed, and why.");
@@ -15150,7 +15150,7 @@ export function setup(ctx, overrides) {
         const gone = missing();
         const wrap = card("What it is allowed to do", undefined, granted ? (gone.length ? gone.length + " refused" : "all granted") : "asking");
         if (!granted) {
-            wrap.appendChild(note("Waiting for Lumiverse to say. This usually answers at once."));
+            wrap.appendChild(note("Waiting for Lumiverse to say which permissions are granted. This usually takes a moment."));
             return wrap;
         }
         if (!gone.length) {
@@ -15748,7 +15748,7 @@ export function setup(ctx, overrides) {
             key: "swipeSelector",
             label: SWIPE_LABEL,
             type: "text",
-            hint: "Only needed if a Lumiverse update renames the swipe arrows and refines stop appearing as swipes. Comma-separated. Yours are tried first, then the built-in list.",
+            hint: "Only needed if a Lumiverse update changes the swipe arrows and refines stop being added as swipes. Comma-separated. Yours are tried first, then the built-in list.",
         }));
         const row = el("div", "arf-row");
         row.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap";
@@ -16028,7 +16028,7 @@ export function setup(ctx, overrides) {
                 { value: "replies", label: "Replies only" },
                 { value: "mine", label: "Your messages only" },
             ],
-            hint: "Both by default. With your messages only, nothing is refined automatically, since your messages never are.",
+            hint: "Both by default. Your messages are never refined automatically, so with Your messages only, nothing is.",
         }));
         return wrap;
     }
@@ -21662,8 +21662,8 @@ export function setup(ctx, overrides) {
                             // there waiting on purpose.
                             armDeadman(ms);
                             log("refine", waitGap
-                                ? "a reply landed inside the gap between refines, waiting " + Math.round(ms / 1000) + "s"
-                                : "the provider would not take the call, waiting " +
+                                ? "a reply came before the seconds between automatic refines had passed, waiting " + Math.round(ms / 1000) + "s"
+                                : "the provider was busy, waiting " +
                                     Math.round(ms / 1000) +
                                     "s before trying again");
                         }
@@ -22276,7 +22276,7 @@ export function setup(ctx, overrides) {
                                 dropPop();
                             if (!undoHere().length)
                                 setBadge(null);
-                            toast("That reply has moved on, so there is nothing to put back.", true, "warning");
+                            toast("That message is gone, or nothing was kept for it, so it cannot be put back.", true, "warning");
                         }
                         else
                             toast("That change was not put back: " + why, true, "warning");
@@ -22324,7 +22324,7 @@ export function setup(ctx, overrides) {
                                         dropPop();
                                     if (!undoHere().length)
                                         setBadge(null);
-                                    toast("That reply has moved on, so there is nothing to put back.", true, "warning");
+                                    toast("That message is gone, or nothing was kept for it, so it cannot be put back.", true, "warning");
                                 }
                                 else
                                     toast("The reply was not put back: " + why, true, "warning");
@@ -22499,7 +22499,7 @@ export function setup(ctx, overrides) {
             }
         }
         catch (_) { }
-        toast("This build cannot ask you first, and this is not something to start unasked.", true, "warning");
+        toast("Auto Refine could not show a question to ask you first, so Refine every reply here did not start.", true, "warning");
     }
     // Refine with an instruction: a box for an instruction, then one refine of
     // the latest reply with it. Opened from the Extras menu and the floating

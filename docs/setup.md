@@ -15,7 +15,7 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 
 ## This chat
 
-**This chat** switches Auto Refine off in the chat you are in, and leaves other chats alone.
+**This chat** switches Auto Refine off in the chat you are in. Other chats are not changed.
 
 - It is saved to your account and in your browser, as a list of chat ids, so every browser and device you use has the same chats switched off.
 - In a **temporary chat**, one with no character card, the switch works while the chat is open but is not saved, because the next temporary chat has a different id.
@@ -47,8 +47,8 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 
 - A tap refines the latest reply. That is all a tap does.
 - Hold it, or right-click it, to open its menu: the tab, refining every reply, stopping a refine, putting one back, refining your draft, hiding the button, and the main switch.
-- Holding fills a ring around the edge. The menu opens when the ring closes. Let go early and nothing happens.
-- Its mark is an eye. It is shut when nothing is running, and reads while a refine runs. It blinks once when a refine finishes, and closes without a blink when you stop one.
+- Holding fills a ring around the edge. The menu opens when the ring is full. Let go early and nothing happens.
+- Its mark is an eye. It is shut when nothing is running. While a refine runs, it is open and its pupil moves from side to side. It blinks once when a refine finishes, and closes without a blink when you stop one.
 - Drag it where you want it. It stays there, in this browser.
 - If your device is set to reduce motion, the eye stays still and there is no ring.
 
@@ -67,7 +67,7 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 - Holding message text selects it. Lumiverse's own menu does not open over it. Holding anywhere else on a message still opens that menu.
 - Message text can be selected even where another extension stops it from being selected.
 - When you select part of a message, a small bar comes up by the selection, with **Refine it**, **Take it out** and **Copy**.
-- The bar also comes up on a laptop. A right-click is left to Lumiverse.
+- The bar also comes up on a laptop. A right-click opens Lumiverse's own menu, as usual.
 - While you drag the selection, the bar moves with it. Its buttons can be pressed once the selection stops.
 - You can select forwards or backwards. While you drag, the bar sits by the end you are moving: below the last line when you drag forwards, above the first line when you drag backwards. On a phone, once you stop, it sits below the selection, clear of the phone's own copy menu.
 - Only the reply's own text counts. A drag that runs a little past it into blank space is trimmed to the text. Selecting the character's name, or the line with the message's number and date, never brings up the bar.
@@ -111,7 +111,7 @@ Both chat buttons copy the look of the Lumiverse button next to them, so your th
 
 - On, the panel, the card, the descriptions, the floating button, every eye and the text of a message change at once, with no fade or slide.
 - With it off, the card, the full-size editor and a setting's description fade in and slide a little, and fade out when they close. Nothing grows.
-- With it off, rows that hang off a switch, folds, a block's text on the Prompt tab and the color editor open and close smoothly, and the settings below move with them. Pressing again while one moves turns it round.
+- With it off, rows that show under a switch, folds, a block's text on the Prompt tab and the color editor open and close smoothly, and the settings below move with them. Pressing again while one moves sends it back the other way.
 - With it off, when a refine, a cut, a word swap or a put back is saved, the new text of the message fades in while the old text fades out over it. The message takes its new height at once. A message off screen, or one that holds a part drawn by another extension, changes at once.
 - Lumiverse can take a moment to build the new text, such as while Lumiverse's display regex scripts (find-and-replace rules) run on it. It hides the text until it is built, and on newer versions the whole message. While it builds, the message stays on screen with the old text, at its old height. This also happens with **Reduce motion** on. The new text then shows at once.
 - The eye works as it does with **Keep the eye still**: shut at rest and open while a refine runs.
@@ -160,7 +160,7 @@ In the Extras menu, each entry has a mark of its own, so it is not mistaken for 
 **Where the input box is** is under **Refining the draft in your input box**, and shows while that switch is on. It is only needed if a Lumiverse update moves the input box.
 
 - The box is the list of selectors it tries, in order, separated by commas. A selector is a short line of code that finds one part of the page, such as `textarea[name="chat-message"]`.
-- The built-in list is always tried after yours, so a selector of yours that stops working costs nothing. Emptying the box leaves only the built-in list.
+- The built-in list is always tried after yours, so a selector of yours that stops working does no harm. Emptying the box leaves only the built-in list.
 - The list below the box shows which selector found the box. A selector the browser cannot read is marked in red.
 - **Test** checks the page when you press it, and says whether the box was found and can be typed in.
 - **Pick it for me** makes the selector from the real box on your screen:
@@ -187,7 +187,7 @@ In the Extras menu, each entry has a mark of its own, so it is not mistaken for 
   - Buttons and the widget
   - Where the input box is
   - One model or two
-  - Word swaps and Cut filler
+  - Word swaps, Cut filler and Fresh names
   - The on and off switches
   - Saved presets
   - Saved model setups

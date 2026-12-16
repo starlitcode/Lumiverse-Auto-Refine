@@ -272,8 +272,8 @@ How the scoring works in the two that think:
 
 - An area is one kind of fault the prompt tells the model to look for, such as stock phrases, repetition or speech.
 - Each area gets a score out of 100.
-- A score has to rest on a line from the passage that the model could quote. An area with nothing to quote scores 100.
-- From 85 to 99 means a line might fit, but the model is not sure. Those lines are left alone.
+- A score has to be based on a line from the passage that the model could quote. An area with nothing to quote scores 100.
+- From 85 to 99 means a line might have the fault, but the model is not sure. Those lines are not changed.
 - Only areas under 85 are changed, and in them only the lines that fit.
 - A passage can score 100 in every area. Then it comes back unchanged.
 
@@ -435,7 +435,7 @@ The same two versions, for a different job. A reply is prose to improve. Your ow
 
 | Prompt | What it is | Needs a reasoning model |
 | --- | --- | --- |
-| **A line judge** | Tells the model it is a line judge: it calls clear faults on the way to the page and leaves your style alone. Then the full list, plus a block naming what is not a repair: adding a gesture, making a plain line vivid, finishing a thought you left open. Ends with one fix shown before and after. | no |
+| **A line judge** | Tells the model it is a line judge: it fixes only clear mistakes and keeps your style. Then the full list, plus a block naming what is not a repair: adding a gesture, making a plain line vivid, finishing a thought you left open. Ends with one fix shown before and after. | no |
 | **A line judge that thinks** | The same role, then The Ruling for telling a mistake from a choice, and the Hot Spots where fast typing goes wrong. Scores each area in `<REFINE_NOTES>`. | yes |
 
 - Each ends by saying that when a slip cannot be told from a choice, it is a choice. So a plain "she left" stays as it is.
@@ -465,11 +465,11 @@ Seven settings on the **Context** tab. Four of them set a size, and every one of
 
 - **Messages of chat history to send** is how many messages before the one being refined are sent. The default is 4. 0 sends none, which is fine for rules about wording, but a model that cannot see earlier messages may lose the thread of the scene.
 - **Name the speakers in the chat history** is on by default. It puts each speaker's name at the start of their lines, which is the only way to tell the voices apart in one block of text. Turn it off for a chat whose messages already start with a name.
-- **Most tokens of chat history** is a size limit on the same messages. Whichever limit is reached first wins. Whole messages are kept or dropped, counting back from the one being refined, so the message just before it is always kept.
+- **Most tokens of chat history** is a size limit on the same messages. Whichever limit is reached first is used. Whole messages are kept or dropped, counting back from the one being refined, so the message just before it is always kept.
 - **Leave out of the chat history** takes things out of `{{history}}` before it is sent. See [Leaving things out of the chat history](#leaving-things-out-of-the-chat-history).
 - **Most tokens of lorebook** is a size limit on the lorebook entries. Whole entries are kept or dropped.
 - **Name each lorebook entry** is on by default. Each entry in `{{lore}}` starts with its name, as in `The old mill: Nobody has worked it since the flood.`, so the model knows what the entry is about. Turn it off if your entries already say what they are about.
-- **Most tokens of the reply's thinking** is a size limit on `{{reply_thinking}}`. The default is 3,000. Longer thinking is cut to its end, which is where the model settled what to write. 0 sends all of it. The Log says how much was sent, and how much there was when it was cut. It costs nothing while no block uses `{{reply_thinking}}`.
+- **Most tokens of the reply's thinking** is a size limit on `{{reply_thinking}}`. The default is 3,000. Longer thinking is cut from the start, so its end is kept. The end is where the model decided what to write. 0 sends all of it. The Log says how much was sent, and how much there was when it was cut. It costs nothing while no block uses `{{reply_thinking}}`.
 
 **In a group chat**, each reply is named after the character who wrote it. The card sent in `{{description}}` is that character's card too.
 
@@ -533,7 +533,7 @@ What it counts:
 - **The forms of one habit count together.** "his jaw tightened", "her jaw tightens" and "their jaw tightening" are one phrase. He, she and they count as one word, and so do his, her and their. Simple endings such as -s, -ed and -ing are taken off before counting. The list shows the form used most often, then up to two others, like `her jaw tightened, also written as his jaw tightens (4 replies)`.
 - **A rewrite that brings one in is refused.** When the list is sent, a rewrite that has a listed phrase, in any of its forms, that the reply did not have is refused. With **Ask again when a check fails** on, it is asked again. See [Asking again](guardrails.md#asking-again).
 - **Any language with spaces between words.** Accented letters and other alphabets, such as Russian or Greek, are counted like English. Emoji are ignored. Chinese and Japanese do not put spaces between words, so phrases cannot be found in them.
-- **The longest phrase wins.** A six-word phrase is not also reported as the four-word phrase inside it.
+- **Only the longest phrase is listed.** A six-word phrase is not also reported as the four-word phrase inside it.
 - **Left out:** your own messages, the character's name, words from the character card and the lorebook (they are the story, not a habit), and anything in backticks.
 - **Formatting, trackers and thinking are left out too.** These are taken out before anything is counted:
   - HTML tags, such as a `<font color>` tag
@@ -558,7 +558,7 @@ When the list is empty, it says why, such as a chat with too few replies to coun
 
 A refine is one model call by default. **How many passes a refine makes**, on the Guardrails tab, can make it several, each pass given what the one before it wrote. For example, one pass cuts filler and the next fixes rhythm, so no single prompt has to do both.
 
-**The passes, in order** takes one preset name per line, top to bottom. It can be one of yours or a built-in prompt. Yours wins when the names match. A pass uses the preset by name, so editing a preset changes every pass that uses it.
+**The passes, in order** takes one preset name per line, top to bottom. It can be one of yours or a built-in prompt. When one of yours has the same name as a built-in prompt, yours is used. A pass uses the preset by name, so editing a preset changes every pass that uses it.
 
 If the list is empty, or every name in it is skipped, a reply runs once, with your prompt for replies on the Prompt tab. Your own messages work the same way with their own list.
 
@@ -632,8 +632,8 @@ If a line is wrong:
 
 How the checks apply:
 
-- **Each pass is judged against what it was given**, not the original reply.
-- **The end of the chain is judged once more against the original.** Three passes that each cut a third leave half the reply. That refusal says "across all 3 passes".
+- **Each pass is checked against the text it was given**, not the original reply.
+- **After the last pass, the result is checked again against the original reply.** Three passes that each cut a third leave half the reply. That refusal says "across all 3 passes".
 - **A refusal stops the chain.** Nothing after it runs, and nothing is saved.
 - **Stop ends the chain.** The call in progress stops, and the passes after it never run.
 - **A reply being replaced ends it too.** If Auto Retry swipes the reply, or you press regenerate, the chain stops between passes, so you only pay for the passes that already ran.
@@ -787,7 +787,7 @@ Set **Input price, per million tokens** and **Output price, per million tokens**
 
 **What to type:** price lists show prices like `$5.00/M` or `$0.075/M`, which already means per million tokens. Type `5` or `0.075`. You can also paste the whole thing, with `$` and `/M`, and the number is taken out.
 
-**Read it as the most it could cost, not your exact bill.** It is worked out from the prompt this extension builds, so anything your provider adds is missing. It also prices every token at the full rate. Tokens are counted with Lumiverse's own token counter. Where it has none for your model, the panel says "roughly".
+**Read it as an estimate, not your exact bill.** It counts the tokens of the prompt this extension builds and of the answer, and prices every token at the full rate. A provider discount, such as for cached tokens, makes the real cost lower. Anything your provider adds around the prompt is not counted, which makes the real cost higher. Tokens are counted with Lumiverse's own token counter. Where it has none for your model, the panel says "roughly".
 
 Where costs appear:
 
@@ -887,7 +887,7 @@ The **Model setups** card on the Model tab works the same way.
 ## Import and export
 
 - **Export to file** saves one JSON file with the parts ticked under **What goes in the file**.
-- **Import from files** reads them back. You can pick several files at once. They are applied together, and if two files name the same preset or setting, the last one picked wins.
+- **Import from files** reads them back. You can pick several files at once. They are applied together, and if two files name the same preset or setting, the last one picked is used.
 - If a file cannot be read, nothing is taken from any of them, and the panel says which file failed.
 - Importing replaces what you have, so export first if you want a way back.
 - **Chats you switched off** starts unticked, because chat ids mean nothing on another account. Your account already keeps the list for every device, so tick it only for a backup.
