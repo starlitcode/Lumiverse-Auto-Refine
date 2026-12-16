@@ -5131,6 +5131,10 @@ console.log("\nrows that hang off a switch open and close smoothly");
       await inTab(browser, { viewport, touch, css: zoom === 1 ? "" : "html{zoom:" + zoom + "}", saved: { enabled: true, reduceMotion } }, async (page) => {
         await goTab(page, "Setup");
         await settle(page);
+        // In sight, as someone pressing it sees it. A part out of sight is not
+        // moved, since nobody sees it move.
+        await page.evaluate(() => { const r = document.querySelector('#drawer [data-arf-row="widgetOn"]'); if (r) r.scrollIntoView({ block: "start" }); });
+        await settle(page);
         const watch = (on) =>
           page.evaluate(async (on) => {
             // Looked up again on every frame. A switch can build its card
@@ -5470,7 +5474,9 @@ console.log("\nwhat a switch brings out moves with it, and nothing in a fold is 
       const drawer = document.getElementById("drawer");
       const b = document.querySelector(box);
       if (!b) return null;
-      b.scrollIntoView({ block: "center" });
+      // At the top, so what it opens is in sight. A part out of sight is not
+      // moved, since nobody sees it move.
+      b.scrollIntoView({ block: "start" });
       const start = drawer.getBoundingClientRect().height;
       const tops = [], times = [], looks = [];
       b.click();
@@ -5719,6 +5725,10 @@ console.log("\nfolds and the color editor open and close smoothly");
       const findPress = () => (press.startsWith("text:") ? [...document.querySelectorAll("#drawer button.arf-fold")].find((b) => b.textContent.includes(press.slice(5))) : q(press));
       const holder = () => (box === "parent" ? findPress().parentElement : q(box));
       const h = () => holder().getBoundingClientRect().height;
+      // In sight, as someone pressing it sees it. A part out of sight is not
+      // moved, since nobody sees it move.
+      findPress().scrollIntoView({ block: "start" });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const run = async (turn) => {
         const start = h();
         const tops = [];
@@ -7436,7 +7446,10 @@ for (const size of [
     ok2("and each ends folded", folds.hidden, JSON.stringify(folds));
     const opens = await page.evaluate(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-      const block = document.querySelectorAll("#drawer .arf-block")[1];
+      // The first block, which stays in sight. The blocks under it are pushed
+      // out of sight as it opens, so they only open where they can be seen.
+      const block = document.querySelectorAll("#drawer .arf-block")[0];
+      block.scrollIntoView({ block: "start" });
       const body = block.querySelector("[data-arf-blockbody]");
       document.querySelector("#drawer [data-arf-foldall]").click();
       await wait(60);
@@ -10967,14 +10980,11 @@ console.log("\nnothing is thrown away on one tap");
       block.querySelector('[aria-label^="Delete"]').click();
       // The answer comes back from the dialog a moment later.
       await new Promise((r) => setTimeout(r, 0));
-      const tf = getComputedStyle(block).transitionTimingFunction;
-      const first = String(tf || "").split(",")[0].trim();
-      const named = { ease: [0.25, 0.1], "ease-in": [0.42, 0], "ease-out": [0, 0], "ease-in-out": [0.42, 0], linear: [0, 0] };
-      const m = /^cubic-bezier\(([^,]+),([^,]+)/.exec(String(tf || "").replace(/\s/g, ""));
-      const p = m ? [Number(m[1]), Number(m[2])] : named[first];
-      // A first control point along the time axis with no rise is a curve
-      // that starts at a standstill.
-      return { curve: tf, moving: /[1-9]/.test(getComputedStyle(block).transitionDuration), rest: !p || (p[0] > 0 && p[1] === 0) };
+      const from = block.getBoundingClientRect().height;
+      // Two frames in, it has started to close.
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const at = block.getBoundingClientRect().height;
+      return { from: Math.round(from), at: Math.round(at), moving: block.hasAttribute("data-arf-folding"), rest: at >= from - 1 };
     });
     // Its space closes over a few frames, and starts on the first one. A
     // curve that eases in holds still and then jumps, which on a phone reads
@@ -18149,7 +18159,9 @@ console.log("\nwhat to refine reaches the message buttons and the floating menu"
 console.log("\nrows with a setting of their own open and close with no step");
 for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
   for (const zoom of [1, 1.25, 0.85]) {
-    await inTab(browser, { viewport, touch, css: "#drawer{height:100vh;overflow-y:auto}" + (zoom === 1 ? "" : "html{zoom:" + zoom + "}"), saved: { enabled: true } }, async (page) => {
+    // Room under the tab, so each control can be scrolled to the top and
+    // what it brings out opens in sight.
+    await inTab(browser, { viewport, touch, css: "#drawer{height:100vh;overflow-y:auto;padding-bottom:900px}" + (zoom === 1 ? "" : "html{zoom:" + zoom + "}"), saved: { enabled: true } }, async (page) => {
       const say = label + (zoom === 1 ? "" : ", zoom " + zoom) + ": ";
       // Presses or picks with the page's own code, then reads the drawer's
       // height on every frame for longer than the card takes to be built again.
@@ -18162,22 +18174,36 @@ for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, t
           await new Promise((r) => setTimeout(r, 400));
           const d = document.querySelector("#drawer");
           const start = d.scrollHeight;
+          let room = 0;
+          const roomUnder = (at) => {
+            const dr = d.getBoundingClientRect();
+            const z = dr.height / (d.offsetHeight || dr.height || 1) || 1;
+            room = Math.max(0, (dr.bottom - at.getBoundingClientRect().bottom) / z);
+          };
           if (how.box) {
             const row = document.querySelector('#drawer [data-arf-row="' + how.box + '"]');
             const box = row && row.querySelector("input[type=checkbox]");
             if (!box) return null;
+            // In sight, so the whole of what opens can be seen and is moved.
+            row.scrollIntoView({ block: "start" });
+            roomUnder(row);
             box.click();
           } else {
             const sel = [...document.querySelectorAll("#drawer select")].find((x) => [...x.options].some((o) => o.value === how.value) && [...x.options].some((o) => o.value === how.other));
             if (!sel) return null;
+            sel.scrollIntoView({ block: "start" });
+            roomUnder(sel);
             sel.value = how.value;
             sel.dispatchEvent(new Event("change", { bubbles: true }));
           }
+          // Only what can be seen counts: a part taller than the room under
+          // the control opens as far as the drawer's bottom edge, and the rest
+          // is set out of sight. The room is in the drawer's own pixels.
           const tops = [];
           const t0 = performance.now();
           while (performance.now() - t0 < 700) {
             await new Promise((r) => requestAnimationFrame(r));
-            tops.push(d.scrollHeight - start);
+            tops.push(Math.max(-room, Math.min(room, d.scrollHeight - start)));
           }
           return tops;
         }, [tab, how]);
@@ -18255,17 +18281,25 @@ for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, t
         await new Promise((r) => setTimeout(r, 400));
         const box = document.querySelector('#drawer [data-arf-row="asSwipe"] input[type=checkbox]');
         if (!box) return null;
+        box.scrollIntoView({ block: "start" });
         box.click();
-        await new Promise((r) => setTimeout(r, 60));
-        const opening = document.querySelector('#drawer [data-arf-hangs="asSwipe"]');
-        const held = opening ? parseFloat(opening.style.height) : NaN;
-        await new Promise((r) => setTimeout(r, 400));
+        // The height it is held at on the last frame of the move, which has
+        // to be its real height, or it jumps when the move lets go.
+        let held = NaN;
+        const t0 = performance.now();
+        while (performance.now() - t0 < 600) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const opening = document.querySelector('#drawer [data-arf-hangs="asSwipe"]');
+          const h = opening ? parseFloat(opening.style.height) : NaN;
+          if (Number.isFinite(h)) held = h;
+        }
         const open = document.querySelector('#drawer [data-arf-hangs="asSwipe"]');
         const real = open ? parseFloat(getComputedStyle(open).height) : NaN;
         box.isConnected ? box.click() : document.querySelector('#drawer [data-arf-row="asSwipe"] input[type=checkbox]').click();
         await new Promise((r) => setTimeout(r, 400));
         return { held, real };
       }, step / 100);
+      // The last frame is drawn at the end itself.
       if (!got || !(Math.abs(got.held - got.real) < 0.05)) off.push(step + "%: " + JSON.stringify(got));
     }
     ok(label + ": the box under Add the refine as a swipe opens to its real height at every UI Scale from 50% to 150%", off.length === 0, off.join(" "));
@@ -18959,7 +18993,8 @@ for (const [label, viewport, touch, zoom] of [
     // The switch opens them over several frames.
     const heights = await page.evaluate(async () => {
       const box = document.querySelector('#drawer [data-arf-field="fillerOn"]');
-      box.scrollIntoView({ block: "center" });
+      // At the top, so the rows under the switch open where they can be seen.
+      box.scrollIntoView({ block: "start" });
       box.click();
       const out = [];
       for (let i = 0; i < 40; i++) {
@@ -19069,7 +19104,9 @@ for (const [label, viewport, touch, zoom] of [
   ["phone, zoom 1.25", { width: 390, height: 860 }, true, 1.25],
   ["laptop, zoom 0.85", { width: 1280, height: 900 }, false, 0.85],
 ]) {
-  await inTab(browser, { viewport, touch, css: zoom === 1 ? "" : "html{zoom:" + zoom + "}", saved: { enabled: true } }, async (page, errors) => {
+  // Room under the tab, so the switch can be scrolled to the top and the
+  // rows under it open in sight.
+  await inTab(browser, { viewport, touch, css: "#drawer{padding-bottom:900px}" + (zoom === 1 ? "" : "html{zoom:" + zoom + "}"), saved: { enabled: true } }, async (page, errors) => {
     await goTab(page, "Guardrails");
     await settle(page);
     const rows = ["namesAsk", "namesBy", "namesList", "namesWhat", "namesWhere"];
@@ -19099,12 +19136,14 @@ for (const [label, viewport, touch, zoom] of [
     ok(label + ": its settings are hidden while the switch is off", Object.values(off).every((v) => !v), JSON.stringify(off));
     const heights = await page.evaluate(async () => {
       const box = document.querySelector('#drawer [data-arf-field="namesOn"]');
-      box.scrollIntoView({ block: "center" });
+      // At the top, so the rows under the switch open where they can be seen.
+      box.scrollIntoView({ block: "start" });
       box.click();
       const out = [];
       for (let i = 0; i < 40; i++) {
         await new Promise((r) => requestAnimationFrame(r));
-        const row = document.querySelector('#drawer [data-arf-row="namesList"]') || document.querySelector('#drawer [data-arf-field="namesList"]');
+        // The first row under the switch, which opens in sight.
+        const row = document.querySelector('#drawer [data-arf-row="namesAsk"]') || document.querySelector('#drawer [data-arf-field="namesAsk"]');
         out.push(row ? Math.round(row.getBoundingClientRect().height) : -1);
       }
       return out;
@@ -19170,7 +19209,8 @@ for (const [label, viewport, touch, zoom] of [
     // Turned off, all of it closes again.
     await page.evaluate(() => {
       const box = document.querySelector('#drawer [data-arf-field="namesOn"]');
-      box.scrollIntoView({ block: "center" });
+      // At the top, so the rows under the switch open where they can be seen.
+      box.scrollIntoView({ block: "start" });
       box.click();
     });
     await page.waitForTimeout(600);
