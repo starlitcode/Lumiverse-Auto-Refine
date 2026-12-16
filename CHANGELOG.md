@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.77.1
+
+_2026-12-15_
+
+### Fixed
+
+- **Fixed again: rows under a switch could open or close in one step.** 1.77.0 said this was fixed, but it missed one case. When the page was busy for a moment just after a tap, the rows under a switch and the folds with an arrow could still jump the rest of the way at once. A phone can be busy for a moment even when it feels fast. Each frame now moves them a little, so a busy moment only pauses them.
+
+---
+
 ## 1.77.0
 
 _2026-12-15_
