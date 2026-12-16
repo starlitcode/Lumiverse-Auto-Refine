@@ -1,6 +1,6 @@
 # Questions people ask
 
-**Please read this page before you ask for help.** Each answer is short, and links to the page with the detail.
+Please read this page before you ask for help. Each answer is short, and links to the page with the detail.
 
 ## Setting it up
 
@@ -133,7 +133,7 @@ No. **Hide markup from the model** is on to start. Each piece of markup is swapp
 
 Thinking in a tag it does not know is rewritten like the rest of the reply. These tag names are already known: think, thinking, thought, thoughts, reasoning, reflection, scratchpad and analysis. Add your model's tag name under **Extra thinking tag names**, on the Guardrails tab. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
 
-**The rewrite keeps changing my speech tags to "said".**
+**Why does the rewrite keep changing my speech tags to "said"?**
 
 The built-in prompts tell the model to keep the verb a speech tag came with, such as "admitted" or "corrected". With a prompt of your own, add that rule to one of its blocks, in your own words. If a model still changes them, try a lower **Temperature** on the Model tab, or another model. Some models follow rules better than others. See [For replies](prompt.md#for-replies).
 
@@ -242,7 +242,7 @@ The common reasons are:
 
 The Log says which. See [When a name is left alone](names.md#when-a-name-is-left-alone).
 
-**I asked the model to make up a character, and the name was not changed.**
+**I asked the model to make up a character. Why was the name not changed?**
 
 The name was in your own message, so it was already part of the story. A name in an earlier message, from you or the model, is never changed. To test Fresh names, let the model make up a name on its own, such as when it adds a guard or an innkeeper to the scene. See [When a name is left alone](names.md#when-a-name-is-left-alone).
 
