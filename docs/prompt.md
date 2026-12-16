@@ -459,6 +459,8 @@ What it does and does not do:
 
 The checks on what comes back are separate. A model that refuses to edit a scene, for any reason, including misreading an adult character as a minor, has written a refusal instead of a rewrite. With **Refuse an answer that declines the job** on, which it is by default, a refusal is dropped and your reply is left as it was. See [The model answered the wrong question](guardrails.md#the-model-answered-the-wrong-question).
 
+Each person who uses Auto Refine is responsible for what they write and make with it.
+
 ## How much it is told
 
 Seven settings on the **Context** tab. Four of them set a size, and every one of those costs tokens on every refine.
