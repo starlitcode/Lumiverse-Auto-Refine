@@ -6465,7 +6465,7 @@ console.log("\nUse the built-in list, when it is already the built-in list");
     const out = await tryBox(page, "swipeSelector", "data-arf-resetswipe");
     ok("swipe button: pressed on the built-in list, it says so", /already the built-in list\. Nothing changed\./.test(out.already.said), JSON.stringify(out.already).slice(0, 200));
     ok("and changes nothing", out.already.value === out.before.value, JSON.stringify(out).slice(0, 300));
-    ok("pressed on a list of your own, a confirmation pop-up asks first", out.asked.length === 1 && /^Use the built-in list \| Replace what is in Your next \/ swipe button/.test(out.asked[0]), JSON.stringify(out.asked));
+    ok("pressed on a list of your own, a confirmation pop-up asks first", out.asked.length === 1 && /^Use the built-in list \| Replace what is in Where the next-swipe arrow is/.test(out.asked[0]), JSON.stringify(out.asked));
     ok("answered no, your list stays", out.declined.value === ".my-own-box", JSON.stringify(out.declined).slice(0, 200));
     ok("answered yes, the built-in one goes back", out.back.value === out.before.value && !/Nothing changed/.test(out.back.said), JSON.stringify(out.back).slice(0, 200));
   });
@@ -13200,7 +13200,7 @@ console.log("\nwhere the input box is");
   // box breaks refining a draft and nothing else, so the reader has to be able
   // to see what is being tried and put their own selector in front of it.
   // It hangs under Refining the draft in your input box, the same as the
-  // next / swipe button hangs under Add the refine as a swipe, and only shows
+  // next-swipe arrow setting hangs under Add the refine as a swipe, and only shows
   // while that switch is on. Checked on a phone and a laptop.
   for (const [where, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     await inTab(browser, { viewport, touch }, async (page) => {

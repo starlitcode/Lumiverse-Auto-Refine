@@ -972,7 +972,7 @@ const CONFIG = {
   // What the panel offers to refine: replies, your own messages, or both. The
   // side you do not use is hidden everywhere, prompt included.
   refineSide: "both",
-  // How many times to wait out a provider that would not take the call. On,
+  // How many times to ask again when the provider is busy. On,
   // unlike the retry above, because nothing was spent on a call that was
   // refused: a free tier meters per minute and a local server answers 503 while
   // it loads, and both clear on their own.
@@ -5982,7 +5982,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Another account on this install has a refine running, and this one waits
     // for it to finish before it can start.
     if (stage === "queued") return "Waiting for another account's refine to finish" + clockPart;
-    // Waiting out a provider that would not take the call. The number counts
+    // Asking again when the provider is busy. The number counts
     // down, because a status line that says "waiting" and does not move looks
     // exactly like one that has stopped, and this is the longest anything here
     // ever sits still.
@@ -8679,8 +8679,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     // so a cap based on the screen can come out wider than the panel. Sized to
     // the row, it lines up with the setting it belongs to.
     //
-    // The row is the whole width of the panel, so on a wide screen this is the
-    // 300 cap as before and nothing changes there.
+    // The row is the whole width of the panel, so on a wide screen the 300
+    // cap is what decides.
     //
     // Falling back to the screen where no row was found, since without one the
     // anchor is the "?" itself and a description eighteen pixels wide is not a
@@ -13383,12 +13383,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     });
     row.appendChild(go);
     if (preview && preview.ok) {
-      // Two ways to look at the same thing. Rendered is the readable one, block
+      // Two ways to look at the same thing. Readable is the easy one to read, block
       // by block. Raw is the JSON that goes over the wire, which is what you
       // want when you are asking somebody else why a request did something.
-      const flip = button(previewRaw ? "Rendered" : "Raw", false);
+      const flip = button(previewRaw ? "Readable" : "Raw", false);
       flip.setAttribute("data-arf-preview", "flip");
-      flip.setAttribute("aria-label", previewRaw ? "Show it rendered" : "Show the raw request");
+      flip.setAttribute("aria-label", previewRaw ? "Show it readable" : "Show the raw request");
       flip.addEventListener("click", () => {
         previewRaw = !previewRaw;
         paint();
@@ -15003,7 +15003,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   let retryAt = 0;
   let retryOf = 0;
 
-  // The wait in front of a retry, when the provider would not take the call.
+  // The wait in front of a retry, when the provider is busy.
   // When it ends, and which of the allowed waits this is.
   let waitUntil = 0;
   let waitAt = 0;
@@ -15362,7 +15362,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     row.appendChild(clear);
     wrap.appendChild(row);
     wrap.appendChild(
-      fold("What it carries", (body) => {
+      fold("What goes in the report", (body) => {
         body.appendChild(partsPicker("debugParts", DEBUG_PARTS));
       }),
     );
@@ -15603,7 +15603,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
     }
 
-    if (lines.length <= 2) lines.push("", "Nothing is switched on under What it carries.");
+    if (lines.length <= 2) lines.push("", "Nothing is switched on under What goes in the report.");
     return lines.join("\n");
   }
 
@@ -16244,7 +16244,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       : "var(--lumiverse-text-muted,rgba(255,255,255,.65))";
   }
 
-  // The next / swipe button, under the switch that puts a refine in beside the
+  // Where the next-swipe arrow is, under the switch that puts a refine in beside the
   // reply rather than over it.
   //
   // A child of that switch rather than a card of its own: it answers for one
@@ -16395,7 +16395,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // reading their own page's markup and has to see what is already tried
   // before writing anything.
   //
-  // A child of that switch, the same as the next / swipe button is of Add the
+  // A child of that switch, the same as the next-swipe arrow setting is of Add the
   // refine as a swipe: it answers for one setting and means nothing with that
   // setting off. Built either way and hidden, so turning the switch on reveals
   // something already standing there.
@@ -16802,7 +16802,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         hint: "Off by default. Adds Refine what I am typing above the tabs and to the menus. It also puts Auto Refine's entries in the Extras menu.",
       }),
     );
-    // Straight under the switch it belongs to, as the next / swipe button is.
+    // Straight under the switch it belongs to, as the next-swipe arrow setting is.
     wrap.appendChild(buildInputChild());
     wrap.appendChild(
       fieldRow({
