@@ -10440,7 +10440,7 @@ console.log("\nreading the request at full size");
       });
     };
     const normal = await moves();
-    ok("the full-size view fades in, with the card sliding up a little", normal.dim === "arf-fade-in" && normal.box === "arf-card-in", JSON.stringify(normal));
+    ok("the full-size view fades in, with the card sliding up a little", normal.dim === "arf-dim-in" && normal.box === "arf-card-in", JSON.stringify(normal));
     await page.emulateMedia({ reducedMotion: "reduce" });
     const still = await moves();
     ok("with less motion asked for, it just appears", still.dim === "none" && still.box === "none" && still.running === 0, JSON.stringify(still));
