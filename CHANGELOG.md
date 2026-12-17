@@ -12,10 +12,12 @@ _2026-12-17_
 
 ### Added
 
+- **Refusals in other languages.** **Leave a refusal as it is** and **Refuse an answer that declines the job** also recognize a model refusing in Spanish, Portuguese, French, German, Italian, Russian, Chinese, Japanese and Korean, such as calling itself an AI, naming its guidelines, or turning down the request. Asked about by a Discord user.
 - **Matches Lumiverse's Glass effects.** With **Glass effects** on in Lumiverse's Theme settings, the row of tabs held at the top of the panel is see-through like the drawer, in place of a solid block. The rows that scroll under it are blurred, as Lumiverse blurs what is behind the drawer. The descriptions, the refine card and the other pop-ups stay solid and get the same larger shadow as Lumiverse's own, and the dimmed page behind them is blurred. With **Liquid glass** on, the row of tabs takes the liquid tint, and the pop-ups turn to glass. Text on them is checked so it stays easy to read.
 
 ### Changed
 
+- **The README says it is free.** The top of the README and [Questions people ask](docs/questions.md) now say that Auto Refine is free to install and use, and never charges you. Questions people ask also says how it works with replies in other languages. Asked about by a Discord user.
 - **Rows pass behind the held tabs.** When you scroll, the rows pass behind the row of tabs held at the top and show in the small gap above it, up to the top edge. Before, they stopped at a hard line under a solid band.
 
 ### Fixed
