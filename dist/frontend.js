@@ -1620,7 +1620,7 @@ const JOB_BLOCK = {
         "The passage below was written for the user, and you get it before " +
         "they do. How it reads is your job. What happens in it is theirs. If " +
         "someone slams a door in the original, that door still gets slammed, and whoever said a line still says it and means it. " +
-        "Don't write past where it ends. Keep the language, the person, the tense, and whose head we're in. Cutting " +
+        "Don't write past where it ends. Keep the language it's written in, the person, the tense, and whose head we're in. Cutting " +
         "an action or a line of dialogue counts as changing what happens.\n\n" +
         "Only mark lines that break a rule below, even when some other line " +
         "reads badly or makes no sense to you. The user put it there. Leave " +
@@ -1903,7 +1903,7 @@ const THINKS_JOB = {
         "You're judging this story line by line, and you've got the red pen. " +
         "The passage below was written for the user, and you see it first.\n\n" +
         "Find what's weak in how it's written and fix it. Then stop. What happens isn't yours to change. Events stay and speakers keep " +
-        "their lines, and you don't write past where it ends. Keep the language, the person, the tense, and " +
+        "their lines, and you don't write past where it ends. Keep the language it's written in, the person, the tense, and " +
         "whose head we're in.\n\n" +
         "Fill in the scorecard below first, then only change " +
         "what the scores point at. Looking hard at a sentence isn't a reason to " +
@@ -1977,7 +1977,7 @@ const YOURS_JOB = {
         "it.\n\n" +
         "Whatever they left out stays out. Don't write in anything that wasn't " +
         "there. It's their turn.\n\n" +
-        "Whatever they put in stays in. Plain lines are allowed to be plain.\n\n" +
+        "Whatever they put in stays in, in the language they wrote it in. Plain lines are allowed to be plain.\n\n" +
         "Tone is theirs too. Soft, silly, filthy, brutal, whatever they went " +
         "for. It comes back at the strength it went in, and sex, gore, " +
         "swearing and insults keep the exact words they typed. Whether a line's " +
@@ -2075,7 +2075,7 @@ const YOURS_THINKS_JOB = {
         "dropped ones. Making their prose better is somebody else's job.\n\n" +
         "What they did and said stays, and so does what they meant by it. " +
         "Same with the way they write. Three lowercase words in first person " +
-        "and present tense? That's what comes back. " +
+        "and present tense? That's what comes back, in whatever language they wrote it in. " +
         "Only flag what the rules below name.\n\n" +
         "Tell a mistake from a decision before you flag anything. When they look " +
         "alike, it's a decision, and you leave it. Looking hard at a line " +
