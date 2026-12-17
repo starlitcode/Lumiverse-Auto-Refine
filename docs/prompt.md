@@ -719,6 +719,7 @@ Another extension can ask the model to write data into a reply, inside a tag tha
 
 - A block whose tag name has a hyphen in it is hidden whole with everything inside it. HTML has no tag names with a hyphen, so a name with one belongs to somebody.
 - This happens even with **Hide markup from the model** off. The block is not your writing, and a changed block can make that extension act on it twice.
+- A line under **Patterns to keep visible** that matches the whole block lets the model see the words inside it. With **Hide markup from the model** on, the tags around them stay hidden. Use this for a tracker your preset or card writes, not for a block another extension reads.
 - The second model, if you use one, does not read these blocks either. It reads the reply as you see it.
 - An element with nothing inside it, such as `<span id="a4"></span>`, is hidden as one piece. Another extension can use one to mark a place in the reply.
 
