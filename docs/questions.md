@@ -133,6 +133,10 @@ No. **Hide markup from the model** is on to start. Each piece of markup is swapp
 
 Thinking in a tag it does not know is rewritten like the rest of the reply. These tag names are already known: think, thinking, thought, thoughts, reasoning, reflection, scratchpad and analysis. Add your model's tag name under **Extra thinking tag names** on the Guardrails tab. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
 
+**How do I stop a tracker at the end of each reply from being rewritten?**
+
+Add the name of the tag around the whole tracker, such as `story_state`, under **Extra thinking tag names** on the Guardrails tab. The whole block is then kept out of the rewrite, and the story above it is still refined. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
+
 **Why does the rewrite keep changing my speech tags to "said"?**
 
 The built-in prompts tell the model to keep the verb a speech tag came with, such as "admitted" or "corrected". With a prompt of your own, add that rule to one of its blocks in your own words. If a model still changes them, try a lower **Temperature** on the Model tab, or another model. Some models follow rules better than others. See [For replies](prompt.md#for-replies).

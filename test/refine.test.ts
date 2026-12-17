@@ -3294,6 +3294,25 @@ describe("seeing what gets sent", () => {
     return h.sent.find((m) => m.type === "prompt_preview").messages.map((m: any) => m.content).join("\n");
   };
 
+  // A preset can have the model write a tracker at the end of every reply,
+  // with tags of its own inside. Named in Extra thinking tag names, the whole
+  // block is hidden as one piece, wherever it is, and the story above it is
+  // still refined.
+  test("a block in an extra thinking tag at the end is hidden whole, and the story above it is still sent", async () => {
+    const reply = 'Odile shut the ledger. "We are short again."\n\n<!-- PANEL -->\n<ledger_state>\n<where>Back office</where>\n<owed>forty crowns</owed>\n</ledger_state>\n<!-- /PANEL -->\n\n<path-pick>Count it again</path-pick>';
+    const msgs = chat();
+    msgs[2] = { id: "m2", role: "assistant", content: reply };
+    const h = await armed(["x"], { thinkTags: "ledger_state" }, msgs);
+    await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m2" });
+    await wait(50);
+    const whole = h.sent.find((m) => m.type === "prompt_preview").messages.map((m: any) => m.content).join("\n");
+    const turn = whole.slice(whole.lastIndexOf("<turn_to_refine>"));
+    expect(turn).toContain("Odile shut the ledger.");
+    expect(turn).not.toContain("Back office");
+    expect(turn).not.toContain("forty crowns");
+    expect(turn).not.toContain("Count it again");
+  });
+
   test("a note of the reader's own is sent in place of the built-in one", async () => {
     const whole = await previewText({ protectNote: "Keep every [[AR1]] where it stands, spelled the same." });
     expect(whole).toContain("Keep every [[AR1]] where it stands, spelled the same.");

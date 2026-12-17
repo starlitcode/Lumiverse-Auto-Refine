@@ -1935,6 +1935,34 @@ for (const scale of [0.9, 1, 1.25, 1.5]) {
   );
 }
 
+console.log("\nthe big editor keeps what was typed unless Cancel is pressed");
+{
+  // A tap outside the box, or Escape, keeps what was typed, as Done does.
+  // Only Cancel throws it away, so a stray tap never loses an edit.
+  const errors = await inTab(browser, {}, async (page) => {
+    await goTab(page, "Guardrails");
+    await settle(page);
+    const saved = () => page.evaluate(() => { const last = window.__sent.filter((m) => m.type === "set_settings").pop(); return last ? last.settings.thinkTags : null; });
+    const edit = async (text, how) => {
+      await page.evaluate(() => document.querySelector('#drawer [data-arf-expand="Extra thinking tag names"]').click());
+      await page.waitForTimeout(300);
+      await page.locator("textarea.arf-bigta").fill(text);
+      if (how === "outside") await page.mouse.click(3, 3);
+      else if (how === "escape") await page.keyboard.press("Escape");
+      else await page.locator('.arf-bigbox button:has-text("Cancel")').click();
+      await page.waitForTimeout(500);
+      return { saved: await saved(), open: await page.evaluate(() => !!document.querySelector(".arf-over:not(.arf-leaving)")) };
+    };
+    const out = await edit("ledger", "outside");
+    ok("a tap outside the big editor keeps what was typed, and closes it", out.saved === "ledger" && !out.open, JSON.stringify(out));
+    const esc = await edit("ledger\ntally", "escape");
+    ok("Escape keeps what was typed too", esc.saved === "ledger\ntally" && !esc.open, JSON.stringify(esc));
+    const cancel = await edit("thrown", "cancel");
+    ok("Cancel throws what was typed away", cancel.saved === "ledger\ntally" && !cancel.open, JSON.stringify(cancel));
+  });
+  ok("the big editor: no page errors", !errors.length, errors.join(" | "));
+}
+
 console.log("\nrenaming a preset");
 {
   const errors = await inTab(browser, {}, async (page) => {

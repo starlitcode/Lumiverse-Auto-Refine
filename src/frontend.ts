@@ -17858,14 +17858,16 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     box.appendChild(row);
     over.appendChild(box);
-    const shut = showOver(over, box);
+    // Keeps what was typed, as Done does. A tap outside the box, or Escape,
+    // does the same, so only Cancel throws an edit away.
+    const keep = () => {
+      const text = ta.value;
+      shut();
+      if (done) done(text);
+    };
+    const shut = showOver(over, box, done ? keep : undefined);
     cancel.addEventListener("click", shut);
-    if (save && done)
-      save.addEventListener("click", () => {
-        const text = ta.value;
-        shut();
-        done(text);
-      });
+    if (save) save.addEventListener("click", keep);
   }
 
   // An Expand button for a text box. It opens the box's text at full size,
@@ -17896,10 +17898,11 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   // Puts a full-size view on the page and answers the function that closes it.
   // Escape and a tap on the dark part close it too, the way every sheet on a
-  // phone does. Only one is open at a time.
-  function showOver(over: HTMLElement, box: HTMLElement): () => void {
+  // phone does, or call away in its place when one is given, such as a box
+  // that keeps what was typed. Only one is open at a time.
+  function showOver(over: HTMLElement, box: HTMLElement, away?: () => void): () => void {
     const onKey = (e: any) => {
-      if (e && e.key === "Escape") shut();
+      if (e && e.key === "Escape") (away || shut)();
     };
     function shutAt(now: boolean) {
       leave(over, now);
@@ -17916,7 +17919,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       shutAt(false);
     }
     over.addEventListener("click", (e: any) => {
-      if (e && e.target === over) shut();
+      if (e && e.target === over) (away || shut)();
     });
     document.addEventListener("keydown", onKey);
     document.body.appendChild(over);
