@@ -255,6 +255,11 @@ Two skills are available. Load them before starting work.
 
 ## Thinking formats
 
+- A block in one of the reader's **Extra thinking tag names** is kept out
+  of the rewrite and the word swaps as one piece wherever it is in the
+  reply, such as a tracker a preset has written at the end
+  (`extraBlocks`). The story above it is still refined: a block counts as
+  working in front of the reply only when words follow it (`wordsIn`).
 - Both extensions recognize the same thinking formats. A new one goes into both,
   with a test for it closed and a test for it opened with no closer, and a row
   in both docs tables (`docs/detection.md` in Auto Retry, `docs/prompt.md` in
@@ -472,6 +477,10 @@ Every change to the panel or the page has to work on a phone and on a laptop.
     Liquid glass it takes the liquid tint, a blur of at least 10 pixels and
     the light edge. A pop-up is not sticky, so its blur is safe.
   - Text on a glass pop-up is checked for contrast like any other.
+- A big editor, opened with Expand, keeps what was typed when it is closed
+  by a tap outside the box or by Escape, as Done does. Only Cancel throws
+  the text away, so a stray tap never loses an edit. The check "the big
+  editor keeps what was typed unless Cancel is pressed" guards this.
 - Each part of the panel has one scroll area at most. A box whose content fits
   never scrolls. Where scrolling is needed, the bar is thin and takes no space.
 - The tab strip is held a few pixels below the top. The rows that scroll
