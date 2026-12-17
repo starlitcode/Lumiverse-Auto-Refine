@@ -2500,7 +2500,7 @@ const SHIELD_FIELDS = [
         type: "lines",
         needs: { key: "protectOn" },
         under: true,
-        hint: "Optional, one regular expression per line. Text matching one is shown to the model, even where a rule above would hide it.",
+        hint: "Optional, one regular expression per line. Text matching one is shown to the model, even where a rule above would hide it, such as a tracker in a tag with a hyphen.",
     },
 ];
 // The checks on what an answer says, as opposed to how long it is. Each one is
@@ -14206,7 +14206,7 @@ export function setup(ctx, overrides) {
             key: "protectOn",
             label: "Hide markup from the model",
             type: "bool",
-            hint: "On by default. Tags, code and image links are swapped out while the model works, then put back. A rewrite that loses one is dropped.",
+            hint: "On by default. Tags, code and image links are hidden from the model, then put back. A block whose tag name has a hyphen stays hidden even when off.",
         }));
         wrap.appendChild(fieldRow({
             key: "protectInline",
