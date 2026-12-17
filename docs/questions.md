@@ -135,7 +135,7 @@ Thinking in a tag it does not know is rewritten like the rest of the reply. Thes
 
 **How do I stop a tracker at the end of each reply from being rewritten?**
 
-Add the name of the tag around the whole tracker, such as `story_state`, under **Extra thinking tag names** on the Guardrails tab. The whole block is then kept out of the rewrite, and the story above it is still refined. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
+Presets, cards and extensions can have the model write a tracker into every reply. Add the name of the tag around the whole tracker, such as `story_state`, under **Extra thinking tag names** on the Guardrails tab. The whole block is then kept out of the rewrite, and the story above it is still refined. One name covers everything inside it, so the tags inside do not need adding. To find the name, open the message's edit box in Lumiverse and look at the first tag of the tracker, such as `<story_state>`. Type the name without the brackets. The preset's own prompt names the tag too. Common tracker lines that are not inside a tag, such as `Mood: Tense`, are already kept out of the rewrite while **Hide markup from the model** is on. For any other line, add a pattern under **Patterns of your own to hide**. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
 
 **Why does the rewrite keep changing my speech tags to "said"?**
 
