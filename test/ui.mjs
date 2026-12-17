@@ -18024,15 +18024,17 @@ console.log("\nthe tabs stay at the top");
       };
       await page.evaluate(() => { document.getElementById("drawer").scrollTop = 0; });
       await page.waitForTimeout(400);
-      // A spot in the gap between the held strip and the drawer's top edge,
-      // across the middle, where the rows pass under it.
+      // Two spots in the gap between the held strip and the drawer's top
+      // edge, across the middle, where the rows pass under it: one at the
+      // edge, one just above the strip.
       const gapSpot = async () => {
         const at = await page.evaluate(() => {
           const r = document.querySelector("#drawer [data-arf-stick] .arf-tabs").getBoundingClientRect();
-          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top) - 4 };
+          const d = document.getElementById("drawer").getBoundingClientRect();
+          return { x: Math.round(r.left + r.width / 2), edge: Math.round(d.top), strip: Math.round(r.top) - 1 };
         });
-        const px = decodePixels(await page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } }));
-        return px ? px[0] : null;
+        const one = async (y) => { const px = decodePixels(await page.screenshot({ clip: { x: at.x, y, width: 1, height: 1 } })); return px ? px[0] : null; };
+        return { edge: await one(at.edge), strip: await one(at.strip) };
       };
       const restPx = await spot();
       const shown = [];
@@ -18045,8 +18047,15 @@ console.log("\nthe tabs stay at the top");
       }
       const near = (a, b) => !!a && !!b && Math.abs(a.r - b.r) <= 2 && Math.abs(a.g - b.g) <= 2 && Math.abs(a.b - b.b) <= 2;
       ok(label + ": held over the rows, the strip is drawn in its rest color", shown.every((p) => near(p, restPx)), JSON.stringify({ restPx, shown }));
-      // SCROLLS draws the drawer in rgb(26,22,38).
-      ok(label + ": held over the rows, the gap above the strip shows the drawer's color and no row", gaps.every((p) => near(p, { r: 26, g: 22, b: 38 })), JSON.stringify(gaps));
+      // SCROLLS draws the drawer in rgb(26,22,38). The rows show in the gap
+      // and fade out toward the edge: at the edge it is the drawer's color,
+      // and just above the strip a row shows through.
+      const drawerPx = { r: 26, g: 22, b: 38 };
+      // The band is a pixel taller than the gap, so at the edge it is not
+      // quite at full strength.
+      const close = (a, b) => !!a && !!b && Math.abs(a.r - b.r) <= 4 && Math.abs(a.g - b.g) <= 4 && Math.abs(a.b - b.b) <= 4;
+      ok(label + ": held over the rows, the gap above the strip fades to the drawer's color at the edge", gaps.every((p) => close(p.edge, drawerPx)), JSON.stringify(gaps));
+      ok(label + ": held over the rows, a row shows in the gap just above the strip", gaps.some((p) => !near(p.strip, drawerPx)), JSON.stringify(gaps));
     });
     // Away to another drawer tab and back. The host hides the panel and shows
     // it again with the scroll where it was, and no scroll event comes. A
