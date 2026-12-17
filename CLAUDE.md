@@ -475,6 +475,11 @@ Every change to the panel or the page has to work on a phone and on a laptop.
   - Text on a glass pop-up is checked for contrast like any other.
 - Each part of the panel has one scroll area at most. A box whose content fits
   never scrolls. Where scrolling is needed, the bar is thin and takes no space.
+- The tab strip is held a few pixels below the top. The rows that scroll
+  up pass behind it and show in that gap, under a band that fades from
+  the drawer's color at the edge to clear at the strip, so they fade out
+  and never stop at a hard line. Under glass the band is a blur with the
+  same fade, done with `mask-image`.
 - Every "?" description opens next to its own row. A row is never built inside
   another row's element. If it is, the "?" finds the outer row, and the
   description opens above the whole block, far from the button.
