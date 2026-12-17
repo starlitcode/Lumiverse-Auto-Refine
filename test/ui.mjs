@@ -17878,6 +17878,13 @@ console.log("\nwith glass effects on, the tabs held at the top match the drawer"
         await page.evaluate((a) => {
           document.documentElement.setAttribute(a, "");
           if (a === "data-liquid-glass") document.documentElement.setAttribute("data-glass", "");
+          // The rows are hidden but keep their space, so the page still
+          // scrolls and holds the strip. What shows through it is then the
+          // drawer alone, the same on every machine, rather than whichever
+          // row a font's line breaks put under it.
+          const st = document.createElement("style");
+          st.textContent = "#drawer *:not([data-arf-stick]):not([data-arf-stick] *){visibility:hidden!important}";
+          document.head.appendChild(st);
         }, attr);
         const spots = () =>
           page.evaluate(() => {
