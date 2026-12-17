@@ -70,7 +70,7 @@ Yes, but only when you press a button. Your own messages are never refined autom
 
 **Does it work with replies in other languages?**
 
-Yes. The reply is sent in its own language. The built-in prompts are written in English. Most models keep the reply's language, but if yours answers in English, add a line to your prompt such as "Write the rewrite in the language of the reply." Word swaps, Cut filler and the length limits work in any language, including Chinese and Japanese. A refusal is recognized in English, Spanish, Portuguese, French, German, Italian, Russian, Chinese, Japanese and Korean. See [A reply that is a refusal](guardrails.md#a-reply-that-is-a-refusal).
+Yes. The reply is sent in its own language. The built-in prompts are written in English, and they tell the model to keep the language the passage is written in. A prompt of your own can say the same, such as "Write the rewrite in the language of the reply." Word swaps, Cut filler and the length limits work in any language, including Chinese and Japanese. A refusal is recognized in English, Spanish, Portuguese, French, German, Italian, Russian, Chinese, Japanese and Korean. See [A reply that is a refusal](guardrails.md#a-reply-that-is-a-refusal).
 
 ## When it leaves a reply as it was
 

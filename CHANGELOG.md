@@ -17,6 +17,7 @@ _2026-12-17_
 
 ### Changed
 
+- **The built-in prompts keep the language.** The judges and the line judges tell the model to keep the language the passage is written in, so a reply in Spanish or Japanese comes back in Spanish or Japanese. The panel says the built-in prompts have changed. Asked about by a Discord user.
 - **The README says it is free.** The top of the README and [Questions people ask](docs/questions.md) now say that Auto Refine is free to install and use, and never charges you. Questions people ask also says how it works with replies in other languages. Asked about by a Discord user.
 - **Rows pass behind the held tabs.** When you scroll, the rows pass behind the row of tabs held at the top and show in the small gap above it, up to the top edge. Before, they stopped at a hard line under a solid band.
 

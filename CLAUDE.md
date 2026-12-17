@@ -165,6 +165,8 @@ Two skills are available. Load them before starting work.
   can make a model refuse the whole job.
 - The built-in prompts use no `{{user}}`, `{{char}}` or `{{charGroupFocused}}`,
   so they suit group chats and do not assume who plays which character.
+- The built-in prompts are in English and tell the model to keep the
+  language the passage is written in. A new built-in prompt says the same.
 - The built-in prompts carry a mark worked out from their text. Changing their
   text tells every user the built-in prompts have changed, so do it on purpose.
 - Any other built-in text or default that changes after it was released, such
