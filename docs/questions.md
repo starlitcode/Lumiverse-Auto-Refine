@@ -68,6 +68,10 @@ Yes. Press **Turn off here** in the **This chat** card on the Setup tab. Other c
 
 Yes, but only when you press a button. Your own messages are never refined automatically. They have their own prompt, which fixes mistakes and keeps your style. See [Every way to refine](settings.md#every-way-to-refine).
 
+**Does it work with replies in other languages?**
+
+Yes. The reply is sent in its own language. The built-in prompts are written in English. Most models keep the reply's language, but if yours answers in English, add a line to your prompt such as "Write the rewrite in the language of the reply." Word swaps, Cut filler and the length limits work in any language, including Chinese and Japanese. A refusal is recognized in English, Spanish, Portuguese, French, German, Italian, Russian, Chinese, Japanese and Korean. See [A reply that is a refusal](guardrails.md#a-reply-that-is-a-refusal).
+
 ## When it leaves a reply as it was
 
 **Why did my reply not change?**
@@ -147,9 +151,9 @@ No. **Keep the reply's names** is on to start. If the model changes one name, th
 
 ## Costs
 
-**Does Auto Refine cost money?**
+**Does Auto Refine cost money to install or use?**
 
-Auto Refine itself is free. A call to a model can cost money. Each refine is one call to your own provider, which bills you for it like a chat reply. A local model costs nothing per call. See [What costs money](costs.md#in-short).
+No. Auto Refine is free to install and use, and it never charges you. A call to a model can cost money. Each refine is one call to your own provider, which bills you for it like a chat reply. A local model costs nothing per call. See [What costs money](costs.md#in-short).
 
 **How much does one refine cost?**
 

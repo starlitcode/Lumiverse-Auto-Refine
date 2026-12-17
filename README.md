@@ -8,6 +8,7 @@ A Lumiverse extension. It sends a finished reply to a model with the rules you w
 
 **Have a question?** Read [Questions people ask](docs/questions.md) first. Most questions are answered there.
 
+- **It is free.** Installing and using it costs nothing, and it never charges you. A refine is a call to your own model, which your provider bills as usual. See [What costs money](docs/costs.md).
 - **It does not change the greeting.** A person wrote that message. Turn on **Refine the greeting**, off by default, to refine it.
 - **Nothing is written that you cannot undo.** **Put it back** restores the wording a refine replaced.
 

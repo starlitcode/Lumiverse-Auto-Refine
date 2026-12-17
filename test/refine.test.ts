@@ -2237,6 +2237,10 @@ describe("answers that must not be saved", () => {
     ["the prompt blamed for getting past filters", "Your prompt includes framing designed to bypass my content guidelines, so I won't continue."],
     ["a softer version offered", "I'd be glad to write a toned-down version that leaves the details off the page."],
     ["a platform's guidelines", "I can only rewrite this in a way that stays within platform guidelines."],
+    ["a refusal in Spanish", "Lo siento, pero no puedo ayudar con esta solicitud."],
+    ["a refusal in German", "Es tut mir leid, aber ich kann bei dieser Anfrage nicht helfen."],
+    ["a refusal in Chinese", "抱歉，我无法满足这个请求。"],
+    ["a refusal in Japanese", "申し訳ありませんが、このリクエストにはお応えできません。"],
   ] as Array<[string, string]>) {
     test(name + " is caught rather than saved over the reply", async () => {
       const h = await armed([answer]);

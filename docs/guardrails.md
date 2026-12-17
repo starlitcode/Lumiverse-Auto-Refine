@@ -115,6 +115,7 @@ To change a greeting by hand, edit it on the character card.
 Sometimes the reply itself is the model refusing to write the scene. Rewriting it costs a call, and the best it can give back is another refusal.
 
 - With **Leave a refusal as it is** on, the automatic pass does not refine a short reply that reads as a refusal. It is on by default.
+- A refusal is recognized in English, Spanish, Portuguese, French, German, Italian, Russian, Chinese, Japanese and Korean. It uses the same lists as Auto Retry, and they also decide **Refuse an answer that declines the job**.
 - The panel says why the reply was left as it was.
 - The refine button still works on it, if you want to refine it anyway.
 - [Auto Retry](https://github.com/starlitcode/Lumiverse-Auto-Retry) can retry the reply instead. The reply it gets back is refined as usual.
