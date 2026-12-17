@@ -141,6 +141,17 @@ Thinking in a tag it does not know is rewritten like the rest of the reply. Thes
 
 Presets, cards and extensions can have the model write a tracker into every reply. Add the name of the tag around the whole tracker, such as `story_state`, under **Extra thinking tag names** on the Guardrails tab. The whole block is then kept out of the rewrite, and the story above it is still refined. One name covers everything inside it, so the tags inside do not need adding. To find the name, open the message's edit box in Lumiverse and look at the first tag of the tracker, such as `<story_state>`. Type the name without the brackets. The preset's own prompt names the tag too. Common tracker lines that are not inside a tag, such as `Mood: Tense`, are already kept out of the rewrite while **Hide markup from the model** is on. For any other line, add a pattern under **Patterns of your own to hide**. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
 
+**Does turning off Hide markup let a refine fix a tracker in a tag with a hyphen, such as `<story-state>`?**
+
+No. A block whose tag name has a hyphen is always kept out of the rewrite, and so is a block named under **Extra thinking tag names**. To let a refine correct one:
+
+1. Leave **Hide markup from the model** on.
+2. Under **Patterns to keep visible**, add a line that matches the whole block, such as `<story-state>[\s\S]*?</story-state>`. Use your tracker's tag name.
+
+The words inside the tracker are then sent to the model. The tags around them stay hidden, so they come back as they were. Only do this for a tracker your preset or card writes. A block that another extension reads can be acted on twice once it changes.
+
+See [Another extension's blocks](prompt.md#another-extensions-blocks).
+
 **Do I need to type the brackets or the closing tag under Extra thinking tag names?**
 
 No, but they do no harm. `<story_state>`, `</story_state>` and `story_state` all count as one name. So a list pasted from a preset, with each tag opened and closed, works as it is. Up to 20 names are kept. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).

@@ -15,6 +15,7 @@ _2026-12-17_
 - **The big editor's dim and blur come in together.** With **Glass effects** on in Lumiverse, the blur behind the big editor now comes in and goes out with the dim behind it. Before, the dim faded in and the blur appeared all at once at the end.
 - **A failed save or read says why.** When your settings, presets, model setups or chats switched off cannot be read from or saved to your account, the Log and the warning add what Lumiverse said, such as "Lumiverse said: the disk is full."
 - **Debug info holds the whole Log.** **What it has been doing** in Debug info holds every line the Log tab keeps, up to 20. Before, it held the newest 12.
+- **How to let a refine fix a tracker.** [Questions people ask](docs/questions.md) says how to let a refine correct a tracker in a tag with a hyphen, which stays hidden even with **Hide markup from the model** off. Asked about by a Discord user.
 
 ### Fixed
 
