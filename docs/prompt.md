@@ -31,7 +31,7 @@ How blocks are sent:
 
 - On a built-in prompt, it opens to read and copy only, with **Close**.
 - On your own prompt, you can edit it there. **Done** saves the change, and **Cancel** keeps what was there.
-- Escape, or a tap outside it, closes it without saving.
+- Escape, or a tap outside it, saves the change too, as **Done** does. Only **Cancel** throws it away.
 
 Every list box on the panel has **Expand** beside its label too, such as **Stock names** and **What it asks about each sentence**.
 
