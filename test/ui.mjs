@@ -1799,6 +1799,27 @@ console.log("\nloading a preset and the Model tab");
   ok("no errors loading a preset", errors.length === 0, errors.join("\n         "));
 }
 
+console.log("\na preset brings its token limits with it");
+{
+  // A preset keeps how much chat history and lore go with a refine, in
+  // tokens, beside how many messages. Loading it puts all three back.
+  const held = { name: "Short memory", at: 1, settings: { contextMessages: 5, maxHistoryTokens: 1200, maxLoreTokens: 300 } };
+  await inTab(browser, { presets: [held] }, async (page) => {
+    await goTab(page, "Prompt");
+    await page.evaluate(() => {
+      const sel = document.querySelector('#drawer [data-arf-field="presetPick"]');
+      sel.value = "Short memory";
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle(page);
+    const load = await page.$('#drawer [data-arf-preset="load"]');
+    if (load) await load.click();
+    await settle(page);
+    const s = await page.evaluate(() => JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1") || "{}"));
+    ok("loading a preset puts back its token limits for history and lore", s.contextMessages === 5 && s.maxHistoryTokens === 1200 && s.maxLoreTokens === 300, JSON.stringify({ m: s.contextMessages, h: s.maxHistoryTokens, l: s.maxLoreTokens }));
+  });
+}
+
 // ---- loading a preset changes only the list you are on ----
 // A preset of your own holds both prompts as they were when it was saved.
 // Picking it on For replies must leave the prompt for your own messages as it
@@ -1961,6 +1982,44 @@ console.log("\nthe big editor keeps what was typed unless Cancel is pressed");
     ok("Cancel throws what was typed away", cancel.saved === "ledger\ntally" && !cancel.open, JSON.stringify(cancel));
   });
   ok("the big editor: no page errors", !errors.length, errors.join(" | "));
+}
+
+console.log("\nthe big editor's blur comes and goes with its dim");
+{
+  // With Glass effects on, the page behind the big editor is blurred. The
+  // blur has to grow while the dim fades in, and shrink while it fades out.
+  // Read from what is drawn: a row of black and white stripes behind it,
+  // whose spread of brightness falls as the dim and the blur take it over.
+  // Each frame is read with Glass effects on and off. Halfway in, the blur
+  // has to have done far more than the dim alone, and the first frame of
+  // closing has to be as blurred as the open box was.
+  const css = "body{background:repeating-linear-gradient(90deg,#fff 0 6px,#000 6px 12px)!important}";
+  const spread = async (page) => {
+    const lum = decodePixels(await page.screenshot({ clip: { x: 1100, y: 400, width: 120, height: 1 } })).map((p) => p.r * 0.3 + p.g * 0.59 + p.b * 0.11);
+    const mean = lum.reduce((a, b) => a + b, 0) / lum.length;
+    return Math.sqrt(lum.reduce((a, b) => a + (b - mean) ** 2, 0) / lum.length);
+  };
+  const at = (page, t) => page.evaluate((t) => document.getAnimations().forEach((a) => { a.pause(); a.currentTime = t; }), t);
+  const seen = {};
+  for (const glass of [true, false]) {
+    await inTab(browser, { css, viewport: { width: 1280, height: 900 }, saved: { enabled: true } }, async (page) => {
+      await goTab(page, "Guardrails");
+      await settle(page);
+      if (glass) await page.evaluate(() => document.documentElement.setAttribute("data-glass", ""));
+      await page.evaluate(() => document.querySelector('#drawer [data-arf-expand="Extra thinking tag names"]').click());
+      await at(page, 100);
+      const half = await spread(page);
+      await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+      const open = await spread(page);
+      await page.evaluate(() => document.querySelector(".arf-bigbox button:last-child").click());
+      await at(page, 0);
+      const closing = await spread(page);
+      seen[glass ? "glass" : "plain"] = { half: Math.round(half), open: Math.round(open), closing: Math.round(closing) };
+    });
+  }
+  const g = seen.glass, p = seen.plain;
+  ok("halfway in, the blur is already doing its part", !!g && !!p && g.half < p.half / 2, JSON.stringify(seen));
+  ok("the blur does not drop away the moment it starts to close", !!g && g.closing <= g.open + 4, JSON.stringify(seen));
 }
 
 console.log("\nrenaming a preset");
@@ -4007,7 +4066,7 @@ console.log("\nsettings that follow the account");
     const fail = () =>
       page.evaluate(() => {
         const last = window.__sent.filter((m) => m.type === "save_presets").pop();
-        window.__fromBackend({ type: "account_save_failed", what: "presets", saveId: last.saveId });
+        window.__fromBackend({ type: "account_save_failed", what: "presets", saveId: last.saveId, why: "the disk is full" });
       });
     await savePreset(page, "Salt flats");
     await fail();
@@ -4024,6 +4083,7 @@ console.log("\nsettings that follow the account");
       log: document.querySelector("#drawer .arf-body").textContent,
     }));
     ok("a failed account save is not swallowed", /could not be saved to your account/.test(got.log), got.log.slice(0, 200));
+    ok("and the Log gives the reason Lumiverse gave", /could not be saved to your account\. .*Lumiverse said: the disk is full\./.test(got.log), got.log.slice(0, 300));
     ok("it is said once for presets, however many saves fail", got.failed === 1, JSON.stringify(got.failed));
     ok("and it is not sent again every 10 seconds", got.sends === 2, String(got.sends));
     ok("nor said later to have not reached the account yet", got.notYet === 0, String(got.notYet));
@@ -5412,7 +5472,7 @@ console.log("\nthe list of worn phrases, and the new swap options");
   // become a swap or go on Phrases to leave alone. Each swap has Only once it
   // is a habit, and Leave words from your last message sits under the switch.
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
-    await inTab(browser, { viewport, touch, saved: { enabled: true, wornOn: true, swapOn: false, wornFine: "salt on the wind", swaps: [{ find: "jolt", put: "start", same: true }] } }, async (page) => {
+    await inTab(browser, { viewport, touch, saved: { enabled: true, wornOn: true, swapOn: false, wornFine: ["salt on the wind", "rain on the tin roof"], swaps: [{ find: "jolt", put: "start", same: true }] } }, async (page) => {
       await page.evaluate(() => {
         const ask = window.__sent.filter((m) => m.type === "active_chat").pop();
         window.__fromBackend({ type: "active_chat", requestId: ask ? ask.requestId : "x", chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
@@ -5455,7 +5515,8 @@ console.log("\nthe list of worn phrases, and the new swap options");
         const last = window.__sent.filter((m) => m.type === "set_settings").pop();
         return { fine: last && last.settings && last.settings.wornFine, left: document.querySelectorAll("#drawer [data-arf-worn-row]").length };
       });
-      ok(label + ": Leave alone adds it under the phrases already there", fine.fine === "salt on the wind\nthe lamp guttered low" && fine.left === 0, JSON.stringify(fine));
+      // A list stays a list, each phrase its own entry.
+      ok(label + ": Leave alone adds it under the phrases already there", JSON.stringify(fine.fine) === JSON.stringify(["salt on the wind", "rain on the tin roof", "the lamp guttered low"]) && fine.left === 0, JSON.stringify(fine));
       const emptied = await page.evaluate(() => (document.querySelector("#drawer [data-arf-worn]") || {}).textContent || "");
       ok(label + ": a list emptied by the buttons does not say the chat has nothing worn out", !/No phrase is worn out/.test(emptied), emptied);
       // The swap options, with word swaps on.
@@ -7283,6 +7344,26 @@ console.log("\nsearch");
   });
 }
 
+console.log("\nDebug info holds every line the Log keeps");
+{
+  const errors = await inTab(browser, {}, async (page) => {
+    await goTab(page, "Log");
+    await settle(page);
+    const got = await page.evaluate(async () => {
+      for (let i = 0; i < 16; i++)
+        window.__fromBackend({ type: "judge_said", chatId: "c1", messageId: "m" + i, refine: false, scores: [{ check: "reply repeats itself.", pct: i }], cost: 0, model: "jev-1.13.0", over: 30 });
+      await new Promise((r) => setTimeout(r, 400));
+      Array.from(document.querySelectorAll("#drawer button")).find((b) => b.textContent.trim() === "Build preview").click();
+      await new Promise((r) => setTimeout(r, 600));
+      const ta = document.querySelector(".arf-over textarea");
+      const text = ta ? ta.value : "";
+      return (text.match(/ \[judge\] /g) || []).length;
+    });
+    ok("all 16 lines from the second model are in it, not only the last dozen", got === 16, String(got));
+  });
+  ok("no page errors", errors.length === 0, errors.join(" | "));
+}
+
 console.log("\nthe bigger editor");
 {
   const errors = await inTab(browser, {}, async (page) => {
@@ -7314,7 +7395,7 @@ console.log("\nthe bigger editor");
       const ta = over && over.querySelector("textarea");
       const big = over && over.querySelector(".arf-bigbox");
       return {
-        moves: !!over && getComputedStyle(over).animationName === "arf-fade-in" && !!big && getComputedStyle(big).animationName === "arf-card-in",
+        moves: !!over && getComputedStyle(over).animationName === "arf-dim-in" && !!big && getComputedStyle(big).animationName === "arf-card-in",
         there: !!over,
         filled: ta ? ta.value.length > 0 : false,
         editable: ta ? !ta.readOnly : false,
@@ -7606,6 +7687,32 @@ console.log("\ntaking more than one file at a time");
     ok("a bad file in the pick is named", /broken\.json/.test(await said()), await said());
     ok("and nothing from the good one landed either", (await names()).length === 2,
       JSON.stringify(await names()));
+  });
+
+  // Settings that are lists, such as the passes and the phrases to leave
+  // alone, or a set of ticks, such as where fresh names come from, come in
+  // from a file the same as the plain ones.
+  await inTab(browser, {}, async (page) => {
+    await goTab(page, "Setup");
+    const from = { english: false, irish: true, french: true };
+    await page.setInputFiles('#drawer [data-arf-file="import"]', [{
+      name: "lists.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({
+        extension: "auto-refine", version: "1.0.0", parts: ["prompt", "context", "swaps"],
+        settings: {
+          passNames: ["Larkspur prose", "Tidy pass"],
+          passNamesYours: ["Tidy pass"],
+          wornFine: ["salt on the wind", "rain on the tin roof"],
+          namesFrom: from,
+        },
+      })),
+    }]);
+    await settle(page);
+    await settle(page);
+    const s = await page.evaluate(() => JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1") || "{}"));
+    ok("an import takes the lists of passes", JSON.stringify(s.passNames) === JSON.stringify(["Larkspur prose", "Tidy pass"]) && JSON.stringify(s.passNamesYours) === JSON.stringify(["Tidy pass"]), JSON.stringify([s.passNames, s.passNamesYours]));
+    ok("and the phrases to leave alone", JSON.stringify(s.wornFine) === JSON.stringify(["salt on the wind", "rain on the tin roof"]), JSON.stringify(s.wornFine));
+    ok("and where fresh names come from", !!s.namesFrom && s.namesFrom.irish === true && s.namesFrom.french === true && s.namesFrom.english === false, JSON.stringify(s.namesFrom));
   });
 
   // A file that replaces the preset the picker names loads the new version,

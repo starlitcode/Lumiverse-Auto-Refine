@@ -6,6 +6,25 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.78.1
+
+_2026-12-17_
+
+### Changed
+
+- **The big editor's dim and blur come in together.** With **Glass effects** on in Lumiverse, the blur behind the big editor now comes in and goes out with the dim behind it. Before, the dim faded in and the blur appeared all at once at the end.
+- **A failed save or read says why.** When your settings, presets, model setups or chats switched off cannot be read from or saved to your account, the Log and the warning add what Lumiverse said, such as "Lumiverse said: the disk is full."
+- **Debug info holds the whole Log.** **What it has been doing** in Debug info holds every line the Log tab keeps, up to 20. Before, it held the newest 12.
+
+### Fixed
+
+- **Leave alone on one worn-out phrase broke the others.** Pressing **Leave alone** turned **Phrases to leave alone** into one line, with the phrases joined by commas, so the phrases already in it were no longer matched. Now each phrase stays on its own line.
+- **Importing a settings file skipped some settings.** **The passes, in order**, **The passes for your messages, in order**, **Phrases to leave alone** and **Naming traditions** were left as they were. Now they are taken from the file.
+- **A preset did not bring back its token limits.** Loading a preset left **Most tokens of chat history** and **Most tokens of lorebook** as they were. Now they come from the preset.
+- **The Log gave the wrong reason when the chat could not be read.** When Lumiverse named no reply when one finished and the chat could not be read, the Log said the chat had no reply. Now it says the chat could not be read, and what Lumiverse said.
+
+---
+
 ## 1.78.0
 
 _2026-12-17_

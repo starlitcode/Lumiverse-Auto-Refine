@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.78.0';
+const VERSION = '1.78.1';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -435,7 +435,7 @@ async function readPutBack(userId, on = keepPutBack) {
 // refine left in it. Whether that stops a later one is the reader's to say, in
 // Refine a reply that has been refined before.
 //
-// The mark, and not the id on its own. A swipe, a regenerate and a delete all
+// The mark, and not the id on its own. A swipe, regenerate or delete each
 // write new text into the same message id, so an id alone says "refined" about
 // a reply nobody has refined yet, and the automatic pass walks past every reply
 // Auto Retry re-rolled. Comparing the mark asks the question that was meant:
@@ -5310,7 +5310,14 @@ async function readConnections(userId) {
                 }
             }
         }
-        catch (_) { }
+        catch (e) {
+            // The models and reasoning settings are then unknown, so say so once
+            // in the server log rather than show a wrong model name with no reason.
+            try {
+                spindle.log.warn('could not list the connections: ' + ((e && e.message) || String(e)));
+            }
+            catch (_) { }
+        }
         got = { at: Date.now(), map: map, info: info };
         connModels.set(key, got);
     }
@@ -8623,7 +8630,7 @@ function pickFrom(list, taken, random = Math.random) {
     }
     return free[free.length - 1];
 }
-// The new name for one found name: a first name, a family name or a place,
+// The new name for one found name: a first name, family name or place name,
 // from the tradition picked, for the kind of name the Decision model said.
 // A place keeps its last word when that word names a kind of place.
 function freshName(found, kind, role, tradition, taken) {
@@ -10577,6 +10584,7 @@ async function autoPass(p, who) {
     if (chatsOff.has(String(p.chatId)))
         return stand('Auto Refine is switched off in this chat');
     let messageId = p.messageId;
+    let readWhy = '';
     if (!messageId) {
         // Not every build puts the id on the end event, so the newest reply
         // stands in. The greeting is ruled out inside refineMessage either way.
@@ -10589,8 +10597,12 @@ async function autoPass(p, who) {
                         break;
                     }
         }
-        catch (_) { }
+        catch (e) {
+            readWhy = (e && e.message) || String(e);
+        }
     }
+    if (!messageId && readWhy)
+        return stand('the chat could not be read to find the new reply. Lumiverse said: ' + readWhy);
     if (!messageId)
         return stand('this build named no reply on the event and the chat had none to find');
     // One generation is one reply, however many times it is announced. Where
@@ -11068,7 +11080,7 @@ async function onPanel(payload, userId) {
                 }
                 catch (e) {
                     say('warn', 'settings could not be saved to the account: ' + ((e && e.message) || String(e)));
-                    replyTo(userId, { type: 'account_save_failed', what: 'settings', saveId: payload.saveId });
+                    replyTo(userId, { type: 'account_save_failed', what: 'settings', saveId: payload.saveId, why: (e && e.message) || String(e) });
                 }
             });
             return;
@@ -11081,15 +11093,17 @@ async function onPanel(payload, userId) {
             // failed: the account could not be read, which is not the same as
             // nothing saved there. The panel then keeps its copy and writes nothing.
             let failed = false;
+            let why = '';
             try {
                 saved = await readUserJson(SETTINGS_FILE, userId);
             }
             catch (e) {
                 saved = null;
                 failed = true;
-                say('warn', (e && e.message) || 'the account could not be read');
+                why = (e && e.message) || String(e);
+                say('warn', why || 'the account could not be read');
             }
-            replyTo(userId, { type: 'loaded_settings', requestId: payload.requestId, settings: saved, failed: failed, who: whoMark(userId) });
+            replyTo(userId, { type: 'loaded_settings', requestId: payload.requestId, settings: saved, failed: failed, why: why, who: whoMark(userId) });
             return;
         }
         // In the order they were sent, for the same reason as the settings: two
@@ -11103,7 +11117,7 @@ async function onPanel(payload, userId) {
                 }
                 catch (e) {
                     say('warn', 'presets could not be saved to the account: ' + ((e && e.message) || String(e)));
-                    replyTo(userId, { type: 'account_save_failed', what: 'presets', saveId: payload.saveId });
+                    replyTo(userId, { type: 'account_save_failed', what: 'presets', saveId: payload.saveId, why: (e && e.message) || String(e) });
                 }
             });
             return;
@@ -11113,15 +11127,17 @@ async function onPanel(payload, userId) {
             // failed: the account could not be read, which is not the same as
             // nothing saved there. The panel then keeps its copy and writes nothing.
             let failed = false;
+            let why = '';
             try {
                 saved = await readUserJson(PRESETS_FILE, userId);
             }
             catch (e) {
                 saved = null;
                 failed = true;
-                say('warn', (e && e.message) || 'the account could not be read');
+                why = (e && e.message) || String(e);
+                say('warn', why || 'the account could not be read');
             }
-            replyTo(userId, { type: 'loaded_presets', requestId: payload.requestId, presets: saved, failed: failed, who: whoMark(userId) });
+            replyTo(userId, { type: 'loaded_presets', requestId: payload.requestId, presets: saved, failed: failed, why: why, who: whoMark(userId) });
             return;
         }
         if (payload.type === 'save_setups') {
@@ -11132,7 +11148,7 @@ async function onPanel(payload, userId) {
                 }
                 catch (e) {
                     say('warn', 'model setups could not be saved to the account: ' + ((e && e.message) || String(e)));
-                    replyTo(userId, { type: 'account_save_failed', what: 'model setups', saveId: payload.saveId });
+                    replyTo(userId, { type: 'account_save_failed', what: 'model setups', saveId: payload.saveId, why: (e && e.message) || String(e) });
                 }
             });
             return;
@@ -11145,7 +11161,7 @@ async function onPanel(payload, userId) {
                 }
                 catch (e) {
                     say('warn', 'the chats switched off could not be saved to the account: ' + ((e && e.message) || String(e)));
-                    replyTo(userId, { type: 'account_save_failed', what: 'chats switched off', saveId: payload.saveId });
+                    replyTo(userId, { type: 'account_save_failed', what: 'chats switched off', saveId: payload.saveId, why: (e && e.message) || String(e) });
                 }
             });
             return;
@@ -11155,15 +11171,17 @@ async function onPanel(payload, userId) {
             // failed: the account could not be read, which is not the same as
             // nothing saved there. The panel then keeps its copy and writes nothing.
             let failed = false;
+            let why = '';
             try {
                 saved = await readUserJson(STATE_FILE, userId);
             }
             catch (e) {
                 saved = null;
                 failed = true;
-                say('warn', (e && e.message) || 'the account could not be read');
+                why = (e && e.message) || String(e);
+                say('warn', why || 'the account could not be read');
             }
-            replyTo(userId, { type: 'loaded_state', requestId: payload.requestId, state: saved, failed: failed, who: whoMark(userId) });
+            replyTo(userId, { type: 'loaded_state', requestId: payload.requestId, state: saved, failed: failed, why: why, who: whoMark(userId) });
             return;
         }
         if (payload.type === 'load_setups') {
@@ -11171,15 +11189,17 @@ async function onPanel(payload, userId) {
             // failed: the account could not be read, which is not the same as
             // nothing saved there. The panel then keeps its copy and writes nothing.
             let failed = false;
+            let why = '';
             try {
                 saved = await readUserJson(SETUPS_FILE, userId);
             }
             catch (e) {
                 saved = null;
                 failed = true;
-                say('warn', (e && e.message) || 'the account could not be read');
+                why = (e && e.message) || String(e);
+                say('warn', why || 'the account could not be read');
             }
-            replyTo(userId, { type: 'loaded_setups', requestId: payload.requestId, setups: saved, failed: failed, who: whoMark(userId) });
+            replyTo(userId, { type: 'loaded_setups', requestId: payload.requestId, setups: saved, failed: failed, why: why, who: whoMark(userId) });
             return;
         }
         // Stopping whatever is in flight for this reader. Answered even when there

@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.78.0";
+const VERSION = "1.78.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -219,7 +219,7 @@ const DEBUG_PARTS = [
     { id: "settings", label: "Your settings", what: "Every setting you changed, and the second model you use. Text you wrote shows only as its length." },
     { id: "prompt", label: "The shape of your prompt", what: "Block names, roles, order and which macros each one uses. Not what the blocks say." },
     { id: "counts", label: "Counts for this session", what: "How many refines were saved, dropped and put back, and why." },
-    { id: "log", label: "What it has been doing", what: "The last dozen lines from the Log tab." },
+    { id: "log", label: "What it has been doing", what: "Every line the Log tab keeps." },
     { id: "chat", label: "Where you are", what: "Whether a chat is open and whether it has a card. Chat ids and names are left out." },
     { id: "browser", label: "Your browser", what: "Your browser's name and version, and the screen size, which a layout bug needs." },
 ];
@@ -4661,12 +4661,18 @@ export function setup(ctx, overrides) {
     const unreadSaid = {};
     const unreadAgain = {};
     const UNREAD_AGAIN_MS = 10000;
-    function readFailed(what, again) {
+    // The reason Lumiverse gave, as one sentence to add after the message, or
+    // nothing when it gave none.
+    function sayWhy(why) {
+        const w = String(why == null ? "" : why).trim().replace(/[.\s]+$/, "");
+        return w ? " Lumiverse said: " + w + "." : "";
+    }
+    function readFailed(what, again, why) {
         unread[what] = true;
-        log("problem", "your " + what + " could not be read from your account, so this browser's copy is used and nothing is written to the account. It is asked for again in 10 seconds.");
+        log("problem", "your " + what + " could not be read from your account, so this browser's copy is used and nothing is written to the account. It is asked for again in 10 seconds." + sayWhy(why));
         if (!unreadSaid[what]) {
             unreadSaid[what] = true;
-            toast("Your " + what + " could not be read from your account. They are kept in this browser only for now.", true, "warning");
+            toast("Your " + what + " could not be read from your account. They are kept in this browser only for now." + sayWhy(why), true, "warning");
         }
         if (unreadAgain[what])
             clearTimeout(unreadAgain[what]);
@@ -4826,10 +4832,10 @@ export function setup(ctx, overrides) {
             waitingOn[what] = { id: "", base: w.base, sent: "" };
             keepUnsent();
         }
-        log("problem", "your " + what + " could not be saved to your account. They are saved in this browser, and are sent up the next time the panel loads.");
+        log("problem", "your " + what + " could not be saved to your account. They are saved in this browser, and are sent up the next time the panel loads." + sayWhy(msg && msg.why));
         if (!failSaid[what]) {
             failSaid[what] = true;
-            toast("Could not save your " + what + " to your account. They are saved in this browser, and are sent up the next time Lumiverse loads.", true, "error");
+            toast("Could not save your " + what + " to your account. They are saved in this browser, and are sent up the next time Lumiverse loads." + sayWhy(msg && msg.why), true, "error");
         }
         paint();
     }
@@ -4950,7 +4956,7 @@ export function setup(ctx, overrides) {
             return;
         accountAsk = "";
         if (msg.failed)
-            return readFailed("settings", loadFromAccount);
+            return readFailed("settings", loadFromAccount, msg.why);
         readWorked("settings");
         // Another account's settings in this browser go back to the defaults
         // first, so none of them is used here or sent up.
@@ -6670,7 +6676,7 @@ export function setup(ctx, overrides) {
         // stateLoaded stays false, which already keeps saveStateToAccount from
         // writing.
         if (msg.failed)
-            return readFailed("chats switched off", loadStateFromAccount);
+            return readFailed("chats switched off", loadStateFromAccount, msg.why);
         readWorked("chats switched off");
         // Another account's chats switched off in this browser are not used or
         // sent up. A temporary chat switched off here stays off while it is open.
@@ -7800,11 +7806,24 @@ export function setup(ctx, overrides) {
         // fade is still held as a layer of its own, and a blur inside it, such as
         // the full-screen box's with Liquid glass on, then sees only the dim and
         // not the page.
-        ".arf-shade,.arf-over{animation:arf-fade-in 200ms ease-out backwards}" +
+        ".arf-shade{animation:arf-fade-in 200ms ease-out backwards}" +
+        // The full-screen box's dim holds its blur on a layer of its own. While
+        // the dim's opacity moves, that blur sees only the dim, so it would stay
+        // off for the whole fade and come on all at once at the end. So the dim
+        // fades its color, and the blur grows from nothing, at the same pace.
+        ".arf-over{animation:arf-dim-in 200ms ease-out backwards}" +
+        "html[data-glass] .arf-over::before{animation:arf-blur-in 200ms ease-out backwards}" +
+        "@keyframes arf-dim-in{from{background-color:transparent}}" +
+        "@keyframes arf-blur-in{from{backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0)}}" +
         "@keyframes arf-card-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}" +
         "@keyframes arf-fade-in{from{opacity:0}to{opacity:1}}" +
         ".arf-leaving{pointer-events:none;animation:arf-fade-out 160ms ease-in both!important}" +
         ".arf-pop.arf-leaving{animation:arf-card-out 160ms ease-in both!important}" +
+        ".arf-over.arf-leaving{animation:arf-dim-out 160ms ease-in both!important}" +
+        ".arf-over.arf-leaving .arf-bigbox{animation:arf-card-out 160ms ease-in both!important}" +
+        "html[data-glass] .arf-over.arf-leaving::before{animation:arf-blur-out 160ms ease-in both}" +
+        "@keyframes arf-dim-out{to{background-color:transparent}}" +
+        "@keyframes arf-blur-out{to{backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0)}}" +
         "@keyframes arf-fade-out{from{opacity:1}to{opacity:0}}" +
         "@keyframes arf-card-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(6px)}}" +
         // A refine landing on the card lights its edge once: a soft glow in the
@@ -14149,9 +14168,6 @@ export function setup(ctx, overrides) {
     // The way back to the built-in text of a box, beside the box. Resetting the
     // whole part it belongs to would move every other setting in it too, which
     // is more than somebody who mistyped a line wants.
-    // The checks a reader can add, in a fold under What the second model
-    // checks. Each is shown in full, and Add them puts in the ones the box does
-    // not already hold, at the end.
     function builtInRow(key, list, label, tag, shows, what = "text") {
         const these = what === "checks" ? "the built-in checks" : "the built-in text";
         const row = el("div", "arf-row");
@@ -14417,8 +14433,12 @@ export function setup(ctx, overrides) {
             fine.setAttribute("data-arf-worn-fine", "1");
             fine.setAttribute("aria-label", "Leave " + row.phrase + " alone");
             fine.addEventListener("click", () => {
-                const now = String(cfg.wornFine || "");
-                cfg.wornFine = (now.trim() ? now.replace(/\s+$/, "") + "\n" : "") + row.phrase;
+                // The list is kept as a list, one phrase an entry. Read as text, the
+                // phrases already there would be joined with commas into one.
+                const now = Array.isArray(cfg.wornFine) ? cfg.wornFine.slice() : linesOf(String(cfg.wornFine || ""));
+                if (now.indexOf(row.phrase) < 0)
+                    now.push(row.phrase);
+                cfg.wornFine = now;
                 persist(true);
                 wornView = {
                     ...wornView,
@@ -15357,7 +15377,7 @@ export function setup(ctx, overrides) {
             lines.push("");
             // Each line with its kind, the same names as LOG_KINDS.
             lines.push("[recent, newest first]");
-            for (const a of activity.slice(0, 12))
+            for (const a of activity)
                 lines.push("  " + new Date(a.at).toTimeString().slice(0, 8) + " [" + a.kind + "] " + a.text);
         }
         if (on("browser")) {
@@ -16872,6 +16892,27 @@ export function setup(ctx, overrides) {
                 cfg.soundUrl = /^data:audio\//.test(got) && got.length <= SOUND_MAX * 2 ? got : "";
                 took++;
             }
+            else if (Array.isArray(want)) {
+                // A list of lines, such as the passes or the phrases to leave alone.
+                // A file from before they were lists has them as text, one a line.
+                const list = Array.isArray(got) ? got : typeof got === "string" ? linesOf(got) : null;
+                if (!list)
+                    continue;
+                cfg[key] = list.map((x) => String(x == null ? "" : x)).filter((x) => x.trim());
+                took++;
+            }
+            else if (want && typeof want === "object") {
+                // A set of ticks, such as where fresh names come from. Only yes or no
+                // is taken for each.
+                if (!got || typeof got !== "object" || Array.isArray(got))
+                    continue;
+                const clean = {};
+                for (const k of Object.keys(got))
+                    if (typeof got[k] === "boolean")
+                        clean[k] = got[k];
+                cfg[key] = clean;
+                took++;
+            }
             else if (typeof want === "boolean") {
                 cfg[key] = !!got;
                 took++;
@@ -17583,7 +17624,7 @@ export function setup(ctx, overrides) {
             return;
         setupAsk = "";
         if (msg.failed)
-            return readFailed("model setups", loadSetupsFromAccount);
+            return readFailed("model setups", loadSetupsFromAccount, msg.why);
         readWorked("model setups");
         // Another account's model setups in this browser are not used or sent up.
         const mine = copyIsTheirs("setups", msg.who);
@@ -17718,7 +17759,7 @@ export function setup(ctx, overrides) {
             return;
         presetAsk = "";
         if (msg.failed)
-            return readFailed("presets", loadPresetsFromAccount);
+            return readFailed("presets", loadPresetsFromAccount, msg.why);
         readWorked("presets");
         presetsHeard = true;
         // Another account's presets in this browser are not used or sent up.
@@ -17852,6 +17893,14 @@ export function setup(ctx, overrides) {
                 const v = Number(got);
                 if (Number.isFinite(v)) {
                     cfg.contextMessages = Math.min(40, Math.max(0, Math.round(v)));
+                    took++;
+                }
+            }
+            else if (k === "maxHistoryTokens" || k === "maxLoreTokens") {
+                // Held to the same range as their boxes on the Context tab.
+                const v = Number(got);
+                if (Number.isFinite(v)) {
+                    cfg[k] = Math.min(200000, Math.max(0, Math.round(v)));
                     took++;
                 }
             }
@@ -18662,7 +18711,7 @@ export function setup(ctx, overrides) {
         return box;
     }
     // A box that can be copied and faded. Another extension's part inside it is
-    // never copied, and a frame, a video or a drawing would start again or show
+    // never copied, and frames, videos and drawings would start again or show
     // blank in a copy, so a box holding one changes at once. So does a box that
     // is off screen or being edited.
     function canFade(box) {
