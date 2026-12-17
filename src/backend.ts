@@ -7600,8 +7600,11 @@ function swapMask(text: string): { text: string; parts: string[]; full: boolean;
   const story = new Set<number>();
   let out = text;
   let full = false;
-  for (const rule of extraBlocks().concat(OTHERS_BLOCKS, protectOn ? shieldAdd : [], GUARDED)) {
-    const isStory = STORY_SHAPES.indexOf(rule) >= 0;
+  // A block in an Extra thinking tag name, such as a tracker, is story for
+  // Fresh names, so a name in it changes with the same name in the prose.
+  const extra = extraBlocks();
+  for (const rule of extra.concat(OTHERS_BLOCKS, protectOn ? shieldAdd : [], GUARDED)) {
+    const isStory = STORY_SHAPES.indexOf(rule) >= 0 || extra.indexOf(rule) >= 0;
     out = out.replace(rule, (hit) => {
       if (parts.length >= SW_TOKENS_MAX) {
         full = true;
