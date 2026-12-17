@@ -17647,20 +17647,91 @@ console.log("\nbuttons and the open tab are raised like keys");
   }
 }
 
+console.log("\na press is drawn on a busy page");
+{
+  // On a phone, Chrome can draw :active late for a short tap, or not at
+  // all, and a page busy as the finger lands, such as just after an update
+  // or a long idle, holds the tap back further. The key still goes down:
+  // some frame shows the tab or button pressed, and it comes back up. Read
+  // on every frame. A touch that turns into a scroll does not press the key.
+  for (const [what, sel] of [["a tab", "#drawer .arf-tab:not([aria-selected=\"true\"])"], ["a button", "#drawer .arf-btn:not(:disabled)"]]) {
+    for (const busy of [false, true]) {
+      const say = what + (busy ? ", on a busy page" : ", on a page that is not busy");
+      // In Lumiverse on a phone, Chrome often never draws :active for a short
+      // tap in the drawer. This page draws it, so the check takes it away,
+      // to stand for that phone: only the extension's own mark presses a key.
+      const noActive = "html .arf-btn:active:not([data-arf-down]),html .arf-tab:active:not([data-arf-down]){transform:none!important;transition:none!important}";
+      await inTab(browser, { css: "#drawer{height:600px;overflow-y:auto}#drawer::after{content:'';display:block;height:2000px}" + noActive, viewport: { width: 390, height: 760 }, touch: true, saved: { enabled: true } }, async (page) => {
+        await goTab(page, "Prompt");
+        const at = await page.evaluate((sel) => {
+          const b = Array.from(document.querySelectorAll(sel)).find((x) => {
+            if (!x.getBoundingClientRect().width) return false;
+            x.scrollIntoView({ block: "center" });
+            const r = x.getBoundingClientRect();
+            return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === x;
+          });
+          b.setAttribute("data-probe-press", "");
+          b.addEventListener("click", (e) => e.stopImmediatePropagation(), true);
+          const r = b.getBoundingClientRect();
+          window.__deep = 0;
+          const step = () => {
+            const t = getComputedStyle(b).transform;
+            window.__deep = Math.max(window.__deep, new DOMMatrix(t === "none" ? undefined : t).m42);
+            window.__probe = requestAnimationFrame(step);
+          };
+          window.__probe = requestAnimationFrame(step);
+          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+        }, sel);
+        const cdp = await page.context().newCDPSession(page);
+        if (busy) {
+          // Both ends of the tap arrive while the page is busy, so it handles
+          // them one after the other, with no frame drawn between.
+          await page.evaluate(() => setTimeout(() => { const t = performance.now(); while (performance.now() - t < 500) {} }, 50));
+          await page.waitForTimeout(100);
+          await Promise.all([cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }), cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })]);
+        } else {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+          // A tap as a finger makes it, about a tenth of a second long.
+          await page.waitForTimeout(100);
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        }
+        await page.waitForTimeout(900);
+        const deep = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return window.__deep; });
+        ok(say + ": some frame shows it pressed down", deep >= 1, deep.toFixed(2) + " pixels");
+        const after = await page.evaluate(() => { const b = document.querySelector("[data-probe-press]"); return b ? getComputedStyle(b).transform + (b.hasAttribute("data-arf-down") ? " down" : "") : "gone"; });
+        ok(say + ": it comes back up", after === "none" || after === "gone" || after === "matrix(1, 0, 0, 1, 0, 0)", after);
+        if (!busy && what === "a button") {
+          // A drag that scrolls the panel. Chrome sends pointercancel once it
+          // starts the scroll, and the key stays up.
+          const sc = await page.evaluate(() => { const b = document.querySelector("[data-probe-press]"); window.__deep = 0; const step = () => { const t = getComputedStyle(b).transform; window.__deep = Math.max(window.__deep, new DOMMatrix(t === "none" ? undefined : t).m42); window.__probe = requestAnimationFrame(step); }; window.__probe = requestAnimationFrame(step); return document.getElementById("drawer").scrollTop + scrollY; });
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+          for (let k = 1; k <= 8; k++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x, y: at.y + k * 15 }] });
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          await page.waitForTimeout(500);
+          const dragged = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return { deep: window.__deep, top: document.getElementById("drawer").scrollTop + scrollY }; });
+          ok(say + ": a touch that scrolls the panel does not press it", dragged.top !== sc && dragged.deep < 1, JSON.stringify(dragged));
+        }
+      });
+    }
+  }
+}
+
 console.log("\nwith glass effects on, the tabs held at the top match the drawer");
 {
-  // With Lumiverse's Glass effects on, the drawer is its glass color over the
-  // page. Held at the top, the band above the strip and the strip itself have
-  // to look as they do at rest, over the drawer, and not like a solid block.
-  // Read from what is drawn: the same spot at rest and held. The page here is
-  // one flat color, so the blur Lumiverse puts behind the drawer changes
-  // nothing and is left out.
+  // With Lumiverse's Glass effects on, the drawer is its glass color over a
+  // blur of the page. Held at the top, the band above the strip and the strip
+  // blur the rows under them, so they look like the drawer and not like a
+  // solid block. Read from what is drawn: the held spots are near the drawer's
+  // own color and far from the solid color used without glass. The blur is on
+  // a layer under the tabs and in the band, never on the strip itself.
   const avg = (buf) => {
     const px = decodePixels(buf);
     const n = px.length;
     return [px.reduce((t, p) => t + p.r, 0) / n, px.reduce((t, p) => t + p.g, 0) / n, px.reduce((t, p) => t + p.b, 0) / n].map(Math.round);
   };
-  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 3);
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 24);
+  const far = (a, b) => a.some((v, i) => Math.abs(v - b[i]) > 15);
+  const SOLID = [10, 8, 18];
   for (const [kind, attr, tintVar] of [["Glass effects", "data-glass", "--lcs-glass-bg"], ["Liquid glass", "data-liquid-glass", "--lcs-liquid-tint"]]) {
     const css =
       ":root{--lumiverse-bg:rgb(70,46,104);--lumiverse-bg-deep:rgb(10,8,18);" + tintVar + ":rgba(24,12,44,.55)}" +
@@ -17681,7 +17752,13 @@ console.log("\nwith glass effects on, the tabs held at the top match the drawer"
             const r = strip.getBoundingClientRect();
             return {
               band: { x: Math.round(r.left + r.width / 2), y: Math.round(d.top + 2), width: 4, height: 2 },
-              inner: { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 2), width: 4, height: 1 },
+              // Between the first two tabs, halfway down, where only the
+              // strip's own color is drawn.
+              inner: (() => {
+                const t = strip.querySelectorAll(".arf-tab");
+                const a = t[0].getBoundingClientRect(), b = t[1].getBoundingClientRect();
+                return { x: Math.round((a.right + b.left) / 2), y: Math.round(r.top + r.height / 2), width: 1, height: 4 };
+              })(),
             };
           });
         const look = async () => {
@@ -17697,9 +17774,16 @@ console.log("\nwith glass effects on, the tabs held at the top match the drawer"
           return Math.round(bar.getBoundingClientRect().top - drawer.getBoundingClientRect().top);
         });
         const held = await look();
+        const blurs = await page.evaluate(() => {
+          const bar = document.querySelector("#drawer [data-arf-stick]");
+          const strip = bar.querySelector(".arf-tabs");
+          const f = (el, pseudo) => { const cs = getComputedStyle(el, pseudo); return (cs.backdropFilter || "") + (cs.webkitBackdropFilter || ""); };
+          return { band: /blur/.test(f(bar, "::before")), under: /blur/.test(f(strip, "::before")), strip: /blur/.test(f(strip)), stick: /blur/.test(f(bar)) };
+        });
         ok(kind + ", " + label + ": the strip is held 8 pixels below the top", stuck === 8, String(stuck));
-        ok(kind + ", " + label + ": held, the band above the strip has the drawer's own color", near(held.band, rest.band), JSON.stringify({ rest: rest.band, held: held.band }));
-        ok(kind + ", " + label + ": held, the strip looks as it does at rest", near(held.inner, rest.inner), JSON.stringify({ rest: rest.inner, held: held.inner }));
+        ok(kind + ", " + label + ": held, the band and a layer under the tabs blur what is under them, and the strip itself does not", blurs.band && blurs.under && !blurs.strip && !blurs.stick, JSON.stringify(blurs));
+        ok(kind + ", " + label + ": held, the band above the strip is glass like the drawer, not a solid block", near(held.band, rest.band) && far(held.band, SOLID), JSON.stringify({ rest: rest.band, held: held.band }));
+        ok(kind + ", " + label + ": held, the strip is glass like the drawer, not a solid block", near(held.inner, rest.inner) && far(held.inner, SOLID), JSON.stringify({ rest: rest.inner, held: held.inner }));
       });
     }
   }
