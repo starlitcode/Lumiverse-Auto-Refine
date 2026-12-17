@@ -3715,6 +3715,101 @@ export function setup(ctx, overrides) {
     // time, found by this selector. That paint opens it with motion, alone.
     let arriving = null;
     const disposers = [];
+    // A key that goes down when it is pressed. On a phone, Chrome can draw
+    // :active late for a short tap, or not at all, and a page busy as the
+    // finger lands, such as just after an update or a long idle, can take it
+    // off again before a frame is drawn. So a touch marks the tab or button with
+    // data-arf-down, and the press rules read it as well as :active. The mark
+    // waits PRESS_WAIT_MS, so a touch that turns into a scroll (pointercancel)
+    // never presses the key. A tap that ends sooner is marked as it ends. The
+    // mark is then kept for PRESS_HOLD_MS and two frames, so it is drawn even
+    // on a busy page, and taken off to let the key spring back. A mouse press
+    // is left to :active, which Chrome draws while the button is held.
+    const PRESS_WAIT_MS = 50;
+    const PRESS_HOLD_MS = 90;
+    {
+        let press = null;
+        const waits = new Set();
+        const later = (fn, ms) => {
+            const t = setTimeout(() => {
+                waits.delete(t);
+                fn();
+            }, ms);
+            waits.add(t);
+            return t;
+        };
+        const show = (p) => {
+            if (p.shown)
+                return;
+            p.shown = performance.now();
+            p.el.setAttribute("data-arf-down", "");
+        };
+        const drop = (p) => {
+            clearTimeout(p.wait);
+            waits.delete(p.wait);
+            p.el.removeAttribute("data-arf-down");
+        };
+        const onPressDown = (e) => {
+            if (press)
+                drop(press);
+            press = null;
+            if (e.button > 0 || e.pointerType === "mouse")
+                return;
+            const t = e.target;
+            if (!t || typeof t.closest !== "function")
+                return;
+            const key = t.closest(".arf-btn, .arf-tab");
+            if (!key || key.disabled)
+                return;
+            // The names are this extension's own. A drawer tab or widget is marked
+            // with the extension's id, so another's is passed over. A pop-up
+            // Lumiverse draws is marked with its own id and not the extension's,
+            // and this extension's pop-ups hold keys too.
+            const mark = key.closest("[data-spindle-extension-root],[data-spindle-ext]");
+            if (mark && (mark.getAttribute("data-spindle-extension-root") || mark.getAttribute("data-spindle-ext") || "") !== "auto_refine")
+                return;
+            const p = { el: key, id: e.pointerId, shown: 0, wait: 0 };
+            press = p;
+            p.wait = later(() => {
+                if (press === p)
+                    show(p);
+            }, PRESS_WAIT_MS);
+        };
+        const onPressUp = (e) => {
+            const p = press;
+            if (!p || p.id !== e.pointerId)
+                return;
+            press = null;
+            clearTimeout(p.wait);
+            waits.delete(p.wait);
+            show(p);
+            const left = Math.max(0, PRESS_HOLD_MS - (performance.now() - p.shown));
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                p.wait = later(() => p.el.removeAttribute("data-arf-down"), left);
+            }));
+        };
+        const onPressCancel = (e) => {
+            const p = press;
+            if (!p || p.id !== e.pointerId)
+                return;
+            press = null;
+            drop(p);
+        };
+        document.addEventListener("pointerdown", onPressDown, true);
+        document.addEventListener("pointerup", onPressUp, true);
+        document.addEventListener("pointercancel", onPressCancel, true);
+        disposers.push(() => {
+            document.removeEventListener("pointerdown", onPressDown, true);
+            document.removeEventListener("pointerup", onPressUp, true);
+            document.removeEventListener("pointercancel", onPressCancel, true);
+            for (const t of waits)
+                clearTimeout(t);
+            waits.clear();
+            if (press)
+                drop(press);
+            press = null;
+        });
+    }
     // Notifications that came while nobody was looking, at most five, since
     // Lumiverse shows no more than that in ten seconds from one extension.
     const HELD_NOTES = 5;
@@ -6724,25 +6819,37 @@ export function setup(ctx, overrides) {
         "background-image:linear-gradient(" + PAT_RAISED + "," + PAT_RAISED + ");" +
         "background-image:linear-gradient(" + PAT_MIX + "," + PAT_MIX + "),linear-gradient(" + PAT_MIX + "," + PAT_MIX + ");";
     // With Lumiverse's Glass effects on, the drawer is see-through: its glass
-    // color laid over a blur of the page behind it. The held strip and the band
-    // above it then have that glass color laid over the page's own color, which
-    // is what the drawer shows once the page is blurred, so they match the
-    // drawer and still hide the rows under them. Liquid glass has its own tint.
-    // There is still no blur, for the reason given where the strip is held.
-    const GLASS_PAGE = "var(--lumiverse-bg,rgb(14,12,22))";
+    // color laid over a blur of the page behind it, which can be a picture.
+    // Held at the top, the strip and the band above it then blur the rows
+    // under them in the same way, so they show the drawer's own glass and not
+    // a block of one color. Liquid glass blurs more, as the drawer does.
+    // Without glass they stay solid and do not blur (see where the strip is
+    // held): some phone browsers stop drawing a sticky box with a
+    // backdrop-filter. So the blur sits on a layer under the tabs and in the
+    // band, never on the strip itself, and a browser that leaves the blur out
+    // still draws the tabs.
     const GLASS_KINDS = [
-        ["html[data-glass] ", "var(--lcs-glass-bg,transparent)"],
-        ["html[data-liquid-glass] ", "var(--lcs-liquid-tint,transparent)"],
+        ["html[data-glass] ", "blur(var(--lcs-glass-strong-blur,12px)) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )"],
+        ["html[data-liquid-glass] ", "blur(calc(var(--lcs-liquid-blur,1px) + 10px)) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )"],
     ];
     const layer = (c) => "linear-gradient(" + c + "," + c + ")";
-    const GLASS_CSS = GLASS_KINDS.map(([on, tint]) => {
-        const strip = "background-color:" + GLASS_PAGE + ";background-image:" + layer(STRIP_FILL) + "," + layer(tint) + ";";
-        const pat = "background-color:" + GLASS_PAGE + ";background-image:" + layer(PAT_MIX) + "," + layer(PAT_MIX) + "," + layer(tint) + ";";
-        return (on + ".arf-stick::before{background-color:" + GLASS_PAGE + ";background-image:" + layer(tint) + "}" +
+    const GLASS_CSS = GLASS_KINDS.map(([on, blur]) => {
+        const frost = "backdrop-filter:" + blur + ";-webkit-backdrop-filter:" + blur + ";";
+        const strip = "background-color:transparent;background-image:" + layer(STRIP_FILL) + ";";
+        const pat = "background-color:transparent;background-image:" + layer(PAT_MIX) + "," + layer(PAT_MIX) + ";";
+        // No z-index and no isolation on the strip: either would make the strip
+        // its own group, and the blur would then see only the strip and not the
+        // rows under it. The layer comes first, and the tabs, placed, draw over it.
+        const under = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;' + frost + "}";
+        return (on + ".arf-stick::before{background:transparent;" + frost + "}" +
             on + ".arf-stick.arf-stuck .arf-tabs{" + strip + "}" +
             on + ".arf[data-arf-pattern] .arf-stick.arf-stuck .arf-tabs{" + pat + "}" +
+            on + ".arf-stick.arf-stuck .arf-tabs," + on + ".arf-stick.arf-stuck .arf-tab{position:relative}" +
+            on + ".arf-stick.arf-stuck .arf-tabs" + under +
             "@container scroll-state(stuck: top){" + on + ".arf-stick .arf-tabs{" + strip + "}" +
-            on + ".arf[data-arf-pattern] .arf-stick .arf-tabs{" + pat + "}}");
+            on + ".arf[data-arf-pattern] .arf-stick .arf-tabs{" + pat + "}" +
+            on + ".arf-stick .arf-tabs," + on + ".arf-stick .arf-tab{position:relative}" +
+            on + ".arf-stick .arf-tabs" + under + "}");
     }).join("");
     // The pop-ups Auto Refine draws over the page, each marked data-arf-glass:
     // the "?" description, the refine card, the selection bar, the bar Pick it
@@ -7107,7 +7214,7 @@ export function setup(ctx, overrides) {
         "box-shadow:" + KEY_EDGE + ";" +
         "transition:background-color var(--lumiverse-transition-fast,150ms ease)," + KEY_UP + "}" +
         "@media (prefers-reduced-motion: no-preference){" +
-        PRESS + ".arf-btn:active:not(:disabled){transform:translateY(2px);box-shadow:" + KEY_PRESSED + ";" +
+        PRESS + ".arf-btn:active:not(:disabled)," + PRESS + ".arf-btn[data-arf-down]:not(:disabled){transform:translateY(2px);box-shadow:" + KEY_PRESSED + ";" +
         "transition:background-color var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}}" +
         // A phone keeps the hover color on the last thing tapped, so it stays lit
         // after the tap. Each hover color is only for a device that hovers.
@@ -7133,7 +7240,7 @@ export function setup(ctx, overrides) {
         ".arf-btn:focus-visible{outline:none;box-shadow:" + FOCUS_RING + "," + KEY_EDGE + "}" +
         // A press from the keyboard keeps the focus ring while the key is down.
         "@media (prefers-reduced-motion: no-preference){" +
-        PRESS + ".arf-btn:focus-visible:active:not(:disabled){box-shadow:" + FOCUS_RING + "," + KEY_PRESSED + "}}" +
+        PRESS + ".arf-btn:focus-visible:active:not(:disabled)," + PRESS + ".arf-btn:focus-visible[data-arf-down]:not(:disabled){box-shadow:" + FOCUS_RING + "," + KEY_PRESSED + "}}" +
         ".arf-box{-webkit-appearance:none;appearance:none;margin:0;flex:none;position:relative;" +
         "width:38px;height:22px;border-radius:11px;cursor:pointer;" +
         "background:var(--lumiverse-fill,rgba(0,0,0,.15));" +
@@ -7372,7 +7479,7 @@ export function setup(ctx, overrides) {
         // Pressed, a tab goes down like a button, and comes back up raised once
         // it is the open one.
         "@media (prefers-reduced-motion: no-preference){" +
-        PRESS + ".arf-tab:active{transform:translateY(2px);transition:color var(--lumiverse-transition-fast,150ms ease)," +
+        PRESS + ".arf-tab:active," + PRESS + ".arf-tab[data-arf-down]{transform:translateY(2px);transition:color var(--lumiverse-transition-fast,150ms ease)," +
         "background var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}}" +
         // The smallest phones leave the row a few pixels short of every label, so
         // the space either side of a label shrinks there instead of the label.

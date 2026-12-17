@@ -461,10 +461,13 @@ Every change to the panel or the page has to work on a phone and on a laptop.
   helps.
 - Lumiverse's **Glass effects** puts `data-glass` on `<html>`, and
   **Liquid glass** adds `data-liquid-glass`. The panel follows Lumiverse:
-  - The tab strip held at the top has the drawer's glass color
-    (`--lcs-glass-bg`, or `--lcs-liquid-tint`) laid over `--lumiverse-bg`,
-    with no blur. A sticky box with a backdrop-filter can go missing on a
-    phone.
+  - The tab strip held at the top is see-through like the drawer, and
+    blurs the rows that scroll under it, as Lumiverse blurs what is behind
+    the drawer. The blur sits on a layer under the tabs (`::before`) and in
+    the band above it, only while glass is on, and never on the strip or
+    the sticky box itself. A sticky box with a backdrop-filter of its own
+    can go missing on a phone. No z-index or isolation on the strip, or the
+    blur sees only the strip. Without glass the strip stays solid.
   - A pop-up follows Lumiverse's own. Under Glass effects it stays solid
     with the larger shadow, and the dim shade behind it is blurred. Under
     Liquid glass it takes the liquid tint, a blur of at least 10 pixels and
@@ -513,6 +516,14 @@ are the defaults. An effect the owner asks for overrides them.
   at the bottom edge of a box that clips needs 3 pixels under it, or its
   edge is cut off while held. The check "no pressed button is cut off"
   guards this.
+- A press on a touch screen does not rely on `:active` alone. On a phone,
+  Chrome can draw `:active` late for a short tap, or not at all, often
+  just after an update or an idle spell. A touch marks the button or tab
+  with a `-down` attribute of the extension's own after 50 ms, or as the
+  tap ends, keeps it for at least 90 ms and two frames, and drops it on
+  pointercancel, so a touch that scrolls never presses. The press rules
+  read the mark as well as `:active`. A mouse press is left to `:active`.
+  The check "a press is drawn on a busy page" guards this.
 
 ## Notifications
 
