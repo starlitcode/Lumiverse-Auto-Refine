@@ -6,6 +6,25 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.78.0
+
+_2026-12-16_
+
+### Added
+
+- **Matches Lumiverse's Glass effects.** With **Glass effects** on in Lumiverse's Theme settings, the row of tabs held at the top of the panel has the same see-through color as the drawer, in place of a solid block. The descriptions, the refine card and the other pop-ups stay solid and get the same larger shadow as Lumiverse's own, and the dimmed page behind them is blurred. With **Liquid glass** on, the row of tabs takes the liquid tint, and the pop-ups turn to glass. Text on them is checked so it stays easy to read.
+
+### Fixed
+
+- **A preset saved just after opening the panel could replace every preset on your account.** If you saved a preset or a model setup before your account had answered, that one was written over the whole list. Now the save waits for your account's answer.
+- **A save your account could not keep warned again and again.** The same warning came back about every 10 seconds, up to 7 times, and then said the save had not reached your account. Your account had answered. Now the warning shows once, the save is not sent again, and it stays in this browser for the next load.
+- **Putting back one change could wait forever.** If the request was lost, for example while Lumiverse restarted, nothing said so, and the next presses did nothing for a while. It now gives up after a time limit and says so.
+- **A failed read of the put-back list warned on every save.** It now warns once, in words that fit what you were doing.
+- **A reply not refined because your settings could not be read said only that the refine never came back.** It now says your settings could not be read, and why.
+- **A dismissed refine could come back.** If dismissing it could not be saved to your account, the panel still took it as done, so after a restart the refine came back. It is now sent again until it is kept.
+
+---
+
 ## 1.77.1
 
 _2026-12-16_

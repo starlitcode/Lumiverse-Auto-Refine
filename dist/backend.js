@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.77.1';
+const VERSION = '1.78.0';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -289,24 +289,31 @@ function keptFor(userId) {
 const putBackWrites = new Map();
 // The accounts already told that a save of the list failed.
 const putBackSaveSaid = new Set();
+// The accounts already told that a read of the saved list failed.
+const putBackReadSaid = new Set();
 // What each account's switch was at its last settings save, so the file is
 // emptied once when it goes off and not written at all while it stays off.
 const putBackWas = new Map();
 //
 // The saved copy is read in before a write, so a refine saved before the panel
 // asks for the list cannot write over the list kept from before a restart.
+// True once the list is kept, and false when the saved copy could not be read
+// or the write failed, so a caller that answers the panel can leave it
+// unanswered and the panel sends it again.
 async function savePutBack(userId, on = keepPutBack) {
     if (!hasUserStorage())
-        return;
+        return true;
     // A saved copy that could not be read is never written over: the replies in
     // it would be lost. The next save reads it again.
     if (on && !(await readPutBack(userId, true)))
-        return;
+        return false;
     const list = on ? keptFor(userId) : [];
-    return inTurn(putBackWrites, userId, async () => {
+    let kept = false;
+    await inTurn(putBackWrites, userId, async () => {
         try {
             await spindle.userStorage.setJson(PUTBACK_FILE, list, { userId: userId });
             putBackSaveSaid.delete(userKey(userId));
+            kept = true;
         }
         catch (e) {
             const why = 'the replies you can put back could not be saved to your account, so an update or a restart would clear them: ' + ((e && e.message) || 'no reason given');
@@ -322,6 +329,7 @@ async function savePutBack(userId, on = keepPutBack) {
             }
         }
     });
+    return kept;
 }
 // This account's Keep them through an update. The module-wide switch holds
 // whichever account's rules were loaded last, so an event that arrives outside
@@ -379,11 +387,17 @@ async function readPutBack(userId, on = keepPutBack) {
         list = (await readAccountJson(PUTBACK_FILE, userId)) || [];
     }
     catch (e) {
-        const why = 'the replies you can put back could not be read from your account, so nothing was saved over them. They are read again next time: ' + ((e && e.message) || 'no reason given');
-        say('warn', why);
-        notify('warning', why.charAt(0).toUpperCase() + why.slice(1) + '.', userId);
+        const why = 'The replies you can put back could not be read from your account. Their saved copy is not written over until it can be read, and it is read again next time. Lumiverse said: ' +
+            ((e && e.message) || 'no reason given');
+        say('warn', why.charAt(0).toLowerCase() + why.slice(1));
+        // Said once until a read works again, the same as a save that fails.
+        if (!putBackReadSaid.has(who)) {
+            putBackReadSaid.add(who);
+            notify('warning', why, userId);
+        }
         return false;
     }
+    putBackReadSaid.delete(who);
     if (putBackRead.has(who))
         return true;
     putBackRead.add(who);
@@ -10688,7 +10702,10 @@ try {
                     saved = await readUserJson(SETTINGS_FILE, who);
                 }
                 catch (e) {
-                    say('warn', 'a reply was not refined, since the settings of the account it belongs to could not be read: ' + ((e && e.message) || String(e)));
+                    const why = 'your settings could not be read from your account, so it was not refined. The reason given: ' + ((e && e.message) || String(e));
+                    say('warn', 'a reply was not refined: ' + why);
+                    // The panel's spinner is waiting on this pass, as in the catch below.
+                    replyTo(who, { type: 'refine_stood_down', chatId: p.chatId, messageId: null, why: why });
                     return;
                 }
                 if (!saved || typeof saved !== 'object')
@@ -10952,7 +10969,7 @@ async function onPanel(payload, userId) {
                 }
                 catch (e) {
                     say('warn', 'settings could not be saved to the account: ' + ((e && e.message) || String(e)));
-                    replyTo(userId, { type: 'account_save_failed', what: 'settings' });
+                    replyTo(userId, { type: 'account_save_failed', what: 'settings', saveId: payload.saveId });
                 }
             });
             return;
@@ -10987,7 +11004,7 @@ async function onPanel(payload, userId) {
                 }
                 catch (e) {
                     say('warn', 'presets could not be saved to the account: ' + ((e && e.message) || String(e)));
-                    replyTo(userId, { type: 'account_save_failed', what: 'presets' });
+                    replyTo(userId, { type: 'account_save_failed', what: 'presets', saveId: payload.saveId });
                 }
             });
             return;
@@ -11016,7 +11033,7 @@ async function onPanel(payload, userId) {
                 }
                 catch (e) {
                     say('warn', 'model setups could not be saved to the account: ' + ((e && e.message) || String(e)));
-                    replyTo(userId, { type: 'account_save_failed', what: 'model setups' });
+                    replyTo(userId, { type: 'account_save_failed', what: 'model setups', saveId: payload.saveId });
                 }
             });
             return;
@@ -11029,7 +11046,7 @@ async function onPanel(payload, userId) {
                 }
                 catch (e) {
                     say('warn', 'the chats switched off could not be saved to the account: ' + ((e && e.message) || String(e)));
-                    replyTo(userId, { type: 'account_save_failed', what: 'chats switched off' });
+                    replyTo(userId, { type: 'account_save_failed', what: 'chats switched off', saveId: payload.saveId });
                 }
             });
             return;
@@ -11382,12 +11399,11 @@ async function onPanel(payload, userId) {
             while (gone.size > 400)
                 gone.delete(gone.values().next().value);
             // Answered once it is kept: on the account with Keep them through an
-            // update on, in memory with it off. The panel sends it again until then.
-            if (keepsFor(userId)) {
-                await savePutBack(userId, true);
-                if (!putBackRead.has(userKey(userId)))
-                    return;
-            }
+            // update on, in memory with it off. The panel sends it again until then,
+            // so a write that failed, or a saved copy that could not be read, is
+            // not answered.
+            if (keepsFor(userId) && !(await savePutBack(userId, true)))
+                return;
             if (typeof payload.saveId === 'string' && payload.saveId)
                 replyTo(userId, { type: 'forget_done', saveId: payload.saveId });
             return;
