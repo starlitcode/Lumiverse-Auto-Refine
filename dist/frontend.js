@@ -6852,13 +6852,13 @@ export function setup(ctx, overrides) {
         "background-image:linear-gradient(" + PAT_MIX + "," + PAT_MIX + "),linear-gradient(" + PAT_MIX + "," + PAT_MIX + ");";
     // With Lumiverse's Glass effects on, the drawer is see-through: its glass
     // color laid over a blur of the page behind it, which can be a picture.
-    // Held at the top, the strip and the band above it then blur the rows
-    // under them in the same way, so they show the drawer's own glass and not
-    // a block of one color. Liquid glass blurs more, as the drawer does.
-    // Without glass they stay solid and do not blur (see where the strip is
-    // held): some phone browsers stop drawing a sticky box with a
-    // backdrop-filter. So the blur sits on a layer under the tabs and in the
-    // band, never on the strip itself, and a browser that leaves the blur out
+    // Held at the top, the strip then blurs the rows under it in the same
+    // way, so it shows the drawer's own glass and not a block of one color.
+    // Liquid glass blurs more, as the drawer does. Without glass it stays
+    // solid and does not blur (see where the strip is held): some phone
+    // browsers stop drawing a sticky box with a backdrop-filter. So the blur
+    // sits on a layer under the tabs, never on the strip itself, and a
+    // browser that leaves the blur out
     // still draws the tabs.
     const GLASS_KINDS = [
         ["html[data-glass] ", "blur(var(--lcs-glass-strong-blur,12px)) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )"],
@@ -6873,8 +6873,7 @@ export function setup(ctx, overrides) {
         // its own group, and the blur would then see only the strip and not the
         // rows under it. The layer comes first, and the tabs, placed, draw over it.
         const under = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;' + frost + "}";
-        return (on + ".arf-stick::before{background:transparent;" + frost + "-webkit-mask-image:linear-gradient(to top,transparent,#000);mask-image:linear-gradient(to top,transparent,#000)}" +
-            on + ".arf-stick.arf-stuck .arf-tabs{" + strip + "}" +
+        return (on + ".arf-stick.arf-stuck .arf-tabs{" + strip + "}" +
             on + ".arf[data-arf-pattern] .arf-stick.arf-stuck .arf-tabs{" + pat + "}" +
             on + ".arf-stick.arf-stuck .arf-tabs," + on + ".arf-stick.arf-stuck .arf-tab{position:relative}" +
             on + ".arf-stick.arf-stuck .arf-tabs" + under +
@@ -7075,15 +7074,10 @@ export function setup(ctx, overrides) {
         // Lumiverse scrolls, so it does not sit flush against the edge. With top
         // at 0 it would stop the box's padding short of the edge instead.
         // --arf-pad is that padding, set by markStuck. The rows that scroll
-        // up pass behind the strip and show in the gap above it. A band one
-        // pixel taller than the gap fades from the drawer's own color at the
-        // edge to clear at the strip, so they fade out as they reach the edge
-        // and do not stop at a hard line.
+        // up pass behind the strip and show in the gap above it, up to the
+        // edge of the box Lumiverse scrolls. Nothing covers the gap: a band
+        // there is narrower than the rows and shows its own side edges.
         ".arf-stick{position:sticky;top:calc(" + STRIP_GAP + "px - var(--arf-pad,0px));z-index:4;container-type:inline-size;container-type:inline-size scroll-state}" +
-        '.arf-stick::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:' + (STRIP_GAP + 1) + "px;" +
-        "background:linear-gradient(to top,transparent," + STRIP_UNDER + ");opacity:0;pointer-events:none}" +
-        ".arf-stick.arf-stuck::before{opacity:1}" +
-        "@container scroll-state(stuck: top){.arf-stick::before{opacity:1}}" +
         ".arf-stick .arf-tabs{transition:box-shadow .18s ease}" +
         ".arf-stick.arf-stuck .arf-tabs{" + STRIP_SHADOW + STRIP_HELD + "}" +
         ".arf[data-arf-pattern] .arf-stick.arf-stuck .arf-tabs{" + PAT_HELD + "}" +
