@@ -17304,14 +17304,18 @@ export function setup(ctx, overrides) {
         }
         box.appendChild(row);
         over.appendChild(box);
-        const shut = showOver(over, box);
-        cancel.addEventListener("click", shut);
-        if (save && done)
-            save.addEventListener("click", () => {
-                const text = ta.value;
-                shut();
+        // Keeps what was typed, as Done does. A tap outside the box, or Escape,
+        // does the same, so only Cancel throws an edit away.
+        const keep = () => {
+            const text = ta.value;
+            shut();
+            if (done)
                 done(text);
-            });
+        };
+        const shut = showOver(over, box, done ? keep : undefined);
+        cancel.addEventListener("click", shut);
+        if (save)
+            save.addEventListener("click", keep);
     }
     // An Expand button for a text box. It opens the box's text at full size,
     // and Done writes it back through the box's own input and blur handlers,
@@ -17336,11 +17340,12 @@ export function setup(ctx, overrides) {
     }
     // Puts a full-size view on the page and answers the function that closes it.
     // Escape and a tap on the dark part close it too, the way every sheet on a
-    // phone does. Only one is open at a time.
-    function showOver(over, box) {
+    // phone does, or call away in its place when one is given, such as a box
+    // that keeps what was typed. Only one is open at a time.
+    function showOver(over, box, away) {
         const onKey = (e) => {
             if (e && e.key === "Escape")
-                shut();
+                (away || shut)();
         };
         function shutAt(now) {
             leave(over, now);
@@ -17359,7 +17364,7 @@ export function setup(ctx, overrides) {
         }
         over.addEventListener("click", (e) => {
             if (e && e.target === over)
-                shut();
+                (away || shut)();
         });
         document.addEventListener("keydown", onKey);
         document.body.appendChild(over);

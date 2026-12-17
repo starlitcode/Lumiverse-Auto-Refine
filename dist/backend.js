@@ -1448,7 +1448,7 @@ function keptVisible(hit) {
     return false;
 }
 function shield(text) {
-    const others = OTHERS_TAG.test(String(text)) ? OTHERS_BLOCKS : [];
+    const others = extraBlocks().concat(OTHERS_TAG.test(String(text)) ? OTHERS_BLOCKS : []);
     if (!protectOn && !others.length)
         return { text: text, parts: [] };
     const parts = [];
@@ -1612,6 +1612,17 @@ function thinkTagList(raw) {
 }
 function setThinkTags(raw) {
     extraThinkTags = thinkTagList(raw);
+}
+// A block in one of the reader's Extra thinking tag names, wherever it is in
+// the reply, hidden whole with what is inside it. A preset can have the model
+// write a tracker at the end of every reply, such as <stats>...</stats> with
+// tags of its own inside. Its values are not prose, and a rewrite of one
+// changes what the tracker says. Hidden as one piece, so a long tracker
+// takes one stand-in and not one for each of its tags.
+function extraBlocks() {
+    if (!extraThinkTags.length)
+        return [];
+    return [new RegExp('<(' + extraThinkTags.join('|') + ')(?:\\s[^<>]{0,2000})?>[\\s\\S]*?<\\/\\1\\s*>', 'gi')];
 }
 // Every shape a model wraps its working in, as source strings so one list can
 // be anchored for the head split and left loose for the answer strip. Built per
@@ -1902,9 +1913,14 @@ function stripControlTokens(text) {
         .replace(/\n{3,}/g, '\n\n')
         .trim();
 }
-// Splits a message into the model's working, the prose to refine, and the
-// markers that close the turn. Only the middle is sent to be rewritten; the
-// other two are put back exactly as they were.
+// Whether text holds any words once comments, blocks with a hyphen in their
+// tag name and every tag are taken out.
+function wordsIn(t) {
+    let rest = String(t).replace(/<!--[\s\S]*?-->/g, ' ');
+    for (const rule of OTHERS_BLOCKS)
+        rest = rest.replace(rule, ' ');
+    return /[\p{L}\p{N}]/u.test(rest.replace(/<\/?[a-zA-Z][^<>]*>/g, ' '));
+}
 // Where a thinking block ends when plain text comes before it, or -1. A
 // model can write a summary of its plan, then the block, then the reply. The
 // block has to start a line and have more text after it. A block in a word
@@ -1926,13 +1942,20 @@ function planThenBlockEnd(t) {
         if (!t.slice(0, hit.index).trim())
             continue;
         const stop = hit.index + hit[0].length;
-        if (!t.slice(stop).trim())
+        // A reply follows the block. What is after it has to hold words, not
+        // only markup: a tracker block at the end of a reply, with a comment
+        // or a row of buttons after it, ends the reply and is not working in
+        // front of one.
+        if (!wordsIn(t.slice(stop)))
             continue;
         at = hit.index;
         end = stop;
     }
     return end;
 }
+// Splits a message into the model's working, the prose to refine, and the
+// markers that close the turn. Only the middle is sent to be rewritten; the
+// other two are put back exactly as they were.
 function splitThinking(text) {
     const src = hideExampleTags(String(text), thinkNames());
     let head = '';
@@ -7468,7 +7491,7 @@ function swapMask(text) {
     const story = new Set();
     let out = text;
     let full = false;
-    for (const rule of OTHERS_BLOCKS.concat(protectOn ? shieldAdd : [], GUARDED)) {
+    for (const rule of extraBlocks().concat(OTHERS_BLOCKS, protectOn ? shieldAdd : [], GUARDED)) {
         const isStory = STORY_SHAPES.indexOf(rule) >= 0;
         out = out.replace(rule, (hit) => {
             if (parts.length >= SW_TOKENS_MAX) {

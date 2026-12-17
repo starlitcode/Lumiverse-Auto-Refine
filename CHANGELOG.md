@@ -20,6 +20,8 @@ _2026-12-17_
 
 ### Fixed
 
+- **A tracker at the end of a reply could stop the refine or be rewritten.** With the tracker's tag listed under **Extra thinking tag names**, the story above it was taken for the model's working and held back, so nothing was refined. Without it, the tracker's values were sent to be rewritten. Now a block in a listed tag is kept out of the rewrite wherever it is, and the story above it is refined. Reported by a Discord user.
+- **Tapping outside the big editor threw away what you typed.** Tapping outside the box, or pressing Escape, closed it without saving. Now both keep what you typed, as **Done** does. Only **Cancel** throws it away. Reported by a Discord user.
 - **A tapped tab or button sometimes did not go down.** On a phone, a quick tap could open the tab or press the button without the key moving, most often just after an update or after the page sat idle. The key now goes down on every tap and springs back up.
 - **A preset saved just after opening the panel could replace every preset on your account.** If you saved a preset or a model setup before your account had answered, that one was written over the whole list. Now the save waits for your account's answer.
 - **A save your account could not keep warned again and again.** The same warning came back about every 10 seconds, up to 7 times, and then said the save had not reached your account. Your account had answered. Now the warning shows once, the save is not sent again, and it stays in this browser for the next load.

@@ -774,6 +774,8 @@ Six more are recognized as formats of their own, because their closing token has
 
 **Extra thinking tag names** is for a model that uses a tag not listed above. Write one name per line, or several with commas. A name starts with a letter, and holds letters, digits, `_`, `-` or `:`, up to 40 characters. Brackets or pipes typed around it are taken off. Up to 20 names are kept. It applies to the three tag-name forms.
 
+A block in one of these names is also left alone when it is not at the start, such as a tracker a preset has the model write at the end of every reply. The whole block, with everything inside it, is kept out of the rewrite, and the story above it is still refined. One name covers the whole block, so the tags inside it do not need adding.
+
 Most cloud providers send reasoning separately, not inside the reply, so none of this is needed there. It matters for local backends.
 
 **Keep the refiner's own reasoning out of your chat** covers the other direction: working that the refining model adds to its answer. The tags already keep most of it out. This also covers an answer read without the tags, and a model that puts its working inside the tags. It covers every format above, including working with only a closing tag, and working that opens and never closes.
