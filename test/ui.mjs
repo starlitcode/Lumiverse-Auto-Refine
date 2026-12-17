@@ -3935,33 +3935,84 @@ console.log("\nsettings that follow the account");
     ok("and the answer to it is taken", took === 9, String(took));
   });
 
-  // Saving a preset sends it up as well as writing it here.
+  // Saving a preset sends it up as well as writing it here. While the
+  // account's presets are still on their way, it is held: their answer
+  // decides whether this change goes up or the account's copy wins.
+  const savePreset = (page, name) =>
+    page.evaluate((n) => {
+      const box = document.querySelector('#drawer [data-arf-field="presetName"]');
+      box.value = n;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      document.querySelector('#drawer [data-arf-preset="new"]').click();
+    }, name);
+  const presetsUp = (page) =>
+    page.evaluate(() => window.__sent.filter((m) => m.type === "save_presets").map((m) => ({ id: m.saveId, names: m.presets.map((p) => p.name) })));
+  await inTab(browser, {}, async (page) => {
+    await goTab(page, "Prompt");
+    await savePreset(page, "On the road");
+    await settle(page);
+    const early = await presetsUp(page);
+    ok("a preset saved before the account answers is not written over the account's", early.length === 0, JSON.stringify(early));
+    await page.evaluate(() => {
+      const id = window.__sent.filter((m) => m.type === "load_presets").pop().requestId;
+      window.__fromBackend({ type: "loaded_presets", requestId: id, presets: null });
+    });
+    await settle(page);
+    const sent = await presetsUp(page);
+    ok("and once the account answers with nothing newer, it goes up", sent.length === 1 && sent[0].names.indexOf("On the road") >= 0, JSON.stringify(sent));
+  });
+
+  // A write that failed is said out loud, once for each kind of save.
+  // Settings that look saved and are not is the worst shape this can take.
+  // It is not sent again every 10 seconds, since the backend already tried,
+  // and it does not then say it did not reach the account yet. The next load
+  // sends it up.
+  let failStore = null;
   await inTab(browser, {}, async (page) => {
     await goTab(page, "Prompt");
     await page.evaluate(() => {
-      const name = document.querySelector('#drawer [data-arf-field="presetName"]');
-      name.value = "On the road";
-      name.dispatchEvent(new Event("input", { bubbles: true }));
-      document.querySelector('#drawer [data-arf-preset="new"]').click();
+      const real = window.setTimeout;
+      window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 10000 ? 150 : ms, ...rest);
+      const id = window.__sent.filter((m) => m.type === "load_presets").pop().requestId;
+      window.__fromBackend({ type: "loaded_presets", requestId: id, presets: null });
     });
-    await settle(page);
-    const sent = await page.evaluate(() => {
-      const last = window.__sent.filter((m) => m.type === "save_presets").pop();
-      return last && last.presets.map((p) => p.name);
-    });
-    ok("a saved preset goes up to the account too", !!sent && sent.indexOf("On the road") >= 0, JSON.stringify(sent));
-  });
-
-  // A write that failed is said out loud. Settings that look saved and are not
-  // is the worst shape this can take.
-  await inTab(browser, {}, async (page) => {
+    const fail = () =>
+      page.evaluate(() => {
+        const last = window.__sent.filter((m) => m.type === "save_presets").pop();
+        window.__fromBackend({ type: "account_save_failed", what: "presets", saveId: last.saveId });
+      });
+    await savePreset(page, "Salt flats");
+    await fail();
+    // Long enough for every send again there would be, and the line after.
+    await page.waitForTimeout(1500);
+    await savePreset(page, "Cold front");
+    await fail();
+    await page.waitForTimeout(1500);
     await goTab(page, "Log");
+    const got = await page.evaluate(() => ({
+      sends: window.__sent.filter((m) => m.type === "save_presets").length,
+      failed: (window.__toasts || []).map(String).filter((t) => /Could not save your presets/.test(t)).length,
+      notYet: (window.__toasts || []).map(String).filter((t) => /did not reach your account yet/.test(t)).length,
+      log: document.querySelector("#drawer .arf-body").textContent,
+    }));
+    ok("a failed account save is not swallowed", /could not be saved to your account/.test(got.log), got.log.slice(0, 200));
+    ok("it is said once for presets, however many saves fail", got.failed === 1, JSON.stringify(got.failed));
+    ok("and it is not sent again every 10 seconds", got.sends === 2, String(got.sends));
+    ok("nor said later to have not reached the account yet", got.notYet === 0, String(got.notYet));
+    failStore = await page.evaluate(() => {
+      const all = {};
+      for (let i = 0; i < localStorage.length; i++) all[localStorage.key(i)] = localStorage.getItem(localStorage.key(i));
+      return all;
+    });
+  });
+  await inTab(browser, { storage: failStore }, async (page) => {
     await page.evaluate(() => {
-      window.__fromBackend({ type: "account_save_failed", what: "settings" });
+      const id = window.__sent.filter((m) => m.type === "load_presets").pop().requestId;
+      window.__fromBackend({ type: "loaded_presets", requestId: id, presets: null });
     });
     await settle(page);
-    const said = await page.evaluate(() => document.querySelector("#drawer .arf-body").textContent);
-    ok("a failed account save is not swallowed", /could not be saved to your account/.test(said));
+    const sent = await presetsUp(page);
+    ok("the next load sends the presets up", sent.length === 1 && sent[0].names.indexOf("Cold front") >= 0, JSON.stringify(sent));
   });
 }
 
@@ -17596,6 +17647,214 @@ console.log("\nbuttons and the open tab are raised like keys");
   }
 }
 
+console.log("\nwith glass effects on, the tabs held at the top match the drawer");
+{
+  // With Lumiverse's Glass effects on, the drawer is its glass color over the
+  // page. Held at the top, the band above the strip and the strip itself have
+  // to look as they do at rest, over the drawer, and not like a solid block.
+  // Read from what is drawn: the same spot at rest and held. The page here is
+  // one flat color, so the blur Lumiverse puts behind the drawer changes
+  // nothing and is left out.
+  const avg = (buf) => {
+    const px = decodePixels(buf);
+    const n = px.length;
+    return [px.reduce((t, p) => t + p.r, 0) / n, px.reduce((t, p) => t + p.g, 0) / n, px.reduce((t, p) => t + p.b, 0) / n].map(Math.round);
+  };
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 3);
+  for (const [kind, attr, tintVar] of [["Glass effects", "data-glass", "--lcs-glass-bg"], ["Liquid glass", "data-liquid-glass", "--lcs-liquid-tint"]]) {
+    const css =
+      ":root{--lumiverse-bg:rgb(70,46,104);--lumiverse-bg-deep:rgb(10,8,18);" + tintVar + ":rgba(24,12,44,.55)}" +
+      "body{background:var(--lumiverse-bg)}" +
+      "#drawer{height:520px;overflow-y:auto;background:var(" + tintVar + ")}";
+    for (const [label, viewport, touch, panelPattern] of [["phone", { width: 390, height: 760 }, true, ""], ["laptop", { width: 1280, height: 900 }, false, ""], ["phone with dots behind the panel", { width: 390, height: 760 }, true, "dots"]]) {
+      await inTab(browser, { css, viewport, touch, saved: { enabled: true, panelPattern } }, async (page) => {
+        await goTab(page, "Prompt");
+        await page.evaluate((a) => {
+          document.documentElement.setAttribute(a, "");
+          if (a === "data-liquid-glass") document.documentElement.setAttribute("data-glass", "");
+        }, attr);
+        const spots = () =>
+          page.evaluate(() => {
+            const drawer = document.getElementById("drawer");
+            const strip = drawer.querySelector("[data-arf-stick] .arf-tabs");
+            const d = drawer.getBoundingClientRect();
+            const r = strip.getBoundingClientRect();
+            return {
+              band: { x: Math.round(r.left + r.width / 2), y: Math.round(d.top + 2), width: 4, height: 2 },
+              inner: { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 2), width: 4, height: 1 },
+            };
+          });
+        const look = async () => {
+          const at = await spots();
+          return { band: avg(await page.screenshot({ clip: at.band })), inner: avg(await page.screenshot({ clip: at.inner })) };
+        };
+        const rest = await look();
+        const stuck = await page.evaluate(async () => {
+          const drawer = document.getElementById("drawer");
+          drawer.scrollTop = drawer.scrollHeight;
+          await new Promise((r) => setTimeout(r, 400));
+          const bar = drawer.querySelector("[data-arf-stick]");
+          return Math.round(bar.getBoundingClientRect().top - drawer.getBoundingClientRect().top);
+        });
+        const held = await look();
+        ok(kind + ", " + label + ": the strip is held 8 pixels below the top", stuck === 8, String(stuck));
+        ok(kind + ", " + label + ": held, the band above the strip has the drawer's own color", near(held.band, rest.band), JSON.stringify({ rest: rest.band, held: held.band }));
+        ok(kind + ", " + label + ": held, the strip looks as it does at rest", near(held.inner, rest.inner), JSON.stringify({ rest: rest.inner, held: held.inner }));
+      });
+    }
+  }
+}
+
+console.log("\nwith glass effects on, pop-ups follow Lumiverse's own");
+{
+  // The pop-ups follow how Lumiverse draws its own. With Glass effects on, a
+  // pop-up stays solid and the dim behind a full-screen box blurs the page.
+  // With Liquid glass on, the pop-up is Lumiverse's tint over a blur of what
+  // is behind it. Read from what is drawn, in the padding of each pop-up,
+  // over a page of one strong flat color, and from a corner of the screen
+  // for what is behind it, which a blur over one flat color does not change.
+  // With liquid glass on, its words still read at 4.5
+  // or more against what is drawn behind them. The page is light and the tint
+  // dark and see-through, so the theme's light words fall short there unless
+  // the readability pass runs again once liquid glass turns on.
+  const PAGE = [250, 226, 110];
+  const avg = (buf) => {
+    const px = decodePixels(buf);
+    const n = px.length;
+    return [px.reduce((t, p) => t + p.r, 0) / n, px.reduce((t, p) => t + p.g, 0) / n, px.reduce((t, p) => t + p.b, 0) / n].map(Math.round);
+  };
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const lum = (c) => {
+    const f = (v) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  // The words' color laid over what is drawn behind them.
+  const over = (ink, back) => [0, 1, 2].map((i) => ink[i] * ink[3] + back[i] * (1 - ink[3]));
+  const css =
+    ":root{--lcs-glass-bg:rgba(20,16,30,.5);--lcs-liquid-tint:rgba(36,20,60,.42)}" +
+    "body{background:rgb(" + PAGE.join(",") + ")}";
+  for (const [kind, marks] of [["Glass effects", ["data-glass"]], ["Liquid glass", ["data-glass", "data-liquid-glass"]]]) {
+    for (const [label, viewport, touch] of [["phone", { width: 390, height: 760 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+      const liquid = marks.length > 1;
+      await inTab(browser, { css, viewport, touch, saved: { enabled: true } }, async (page) => {
+        const glass = async (on) => {
+          await page.evaluate(([m, on]) => {
+            for (const a of m) {
+              if (on) document.documentElement.setAttribute(a, "");
+              else document.documentElement.removeAttribute(a);
+            }
+          }, [marks, on]);
+          // The panel waits for a theme change to stop before it measures
+          // again, then the pass runs.
+          await page.waitForTimeout(700);
+          await settle(page);
+        };
+        // The spot read is in the pop-up's top padding, clear of its words and
+        // its rounded corners. The words are read from the line named.
+        const look = async (sel, wordsSel) => {
+          const at = await page.evaluate(([sel, wordsSel]) => {
+            const box = document.querySelector(sel);
+            if (!box) return null;
+            const r = box.getBoundingClientRect();
+            const words = wordsSel ? box.querySelector(wordsSel) : box;
+            const num = (c) => (String(c).match(/[\d.]+/g) || []).map(Number);
+            const ink = num(getComputedStyle(words).color);
+            const cs = getComputedStyle(box);
+            const base = num(cs.backgroundColor);
+            const stop = String(cs.backgroundImage).match(/rgba?\([^)]+\)/);
+            const top = stop ? num(stop[0]) : null;
+            const ta = top && top.length > 3 ? top[3] : 1;
+            const solid = top ? [0, 1, 2].map((i) => Math.round(top[i] * ta + base[i] * (1 - ta))) : base.slice(0, 3);
+            return {
+              clip: { x: Math.round(r.left + r.width / 2 - 2), y: Math.round(r.top + 3), width: 4, height: 2 },
+              ink: [ink[0], ink[1], ink[2], ink.length > 3 ? ink[3] : 1],
+              solid,
+              filter: cs.backdropFilter,
+            };
+          }, [sel, wordsSel]);
+          if (!at) return null;
+          return { ...at, drawn: avg(await page.screenshot({ clip: at.clip })) };
+        };
+        // What is behind the pop-up, from a corner of the screen: the page,
+        // or the dim over it.
+        const behind = async () => avg(await page.screenshot({ clip: { x: 2, y: 2, width: 4, height: 2 } }));
+        const judge = async (what, sel, wordsSel, shadeSel) => {
+          const off = await look(sel, wordsSel);
+          const backOff = await behind();
+          await glass(true);
+          const on = await look(sel, wordsSel);
+          const back = await behind();
+          const shade = shadeSel
+            ? await page.evaluate((s) => {
+                const n = document.querySelector(s);
+                return n ? getComputedStyle(n, "::before").backdropFilter : null;
+              }, shadeSel)
+            : null;
+          await glass(false);
+          const name = kind + ", " + label + ": " + what;
+          ok(name + " is there", !!off && !!on);
+          if (!off || !on) return;
+          ok(name + ", glass off, shows its own solid color", dist(off.drawn, off.solid) <= 4, JSON.stringify({ drawn: off.drawn, solid: off.solid }));
+          if (shadeSel) {
+            ok(name + ", glass on, the dim behind it blurs the page", /blur/.test(String(shade)), String(shade));
+            // The page is one flat color, so the blur changes nothing there.
+            // A dim drawn darker means the blur saw only the dim.
+            ok(name + ", glass on, the dim is drawn as it is with glass off", dist(back, backOff) <= 4, JSON.stringify({ off: backOff, on: back }));
+          }
+          if (!liquid) {
+            ok(name + ", glass on, stays solid as Lumiverse's own pop-ups do", dist(on.drawn, off.solid) <= 4, JSON.stringify({ drawn: on.drawn, solid: off.solid }));
+            return;
+          }
+          ok(
+            name + ", liquid glass on, shows what is behind it through a blur",
+            dist(on.drawn, back) < dist(off.drawn, back) * 0.75 && /blur/.test(on.filter),
+            JSON.stringify({ off: off.drawn, on: on.drawn, behind: back, filter: on.filter }),
+          );
+          const r = ratio(over(on.ink, on.drawn), on.drawn);
+          ok(name + ", liquid glass on, its words still read", r >= 4.5, JSON.stringify({ ratio: Math.round(r * 100) / 100, ink: on.ink, drawn: on.drawn }));
+        };
+
+        // The "?" description. The panel is hidden once it is open, so what
+        // is behind the description is only the page.
+        await goTab(page, "Guardrails");
+        await settle(page);
+        const q = page.locator("#drawer .arf-q").first();
+        await q.scrollIntoViewIfNeeded();
+        if (touch) await q.tap();
+        else await q.click();
+        await page.waitForTimeout(400);
+        await page.evaluate(() => {
+          document.getElementById("drawer").style.visibility = "hidden";
+        });
+        await judge('the "?" description', ".arf-hint[data-arf-open]", null, null);
+        await page.evaluate(() => {
+          document.getElementById("drawer").style.visibility = "";
+        });
+        if (touch) await q.tap();
+        else await q.click();
+        await page.waitForTimeout(400);
+
+        // The full-screen viewer the preview opens in, over its dim.
+        await goTab(page, "Log");
+        await page.evaluate(() => {
+          Array.from(document.querySelectorAll("#drawer button"))
+            .find((b) => b.textContent.trim() === "Build preview")
+            .click();
+        });
+        await page.waitForTimeout(500);
+        await page.evaluate(() => {
+          document.getElementById("drawer").style.visibility = "hidden";
+        });
+        await judge("the full-screen viewer", ".arf-over:not(.arf-leaving) .arf-bigbox", ".arf-cardh", ".arf-over:not(.arf-leaving)");
+      });
+    }
+  }
+}
+
 console.log("\nthe tabs stay at the top");
 {
   // The drawer scrolls on its own, as it does in Lumiverse. The tab strip has
@@ -20346,6 +20605,37 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
     ok(size + ": no errors", errors.length === 0, errors.join(" | "));
   });
 }
+// A change put back that the backend never answers has a time limit, the
+// same as Put it back, and says so. The next press is sent.
+await inTab(browser, { saved: { enabled: true } }, async (page) => {
+  await goTab(page, "Log");
+  await page.evaluate(() => {
+    window.__fromBackend({
+      type: "refined", chatId: "c1", messageId: "m2", canUndo: true, kind: "refine",
+      before: "Otto rowed hard and fast across the gray bay before the squall came in.",
+      after: "Otto rowed across the bay before the squall came in.",
+    });
+  });
+  await new Promise((r) => setTimeout(r, 400));
+  await page.evaluate(() => {
+    const real = window.setTimeout;
+    window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 20000 ? 30 : ms, ...rest);
+    document.querySelector("#drawer [data-arf-changes] > .arf-fold").click();
+  });
+  await new Promise((r) => setTimeout(r, 400));
+  const press = () => page.evaluate(() => document.querySelector('#drawer [data-arf-change-back="0"]').click());
+  await press();
+  await new Promise((r) => setTimeout(r, 300));
+  const got = await page.evaluate(() => ({
+    sent: window.__sent.filter((m) => m.type === "undo_part").length,
+    toasts: (window.__toasts || []).map(String),
+    log: document.querySelector("#drawer .arf-body").textContent,
+  }));
+  ok("a change put back with no answer gives up and says so", got.sent === 1 && got.toasts.some((t) => /did not answer, so that change was not put back/.test(t)), JSON.stringify(got.toasts));
+  await press();
+  const again = await page.evaluate(() => window.__sent.filter((m) => m.type === "undo_part").length);
+  ok("and the next press is sent", again === 2, String(again));
+});
 
 console.log("\nthe new text fades in");
 {

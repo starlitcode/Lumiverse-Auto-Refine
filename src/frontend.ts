@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.77.1";
+const VERSION = "1.78.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -4860,6 +4860,30 @@ export function setup(ctx: Ctx, overrides?: any) {
     seenOnAccount[what] = w.sent;
     delete waitingOn[what];
     keepUnsent();
+    delete failSaid[what];
+  }
+  // A save the backend answered with a failure. Settings that look saved and
+  // are not is the worst shape this can take, so it is said plainly, once for
+  // each kind until a save of that kind works. It is not sent again every 10
+  // seconds, since the backend already tried and the next try would fail the
+  // same way. It stays marked as not on the account, with its id taken off,
+  // so the next load sends it up unless another device saved since. An
+  // answer for an older save, when a newer one is on its way, changes
+  // nothing.
+  const failSaid: Record<string, boolean> = {};
+  function saveFailed(msg: any) {
+    const what = String((msg && msg.what) || "settings");
+    const w = waitingOn[what];
+    if (w && w.id && (!msg.saveId || msg.saveId === w.id)) {
+      waitingOn[what] = { id: "", base: w.base, sent: "" };
+      keepUnsent();
+    }
+    log("problem", "your " + what + " could not be saved to your account. They are saved in this browser, and are sent up the next time the panel loads.");
+    if (!failSaid[what]) {
+      failSaid[what] = true;
+      toast("Could not save your " + what + " to your account. They are saved in this browser, and are sent up the next time Lumiverse loads.", true, "error");
+    }
+    paint();
   }
   // At a load: true when a change made here never reached the account and
   // nobody has saved there since. The caller then sends it up. Otherwise the
@@ -6846,6 +6870,61 @@ export function setup(ctx: Ctx, overrides?: any) {
     "background-color:" + STRIP_UNDER + ";" +
     "background-image:linear-gradient(" + PAT_RAISED + "," + PAT_RAISED + ");" +
     "background-image:linear-gradient(" + PAT_MIX + "," + PAT_MIX + "),linear-gradient(" + PAT_MIX + "," + PAT_MIX + ");";
+  // With Lumiverse's Glass effects on, the drawer is see-through: its glass
+  // color laid over a blur of the page behind it. The held strip and the band
+  // above it then have that glass color laid over the page's own color, which
+  // is what the drawer shows once the page is blurred, so they match the
+  // drawer and still hide the rows under them. Liquid glass has its own tint.
+  // There is still no blur, for the reason given where the strip is held.
+  const GLASS_PAGE = "var(--lumiverse-bg,rgb(14,12,22))";
+  const GLASS_KINDS: Array<[string, string]> = [
+    ["html[data-glass] ", "var(--lcs-glass-bg,transparent)"],
+    ["html[data-liquid-glass] ", "var(--lcs-liquid-tint,transparent)"],
+  ];
+  const layer = (c: string) => "linear-gradient(" + c + "," + c + ")";
+  const GLASS_CSS = GLASS_KINDS.map(([on, tint]) => {
+    const strip = "background-color:" + GLASS_PAGE + ";background-image:" + layer(STRIP_FILL) + "," + layer(tint) + ";";
+    const pat = "background-color:" + GLASS_PAGE + ";background-image:" + layer(PAT_MIX) + "," + layer(PAT_MIX) + "," + layer(tint) + ";";
+    return (
+      on + ".arf-stick::before{background-color:" + GLASS_PAGE + ";background-image:" + layer(tint) + "}" +
+      on + ".arf-stick.arf-stuck .arf-tabs{" + strip + "}" +
+      on + ".arf[data-arf-pattern] .arf-stick.arf-stuck .arf-tabs{" + pat + "}" +
+      "@container scroll-state(stuck: top){" + on + ".arf-stick .arf-tabs{" + strip + "}" +
+      on + ".arf[data-arf-pattern] .arf-stick .arf-tabs{" + pat + "}}"
+    );
+  }).join("");
+  // The pop-ups Auto Refine draws over the page, each marked data-arf-glass:
+  // the "?" description, the refine card, the selection bar, the bar Pick it
+  // for me shows, and the box in a full-screen editor or viewer. They follow
+  // how Lumiverse draws its own pop-ups:
+  // - With Glass effects on, a pop-up stays solid and takes the larger
+  //   shadow, and the dim behind a card or an editor blurs the page.
+  // - With Liquid glass on, Lumiverse sets both marks, so its rule comes
+  //   second and wins. The pop-up itself turns glass: Lumiverse's tint over a
+  //   blur of what is behind it, at least 10 pixels so its words stay
+  //   readable, with the edge light Lumiverse draws.
+  // None of these boxes is sticky, so the blur is safe here. The held tab
+  // strip has no blur, since some phone browsers stop drawing a sticky box
+  // that has one.
+  const SHADE_BLUR = "blur(var(--lcs-glass-soft-blur,6px)) var(--lcs-liquid-filter, )";
+  const LIQUID_BLUR =
+    "blur(max(10px,var(--lcs-liquid-blur,10px))) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )";
+  const POP_SHADOW = "var(--lumiverse-shadow-xl,0 20px 60px rgba(0,0,0,.5))";
+  const GLASS_POP_CSS =
+    "html[data-glass] [data-arf-glass]{box-shadow:" + POP_SHADOW + "}" +
+    "html[data-glass] .arf-shade{backdrop-filter:" + SHADE_BLUR + ";-webkit-backdrop-filter:" + SHADE_BLUR + "}" +
+    // The dim of a full-screen box holds the box, so its blur is on a layer
+    // of its own under the box. A blur on the dim itself would make it all
+    // the box can see through, and with Liquid glass the box would show only
+    // the dim, as if solid.
+    "html[data-glass] .arf-over::before{content:\"\";position:absolute;inset:0;z-index:-1;pointer-events:none;" +
+    "backdrop-filter:" + SHADE_BLUR + ";-webkit-backdrop-filter:" + SHADE_BLUR + "}" +
+    "html[data-liquid-glass] [data-arf-glass]{" +
+    "background-color:var(--lcs-liquid-tint,transparent)!important;background-image:none!important;" +
+    "backdrop-filter:" + LIQUID_BLUR + ";-webkit-backdrop-filter:" + LIQUID_BLUR + ";" +
+    "box-shadow:inset 1px 1px 0 -1px var(--lcs-liquid-specular,transparent)," +
+    "inset 0 0 5px 0 var(--lcs-liquid-specular,transparent)," +
+    "inset 0 0 3px 1px var(--lcs-liquid-rim,transparent)," + POP_SHADOW + "}";
   const PATTERN_CSS =
     ".arf[data-arf-pattern]{min-height:100%;position:relative;isolation:isolate}" +
     '.arf[data-arf-pattern]::before{content:"";display:block;position:sticky;top:0;flex:none;' +
@@ -7021,6 +7100,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     ".arf[data-arf-pattern] .arf-stick.arf-stuck .arf-tabs{" + PAT_HELD + "}" +
     "@container scroll-state(stuck: top){.arf-stick .arf-tabs{" + STRIP_SHADOW + STRIP_HELD + "}" +
     ".arf[data-arf-pattern] .arf-stick .arf-tabs{" + PAT_HELD + "}}" +
+    GLASS_CSS +
+    GLASS_POP_CSS +
     "@media (prefers-reduced-motion: reduce){.arf-stick .arf-tabs{transition:none}}" +
     ".arf-h{font-size:11px;letter-spacing:.05em;text-transform:uppercase;" +
     "color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
@@ -7735,7 +7816,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     // and position move, which the browser draws without laying out the page
     // again.
     ".arf-pop,.arf-bigbox{animation:arf-card-in 220ms cubic-bezier(.2,.8,.28,1) both}" +
-    ".arf-shade,.arf-over{animation:arf-fade-in 200ms ease-out both}" +
+    // The dim keeps no fade once it is in. Chrome treats a box whose opacity
+    // fade is still held as a layer of its own, and a blur inside it, such as
+    // the full-screen box's with Liquid glass on, then sees only the dim and
+    // not the page.
+    ".arf-shade,.arf-over{animation:arf-fade-in 200ms ease-out backwards}" +
     "@keyframes arf-card-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}" +
     "@keyframes arf-fade-in{from{opacity:0}to{opacity:1}}" +
     ".arf-leaving{pointer-events:none;animation:arf-fade-out 160ms ease-in both!important}" +
@@ -8477,14 +8562,20 @@ export function setup(ctx: Ctx, overrides?: any) {
       setScheme(root);
       sweepReadable(root);
     }
-    // A description open at the moment the theme changes. It hangs off the page
-    // rather than off the panel, so the walk above never reaches it, and it
-    // would sit there in the colors of the theme that has just gone.
-    if (hintPop) {
-      clearInk(hintPop);
-      setScheme(hintPop);
-      sweepReadable(hintPop);
-    }
+    // A pop-up open at the moment the theme or Glass effects change, such as
+    // a description or the refine card. Each hangs off the page rather than
+    // off the panel, so the walk above never reaches it, and it would sit
+    // there in the colors of the theme that has just gone. With Liquid glass
+    // on, what is behind its words is the page seen through it.
+    try {
+      const pops = document.querySelectorAll("[data-arf-glass]");
+      for (let i = 0; i < pops.length; i++) {
+        const pop = pops[i];
+        clearInk(pop);
+        setScheme(pop);
+        sweepReadable(pop);
+      }
+    } catch (_) {}
     // The floating button is drawn against the page rather than the panel, and
     // it is repaired the same way, so it moves with the theme too.
     paintFloat();
@@ -8505,12 +8596,16 @@ export function setup(ctx: Ctx, overrides?: any) {
     // The default colors of cut and added words.
     "--lumiverse-danger",
     "--lumiverse-success",
+    // The tint the pop-ups take while Liquid glass is on.
+    "--lcs-liquid-tint",
   ];
   function themeMark(): string {
     try {
       const cs = getComputedStyle(document.documentElement);
       let out = "";
       for (const v of THEME_VARS) out += cs.getPropertyValue(v).trim() + "|";
+      const root = document.documentElement;
+      out += root.hasAttribute("data-glass") + "|" + root.hasAttribute("data-liquid-glass") + "|";
       out += cs.backgroundColor + "|";
       if (document.body) out += getComputedStyle(document.body).backgroundColor;
       return out;
@@ -8565,7 +8660,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     } catch (_) {}
     try {
       const eye = new MutationObserver(() => themeSoon());
-      eye.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
+      eye.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["class", "style", "data-theme", "data-glass", "data-liquid-glass"],
+      });
       if (document.body)
         eye.observe(document.body, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
       if (document.head) eye.observe(document.head, { childList: true });
@@ -8699,6 +8797,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (typeof document === "undefined" || !anchor || !anchor.getBoundingClientRect) return;
     const box = el("div", "arf-hint", text);
     box.setAttribute("role", "tooltip");
+    box.setAttribute("data-arf-glass", "");
     // Off screen until it has been measured, so it is never seen in the wrong
     // place for a frame.
     box.style.left = "0";
@@ -11097,7 +11196,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   };
   // A change put back and not yet answered, by message, so a second press
   // waits for the first.
-  const partAsked = new Map<string, { chatId: any; messageId: any; at: number }>();
+  const partAsked = new Map<string, { chatId: any; messageId: any; at: number; id: string }>();
 
   // The fold under a before and after with each change and a Put this back
   // beside it. Null with fewer than two changes, where it would be the same
@@ -11147,8 +11246,20 @@ export function setup(ctx: Ctx, overrides?: any) {
       return;
     }
     const id = newId();
-    partAsked.set(k, { chatId: one.chatId, messageId: one.messageId, at: Date.now() });
+    partAsked.set(k, { chatId: one.chatId, messageId: one.messageId, at: Date.now(), id: id });
     send({ type: "undo_part", requestId: id, chatId: one.chatId, messageId: one.messageId, expect: one.after, text: text });
+    whenNoAnswer(
+      () => {
+        const still = partAsked.get(k);
+        return !!still && still.id === id;
+      },
+      () => {
+        partAsked.delete(k);
+        log("problem", "the backend did not answer, so that change was not put back");
+        toast("Auto Refine's backend did not answer, so that change was not put back. Try again in a moment.", true, "warning");
+        paint();
+      },
+    );
   }
 
   function buildUndoRow(one: Undo): HTMLElement {
@@ -12074,6 +12185,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (held) box.innerHTML = "";
       box.className = "arf-pop arf";
       box.setAttribute("data-arf-pop", "1");
+      box.setAttribute("data-arf-glass", "");
       box.setAttribute("role", "status");
 
       const top = el("div", "arf-between");
@@ -15999,6 +16111,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     hidePickBar();
     const bar = el("div", "arf-pickbar");
     bar.setAttribute("data-arf-pickbar", "1");
+    bar.setAttribute("data-arf-glass", "");
     bar.setAttribute("role", "status");
     const words = el("span", "arf-grow", text);
     words.setAttribute("data-arf-pickbar-text", "1");
@@ -17588,6 +17701,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     const over = el("div", "arf-over");
     const box = el("div", "arf-bigbox arf");
+    box.setAttribute("data-arf-glass", "");
     const head = el("div", "arf-between");
     head.appendChild(el("span", "arf-cardh arf-grow", label));
     box.appendChild(head);
@@ -17705,6 +17819,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     const over = el("div", "arf-over");
     const box = el("div", "arf-bigbox arf");
+    box.setAttribute("data-arf-glass", "");
     box.setAttribute("data-arf-bigdiff", "1");
     const head = el("div", "arf-between");
     head.appendChild(el("span", "arf-cardh arf-grow", label));
@@ -17803,14 +17918,19 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   loadPresets();
 
+  // The id of the request for the account's presets while its answer is on
+  // the way, and empty once it came. Above savePresets, which reads it.
+  let presetAsk = "";
   function savePresets() {
     try {
       if (typeof localStorage !== "undefined")
         localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
     } catch (_) {}
     // And up to the account, so a preset saved on a phone is there on a laptop.
-    // Not while the account's presets could not be read.
-    if (unread.presets) sentUp("presets", "", null);
+    // Held and not written while the account's presets could not be read, or
+    // while their answer is still on the way. That answer decides, with
+    // oursIsNewer, whether this change goes up or the account's copy wins.
+    if (unread.presets || presetAsk) sentUp("presets", "", null);
     else {
       const id = newId();
       sentUp("presets", id, presets);
@@ -17863,12 +17983,16 @@ export function setup(ctx: Ctx, overrides?: any) {
   }
   loadSetups();
 
+  // The id of the request for the account's model setups while its answer is
+  // on the way, and empty once it came. Above saveSetups, which reads it.
+  let setupAsk = "";
   function saveSetups() {
     try {
       if (typeof localStorage !== "undefined")
         localStorage.setItem(SETUPS_KEY, JSON.stringify(setups));
     } catch (_) {}
-    if (unread["model setups"]) sentUp("model setups", "", null);
+    // Held the same way as the presets.
+    if (unread["model setups"] || setupAsk) sentUp("model setups", "", null);
     else {
       const id = newId();
       sentUp("model setups", id, setups);
@@ -17880,7 +18004,6 @@ export function setup(ctx: Ctx, overrides?: any) {
   resend.presets = () => savePresets();
   resend["model setups"] = () => saveSetups();
 
-  let setupAsk = "";
   function loadSetupsFromAccount() {
     setupAsk = "arf-setups-" + newId();
     send({ type: "load_setups", requestId: setupAsk });
@@ -18008,8 +18131,6 @@ export function setup(ctx: Ctx, overrides?: any) {
   // The account's presets on load. The account wins when it has any; when it
   // has none and this browser does, this browser's go up. Same rule the
   // settings use, so the two cannot disagree about which copy is the real one.
-  let presetAsk = "";
-
   function loadPresetsFromAccount() {
     presetAsk = "arf-presets-" + newId();
     send({ type: "load_presets", requestId: presetAsk });
@@ -21195,6 +21316,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   function makeSelBar(): HTMLElement {
     const bar = el("div", "arf-selbar");
     bar.setAttribute("data-arf-selbar", "1");
+    bar.setAttribute("data-arf-glass", "");
     bar.setAttribute("role", "toolbar");
     bar.setAttribute("aria-label", "Auto Refine, for the text you selected");
     // A press on the bar keeps the selection, which a tap would otherwise put
@@ -22333,12 +22455,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             return;
           }
           if (msg.type === "account_save_failed") {
-            // Settings that look saved and are not is the worst shape this can
-            // take, so it is said plainly rather than only logged.
-            const what = String(msg.what || "settings");
-            log("problem", "your " + what + " could not be saved to your account. They are still saved in this browser.");
-            toast("Could not save your " + what + " to your account. They are saved in this browser only.", true, "error");
-            paint();
+            saveFailed(msg);
             return;
           }
           if (msg.type === "snip_result") {

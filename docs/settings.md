@@ -26,7 +26,7 @@ The rest of this page covers what is not on one tab: how settings are saved, the
 - **A browser tab left open loads your settings again.** Come back to a browser tab after more than 30 seconds away and it loads your settings and presets from your account again. So an old tab on your phone does not bring back an older prompt.
 - **A save that does not arrive is sent again.** Your account answers each save. Lumiverse can lose a save without showing an error, such as while your phone has lost its connection or during an update. A save with no answer is sent again. After a minute, a warning says it is saved in this browser only.
 - **A change that never arrived is sent up at the next load.** When your account still holds the copy this browser last saw there, nobody has saved since, so the change made here goes up. When another device has saved since, the account's copy is used.
-- **If a save to your account fails, the panel says so.**
+- **If a save to your account fails, the panel says so.** It says so once for each kind of save, such as presets. The change stays in this browser, and is sent up at the next load unless another device saved since.
 - **On a server with several accounts**, each account's settings and presets are stored separately. No account can read another's.
 
 **One install for several accounts.** An admin can install Auto Refine once for everyone on a server. Each account's refines still use that account's own settings:

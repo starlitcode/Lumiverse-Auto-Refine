@@ -11653,6 +11653,49 @@ describe("an account copy that could not be read", () => {
     expect(h.perUser["u1:putback.json"].map((k: any) => k.messageId).sort()).toEqual(["m2", "m9"]);
   });
 
+  test("a list that cannot be read is said once, in plain words before Lumiverse's own", async () => {
+    const h = await armed([], { keepOriginal: true, keepPutBack: true }, chat(), {
+      perUser: { "u1:putback.json": [old] },
+      failReads: { "putback.json": 3 },
+    });
+    await h.front({ type: "list_undoable", requestId: "l1" });
+    await h.front({ type: "list_undoable", requestId: "l2" });
+    await h.front({ type: "list_undoable", requestId: "l3" });
+    const said = h.notes.filter((n) => /put back could not be read/.test(n.text));
+    expect(said.length).toBe(1);
+    expect(said[0].text).toMatch(/^The replies you can put back could not be read from your account\. .*Lumiverse said: storage is busy$/);
+    expect(said[0].text).not.toContain("nothing was saved over them");
+  });
+
+  test("a reply whose account settings cannot be read tells the panel why it was left alone", async () => {
+    const h = host(chat(), ["She stepped through and the cold hit her."], { failReads: { "settings.json": 1 } });
+    h.fire("GENERATION_ENDED", { chatId: "c1", messageId: "m2", generationId: "g-unread" }, "b");
+    await wait(60);
+    expect(h.asked.length).toBe(0);
+    const stood = h.sent.filter((m: any) => m.type === "refine_stood_down");
+    expect(stood.length).toBe(1);
+    expect(String(stood[0].why)).toMatch(/^your settings could not be read from your account, so it was not refined\. The reason given: .*storage is busy$/);
+  });
+
+  test("a dismiss whose write failed is not answered, so the panel sends it again", async () => {
+    const h = await armed(["She stepped through and the cold hit her."], { keepPutBack: true });
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(80);
+    h.breakAccount();
+    await h.front({ type: "forget_undo", items: [{ chatId: "c1", messageId: "m2" }], saveId: "f1" });
+    await wait(40);
+    expect(h.sent.filter((m: any) => m.type === "forget_done").length).toBe(0);
+  });
+
+  test("a failed account save names the save it was for", async () => {
+    const h = await armed([], {});
+    h.breakAccount();
+    await h.front({ type: "save_presets", presets: [{ name: "Low tide", at: 1, settings: {} }], saveId: "p1" });
+    const failed = h.sent.filter((m: any) => m.type === "account_save_failed").pop();
+    expect(failed && failed.what).toBe("presets");
+    expect(failed && failed.saveId).toBe("p1");
+  });
+
   test("settings that could not be read are answered as failed, not as nothing saved", async () => {
     const h = await armed([], {}, chat(), { failReads: { "settings.json": 1 } });
     await h.front({ type: "load_settings", requestId: "s1" });
