@@ -7623,6 +7623,66 @@ for (const size of [
   ok2("no errors pressing All, None or Fold all", errors.length === 0, errors.join("\n         "));
 }
 
+console.log("\na block folded near the end of the scroll box moves what is above and below together");
+for (const [size, viewport, touch] of [["phone", { width: 390, height: 780 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+  for (const zoom of [1, 1.25, 0.85]) {
+    const where = size + " at zoom " + zoom;
+    const errors = await inTab(browser, { viewport, touch, css: "#drawer{height:" + (viewport.height - 60) + "px;overflow-y:auto;box-sizing:border-box}" }, async (page) => {
+      await goTab(page, "Prompt");
+      await settle(page);
+      const pts = await page.evaluate(async (z) => {
+        document.documentElement.style.zoom = String(z);
+        const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+        await frame();
+        await frame();
+        // The last open block, with a little room left to scroll under it,
+        // so closing it takes the box past its end.
+        const sc = document.getElementById("drawer");
+        const blocks = Array.from(document.querySelectorAll("#drawer .arf-block")).filter((b) => !b.querySelector("[data-arf-blockbody]").hidden);
+        const block = blocks[blocks.length - 1];
+        const after = Array.from(document.querySelectorAll("#drawer *")).find((n) => !block.contains(n) && block.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING && n.getBoundingClientRect().height > 0);
+        sc.scrollTop = sc.scrollHeight - sc.clientHeight - 60;
+        await new Promise((r) => setTimeout(r, 200));
+        // Pressed as a tap does it: the button takes the focus, then the click.
+        const press = () => {
+          const b = block.querySelector(".arf-blockfold");
+          b.focus({ preventScroll: true });
+          b.click();
+        };
+        const out = [];
+        press();
+        for (let k = 0; k < 26; k++) {
+          await frame();
+          out.push([block.getBoundingClientRect().top, after.getBoundingClientRect().top]);
+        }
+        // Opened again, the browser does not move the scroll to hold a row
+        // under it in place, so the block's top stays where it is.
+        await new Promise((r) => setTimeout(r, 400));
+        const tops = [];
+        press();
+        for (let k = 0; k < 30; k++) {
+          await frame();
+          tops.push(block.getBoundingClientRect().top);
+        }
+        window.__arfDrift = Math.max(...tops.map((t) => Math.abs(t - tops[0])));
+        return out;
+      }, zoom);
+      const end = pts[pts.length - 1];
+      const whole = [0, 1].map((k) => end[k] - pts[0][k]);
+      ok(where + ": the rows above move down as the block closes", whole[0] > 20, JSON.stringify(whole));
+      const part = (p, k) => (p[k] - pts[0][k]) / (whole[k] || 1);
+      const apart = [];
+      for (let f = 1; f < pts.length; f++) {
+        if (Math.abs(whole[0]) > 20 && Math.abs(whole[1]) > 20 && Math.abs(part(pts[f], 0) - part(pts[f], 1)) > 0.3) apart.push(f + ":" + part(pts[f], 0).toFixed(2) + "/" + part(pts[f], 1).toFixed(2));
+      }
+      ok(where + ": the rows above and the rows below move together", !apart.length, apart.slice(0, 4).join(" ") + " " + JSON.stringify(whole));
+      const drift = await page.evaluate(() => window.__arfDrift);
+      ok(where + ": opened again, its top stays where it is", drift <= 1, drift.toFixed(1) + " pixels");
+    });
+    ok(where + ": no errors", errors.length === 0, errors.join("\n         "));
+  }
+}
+
 console.log("\ntaking more than one file at a time");
 {
   await inTab(browser, {}, async (page) => {

@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.78.2
+
+_2026-12-17_
+
+### Fixed
+
+- **Folding a part near the end of a tab no longer jumps.** When a part near the bottom of the panel was closed, such as a block on the Prompt tab, the rows under it rose into sight first. Then the rows above it dropped all at once. Now the rows above and below move together. Opening a part again also no longer moves the rows above it.
+
+---
+
 ## 1.78.1
 
 _2026-12-17_
