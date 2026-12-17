@@ -3907,6 +3907,17 @@ describe("when something goes wrong inside", () => {
     expect(h.sent.some((m) => m.type === "refine_skipped")).toBe(true);
   });
 
+  test("an end event with no reply named, in a chat that cannot be read, says the chat could not be read", async () => {
+    const h = host(chat(), ["x"]);
+    await h.front({ type: "set_settings", settings: RULES });
+    (h as any).breakChat();
+    await h.ended({ chatId: "c1" });
+    await wait(50);
+    const why = [...h.stood(), ...h.skipped()].join(" ");
+    expect(why).toContain("could not be read");
+    expect(why).toContain("the host went away");
+  });
+
   test("a preview still builds when the chat cannot be read", async () => {
     // Not a failure: a preview is about the shape of the request, and it is
     // more useful with a stand-in message than not at all. It says which it is.
@@ -11726,6 +11737,8 @@ describe("an account copy that could not be read", () => {
     const failed = h.sent.filter((m: any) => m.type === "account_save_failed").pop();
     expect(failed && failed.what).toBe("presets");
     expect(failed && failed.saveId).toBe("p1");
+    // With the reason Lumiverse gave, so the panel can say it.
+    expect(failed && failed.why).toContain("the disk is full");
   });
 
   test("settings that could not be read are answered as failed, not as nothing saved", async () => {
@@ -11734,6 +11747,7 @@ describe("an account copy that could not be read", () => {
     const failed = h.sent.filter((m) => m.type === "loaded_settings").pop();
     expect(failed.failed).toBe(true);
     expect(failed.settings).toBeNull();
+    expect(String(failed.why)).toContain("storage is busy");
     await h.front({ type: "load_settings", requestId: "s2" });
     const after = h.sent.filter((m) => m.type === "loaded_settings").pop();
     expect(after.failed).toBe(false);

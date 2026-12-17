@@ -6,7 +6,7 @@ Please read this page before you ask for help. Each answer is short, and links t
 
 **Do I need to set anything up?**
 
-No. A prompt comes with it, so switching it on is all the setup you need. Everything else is optional. [What to use](recommended.md#start-here) lists the settings that work well for most people.
+No. A prompt comes with it, so switching it on is all the setup you need. Everything else is optional. See [What to use](recommended.md#start-here).
 
 **Where are the settings?**
 
@@ -46,7 +46,7 @@ Yes. Press **Show this chat's worn phrases**, under **Phrases to leave alone** o
 
 **Is there a limit on how much I can write?**
 
-No. Your prompt, its blocks, the notes, the checks, the word swaps and the instruction for one refine have no character limit. Everything you write is sent whole. A long prompt costs more on every refine, since the provider charges for every token sent.
+No. Your prompt, its blocks, the notes, the checks, the word swaps and the instruction for one refine have no character limit. Everything you write is sent whole. A long prompt costs more on every refine, since the provider charges for every token sent. See [What a refine costs](prompt.md#what-a-refine-costs).
 
 **Should I turn thinking on?**
 
@@ -161,7 +161,7 @@ No. Auto Refine is free to install and use, and it never charges you. A call to 
 
 **How much does one refine cost?**
 
-With the settings it starts with, a refine often sends between 6,000 and 12,000 tokens, and gets back about the length of the reply. A token is a small piece of text, often part of a word. [How big one refine is](costs.md#how-big-one-refine-is) works through an example with prices.
+With the settings it starts with, a refine often sends between 6,000 and 12,000 tokens, and gets back about the length of the reply. A token is a small piece of text, often part of a word. See [How big one refine is](costs.md#how-big-one-refine-is).
 
 **How do I see the cost in money?**
 
@@ -218,8 +218,10 @@ Not unless you ask it to. A swap for "jolt" also finds "Jolt" and "JOLT", and wh
 
 There are two common reasons:
 
-- You wrote that word in your last message. **Leave words from your last message**, on by default, keeps it in the reply to it. See [Words from your last message](swaps.md#words-from-your-last-message).
-- The swap has **Only once it is a habit** on, and none of the last 5 replies had the words. The first use stays. See [Only once it is a habit](swaps.md#only-once-it-is-a-habit).
+- You wrote that word in your last message. **Leave words from your last message**, on by default, keeps it in the reply to it.
+- The swap has **Only once it is a habit** on, and none of the last 5 replies had the words. The first use stays.
+
+See [Words from your last message](swaps.md#words-from-your-last-message) and [Only once it is a habit](swaps.md#only-once-it-is-a-habit).
 
 **How do I keep a swap out of dialogue?**
 
