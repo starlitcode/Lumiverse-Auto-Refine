@@ -16,7 +16,7 @@ _2026-12-16_
 
 ### Changed
 
-- **Rows fade out above the held tabs.** When you scroll, the rows pass behind the row of tabs held at the top and fade out in the gap above it. Before, they stopped at a hard line under a solid band.
+- **Rows pass behind the held tabs.** When you scroll, the rows pass behind the row of tabs held at the top and show in the small gap above it, up to the top edge. Before, they stopped at a hard line under a solid band.
 
 ### Fixed
 

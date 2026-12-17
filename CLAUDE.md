@@ -463,9 +463,8 @@ Every change to the panel or the page has to work on a phone and on a laptop.
   **Liquid glass** adds `data-liquid-glass`. The panel follows Lumiverse:
   - The tab strip held at the top is see-through like the drawer, and
     blurs the rows that scroll under it, as Lumiverse blurs what is behind
-    the drawer. The blur sits on a layer under the tabs (`::before`) and in
-    the band above it, only while glass is on, and never on the strip or
-    the sticky box itself. A sticky box with a backdrop-filter of its own
+    the drawer. The blur sits on a layer under the tabs (`::before`), only
+    while glass is on, and never on the strip or the sticky box itself. A sticky box with a backdrop-filter of its own
     can go missing on a phone. No z-index or isolation on the strip, or the
     blur sees only the strip. Without glass the strip stays solid.
   - A pop-up follows Lumiverse's own. Under Glass effects it stays solid
@@ -476,10 +475,10 @@ Every change to the panel or the page has to work on a phone and on a laptop.
 - Each part of the panel has one scroll area at most. A box whose content fits
   never scrolls. Where scrolling is needed, the bar is thin and takes no space.
 - The tab strip is held a few pixels below the top. The rows that scroll
-  up pass behind it and show in that gap, under a band that fades from
-  the drawer's color at the edge to clear at the strip, so they fade out
-  and never stop at a hard line. Under glass the band is a blur with the
-  same fade, done with `mask-image`.
+  up pass behind it and show in that gap, up to the edge of the box
+  Lumiverse scrolls. Nothing covers the gap. A solid band there makes the
+  rows look cut off, and a band that fades is narrower than the rows, so
+  its side edges show.
 - Every "?" description opens next to its own row. A row is never built inside
   another row's element. If it is, the "?" finds the outer row, and the
   description opens above the whole block, far from the button.

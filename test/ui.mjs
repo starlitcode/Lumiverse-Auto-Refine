@@ -17781,8 +17781,7 @@ console.log("\nwith glass effects on, the tabs held at the top match the drawer"
           return { band: /blur/.test(f(bar, "::before")), under: /blur/.test(f(strip, "::before")), strip: /blur/.test(f(strip)), stick: /blur/.test(f(bar)) };
         });
         ok(kind + ", " + label + ": the strip is held 8 pixels below the top", stuck === 8, String(stuck));
-        ok(kind + ", " + label + ": held, the band and a layer under the tabs blur what is under them, and the strip itself does not", blurs.band && blurs.under && !blurs.strip && !blurs.stick, JSON.stringify(blurs));
-        ok(kind + ", " + label + ": held, the band above the strip is glass like the drawer, not a solid block", near(held.band, rest.band) && far(held.band, SOLID), JSON.stringify({ rest: rest.band, held: held.band }));
+        ok(kind + ", " + label + ": held, a layer under the tabs blurs what is under it, the strip itself does not, and nothing covers the gap above it", !blurs.band && blurs.under && !blurs.strip && !blurs.stick, JSON.stringify(blurs));
         ok(kind + ", " + label + ": held, the strip is glass like the drawer, not a solid block", near(held.inner, rest.inner) && far(held.inner, SOLID), JSON.stringify({ rest: rest.inner, held: held.inner }));
       });
     }
@@ -18047,14 +18046,11 @@ console.log("\nthe tabs stay at the top");
       }
       const near = (a, b) => !!a && !!b && Math.abs(a.r - b.r) <= 2 && Math.abs(a.g - b.g) <= 2 && Math.abs(a.b - b.b) <= 2;
       ok(label + ": held over the rows, the strip is drawn in its rest color", shown.every((p) => near(p, restPx)), JSON.stringify({ restPx, shown }));
-      // SCROLLS draws the drawer in rgb(26,22,38). The rows show in the gap
-      // and fade out toward the edge: at the edge it is the drawer's color,
-      // and just above the strip a row shows through.
+      // SCROLLS draws the drawer in rgb(26,22,38). Nothing covers the gap
+      // above the strip, so a row shows just above it.
       const drawerPx = { r: 26, g: 22, b: 38 };
-      // The band is a pixel taller than the gap, so at the edge it is not
-      // quite at full strength.
-      const close = (a, b) => !!a && !!b && Math.abs(a.r - b.r) <= 4 && Math.abs(a.g - b.g) <= 4 && Math.abs(a.b - b.b) <= 4;
-      ok(label + ": held over the rows, the gap above the strip fades to the drawer's color at the edge", gaps.every((p) => close(p.edge, drawerPx)), JSON.stringify(gaps));
+      const cover = await page.evaluate(() => { const bar = document.querySelector("#drawer [data-arf-stick]"); const cs = getComputedStyle(bar, "::before"); return cs.content === "none" ? "" : cs.backgroundImage + " " + cs.backgroundColor + " " + cs.opacity; });
+      ok(label + ": held over the rows, nothing covers the gap above the strip", cover === "", cover);
       ok(label + ": held over the rows, a row shows in the gap just above the strip", gaps.some((p) => !near(p.strip, drawerPx)), JSON.stringify(gaps));
     });
     // Away to another drawer tab and back. The host hides the panel and shows
