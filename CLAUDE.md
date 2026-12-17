@@ -459,6 +459,17 @@ Every change to the panel or the page has to work on a phone and on a laptop.
 - No text box, text area or number box is focused by the code on a touch
   screen. Focus opens the phone's keyboard. With a mouse, focus can go where it
   helps.
+- Lumiverse's **Glass effects** puts `data-glass` on `<html>`, and
+  **Liquid glass** adds `data-liquid-glass`. The panel follows Lumiverse:
+  - The tab strip held at the top has the drawer's glass color
+    (`--lcs-glass-bg`, or `--lcs-liquid-tint`) laid over `--lumiverse-bg`,
+    with no blur. A sticky box with a backdrop-filter can go missing on a
+    phone.
+  - A pop-up follows Lumiverse's own. Under Glass effects it stays solid
+    with the larger shadow, and the dim shade behind it is blurred. Under
+    Liquid glass it takes the liquid tint, a blur of at least 10 pixels and
+    the light edge. A pop-up is not sticky, so its blur is safe.
+  - Text on a glass pop-up is checked for contrast like any other.
 - Each part of the panel has one scroll area at most. A box whose content fits
   never scrolls. Where scrolling is needed, the bar is thin and takes no space.
 - Every "?" description opens next to its own row. A row is never built inside
