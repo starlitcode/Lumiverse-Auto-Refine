@@ -772,7 +772,7 @@ Six more are recognized as formats of their own, because their closing token has
 - Then everything up to the end of the block is thinking.
 - A block that uses a tag name, such as `<thought>`, also has to end its line. So a thought tagged inside a sentence, such as `She looked away. <thought>Too late.</thought>`, stays part of the reply.
 
-**Extra thinking tag names** is for a model that uses a tag not listed above. Write one name per line, or several with commas. A name starts with a letter, and holds letters, digits, `_`, `-` or `:`, up to 40 characters. Brackets or pipes typed around it are taken off. Up to 20 names are kept. It applies to the three tag-name forms.
+**Extra thinking tag names** is for a model that uses a tag not listed above. Write one name per line, or several with commas. A name starts with a letter, and holds letters, digits, `_`, `-` or `:`, up to 40 characters. Brackets or pipes typed around it are taken off. A closing tag, such as `</story_state>`, counts as the same name, so a list pasted with each tag opened and closed works as it is. Up to 20 names are kept. It applies to the three tag-name forms.
 
 A block in one of these names is also left alone when it is not at the start, such as a tracker a preset has the model write at the end of every reply. The whole block, with everything inside it, is kept out of the rewrite, and the story above it is still refined. One name covers the whole block, so the tags inside it do not need adding.
 

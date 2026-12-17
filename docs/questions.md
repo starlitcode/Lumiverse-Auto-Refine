@@ -141,6 +141,10 @@ Thinking in a tag it does not know is rewritten like the rest of the reply. Thes
 
 Presets, cards and extensions can have the model write a tracker into every reply. Add the name of the tag around the whole tracker, such as `story_state`, under **Extra thinking tag names** on the Guardrails tab. The whole block is then kept out of the rewrite, and the story above it is still refined. One name covers everything inside it, so the tags inside do not need adding. To find the name, open the message's edit box in Lumiverse and look at the first tag of the tracker, such as `<story_state>`. Type the name without the brackets. The preset's own prompt names the tag too. Common tracker lines that are not inside a tag, such as `Mood: Tense`, are already kept out of the rewrite while **Hide markup from the model** is on. For any other line, add a pattern under **Patterns of your own to hide**. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
 
+**Do I need to type the brackets or the closing tag under Extra thinking tag names?**
+
+No, but they do no harm. `<story_state>`, `</story_state>` and `story_state` all count as one name. So a list pasted from a preset, with each tag opened and closed, works as it is. Up to 20 names are kept. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
+
 **Why does the rewrite keep changing my speech tags to "said"?**
 
 The built-in prompts tell the model to keep the verb a speech tag came with, such as "admitted" or "corrected". With a prompt of your own, add that rule to one of its blocks in your own words. If a model still changes them, try a lower **Temperature** on the Model tab, or another model. Some models follow rules better than others. See [For replies](prompt.md#for-replies).
