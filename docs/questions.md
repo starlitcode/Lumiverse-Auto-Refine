@@ -119,6 +119,10 @@ Yes. Auto Retry goes first. A reply Auto Retry is about to retry is not refined,
 
 Press **Put it back** under **Refines you can put back** above the tabs. It lists the last 5 refines in the chat. An update or a restart of Lumiverse clears the list, unless **Keep them through an update** is on, on the Guardrails tab. See [Putting one back](guardrails.md#putting-one-back).
 
+**Can I undo only part of a refine?**
+
+Yes. Open **Put back one change at a time**, the fold under the before and after. It shows when a refine made two changes or more. Press **Put this back** beside a change to undo only that one. Every other change stays. See [One change at a time](guardrails.md#one-change-at-a-time).
+
 **Can I always keep the original?**
 
 Yes. Turn on **Add the refine as a swipe instead of writing over the reply** on the Guardrails tab. The original then stays one swipe back, even after an update. See [Before it writes](guardrails.md#before-it-writes).
