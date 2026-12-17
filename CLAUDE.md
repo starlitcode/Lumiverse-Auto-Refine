@@ -260,6 +260,8 @@ Two skills are available. Load them before starting work.
   reply, such as a tracker a preset has written at the end
   (`extraBlocks`). The story above it is still refined: a block counts as
   working in front of the reply only when words follow it (`wordsIn`).
+  Fresh names still changes a name inside such a block, so it matches the
+  story.
 - Both extensions recognize the same thinking formats. A new one goes into both,
   with a test for it closed and a test for it opened with no closer, and a row
   in both docs tables (`docs/detection.md` in Auto Retry, `docs/prompt.md` in

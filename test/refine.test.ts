@@ -10988,6 +10988,15 @@ describe("Fresh names", () => {
       expect(out).toContain("📜 A note signed by " + family);
       expect(out).toContain("║ PILOT: " + first.toUpperCase() + " " + family.toUpperCase() + " ║");
     });
+    test("is changed in a block in an extra thinking tag, such as a tracker", async () => {
+      const h = await armed([], { refineOn: false, namesOn: true, namesBy: "model", thinkTags: "ferry_state" }, namesChat("Kael Thorne waved from the dock.\n\n<ferry_state>\n<pilot>Kael Thorne</pilot>\n</ferry_state>"), { jev: decide({ "Kael Thorne": "man" }, { "Kael Thorne": "irish" }) });
+      await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
+      await wait(80);
+      const out = h.body("m2");
+      expect(out).not.toMatch(/kael|thorne/i);
+      const [, first, family] = out.match(/^(\S+) (\S+) waved/) || [];
+      expect(out).toContain("<pilot>" + first + " " + family + "</pilot>");
+    });
     test("is not changed in a link or a tag", async () => {
       const out = await named("Kael Thorne waved. [The ferry log](https://ferry.example.org/kael-thorne) <span title=\"Kael Thorne\">pilot</span>");
       expect(out).toContain("https://ferry.example.org/kael-thorne");
