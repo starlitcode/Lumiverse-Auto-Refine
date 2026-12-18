@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.78.2";
+const VERSION = "1.78.3";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -509,12 +509,17 @@ const TRACKER_SHAPES = [
     /^[ \t]*\p{Extended_Pictographic}.*$/gmu,
     // Short fields split by a pipe, such as "Day 3 | Evening".
     /^[ \t]*[^|\n.!?"\u201c\u201d]{1,30}\|[^\n.!?"\u201c\u201d]{0,160}$/gm,
+    // A line of data split by pipes that starts with one word with no spaces,
+    // such as @set|room.light|dim.
+    /^[ \t]*[^\s|"\u201c\u201d]{1,40}\|[^\n"\u201c\u201d]{0,200}$/gm,
     // A line with box-drawing characters, such as ║ HP: 20/40 ║.
     /^.*[\u2500-\u257f].*[\u2500-\u257f].*$/gm,
     // A bar drawn with block characters, such as ▓▓▓░░.
     /^.*[\u2588\u2593\u2592\u2591\u25a0\u25a1]{3,}.*$/gm,
     // A line that is only data in braces or square brackets.
     /^[ \t]*[{\[].*[}\]][ \t]*$/gm,
+    // Data in braces wrapped in a tag, such as <state>{"door": "shut"}</state>.
+    /^[ \t]*<[a-zA-Z][^<>\n]*>[ \t]*\{.*\}[ \t]*<\/[a-zA-Z][^<>\n]*>[ \t]*$/gm,
     // A change to a stat on a line of its own, such as (Affection +2).
     /^[ \t]*[(\[][^()[\]\n]{1,40}[+\-\u2212]\d+[^()[\]\n]{0,20}[)\]][ \t]*$/gm,
 ];
@@ -9112,7 +9117,15 @@ export function setup(ctx, overrides) {
             }
             catch (_) { }
             hideHint();
-            blockNextClick();
+            // A tap on another extension's part of the page closes the description
+            // and still goes through, so their button works the first time.
+            let theirs = false;
+            try {
+                theirs = !!(t && t.closest && t.closest(OTHER_UI));
+            }
+            catch (_) { }
+            if (!theirs)
+                blockNextClick();
         };
         // A long description scrolls inside itself. That scroll is somebody reading
         // it, not the row moving, so it is the one scroll that leaves it open.

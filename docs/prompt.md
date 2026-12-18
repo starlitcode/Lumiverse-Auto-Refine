@@ -655,6 +655,8 @@ A model asked to improve a paragraph may drop a `<font color>` tag, reflow a cod
 3. Afterward, the real markup goes back in.
 4. **If a stand-in did not come back, the rewrite is dropped.** So your markup is never lost or changed.
 
+A reply gets 60 stand-ins at most, so the model is never sent a passage that is mostly stand-ins. Markup past the first 60 is sent as it is. It still has to come back exactly as it was, or the rewrite is dropped.
+
 An example. Your reply has a colored line:
 
 ```
@@ -689,8 +691,9 @@ Tracker lines are hidden too. They are printed to the same shape in every reply,
 - a short label and a colon, then a value with a number in it, such as `HP: 20/40`
 - a line that starts with an emoji, such as `📍 The east dock`
 - short fields split by a pipe, such as `Day 3 | Evening`
+- data split by pipes that starts with one word with no spaces, such as `@set|room.light|dim`
 - a line drawn with box characters, such as `║ HP: 20/40 ║`, or a bar of block characters, such as `▓▓▓░░`
-- a line that is only data in braces or square brackets, such as `[Time: Dusk | Mood: Tense]`
+- a line that is only data in braces or square brackets, such as `[Time: Dusk | Mood: Tense]`, or data in braces inside a tag, such as `<state>{"hp": 30}</state>`
 - a change to a stat on a line of its own, such as `(Affection +2)`
 - a tag named for a tracker, such as `<mood>wary</mood>`, with what is in it
 
@@ -769,7 +772,7 @@ Six more are recognized as formats of their own, because their closing token has
 
 **A written plan in front of a thinking block** is thinking too. Some models write a summary of their plan in plain text, then their thinking block, then the reply. This works for every format above, and for your own markers from a connection:
 
-- The block has to start a line and have more text after it.
+- The block has to start a line and have words after it. Comments, tags and other blocks after it do not count. So a story with a tracker block at the end, and a comment or a second tracker after that, is still the reply.
 - Then everything up to the end of the block is thinking.
 - A block that uses a tag name, such as `<thought>`, also has to end its line. So a thought tagged inside a sentence, such as `She looked away. <thought>Too late.</thought>`, stays part of the reply.
 

@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.78.2';
+const VERSION = '1.78.3';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -1234,12 +1234,17 @@ const TRACKER_SHAPES = [
     /^[ \t]*\p{Extended_Pictographic}.*$/gmu,
     // Short fields split by a pipe, such as "Day 3 | Evening".
     /^[ \t]*[^|\n.!?"\u201c\u201d]{1,30}\|[^\n.!?"\u201c\u201d]{0,160}$/gm,
+    // A line of data split by pipes that starts with one word with no spaces,
+    // such as @set|room.light|dim.
+    /^[ \t]*[^\s|"\u201c\u201d]{1,40}\|[^\n"\u201c\u201d]{0,200}$/gm,
     // A line with box-drawing characters, such as ║ HP: 20/40 ║.
     /^.*[\u2500-\u257f].*[\u2500-\u257f].*$/gm,
     // A bar drawn with block characters, such as ▓▓▓░░.
     /^.*[\u2588\u2593\u2592\u2591\u25a0\u25a1]{3,}.*$/gm,
     // A line that is only data in braces or square brackets.
     /^[ \t]*[{\[].*[}\]][ \t]*$/gm,
+    // Data in braces wrapped in a tag, such as <state>{"door": "shut"}</state>.
+    /^[ \t]*<[a-zA-Z][^<>\n]*>[ \t]*\{.*\}[ \t]*<\/[a-zA-Z][^<>\n]*>[ \t]*$/gm,
     // A change to a stat on a line of its own, such as (Affection +2).
     /^[ \t]*[(\[][^()[\]\n]{1,40}[+\-\u2212]\d+[^()[\]\n]{0,20}[)\]][ \t]*$/gm,
 ];
@@ -1452,6 +1457,7 @@ function shield(text) {
     if (!protectOn && !others.length)
         return { text: text, parts: [] };
     const parts = [];
+    const left = [];
     let out = text;
     // Another extension's blocks first, so no other rule takes a piece out of
     // one. Then the reader's own: a pattern written for a particular card is more
@@ -1471,13 +1477,34 @@ function shield(text) {
                 return hit;
             // A cap, so a message that is mostly markup does not turn into a wall of
             // tokens the model cannot read around.
-            if (parts.length >= 60)
+            if (parts.length >= 60) {
+                left.push(hit);
                 return hit;
+            }
             parts.push(hit);
             return TOKEN(parts.length);
         });
     }
-    return { text: out, parts: parts };
+    return { text: out, parts: parts, left: left };
+}
+// How many of the pieces left in the text past the cap a rewrite no longer
+// holds. The same tag can also be hidden earlier in the reply, so each piece
+// is counted in the whole reply before and after. A piece can hold a token
+// for a part hidden before it, so it is compared with that part put back.
+function leftLost(text, from, left, parts) {
+    if (!left || !left.length)
+        return 0;
+    const seen = new Set();
+    const count = (where, piece) => where.split(piece).length - 1;
+    let lost = 0;
+    for (const raw of left) {
+        const piece = unshield(raw, parts).text;
+        if (!piece || seen.has(piece))
+            continue;
+        seen.add(piece);
+        lost += Math.max(0, count(from, piece) - count(text, piece));
+    }
+    return lost;
 }
 // Puts the real text back, and says which tokens never came home. A missing one
 // means the model deleted or rewrote something it was told to leave alone, and
@@ -1914,16 +1941,17 @@ function stripControlTokens(text) {
         .trim();
 }
 // Whether text holds any words once comments, blocks with a hyphen in their
-// tag name and every tag are taken out.
+// tag name, blocks in the reader's extra thinking tag names and every tag are
+// taken out. A tracker in an extra tag name after the story is not the reply.
 function wordsIn(t) {
     let rest = String(t).replace(/<!--[\s\S]*?-->/g, ' ');
-    for (const rule of OTHERS_BLOCKS)
+    for (const rule of OTHERS_BLOCKS.concat(extraBlocks()))
         rest = rest.replace(rule, ' ');
     return /[\p{L}\p{N}]/u.test(rest.replace(/<\/?[a-zA-Z][^<>]*>/g, ' '));
 }
 // Where a thinking block ends when plain text comes before it, or -1. A
 // model can write a summary of its plan, then the block, then the reply. The
-// block has to start a line and have more text after it. A block in a word
+// block has to start a line and have words after it. A block in a word
 // format also has to end its line, so a character's thought tagged inside a
 // sentence is part of the reply. A block at the very start is an ordinary
 // one. Example tags are already hidden when this runs, so a pair quoted inside
@@ -7192,13 +7220,14 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
             why: 'Auto Retry decided to ' + retryWord(chatId) + ' this reply while the rewrite was being written, so it was not saved',
         };
     const back = unshield(verdict.text, armed.parts);
-    if (back.lost.length)
+    const dropped = back.lost.length + leftLost(back.text, target, armed.left, armed.parts);
+    if (dropped)
         return {
             ok: false,
             notes: notes,
             why: 'the rewrite dropped ' +
-                back.lost.length +
-                (back.lost.length === 1 ? ' piece' : ' pieces') +
+                dropped +
+                (dropped === 1 ? ' piece' : ' pieces') +
                 ' of formatting it was told to keep',
         };
     // The thinking goes back exactly as it was, in front of the rewrite, and the
@@ -7252,42 +7281,29 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
         saved.notes = notes;
     return saved;
 }
-// What one swipe of a message says right now, or null when it cannot be read,
-// for the same check as below when the write is for a swipe other than the one
-// the message records as showing.
-async function swipeContent(chatId, messageId, at) {
+// The message as it is right now, or null when it cannot be read. Null means
+// proceed: a host that will not answer is not evidence that anything changed,
+// and refusing every refine because a read failed is worse than the race.
+async function messageNow(chatId, messageId) {
     try {
         const msgs = await spindle.chat.getMessages(chatId);
         if (!Array.isArray(msgs))
             return null;
-        const m = msgs.find((x) => x && x.id === messageId);
-        if (!m)
-            return null;
-        const listOn = swipeListOn(m);
-        if (!listOn || !Array.isArray(m[listOn]) || at >= m[listOn].length)
-            return null;
-        return String(m[listOn][at] == null ? '' : m[listOn][at]);
+        return msgs.find((x) => x && x.id === messageId) || null;
     }
     catch (_) {
         return null;
     }
 }
-// What a message says right now, or null when it cannot be read. Null means
-// proceed: a host that will not answer is not evidence that anything changed,
-// and refusing every refine because a read failed is worse than the race.
-async function currentContent(chatId, messageId) {
-    try {
-        const msgs = await spindle.chat.getMessages(chatId);
-        if (!Array.isArray(msgs))
-            return null;
-        const m = msgs.find((x) => x && x.id === messageId);
-        if (!m)
-            return null;
+// The text of one swipe of a message, or of the one showing when at is -1.
+// Null when that swipe is not there.
+function textOf(m, at) {
+    if (at < 0)
         return String(m.content == null ? '' : m.content);
-    }
-    catch (_) {
+    const on = swipeListOn(m);
+    if (!on || !Array.isArray(m[on]) || at >= m[on].length)
         return null;
-    }
+    return String(m[on][at] == null ? '' : m[on][at]);
 }
 // Takes the selected run out of a message and saves what is left.
 //
@@ -9674,6 +9690,36 @@ function onFreshHidden(original, next, fresh) {
     }
     return out;
 }
+// The message changed during the rewrite only by losing hidden parts whole,
+// such as another extension taking its own block out once the reply ended.
+// The same parts come out of the rewrite, so the refine still lands and the
+// block stays gone. Anything else changed leaves the refine refused.
+function onFreshDropped(original, next, fresh) {
+    const was = shield(original);
+    if (!was.parts.length)
+        return null;
+    const once = (t, p) => {
+        const at = t.indexOf(p);
+        return at >= 0 && t.indexOf(p, at + 1) < 0;
+    };
+    let o = original;
+    let n = next;
+    let dropped = 0;
+    for (const p of was.parts) {
+        if (fresh.indexOf(p) >= 0)
+            continue;
+        if (!once(o, p) || !once(n, p))
+            return null;
+        o = o.replace(p, '');
+        n = n.replace(p, '');
+        dropped++;
+    }
+    if (!dropped)
+        return null;
+    // Taking a block out can leave an empty line where it stood.
+    const tidy = (t) => t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    return tidy(o) === tidy(fresh) ? tidy(n) : null;
+}
 // What Put it back returns a message to, written down before a write. A swap
 // on a message whose last write was ours, and that still holds it, keeps the
 // text from before that write, so one Put it back undoes both.
@@ -9730,11 +9776,14 @@ swapped) {
     //
     // So the message is read again here and the write is refused if it moved.
     // A refine is worth less than somebody else's edit: the refine can be run
-    // again on the new text, and the edit cannot be recovered.
+    // again on the new text, and the edit cannot be recovered. The swipes are
+    // taken from that same read, so a swipe changed meanwhile is written back
+    // as it is now.
     try {
-        const fresh = aimed ? await swipeContent(chatId, m.id, onSwipe) : await currentContent(chatId, m.id);
+        const now = await messageNow(chatId, m.id);
+        const fresh = now ? textOf((m = now), aimed ? onSwipe : -1) : null;
         if (fresh !== null && fresh !== original) {
-            const moved = onFreshThinking(original, next, fresh) ?? onFreshHidden(original, next, fresh);
+            const moved = onFreshThinking(original, next, fresh) ?? onFreshHidden(original, next, fresh) ?? onFreshDropped(original, next, fresh);
             if (moved === null)
                 return { ok: false, why: 'that message changed while the rewrite was being written, so it was left alone' };
             original = fresh;
@@ -9754,7 +9803,6 @@ swapped) {
         const swipes = listOn ? m[listOn].slice() : null;
         const idx = aimed ? onSwipe : m && typeof m[atOn] === 'number' ? m[atOn] : 0;
         // The rewrite as a swipe beside the reply rather than over it.
-        //
         // Put it back is held in the server's memory, and an update or a restart
         // of Lumiverse clears it unless it is kept through one. That is the right
         // trade for an undo but a poor one for the writing itself: a refine you

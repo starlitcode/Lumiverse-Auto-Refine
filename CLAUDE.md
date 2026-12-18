@@ -104,6 +104,19 @@ Two skills are available. Load them before starting work.
   `data-spindle-ext` or `data-spindle-modal`, and `OTHER_UI` holds those
   marks. Another extension can draw its own chat, with its own input box and
   its own Regenerate button.
+  - A tap on another extension's part of the page goes through, even when
+    it also closes something of ours, such as a description.
+  - Escape stops a reply only when Lumiverse used it. The key is read once
+    every handler has had it (`defaultPrevented`), since another extension
+    can take Escape for itself, such as a reader or a game closing.
+  - A button inside a `<dialog>` that is not Lumiverse's own is never
+    pressed. A window that holds nothing to answer is never hidden.
+  - Another extension can hold a reply in a pop-up before it is sent. A
+    reply waiting on one is not stuck, and an error that says the request
+    was canceled is a stop.
+  - Another extension can take its own block out of a reply after it is
+    written. A write reads the message again first, and a hidden part that
+    is gone is left out of the new text too.
 - A file for the reader to save uses the page's own download, with a type
   that matches its name, as Lumiverse saves its own exports.
   `ctx.files.download` is not used: Lumiverse's Android app saves those files
@@ -271,6 +284,9 @@ Two skills are available. Load them before starting work.
   reply, such as a tracker a preset has written at the end
   (`extraBlocks`). The story above it is still refined: a block counts as
   working in front of the reply only when words follow it (`wordsIn`).
+  Comments, tags, blocks with a hyphen and blocks in these names are not
+  words, so a second tracker after the first is not a reply. Auto Retry
+  uses the same rule.
   Fresh names still changes a name inside such a block, so it matches the
   story.
 - Both extensions recognize the same thinking formats. A new one goes into both,

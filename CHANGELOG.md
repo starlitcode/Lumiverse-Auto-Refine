@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.78.3
+
+_2026-12-18_
+
+### Fixed
+
+- **A story above two trackers is refined.** With two tracker blocks at the end of a reply, each in a tag listed under **Extra thinking tag names**, the story above them was taken for a plan written before thinking, and nothing of it was refined. Now a block counts as thinking in front of the reply only when story words come after it, and the blocks after it do not count as words.
+- **A refine is kept when another extension tidies the reply.** Some extensions take a block of their own out of a reply after it is written. When that happened while a refine was running, the refine was not saved, since the reply had changed. Now the rewrite is saved with that block left out as well.
+- **Markup past 60 pieces has to come back too.** A reply gets 60 stand-ins at most, and markup past that is sent to the model as it is. A rewrite that dropped or changed that markup was saved. Now it is dropped, the same as a rewrite that lost a stand-in.
+- **Two more tracker shapes are hidden.** A line of data split by pipes that starts with one word with no spaces, such as `@set|room.light|dim`, and data in braces inside a tag, such as `<state>{"hp": 30}</state>`, are hidden from the model now. Before, the rewrite, the word swaps and Cut filler could change them.
+- **Another extension's button works on the first tap.** With a description open, a tap on a button in another extension's part of the page only closed the description. Now the tap goes through as well.
+
+---
+
 ## 1.78.2
 
 _2026-12-17_

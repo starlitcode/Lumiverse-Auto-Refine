@@ -790,6 +790,37 @@ console.log("\nthe tab as the host mounts it");
 }
 
 
+// A tap outside an open description closes it, and the click of that tap is
+// kept from reaching what lies under it in the tab. A tap on another
+// extension's part of the page is theirs, and still goes through.
+console.log("\na tap on another extension's button closes the description and still works");
+{
+  const errors = await inTab(browser, { viewport: { width: 400, height: 860 }, touch: true }, async (page) => {
+    const out = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const box = document.createElement("div");
+      box.setAttribute("data-spindle-ext", "other");
+      const theirs = document.createElement("button");
+      theirs.textContent = "Next page";
+      let theirClicks = 0;
+      theirs.addEventListener("click", () => theirClicks++);
+      box.appendChild(theirs);
+      document.body.appendChild(box);
+      const q = document.querySelector("button[data-arf-hint]");
+      if (!q) return { theirClicks: -1 };
+      q.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+      q.click();
+      await wait(300);
+      theirs.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+      theirs.click();
+      await wait(50);
+      return { theirClicks };
+    });
+    ok("their button works on the first tap", out.theirClicks === 1, JSON.stringify(out));
+  });
+  ok("no errors in the console", errors.length === 0, errors.join("\n         "));
+}
+
 console.log("\na theme's own custom CSS");
 // A theme's own custom CSS, written the way Lumiverse themes are written. Its
 // class selectors aim at Lumiverse's hashed class names, which carry an
