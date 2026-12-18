@@ -16,7 +16,7 @@ _2026-12-18_
 
 ### Changed
 
-- **Debug info parts are tick boxes.** Each part has a tick box, and its name says what is in it. The **What goes in the report** and **Read it here** folds are gone. A copy that fails says so under the buttons.
+- **Debug info is easier to read.** Each part has a switch, and its name says what is in it. The **What goes in the report** and **Read it here** folds are gone. A copy that fails says so under the buttons.
 - **Clear the log is on the Log.** **Copy** and **Clear the log** are at the top of **What it has been doing**, as in Auto Foley. **Copy** copies every line, shown or hidden. **Show in the Log** is a fold under the lines.
 
 ---
