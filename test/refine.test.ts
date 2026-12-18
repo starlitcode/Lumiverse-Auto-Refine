@@ -3317,6 +3317,21 @@ describe("seeing what gets sent", () => {
     expect(turn).not.toContain("Count it again");
   });
 
+  // Two trackers in a row, each in an extra tag name. The words inside the
+  // second one do not make the first a plan in front of the reply.
+  test("a second tracker after the first does not hide the story above them", async () => {
+    const reply = 'Odile shut the ledger. "We are short again."\n<ledger_state>Where: back office</ledger_state>\n<tally>Coins: three</tally>';
+    const msgs = chat();
+    msgs[2] = { id: "m2", role: "assistant", content: reply };
+    const h = await armed(["x"], { thinkTags: "ledger_state\ntally" }, msgs);
+    await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m2" });
+    await wait(50);
+    const whole = h.sent.find((m) => m.type === "prompt_preview").messages.map((m: any) => m.content).join("\n");
+    const turn = whole.slice(whole.lastIndexOf("<turn_to_refine>"));
+    expect(turn).toContain("Odile shut the ledger.");
+    expect(turn).not.toContain("Coins: three");
+  });
+
   test("a note of the reader's own is sent in place of the built-in one", async () => {
     const whole = await previewText({ protectNote: "Keep every [[AR1]] where it stands, spelled the same." });
     expect(whole).toContain("Keep every [[AR1]] where it stands, spelled the same.");
@@ -3597,6 +3612,38 @@ describe("protecting what is not prose", () => {
     await wait(50);
     expect(h.writes.length).toBe(0);
     expect(h.skipped().join(" ")).toMatch(/formatting/i);
+  });
+
+  // Past 60 hidden pieces, the rest of the markup goes to the model as it is.
+  // It still has to come back word for word, as a hidden piece does.
+  const crowded = () => {
+    const words: string[] = [];
+    for (let k = 1; k <= 31; k++) words.push('<span class="t">w' + k + "</span>");
+    return "She counted the marks: " + words.join(" ") + ". Then she stopped.";
+  };
+  const crowdedRewrite = (keepLast: boolean) => {
+    const words: string[] = [];
+    for (let k = 1; k <= 30; k++) words.push("[[AR" + (2 * k - 1) + "]]w" + k + "[[AR" + 2 * k + "]]");
+    words.push(keepLast ? '<span class="t">w31</span>' : "w31");
+    return "She counted every mark: " + words.join(" ") + ". Then she stopped.";
+  };
+  test("markup past the cap that the rewrite dropped is refused too", async () => {
+    const msgs = chat();
+    msgs[2] = { id: "m2", role: "assistant", content: crowded() };
+    const h = await armed([crowdedRewrite(false)], {}, msgs);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.writes.length).toBe(0);
+    expect(h.skipped().join(" ")).toMatch(/formatting/i);
+  });
+  test("and markup past the cap that came back is saved", async () => {
+    const msgs = chat();
+    msgs[2] = { id: "m2", role: "assistant", content: crowded() };
+    const h = await armed([crowdedRewrite(true)], {}, msgs);
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toContain("She counted every mark:");
+    expect(h.body("m2")).toContain('<span class="t">w31</span>');
   });
 
   test("switched off, the markup goes to the model as it is", async () => {
@@ -4333,6 +4380,32 @@ describe("when something else edits the reply mid-refine", () => {
     await wait(50);
     expect(h.body("m2")).toBe("Somebody else got here first.");
     expect(h.skipped().join(" ")).toMatch(/changed while the rewrite/i);
+  });
+
+  // Another extension takes its own block out of the reply once it ends.
+  // Nothing else changed, so the refine lands without the block.
+  test("the refine is kept when another extension took its own block out", async () => {
+    const withBlock = chat();
+    withBlock[2].content = 'She stepped through and, suddenly, the cold just hit her.\n\n<ledger-mark id="7">gate log</ledger-mark>';
+    const h = host(withBlock, ["<refined>She stepped through and the cold hit her.\n\n[[AR1]]</refined>"], {
+      whileAsking: () => h.edit("m2", "She stepped through and, suddenly, the cold just hit her."),
+    });
+    await h.front({ type: "set_settings", settings: RULES });
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toBe("She stepped through and the cold hit her.");
+  });
+
+  test("and the reply is left alone when the writing changed as well", async () => {
+    const withBlock = chat();
+    withBlock[2].content = 'She stepped through and, suddenly, the cold just hit her.\n\n<ledger-mark id="7">gate log</ledger-mark>';
+    const h = host(withBlock, ["<refined>She stepped through and the cold hit her.\n\n[[AR1]]</refined>"], {
+      whileAsking: () => h.edit("m2", "Somebody else got here first."),
+    });
+    await h.front({ type: "set_settings", settings: RULES });
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toBe("Somebody else got here first.");
   });
 
   // The guard must not fire when nothing actually moved.
@@ -6257,6 +6330,8 @@ describe("shielding what the built-in rules miss", () => {
     ["<mood>anxious</mood>", "anxious"],
     ["(Affection +2)", "Affection"],
     ["Day 3 | Evening", "Evening"],
+    ["@set|room.light|dim", "room.light"],
+    ['<state>{"door": "shut", "lamp": "lit"}</state>', "lamp"],
   ];
   for (const [line, marker] of trackers)
     test("a tracker line is hidden and kept: " + line.replace(/\n/g, " / ").slice(0, 40), async () => {
