@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.78.3";
+const VERSION = "1.79.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -215,13 +215,15 @@ const PART_CHATS = "chats";
 // What a bug report can carry. Separate from the parts above because these are
 // about the report rather than about the settings: what is in the panel, what
 // it has been doing, and what it is running on.
+// Each label names everything in its part, so nobody leaves out a part
+// without knowing what it held. The same in all three extensions.
 const DEBUG_PARTS = [
-    { id: "settings", label: "Your settings", what: "Every setting you changed, and the second model you use. Text you wrote shows only as its length." },
-    { id: "prompt", label: "The shape of your prompt", what: "Block names, roles, order and which macros each one uses. Not what the blocks say." },
-    { id: "counts", label: "Counts for this session", what: "How many refines were saved, dropped and put back, and why." },
-    { id: "log", label: "What it has been doing", what: "Every line the Log tab keeps." },
-    { id: "chat", label: "Where you are", what: "Whether a chat is open and whether it has a card. Chat ids and names are left out." },
-    { id: "browser", label: "Your browser", what: "Your browser's name and version, and the screen size, which a layout bug needs." },
+    { id: "settings", label: "Your settings and second model" },
+    { id: "prompt", label: "Block names, roles and macros" },
+    { id: "counts", label: "Refines saved, dropped and put back" },
+    { id: "log", label: "Recent activity" },
+    { id: "chat", label: "Whether a chat is open" },
+    { id: "browser", label: "Browser and screen" },
 ];
 // What the manifest asks for, what each one is for, and what still works
 // without it. Refusing one is a choice somebody is allowed to make, so the
@@ -7309,6 +7311,32 @@ export function setup(ctx, overrides) {
         ".arf-box:checked::after{left:19px;background:var(--lumiverse-primary,rgba(147,112,219,.9))}" +
         ".arf-box:disabled{opacity:.45;cursor:not-allowed}" +
         "@media (prefers-reduced-motion: reduce){.arf-box,.arf-box::after{transition:none}}" +
+        // A tick box, the same in all three extensions: two sides of a square,
+        // turned, which lands with a small spring. It picks parts of something,
+        // such as what goes in Debug info, where a switch would read as a setting.
+        ".arf-tick{-webkit-appearance:none;appearance:none;margin:0;flex:none;position:relative;" +
+        "width:20px;height:20px;border-radius:var(--lumiverse-radius-sm,5px);cursor:pointer;" +
+        "background:var(--lumiverse-fill,rgba(0,0,0,.15));" +
+        "border:1px solid var(--lumiverse-border,rgba(128,128,128,.25));" +
+        "transition:background-color var(--lumiverse-transition-fast,150ms ease)," +
+        "border-color var(--lumiverse-transition-fast,150ms ease)}" +
+        ".arf-tick::after{content:\"\";position:absolute;left:6px;top:2px;width:5px;height:10px;" +
+        "border:solid var(--lumiverse-primary,rgba(147,112,219,.9));border-width:0 2px 2px 0;" +
+        "transform-origin:center;transform:rotate(45deg) scale(.3);opacity:0;" +
+        "transition:transform 300ms cubic-bezier(.34,1.56,.64,1),opacity var(--lumiverse-transition-fast,150ms ease)}" +
+        ".arf-tick:checked{background:var(--lumiverse-primary-020,rgba(147,112,219,.2));" +
+        "border-color:var(--lumiverse-primary-050,rgba(147,112,219,.5))}" +
+        ".arf-tick:checked::after{transform:rotate(45deg) scale(1);opacity:1}" +
+        ".arf-tick:focus-visible{outline:none;box-shadow:" + FOCUS_RING + "}" +
+        "@media (hover: hover){.arf-tick:hover{box-shadow:0 0 0 3px var(--lumiverse-primary-020,rgba(147,112,219,.2))}}" +
+        // A finger that lands just off the edge still ticks it.
+        "@media (pointer: coarse){.arf-tick::before{content:\"\";position:absolute;inset:-6px}}" +
+        "@media (prefers-reduced-motion: reduce){.arf-tick,.arf-tick::after{transition:none}}" +
+        "html[data-arf-still] .arf-tick,html[data-arf-still] .arf-tick::after{transition:none}" +
+        ".arf-ticks{gap:6px}" +
+        ".arf-tickrow{flex-wrap:nowrap;align-items:center;gap:8px}" +
+        ".arf-tickrow>.arf-lab{font-size:13px;min-width:0;overflow-wrap:anywhere}" +
+        "@media (pointer: coarse){.arf-tickrow{min-height:32px}}" +
         ".arf-well{white-space:pre-wrap;line-height:1.5;font-size:12.5px;padding:8px 10px;" +
         "border-radius:var(--lumiverse-radius,8px);" +
         "border:1px solid var(--lumiverse-border,rgba(147,112,219,.12));" +
@@ -8147,7 +8175,6 @@ export function setup(ctx, overrides) {
             d.textContent = text;
         return d;
     };
-    const heading = (text) => el("div", "arf-h", text);
     const note = (text) => el("div", "arf-note", text);
     // Two buttons that wrap as one, so the second never sits alone on a line.
     // They still wrap apart when even the two of them are wider than the row,
@@ -15190,6 +15217,32 @@ export function setup(ctx, overrides) {
         const shown = activity.filter(showsLine);
         const hidden = activity.length - shown.length;
         const wrap = card("What it has been doing", undefined, activity.length ? String(shown.length) + (hidden ? " shown, " + hidden + " hidden" : "") : undefined);
+        // Copy and Clear the log sit at the top of the Log, the same in all three
+        // extensions. Copy takes every line, shown or hidden.
+        const top = el("div", "arf-row");
+        const copyLog = button("Copy", false);
+        copyLog.addEventListener("click", () => {
+            copyText("Auto Refine v" + VERSION + "\n" +
+                (activity.length
+                    ? activity.map((a) => new Date(a.at).toTimeString().slice(0, 8) + "  " + a.text).join("\n")
+                    : "The log is empty."));
+        });
+        const clear = button("Clear the log", false);
+        clear.className += " arf-danger";
+        clear.addEventListener("click", () => {
+            leaveThen(allOnTab("[data-arf-logline]").filter((n) => !n.hidden));
+            activity.length = 0;
+            drops.clear();
+            tally.saved = 0;
+            tally.dropped = 0;
+            tally.undone = 0;
+            lastRun = null;
+            log("setup", "cleared the log", true);
+            paint();
+        });
+        top.appendChild(copyLog);
+        top.appendChild(clear);
+        wrap.appendChild(top);
         if (!activity.length)
             wrap.appendChild(note("Nothing yet."));
         else
@@ -15206,56 +15259,111 @@ export function setup(ctx, overrides) {
         });
         // What to show. Lines of a hidden kind are still kept, and a problem report
         // still carries them.
-        wrap.appendChild(heading("Show in the Log"));
-        wrap.appendChild(partsPicker("logShow", LOG_KINDS, true));
+        wrap.appendChild(fold("Show in the Log", (body) => {
+            body.appendChild(partsPicker("logShow", LOG_KINDS, true));
+            body.appendChild(helpNote("Every kind is shown by default. Copy copies every line, shown or not."));
+        }));
         return wrap;
     }
+    // Debug info is laid out the same in all three extensions: a tick box for
+    // each part, then Build preview, Expand and Copy, then the report in a box
+    // that can be edited, then a line that says how a press went. The report
+    // is kept here, so a repaint while somebody edits it keeps their edit.
+    let debugDraft = "";
+    let debugSaid = null;
     function buildDebugCard() {
-        const chosen = DEBUG_PARTS.filter((p) => partOn("debugParts", p.id)).length;
-        const wrap = card("Debug info", "Optional. Adding this to a bug report helps show exactly what went wrong. It never includes what your blocks say, only their names, roles and macros.", chosen + " of " + DEBUG_PARTS.length);
-        const row = el("div", "arf-row");
-        const copy = button("Copy", true);
-        copy.addEventListener("click", () => {
-            copyText(debugText());
-            log("setup", "copied debug info", true);
+        const wrap = card("Debug info", "Optional. Adding this to a bug report helps show exactly what went wrong. Nothing leaves your device until you paste it. It never includes what your blocks say, only their names, roles and macros.");
+        const ticks = el("div", "arf-col arf-ticks");
+        for (const p of DEBUG_PARTS) {
+            // The box and only the box takes a press, as with every tick box.
+            const row = el("div", "arf-row arf-tickrow");
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.className = "arf-tick";
+            box.checked = partOn("debugParts", p.id);
+            box.setAttribute("data-arf-part", "debugParts:" + p.id);
+            box.setAttribute("aria-label", p.label);
+            box.addEventListener("change", () => setPart("debugParts", p.id, !!box.checked));
+            row.appendChild(box);
+            row.appendChild(el("span", "arf-lab", p.label));
+            ticks.appendChild(row);
+        }
+        wrap.appendChild(ticks);
+        const area = document.createElement("textarea");
+        area.className = "arf-field arf-mono";
+        area.rows = 8;
+        area.spellcheck = false;
+        area.value = debugDraft;
+        area.placeholder = "Press Build preview to fill this, then edit out anything private before copying.";
+        area.setAttribute("aria-label", "Debug info");
+        area.setAttribute("data-arf-debug", "1");
+        // Marked as a field, so a repaint while it is typed in puts the cursor back.
+        area.setAttribute("data-arf-field", "debug");
+        area.addEventListener("input", () => {
+            debugDraft = area.value;
         });
-        const read = button("Build preview", false);
-        read.addEventListener("click", () => {
-            // Opened in the big editor rather than copied blind. Somebody pasting
-            // this into a public issue should be able to read every line of it first,
-            // and take out anything they would rather not post.
-            openBig("Debug info", debugText(), (text) => {
-                copyText(text);
-                log("setup", "copied debug info", true);
+        const said = note(debugSaid || "");
+        said.setAttribute("role", "status");
+        said.setAttribute("data-arf-said", "debug");
+        said.hidden = !debugSaid;
+        const say = (text, brief) => {
+            debugSaid = text;
+            sayIn(said, "debug", text, brief, () => (debugSaid = null));
+        };
+        const fill = () => {
+            debugDraft = debugText();
+            area.value = debugDraft;
+        };
+        const row = el("div", "arf-row");
+        const build = button("Build preview", false);
+        build.addEventListener("click", () => {
+            fill();
+            say("Built. Edit anything you want to remove, then Copy.", false);
+        });
+        // The same report at the size of the screen, to read and edit. An empty
+        // box is built first, since there is nothing to read in it yet.
+        const big = button("Expand", false);
+        big.setAttribute("aria-label", "Open Debug info at full size");
+        big.addEventListener("click", () => {
+            if (!area.value.trim())
+                fill();
+            openBig("Debug info", area.value, (text) => {
+                debugDraft = text;
+                area.value = text;
             });
         });
-        const clear = button("Clear the log", false);
-        clear.className += " arf-danger";
-        clear.addEventListener("click", () => {
-            leaveThen(allOnTab("[data-arf-logline]").filter((n) => !n.hidden));
-            clearTheLog();
+        const copy = button("Copy", true);
+        copy.addEventListener("click", () => {
+            if (!area.value.trim())
+                fill();
+            copyOk(area.value).then((ok) => {
+                if (ok)
+                    log("setup", "copied debug info", true);
+                say(ok ? "Copied. You can paste it into a bug report." : "Could not copy here. Select the text and copy it by hand.", ok);
+            });
         });
-        const clearTheLog = () => {
-            activity.length = 0;
-            drops.clear();
-            tally.saved = 0;
-            tally.dropped = 0;
-            tally.undone = 0;
-            lastRun = null;
-            log("setup", "cleared the log", true);
-            paint();
-        };
+        row.appendChild(build);
+        row.appendChild(big);
         row.appendChild(copy);
-        row.appendChild(read);
-        row.appendChild(clear);
         wrap.appendChild(row);
-        wrap.appendChild(fold("What goes in the report", (body) => {
-            body.appendChild(partsPicker("debugParts", DEBUG_PARTS));
-        }));
-        wrap.appendChild(fold("Read it here", (body) => {
-            body.appendChild(el("div", "arf-well arf-scroll arf-mono", debugText()));
-        }));
+        wrap.appendChild(area);
+        wrap.appendChild(said);
         return wrap;
+    }
+    // A copy that answers whether it worked, for a part that says so on its
+    // own status line rather than with a notification.
+    function copyOk(text) {
+        return new Promise((done) => {
+            try {
+                const nav = globalThis.navigator;
+                if (nav && nav.clipboard && typeof nav.clipboard.writeText === "function") {
+                    nav.clipboard.writeText(text).then(() => done(true), () => done(fallbackCopy(text)));
+                    return;
+                }
+            }
+            catch (_) { }
+            done(fallbackCopy(text));
+        });
     }
     // Whether the page is a secure one, which some browser features need. Said
     // as yes or no only, so the report carries no address or port.
@@ -15448,7 +15556,7 @@ export function setup(ctx, overrides) {
             }
         }
         if (lines.length <= 2)
-            lines.push("", "Nothing is switched on under What goes in the report.");
+            lines.push("", "Nothing is ticked under Debug info.");
         return lines.join("\n");
     }
     // A copy that works says nothing, since the phone or computer shows its own
