@@ -17629,10 +17629,13 @@ console.log("\nevery tab on a phone and under a mouse");
           const r = n.getBoundingClientRect();
           return r.width > 1 && r.height > 1 && getComputedStyle(n).visibility !== "hidden";
         });
-        const small = pressable.filter((n) => !n.matches(".arf-box")).filter((n) => { const r = n.getBoundingClientRect(); return r.width < 32 || r.height < 32; }).map((n) => (n.getAttribute("aria-label") || n.textContent || "").trim().slice(0, 40));
+        const small = pressable.filter((n) => !n.matches(".arf-box, .arf-tick")).filter((n) => { const r = n.getBoundingClientRect(); return r.width < 32 || r.height < 32; }).map((n) => (n.getAttribute("aria-label") || n.textContent || "").trim().slice(0, 40));
         const box = root.querySelector(".arf-box");
         let around = true;
         if (box) { const r = box.getBoundingClientRect(); around = document.elementFromPoint(r.left + r.width / 2, r.top - 3) === box; }
+        // A tick box answers a tap 6 pixels around it, as a switch does.
+        const tick = root.querySelector(".arf-tick");
+        if (tick && around) { tick.scrollIntoView({ block: "center" }); const r = tick.getBoundingClientRect(); around = document.elementFromPoint(r.left + r.width / 2, r.top - 4) === tick; }
         return { sideways: document.documentElement.scrollWidth > window.innerWidth + 1, small, around };
       });
       ok("phone, " + tab + ": nothing scrolls sideways", !got.sideways, "");
