@@ -20,7 +20,7 @@ The **Log** tab shows what Auto Refine is doing now and what it has done. It als
   - The count at the top says how many lines are hidden.
   - Hidden lines are still kept. **Debug info** still includes them.
 - **Debug info** builds a report you can add to a bug report. It is optional, but it helps show exactly what went wrong. Before you report a problem, check [Questions people ask](questions.md). Many problems are answered there.
-  1. Tick the parts you want: **Your settings and second model**, **Block names, roles and macros**, **Refines saved, dropped and put back**, **Recent activity**, **Whether a chat is open**, and **Browser and screen**.
+  1. Turn on the parts you want: **Your settings and second model**, **Block names, roles and macros**, **Refines saved, dropped and put back**, **Recent activity**, **Whether a chat is open**, and **Browser and screen**.
   2. Press **Build preview**. The report fills the box under the buttons.
   3. Edit the text to take out anything private. **Expand** opens it in a bigger editor, which is easier on a phone.
   4. Press **Copy**. It copies what is in the box.

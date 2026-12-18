@@ -7405,15 +7405,15 @@ console.log("\nDebug info is laid out the same as in the other two extensions");
         const c = document.querySelector('#drawer [data-arf-card="Debug info"]');
         if (!c) return null;
         const kids = Array.from(c.children).filter((n) => !n.hidden && n.getClientRects().length);
-        const ticks = c.querySelectorAll("input.arf-tick").length;
+        const switches = c.querySelectorAll("input.arf-box").length;
         const row = kids.find((n) => n.querySelector("button"));
         const area = c.querySelector("textarea[data-arf-debug]");
         const buttons = row ? Array.from(row.querySelectorAll("button")).map((b) => b.textContent.trim()) : [];
-        const order = kids.map((n) => (n.querySelector("input.arf-tick") ? "ticks" : n === row ? "buttons" : n === area ? "box" : "other"));
+        const order = kids.map((n) => (n.querySelector("input.arf-box") ? "parts" : n === row ? "buttons" : n === area ? "box" : "other"));
         const logCard = document.querySelector('#drawer [data-arf-card="What it has been doing"]');
         const logTop = logCard ? Array.from(logCard.querySelectorAll("button")).slice(0, 2).map((b) => b.textContent.trim()) : [];
         return {
-          ticks,
+          switches,
           buttons,
           order: order.filter((o) => o !== "other").join(","),
           rows: area ? area.rows : 0,
@@ -7423,16 +7423,16 @@ console.log("\nDebug info is laid out the same as in the other two extensions");
           wide: c.scrollWidth > c.clientWidth + 1,
         };
       });
-      ok(label + ": a tick box for each part", !!shape && shape.ticks === 6, JSON.stringify(shape));
+      ok(label + ": a switch for each part, as on the rest of the panel", !!shape && shape.switches === 6, JSON.stringify(shape));
       ok(label + ": then Build preview, Expand and Copy in one row", !!shape && shape.buttons.join("|") === "Build preview|Expand|Copy", JSON.stringify(shape && shape.buttons));
-      ok(label + ": then a box of 8 lines that can be edited", !!shape && shape.order === "ticks,buttons,box" && shape.rows === 8 && shape.editable, JSON.stringify(shape));
+      ok(label + ": then a box of 8 lines that can be edited", !!shape && shape.order === "parts,buttons,box" && shape.rows === 8 && shape.editable, JSON.stringify(shape));
       ok(label + ": Clear the log is on the Log, at its top, beside Copy", !!shape && !shape.clearHere && shape.logTop.join("|") === "Copy|Clear the log", JSON.stringify(shape));
       ok(label + ": nothing runs off the side", !!shape && !shape.wide);
       if (process.env.SHOTS) await page.locator('#drawer [data-arf-card="Debug info"]').screenshot({ path: process.env.SHOTS + "/refine-debug-" + label + ".png" });
       if (process.env.SHOTS) await page.locator('#drawer [data-arf-card="What it has been doing"]').screenshot({ path: process.env.SHOTS + "/refine-log-" + label + ".png" });
       if (touch) {
-        const tall = await page.evaluate(() => Math.min(...Array.from(document.querySelectorAll('#drawer [data-arf-card="Debug info"] .arf-tickrow')).map((r) => r.getBoundingClientRect().height)));
-        ok(label + ": each tick row is at least 32 pixels high", tall >= 32 && tall < 100, String(tall));
+        const tall = await page.evaluate(() => Math.min(...Array.from(document.querySelectorAll('#drawer [data-arf-card="Debug info"] input.arf-box')).map((r) => r.getBoundingClientRect().height)));
+        ok(label + ": each switch is at least 32 pixels high", tall >= 32 && tall < 100, String(tall));
       }
 
       // Build preview fills the box, an untick leaves that part out, and an
@@ -17629,13 +17629,10 @@ console.log("\nevery tab on a phone and under a mouse");
           const r = n.getBoundingClientRect();
           return r.width > 1 && r.height > 1 && getComputedStyle(n).visibility !== "hidden";
         });
-        const small = pressable.filter((n) => !n.matches(".arf-box, .arf-tick")).filter((n) => { const r = n.getBoundingClientRect(); return r.width < 32 || r.height < 32; }).map((n) => (n.getAttribute("aria-label") || n.textContent || "").trim().slice(0, 40));
+        const small = pressable.filter((n) => !n.matches(".arf-box")).filter((n) => { const r = n.getBoundingClientRect(); return r.width < 32 || r.height < 32; }).map((n) => (n.getAttribute("aria-label") || n.textContent || "").trim().slice(0, 40));
         const box = root.querySelector(".arf-box");
         let around = true;
         if (box) { const r = box.getBoundingClientRect(); around = document.elementFromPoint(r.left + r.width / 2, r.top - 3) === box; }
-        // A tick box answers a tap 6 pixels around it, as a switch does.
-        const tick = root.querySelector(".arf-tick");
-        if (tick && around) { tick.scrollIntoView({ block: "center" }); const r = tick.getBoundingClientRect(); around = document.elementFromPoint(r.left + r.width / 2, r.top - 4) === tick; }
         return { sideways: document.documentElement.scrollWidth > window.innerWidth + 1, small, around };
       });
       ok("phone, " + tab + ": nothing scrolls sideways", !got.sideways, "");

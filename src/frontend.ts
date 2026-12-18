@@ -7452,32 +7452,6 @@ export function setup(ctx: Ctx, overrides?: any) {
     ".arf-box:checked::after{left:19px;background:var(--lumiverse-primary,rgba(147,112,219,.9))}" +
     ".arf-box:disabled{opacity:.45;cursor:not-allowed}" +
     "@media (prefers-reduced-motion: reduce){.arf-box,.arf-box::after{transition:none}}" +
-    // A tick box, the same in all three extensions: two sides of a square,
-    // turned, which lands with a small spring. It picks parts of something,
-    // such as what goes in Debug info, where a switch would read as a setting.
-    ".arf-tick{-webkit-appearance:none;appearance:none;margin:0;flex:none;position:relative;" +
-    "width:20px;height:20px;border-radius:var(--lumiverse-radius-sm,5px);cursor:pointer;" +
-    "background:var(--lumiverse-fill,rgba(0,0,0,.15));" +
-    "border:1px solid var(--lumiverse-border,rgba(128,128,128,.25));" +
-    "transition:background-color var(--lumiverse-transition-fast,150ms ease)," +
-    "border-color var(--lumiverse-transition-fast,150ms ease)}" +
-    ".arf-tick::after{content:\"\";position:absolute;left:6px;top:2px;width:5px;height:10px;" +
-    "border:solid var(--lumiverse-primary,rgba(147,112,219,.9));border-width:0 2px 2px 0;" +
-    "transform-origin:center;transform:rotate(45deg) scale(.3);opacity:0;" +
-    "transition:transform 300ms cubic-bezier(.34,1.56,.64,1),opacity var(--lumiverse-transition-fast,150ms ease)}" +
-    ".arf-tick:checked{background:var(--lumiverse-primary-020,rgba(147,112,219,.2));" +
-    "border-color:var(--lumiverse-primary-050,rgba(147,112,219,.5))}" +
-    ".arf-tick:checked::after{transform:rotate(45deg) scale(1);opacity:1}" +
-    ".arf-tick:focus-visible{outline:none;box-shadow:" + FOCUS_RING + "}" +
-    "@media (hover: hover){.arf-tick:hover{box-shadow:0 0 0 3px var(--lumiverse-primary-020,rgba(147,112,219,.2))}}" +
-    // A finger that lands just off the edge still ticks it.
-    "@media (pointer: coarse){.arf-tick::before{content:\"\";position:absolute;inset:-6px}}" +
-    "@media (prefers-reduced-motion: reduce){.arf-tick,.arf-tick::after{transition:none}}" +
-    "html[data-arf-still] .arf-tick,html[data-arf-still] .arf-tick::after{transition:none}" +
-    ".arf-ticks{gap:6px}" +
-    ".arf-tickrow{flex-wrap:nowrap;align-items:center;gap:8px}" +
-    ".arf-tickrow>.arf-lab{font-size:13px;min-width:0;overflow-wrap:anywhere}" +
-    "@media (pointer: coarse){.arf-tickrow{min-height:32px}}" +
     ".arf-well{white-space:pre-wrap;line-height:1.5;font-size:12.5px;padding:8px 10px;" +
     "border-radius:var(--lumiverse-radius,8px);" +
     "border:1px solid var(--lumiverse-border,rgba(147,112,219,.12));" +
@@ -15718,10 +15692,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     return wrap;
   }
 
-  // Debug info is laid out the same in all three extensions: a tick box for
+  // Debug info is laid out the same in all three extensions: a control for
   // each part, then Build preview, Expand and Copy, then the report in a box
-  // that can be edited, then a line that says how a press went. The report
-  // is kept here, so a repaint while somebody edits it keeps their edit.
+  // that can be edited, then a line that says how a press went. Each part
+  // here is a switch, as on the rest of this panel. The report is kept
+  // here, so a repaint while somebody edits it keeps their edit.
   let debugDraft = "";
   let debugSaid: string | null = null;
   function buildDebugCard(): HTMLElement {
@@ -15729,22 +15704,22 @@ export function setup(ctx: Ctx, overrides?: any) {
       "Debug info",
       "Optional. Adding this to a bug report helps show exactly what went wrong. Nothing leaves your device until you paste it. It never includes what your blocks say, only their names, roles and macros.",
     );
-    const ticks = el("div", "arf-col arf-ticks");
+    const parts = el("div", "arf-col");
     for (const p of DEBUG_PARTS) {
-      // The box and only the box takes a press, as with every tick box.
-      const row = el("div", "arf-row arf-tickrow");
+      // The switch and only the switch takes a press, as with every switch.
+      const row = el("div", "arf-between");
+      row.appendChild(el("span", "arf-lab arf-grow", p.label));
       const box = document.createElement("input");
       box.type = "checkbox";
-      box.className = "arf-tick";
+      box.className = "arf-box";
       box.checked = partOn("debugParts", p.id);
       box.setAttribute("data-arf-part", "debugParts:" + p.id);
       box.setAttribute("aria-label", p.label);
       box.addEventListener("change", () => setPart("debugParts", p.id, !!box.checked));
       row.appendChild(box);
-      row.appendChild(el("span", "arf-lab", p.label));
-      ticks.appendChild(row);
+      parts.appendChild(row);
     }
-    wrap.appendChild(ticks);
+    wrap.appendChild(parts);
 
     const area = document.createElement("textarea");
     area.className = "arf-field arf-mono";
@@ -16056,7 +16031,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
     }
 
-    if (lines.length <= 2) lines.push("", "Nothing is ticked under Debug info.");
+    if (lines.length <= 2) lines.push("", "Nothing is switched on under Debug info.");
     return lines.join("\n");
   }
 
