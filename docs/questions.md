@@ -299,7 +299,7 @@ With one model, only the refine call. It goes through Lumiverse to the provider 
 
 **How do I report a problem?**
 
-On the Log tab, use **Debug info**. **Build preview** lets you read the report and take out anything private. **Copy** copies it. Then post it where [Help and feedback](../README.md#help-and-feedback) says. See [The Log tab](log.md).
+On the Log tab, use **Debug info**. **Build preview** puts the report in a box, where you can read it and take out anything private. **Copy** copies what is in the box. Then post it where [Help and feedback](../README.md#help-and-feedback) says. See [The Log tab](log.md).
 
 ## Words these pages use
 

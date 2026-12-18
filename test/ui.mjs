@@ -7386,7 +7386,7 @@ console.log("\nDebug info holds every line the Log keeps");
       await new Promise((r) => setTimeout(r, 400));
       Array.from(document.querySelectorAll("#drawer button")).find((b) => b.textContent.trim() === "Build preview").click();
       await new Promise((r) => setTimeout(r, 600));
-      const ta = document.querySelector(".arf-over textarea");
+      const ta = document.querySelector("#drawer [data-arf-debug]");
       const text = ta ? ta.value : "";
       return (text.match(/ \[judge\] /g) || []).length;
     });
@@ -7395,29 +7395,85 @@ console.log("\nDebug info holds every line the Log keeps");
   ok("no page errors", errors.length === 0, errors.join(" | "));
 }
 
+console.log("\nDebug info is laid out the same as in the other two extensions");
+{
+  for (const [label, viewport, touch] of [["phone", { width: 380, height: 760 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    const errors = await inTab(browser, { viewport, touch }, async (page) => {
+      await goTab(page, "Log");
+      await settle(page);
+      const shape = await page.evaluate(() => {
+        const c = document.querySelector('#drawer [data-arf-card="Debug info"]');
+        if (!c) return null;
+        const kids = Array.from(c.children).filter((n) => !n.hidden && n.getClientRects().length);
+        const ticks = c.querySelectorAll("input.arf-tick").length;
+        const row = kids.find((n) => n.querySelector("button"));
+        const area = c.querySelector("textarea[data-arf-debug]");
+        const buttons = row ? Array.from(row.querySelectorAll("button")).map((b) => b.textContent.trim()) : [];
+        const order = kids.map((n) => (n.querySelector("input.arf-tick") ? "ticks" : n === row ? "buttons" : n === area ? "box" : "other"));
+        const logCard = document.querySelector('#drawer [data-arf-card="What it has been doing"]');
+        const logTop = logCard ? Array.from(logCard.querySelectorAll("button")).slice(0, 2).map((b) => b.textContent.trim()) : [];
+        return {
+          ticks,
+          buttons,
+          order: order.filter((o) => o !== "other").join(","),
+          rows: area ? area.rows : 0,
+          editable: !!area && !area.readOnly,
+          clearHere: Array.from(c.querySelectorAll("button")).some((b) => /Clear/.test(b.textContent)),
+          logTop,
+          wide: c.scrollWidth > c.clientWidth + 1,
+        };
+      });
+      ok(label + ": a tick box for each part", !!shape && shape.ticks === 6, JSON.stringify(shape));
+      ok(label + ": then Build preview, Expand and Copy in one row", !!shape && shape.buttons.join("|") === "Build preview|Expand|Copy", JSON.stringify(shape && shape.buttons));
+      ok(label + ": then a box of 8 lines that can be edited", !!shape && shape.order === "ticks,buttons,box" && shape.rows === 8 && shape.editable, JSON.stringify(shape));
+      ok(label + ": Clear the log is on the Log, at its top, beside Copy", !!shape && !shape.clearHere && shape.logTop.join("|") === "Copy|Clear the log", JSON.stringify(shape));
+      ok(label + ": nothing runs off the side", !!shape && !shape.wide);
+      if (process.env.SHOTS) await page.locator('#drawer [data-arf-card="Debug info"]').screenshot({ path: process.env.SHOTS + "/refine-debug-" + label + ".png" });
+      if (process.env.SHOTS) await page.locator('#drawer [data-arf-card="What it has been doing"]').screenshot({ path: process.env.SHOTS + "/refine-log-" + label + ".png" });
+      if (touch) {
+        const tall = await page.evaluate(() => Math.min(...Array.from(document.querySelectorAll('#drawer [data-arf-card="Debug info"] .arf-tickrow')).map((r) => r.getBoundingClientRect().height)));
+        ok(label + ": each tick row is at least 32 pixels high", tall >= 32 && tall < 100, String(tall));
+      }
+
+      // Build preview fills the box, an untick leaves that part out, and an
+      // edit stays through a repaint.
+      await page.evaluate(() => {
+        const box = document.querySelector('#drawer [data-arf-part="debugParts:browser"]');
+        box.click();
+        Array.from(document.querySelectorAll('#drawer [data-arf-card="Debug info"] button')).find((b) => b.textContent.trim() === "Build preview").click();
+      });
+      await settle(page);
+      const built = await page.evaluate(() => {
+        const ta = document.querySelector("#drawer [data-arf-debug]");
+        const said = document.querySelector('#drawer [data-arf-said="debug"]');
+        return { text: ta.value, said: said && !said.hidden ? said.textContent : "" };
+      });
+      ok(label + ": Build preview fills the box and says so", /debug info/.test(built.text) && /^Built\./.test(built.said), JSON.stringify(built.said));
+      ok(label + ": a part left unticked is left out", !/\[browser\]/.test(built.text));
+      await page.evaluate(async () => {
+        const ta = document.querySelector("#drawer [data-arf-debug]");
+        ta.value = "only this line";
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+        window.__fromBackend({ type: "judge_said", chatId: "c1", messageId: "m1", refine: false, scores: [{ check: "reply repeats itself.", pct: 4 }], cost: 0, model: "jev-1.13.0", over: 30 });
+        await new Promise((r) => setTimeout(r, 900));
+      });
+      const kept = await page.evaluate(() => document.querySelector("#drawer [data-arf-debug]").value);
+      ok(label + ": an edit stays when the panel is drawn again", kept === "only this line", kept);
+    });
+    ok(label + ": no page errors", errors.length === 0, errors.join(" | "));
+  }
+}
+
 console.log("\nthe bigger editor");
 {
   const errors = await inTab(browser, {}, async (page) => {
-    // Prompt blocks no longer carry an Expand of their own. The two places the
-    // big editor is still reached from are the debug report, which is editable
-    // so nothing private is pasted into a public issue, and the preview, which
-    // is read only. This is the editable one.
+    // Debug info's Expand opens the report in the big editor, editable, so
+    // nothing private is pasted into a public issue. An empty box is built
+    // first.
     await goTab(page, "Log");
     await page.evaluate(() => {
-      window.__copied = [];
-      try {
-        Object.defineProperty(navigator, "clipboard", {
-          configurable: true,
-          value: {
-            writeText: (t) => {
-              window.__copied.push(t);
-              return Promise.resolve();
-            },
-          },
-        });
-      } catch (_) {}
-      Array.from(document.querySelectorAll("#drawer button"))
-        .find((b) => b.textContent.trim() === "Build preview")
+      Array.from(document.querySelectorAll('#drawer [data-arf-card="Debug info"] button'))
+        .find((b) => b.textContent.trim() === "Expand")
         .click();
     });
     await settle(page);
@@ -7477,8 +7533,11 @@ console.log("\nthe bigger editor");
         .click();
     });
     await settle(page);
-    const copied = await page.evaluate(() => window.__copied.slice());
-    ok("Done copies what you left in it", copied.indexOf("edited in the big editor") >= 0, copied.join(" | "));
+    const back = await page.evaluate(() => {
+      const ta = document.querySelector("#drawer [data-arf-debug]");
+      return ta ? ta.value : "";
+    });
+    ok("Done puts what you left in it back in the Debug info box", back === "edited in the big editor", back);
     await page.waitForTimeout(400);
     const shut = await page.evaluate(() => !document.querySelector(".arf-over"));
     ok("and closes, and is gone once it has faded", shut);
@@ -16554,7 +16613,7 @@ console.log("\ncopying sends no notification");
       const out = await page.evaluate(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         const press = () => {
-          const b = [...document.querySelectorAll("#drawer .arf-card")].filter((c) => /Debug info/.test(c.textContent)).flatMap((c) => [...c.querySelectorAll("button")]).find((x) => x.textContent.trim() === "Copy");
+          const b = [...document.querySelectorAll('#drawer [data-arf-card="What it has been doing"] button')].find((x) => x.textContent.trim() === "Copy");
           if (b) b.click();
           return !!b;
         };
@@ -16575,11 +16634,18 @@ console.log("\ncopying sends no notification");
         window.__toasts = [];
         press();
         await wait(200);
-        return { works, fails: window.__toasts.slice() };
+        const fails = window.__toasts.slice();
+        // Debug info says so on its own line instead, as in the other two.
+        window.__toasts = [];
+        [...document.querySelectorAll('#drawer [data-arf-card="Debug info"] button')].find((x) => x.textContent.trim() === "Copy").click();
+        await wait(300);
+        const said = document.querySelector('#drawer [data-arf-said="debug"]');
+        return { works, fails, debug: { said: said && !said.hidden ? said.textContent : "", toasts: window.__toasts.slice() } };
       });
       ok(label + ": the Copy button is there", out.works.found, JSON.stringify(out));
       ok(label + ": a copy that works sends no notification", out.works.copied && out.works.toasts.length === 0, JSON.stringify(out.works));
       ok(label + ": a copy that fails warns once", out.fails.length === 1 && /^Could not copy here\./.test(out.fails[0]), JSON.stringify(out.fails));
+      ok(label + ": Debug info's Copy says so on the line under it, with no notification", /^Could not copy here\./.test(out.debug.said) && out.debug.toasts.length === 0, JSON.stringify(out.debug));
     });
   }
 }
@@ -17292,9 +17358,11 @@ await inTab(browser, { saved: { judgeMode: "two", judgeConnection: "dc-9", judge
     });
     window.__fromBackend({ type: "jev_found_sent", count: 1, after: false });
     await new Promise((r) => setTimeout(r, 400));
-    const card = [...document.querySelectorAll("#drawer .arf-card")].find((c) => /Debug info/.test(c.textContent));
-    const well = card && card.querySelector(".arf-well");
-    return well ? well.textContent : "";
+    const card = document.querySelector('#drawer [data-arf-card="Debug info"]');
+    const build = card && [...card.querySelectorAll("button")].find((b) => b.textContent.trim() === "Build preview");
+    if (build) build.click();
+    const box = card && card.querySelector("[data-arf-debug]");
+    return box ? box.value : "";
   });
   ok("the report was found", text.length > 200, text.slice(0, 200));
   ok("its time is the reader's own, with the zone", /time: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(UTC[+-]\d+(:\d\d)?\)/.test(text), text.slice(0, 200));
@@ -17382,6 +17450,9 @@ await inTab(browser, { saved: { judgeMode: "two" } }, async (page) => {
 for (const [label, viewport, touch] of [["phone", { width: 390, height: 844 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
   await inTab(browser, { viewport, touch }, async (page) => {
     await goTab(page, "Log");
+    await settle(page);
+    // The kinds are in a fold, as in Auto Foley.
+    await page.evaluate(() => Array.from(document.querySelectorAll("#drawer .arf-fold")).find((h) => /Show in the Log/.test(h.textContent)).click());
     await settle(page);
     const out = await page.evaluate(() => {
       const drawer = document.querySelector("#drawer");
@@ -18157,8 +18228,8 @@ console.log("\nwith glass effects on, pop-ups follow Lumiverse's own");
         // The full-screen viewer the preview opens in, over its dim.
         await goTab(page, "Log");
         await page.evaluate(() => {
-          Array.from(document.querySelectorAll("#drawer button"))
-            .find((b) => b.textContent.trim() === "Build preview")
+          Array.from(document.querySelectorAll('#drawer [data-arf-card="Debug info"] button'))
+            .find((b) => b.textContent.trim() === "Expand")
             .click();
         });
         await page.waitForTimeout(500);

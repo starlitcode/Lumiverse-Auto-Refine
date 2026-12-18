@@ -6,6 +6,21 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.79.0
+
+_2026-12-18_
+
+### Added
+
+- **A box for Debug info, and Expand.** **Build preview** now puts the report in a box on the Log tab, where you can edit it. **Expand** opens it in the bigger editor. **Copy** copies what is in the box. The box keeps your edit while the tab is drawn again. Auto Retry and Auto Foley lay out **Debug info** the same way.
+
+### Changed
+
+- **Debug info parts are tick boxes.** Each part has a tick box, and its name says what is in it. The **What goes in the report** and **Read it here** folds are gone. A copy that fails says so under the buttons.
+- **Clear the log is on the Log.** **Copy** and **Clear the log** are at the top of **What it has been doing**, as in Auto Foley. **Copy** copies every line, shown or hidden. **Show in the Log** is a fold under the lines.
+
+---
+
 ## 1.78.3
 
 _2026-12-18_
