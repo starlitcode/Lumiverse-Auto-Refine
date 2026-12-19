@@ -7605,9 +7605,37 @@ console.log("\nthe bigger editor");
 {
   const errors = await inTab(browser, {}, async (page) => {
     // Debug info's Expand opens the report in the big editor, editable, so
-    // nothing private is pasted into a public issue. An empty box is built
-    // first.
+    // nothing private is pasted into a public issue. Only Build preview
+    // builds a report: Expand on an empty box opens it empty, and Copy on an
+    // empty box says to build first.
     await goTab(page, "Log");
+    const debugPress = (name) =>
+      page.evaluate((n) => {
+        Array.from(document.querySelectorAll('#drawer [data-arf-card="Debug info"] button'))
+          .find((b) => b.textContent.trim() === n)
+          .click();
+      }, name);
+    await debugPress("Copy");
+    await page.waitForTimeout(300);
+    const emptyCopy = await page.evaluate(() => {
+      const said = document.querySelector('#drawer [data-arf-said="debug"]');
+      return { said: said && !said.hidden ? said.textContent : "", box: document.querySelector('#drawer [data-arf-card="Debug info"] textarea').value };
+    });
+    ok("Copy on an empty box builds nothing and says to build first", emptyCopy.box === "" && /^Nothing to copy yet\. Press Build preview first\./.test(emptyCopy.said), JSON.stringify(emptyCopy));
+    await debugPress("Expand");
+    await settle(page);
+    const emptyBig = await page.evaluate(() => {
+      const ta = document.querySelector(".arf-over:not(.arf-leaving) textarea");
+      return ta ? ta.value : null;
+    });
+    ok("Expand on an empty box opens it empty, with nothing built", emptyBig === "", JSON.stringify(emptyBig));
+    await page.evaluate(() => {
+      Array.from(document.querySelectorAll(".arf-over:not(.arf-leaving) button"))
+        .find((b) => b.textContent.trim() === "Cancel")
+        .click();
+    });
+    await settle(page);
+    await debugPress("Build preview");
     await page.evaluate(() => {
       Array.from(document.querySelectorAll('#drawer [data-arf-card="Debug info"] button'))
         .find((b) => b.textContent.trim() === "Expand")
@@ -16946,6 +16974,7 @@ console.log("\ncopying sends no notification");
         const fails = window.__toasts.slice();
         // Debug info says so on its own line instead, as in the other two.
         window.__toasts = [];
+        [...document.querySelectorAll('#drawer [data-arf-card="Debug info"] button')].find((x) => x.textContent.trim() === "Build preview").click();
         [...document.querySelectorAll('#drawer [data-arf-card="Debug info"] button')].find((x) => x.textContent.trim() === "Copy").click();
         await wait(300);
         const said = document.querySelector('#drawer [data-arf-said="debug"]');

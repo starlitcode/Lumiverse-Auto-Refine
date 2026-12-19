@@ -16340,12 +16340,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       fill();
       say("Built. Edit anything you want to remove, then Copy.", false);
     });
-    // The same report at the size of the screen, to read and edit. An empty
-    // box is built first, since there is nothing to read in it yet.
+    // The same report at the size of the screen, to read and edit. It opens
+    // what the box holds, empty or not: only Build preview builds a report.
     const big = button("Expand", false);
     big.setAttribute("aria-label", "Open Debug info at full size");
     big.addEventListener("click", () => {
-      if (!area.value.trim()) fill();
       openBig("Debug info", area.value, (text) => {
         debugDraft = text;
         area.value = text;
@@ -16353,7 +16352,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     });
     const copy = button("Copy", true);
     copy.addEventListener("click", () => {
-      if (!area.value.trim()) fill();
+      if (!area.value.trim()) {
+        say("Nothing to copy yet. Press Build preview first.", false);
+        return;
+      }
       copyOk(area.value).then((ok) => {
         if (ok) log("setup", "copied debug info", true);
         say(
