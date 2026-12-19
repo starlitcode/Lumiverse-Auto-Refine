@@ -6115,6 +6115,16 @@ console.log("\nthe notice for a Lumiverse on main");
     ok("with Reduce motion on, it stays on the first step until Next", !!still && /sparkle tab/.test(still.now), JSON.stringify(still));
     await page.evaluate(() => document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector('[data-go="next"]').click());
     ok("and Next moves it on", /gear/.test((await pane(page)).now));
+    // The sparkle tab hangs off the drawer, as in Lumiverse, so it is still
+    // in sight once the drawer is open, with its sparkle drawn in it.
+    const tab = await page.evaluate(() => {
+      const sr = document.querySelector("[data-lv-staging-guide]").shadowRoot;
+      const film = sr.querySelector(".film").getBoundingClientRect();
+      const e = sr.querySelector(".edge");
+      const r = e.getBoundingClientRect();
+      return { inside: r.width > 0 && r.left >= film.left && r.right <= film.right - 1, sparkle: !!e.querySelector("svg path"), drawerOpen: sr.querySelector(".drawer").getBoundingClientRect().left < film.right - 20 };
+    });
+    ok("with the drawer open, its sparkle tab is still in sight beside it", tab.drawerOpen && tab.inside && tab.sparkle, JSON.stringify(tab));
   });
 }
 
