@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.80.0";
+const VERSION = "1.80.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -4993,7 +4993,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     "button:focus-visible,a:focus-visible,li:focus-visible{outline:2px solid var(--lumiverse-primary,#9b87f3);outline-offset:2px}" +
     "[hidden]{display:none!important}" +
     "@media (pointer:coarse){button{min-height:40px}.seg button{min-height:36px}}" +
-    ":host([data-still]) .film *{transition:none!important;animation:none!important}";
+    ":host([data-still]) .film *{transition:none!important;animation:none!important}" +
+    // A button goes down 2 pixels when pressed and springs back, like the
+    // panel's keys. A touch marks it with data-down, since a phone can draw
+    // :active late or not at all. Reduce motion keeps the edge and stops
+    // the movement.
+    "@media (prefers-reduced-motion:no-preference){:host(:not([data-still])) button{transition:transform 180ms cubic-bezier(.3,1.5,.5,1)}" +
+    ":host(:not([data-still])) button:not(:disabled):is(:active,[data-down]){transform:translateY(2px);transition:transform 60ms cubic-bezier(0,0,.58,1)}}";
   function stagingNotice(o: {
     name: string;
     ctx: any;
@@ -5073,6 +5079,17 @@ export function setup(ctx: Ctx, overrides?: any) {
         '<p class="muted">Only the server owner can switch. If someone else runs your Lumiverse, send them these steps. This window shows once.</p>' +
         '<div class="row2"><a target="_blank" rel="noopener noreferrer">Why staging?</a><button type="button" class="main" data-go="ok">Got it</button></div>';
       if (o.still()) root.setAttribute("data-still", "");
+      // Marked for at least 90 ms, so a short tap is seen going down. A touch
+      // that turns into a scroll is let go at once.
+      pane.addEventListener("pointerdown", (e: any) => {
+        const b = e.target && e.target.closest ? (e.target.closest("button") as HTMLButtonElement | null) : null;
+        if (!b || b.disabled || e.pointerType === "mouse") return;
+        const at = Date.now();
+        b.setAttribute("data-down", "");
+        const up = () => setTimeout(() => b.removeAttribute("data-down"), Math.max(0, 90 - (Date.now() - at)));
+        b.addEventListener("pointerup", up, { once: true });
+        b.addEventListener("pointercancel", () => b.removeAttribute("data-down"), { once: true });
+      });
       (pane.querySelector(".warn") as HTMLElement).textContent =
         o.name + " is built and tested on Lumiverse's staging version. This server runs main, so some parts may not work and some settings may be missing.";
       (pane.querySelector("a") as HTMLAnchorElement).href = o.link;
@@ -10088,11 +10105,16 @@ export function setup(ctx: Ctx, overrides?: any) {
   // two are still too tight. A name cut short with dots is hard to read.
   // Each name is measured at its full width, from its text, so a tab that
   // the row stretched wider than its name does not count as needing room.
+  let tabStripNow: HTMLElement | null = null;
   function fitTabs(strip: HTMLElement): void {
+    tabStripNow = strip;
     const fit = () => {
       try {
+        // Out of the page while another drawer tab or Lumiverse's Settings is
+        // open, where UI Scale can change. It is measured again when it comes
+        // back. A row the panel has drawn again in its place is let go.
         if (!strip.isConnected) {
-          if (seen) seen.disconnect();
+          if (strip !== tabStripNow && seen) seen.disconnect();
           return;
         }
         const tabs = Array.prototype.slice.call(strip.children) as HTMLElement[];
