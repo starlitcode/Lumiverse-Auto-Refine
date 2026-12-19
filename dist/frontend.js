@@ -593,6 +593,28 @@ const PRESET_KEYS = [
 // an agent's chat in a drawer tab, and nothing here may write into one or
 // press one.
 const OTHER_UI = "[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]";
+// Lumiverse marks each extension's part of the page with the install's id,
+// a code, in data-spindle-extension-root or data-spindle-ext, and with the
+// extension's name in data-spindle-ext-id. A part is this extension's own
+// when its name is ours, or, where Lumiverse writes no name, when its code
+// is the one on this extension's own panel.
+function isOwnPart(mark) {
+    const named = mark.getAttribute("data-spindle-ext-id");
+    if (named)
+        return named === "auto_refine";
+    const code = (m) => (m ? m.getAttribute("data-spindle-extension-root") || m.getAttribute("data-spindle-ext") || "" : "");
+    const here = code(mark);
+    if (here === "auto_refine")
+        return true;
+    try {
+        const home = document.querySelector("[data-arf-drawer]");
+        const homeMark = home ? home.closest("[data-spindle-extension-root],[data-spindle-ext]") : null;
+        return !!here && code(homeMark) === here;
+    }
+    catch (_) {
+        return false;
+    }
+}
 const INPUT_PICKS = [
     '[data-component="InputArea"] textarea[name="chat-message"]',
     'textarea[name="chat-message"]',
@@ -3787,7 +3809,7 @@ export function setup(ctx, overrides) {
                 if (!k || k.disabled || (k.textContent || "") !== p.label)
                     return false;
                 const mark = k.closest("[data-spindle-extension-root],[data-spindle-ext]");
-                if (mark && (mark.getAttribute("data-spindle-extension-root") || mark.getAttribute("data-spindle-ext") || "") !== "auto_refine")
+                if (mark && !isOwnPart(mark))
                     return false;
                 if (typeof k.getAnimations === "function" && k.getAnimations().length)
                     return false;
@@ -3903,7 +3925,7 @@ export function setup(ctx, overrides) {
             // Lumiverse draws is marked with its own id and not the extension"s,
             // and this extension"s pop-ups hold keys too.
             const mark = key.closest("[data-spindle-extension-root],[data-spindle-ext]");
-            if (mark && (mark.getAttribute("data-spindle-extension-root") || mark.getAttribute("data-spindle-ext") || "") !== "auto_refine")
+            if (mark && !isOwnPart(mark))
                 return;
             const p = { el: key, id: e.pointerId, shown: false, wait: 0, let: false, frame: 0, at: 0, phase: 0, spent: 0, frames: 0, from: 0, now: 0, x: e.clientX, y: e.clientY, label: key.textContent || "" };
             press = p;
@@ -9742,7 +9764,8 @@ export function setup(ctx, overrides) {
             // and still goes through, so their button works the first time.
             let theirs = false;
             try {
-                theirs = !!(t && t.closest && t.closest(OTHER_UI));
+                const mark = t && t.closest ? t.closest(OTHER_UI) : null;
+                theirs = !!mark && !isOwnPart(mark);
             }
             catch (_) { }
             if (!theirs)
