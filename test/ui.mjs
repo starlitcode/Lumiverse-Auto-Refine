@@ -6065,30 +6065,51 @@ console.log("\nthe notice for a Lumiverse on main");
         windows: document.querySelectorAll("[data-lv-staging-guide]").length,
       };
     });
-  // The drawn screen is dark in every theme. With a light theme its words
-  // still read, rather than taking the theme's dark text color.
-  await inTab(browser, { css: ":root{--lumiverse-text:#1c1c24;--lumiverse-text-muted:#4a4a55}" }, async (page) => {
-    await page.evaluate(() => (window.__lvModal = true));
-    await settingsIn(page, {});
-    await answer(page, "main");
-    await page.waitForTimeout(900);
-    const worst = await page.evaluate(() => {
-      const lum = (c) => {
-        const m = c.match(/[\d.]+/g).map(Number);
-        const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-        return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]);
-      };
-      const sr = document.querySelector("[data-lv-staging-guide]").shadowRoot;
-      const bg = lum("rgb(13,15,28)");
-      let low = 99;
-      for (const n of sr.querySelectorAll(".film .row > span, .film .sct, .film .btns span")) {
-        const c = lum(getComputedStyle(n).color);
-        low = Math.min(low, (Math.max(c, bg) + 0.05) / (Math.min(c, bg) + 0.05));
-      }
-      return Math.round(low * 10) / 10;
+  // The drawn screen takes the theme's own colors, so in Lumiverse's light
+  // and dark themes it looks like the reader's own screen, and its words
+  // read on its background.
+  const ENGINE_THEMES = JSON.parse(readFileSync(join(root, "test", "lumiverse-themes.json"), "utf8"));
+  for (const mode of ["light", "dark"]) {
+    await inTab(browser, { css: ENGINE_THEMES[mode] }, async (page) => {
+      await page.evaluate(() => (window.__lvModal = true));
+      await settingsIn(page, {});
+      await answer(page, "main");
+      await page.waitForTimeout(900);
+      const got = await page.evaluate(() => {
+        // Colors are painted one over another, as the screen draws them, so
+        // a see-through color is read as it shows.
+        const rgb = (...layers) => {
+          const probe = document.createElement("canvas").getContext("2d");
+          for (const c of layers) {
+            probe.fillStyle = c;
+            probe.fillRect(0, 0, 1, 1);
+          }
+          return Array.from(probe.getImageData(0, 0, 1, 1).data).slice(0, 3);
+        };
+        const lum = (m) => {
+          const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+          return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]);
+        };
+        const sr = document.querySelector("[data-lv-staging-guide]").shadowRoot;
+        const film = sr.querySelector(".film");
+        const filmBg = getComputedStyle(film).backgroundColor;
+        const bg = lum(rgb(filmBg));
+        // The words sit in the drawn Settings window, on its background.
+        const winBg = getComputedStyle(sr.querySelector(".film .win")).backgroundColor;
+        const under = lum(rgb(filmBg, winBg));
+        let low = 99;
+        let worst = "";
+        for (const n of sr.querySelectorAll(".film .row > span, .film .row em, .film .sct, .film .btns span, .film .tabtrack span")) {
+          const c = lum(rgb(filmBg, winBg, getComputedStyle(n).color));
+          const r = (Math.max(c, under) + 0.05) / (Math.min(c, under) + 0.05);
+          if (r < low) { low = r; worst = n.textContent; }
+        }
+        return { light: bg > 0.5, low: Math.round(low * 10) / 10, worst };
+      });
+      ok(mode + " theme: the drawn screen is " + mode + " too", got.light === (mode === "light"), JSON.stringify(got));
+      ok(mode + " theme: its words read on it (" + got.low + ":1)", got.low >= 4.5, JSON.stringify(got));
     });
-    ok("with a light theme, the drawn screen's words still read (" + worst + ":1)", worst >= 4.5, String(worst));
-  });
+  }
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 844 }, true], ["laptop", { width: 1280, height: 860 }, false]]) {
     await inTab(browser, { viewport, touch }, async (page) => {
       await page.evaluate(() => (window.__lvModal = true));
