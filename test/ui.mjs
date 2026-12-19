@@ -6078,6 +6078,21 @@ console.log("\nthe notice for a Lumiverse on main");
       await page.waitForTimeout(3100);
       const later = await pane(page);
       ok(label + ": it plays on to the next step", !!later && /gear/.test(later.now), JSON.stringify(later));
+      // Back plays the step again from its start: the drawer the first step
+      // opened is closed at once, then opens again after the tap.
+      const drawerOpen = () =>
+        page.evaluate(() => {
+          const sr = document.querySelector("[data-lv-staging-guide]").shadowRoot;
+          const f = sr.querySelector(".film").getBoundingClientRect();
+          return sr.querySelector(".drawer").getBoundingClientRect().left < f.right - 4;
+        });
+      const openBefore = await drawerOpen();
+      await page.evaluate(() => document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector('[data-go="back"]').click());
+      await page.waitForTimeout(120);
+      const closedAfterBack = !(await drawerOpen());
+      await page.waitForTimeout(2200);
+      const openAgain = await drawerOpen();
+      ok(label + ": Back closes the drawer and opens it again with the tap", openBefore && closedAfterBack && openAgain, JSON.stringify({ openBefore, closedAfterBack, openAgain }));
       // Another extension joins the same window, as one that shares it does.
       await page.evaluate(() => {
         const box = document.querySelector("[data-lv-staging-guide]");
