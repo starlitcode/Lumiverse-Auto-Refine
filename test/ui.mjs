@@ -18465,7 +18465,7 @@ console.log("\na press is drawn on a busy page");
   // all, and a page busy as the finger lands, such as just after an update
   // or a long idle, holds the tap back further. The key still goes down:
   // some frame shows the tab or button pressed, and it comes back up. Read
-  // on every frame. A touch that turns into a scroll does not press the key.
+  // on every frame. A touch that turns into a scroll lets the key come back up.
   for (const [what, sel] of [["a tab", "#drawer .arf-tab:not([aria-selected=\"true\"])"], ["a button", "#drawer .arf-btn:not(:disabled)"]]) {
     for (const busy of [false, true]) {
       const say = what + (busy ? ", on a busy page" : ", on a page that is not busy");
@@ -18514,18 +18514,42 @@ console.log("\na press is drawn on a busy page");
         ok(say + ": it comes back up", after === "none" || after === "gone" || after === "matrix(1, 0, 0, 1, 0, 0)", after);
         if (!busy && what === "a button") {
           // A drag that scrolls the panel. Chrome sends pointercancel once it
-          // starts the scroll, and the key stays up.
+          // starts the scroll, and the key comes back up.
           const sc = await page.evaluate(() => { const b = document.querySelector("[data-probe-press]"); window.__deep = 0; const step = () => { const t = getComputedStyle(b).transform; window.__deep = Math.max(window.__deep, new DOMMatrix(t === "none" ? undefined : t).m42); window.__probe = requestAnimationFrame(step); }; window.__probe = requestAnimationFrame(step); return document.getElementById("drawer").scrollTop + scrollY; });
           await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
           for (let k = 1; k <= 8; k++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x, y: at.y + k * 15 }] });
           await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
           await page.waitForTimeout(500);
-          const dragged = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return { deep: window.__deep, top: document.getElementById("drawer").scrollTop + scrollY }; });
-          ok(say + ": a touch that scrolls the panel does not press it", dragged.top !== sc && dragged.deep < 1, JSON.stringify(dragged));
+          const dragged = await page.evaluate(() => { cancelAnimationFrame(window.__probe); const b = document.querySelector("[data-probe-press]"); const t = b ? getComputedStyle(b).transform : "none"; return { deep: window.__deep, up: t === "none" || t === "matrix(1, 0, 0, 1, 0, 0)", top: document.getElementById("drawer").scrollTop + scrollY }; });
+          ok(say + ": a touch that scrolls the panel lets the key come back up", dragged.top !== sc && dragged.up, JSON.stringify(dragged));
         }
       });
     }
   }
+  // A light, quick tap: the key is already on its way down while the finger
+  // is still on it, rather than only after it lifts.
+  await inTab(browser, { css: "#drawer{height:600px;overflow-y:auto}", viewport: { width: 390, height: 760 }, touch: true, saved: { enabled: true } }, async (page) => {
+    await goTab(page, "Prompt");
+    const at = await page.evaluate(() => {
+      const b = Array.from(document.querySelectorAll("#drawer .arf-btn:not(:disabled)")).find((x) => {
+        if (!x.getBoundingClientRect().width) return false;
+        x.scrollIntoView({ block: "center" });
+        const r = x.getBoundingClientRect();
+        return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === x;
+      });
+      b.setAttribute("data-probe-press", "");
+      b.addEventListener("click", (e) => e.stopImmediatePropagation(), true);
+      const r = b.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await page.waitForTimeout(30);
+    const during = await page.evaluate(() => document.querySelector("[data-probe-press]").hasAttribute("data-arf-down"));
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(600);
+    ok("a light, quick tap: the key goes down while the finger is still on it", during, String(during));
+  });
   // Slow frames, as the first ones after an update or a long idle can be.
   // Each frame takes longer than the whole press would on the clock, so a
   // press left to CSS transitions is drawn down and up with nothing between.
