@@ -18,6 +18,7 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 **This chat** switches Auto Refine off in the chat you are in. Other chats are not changed.
 
 - The card's title names the character, such as **This chat, with Mira**.
+- The same switch is in the floating button's menu, as **Turn off in this chat**, and in the Extras menu while the button is off, as **Turn Auto Refine off in this chat**. A notification says what changed.
 - **Turn off here** switches it off. The button then reads **Turn on here**.
 - While at least one chat is switched off, a line under the button counts them, with **Turn them all back on**. It opens and closes smoothly.
 
@@ -160,6 +161,7 @@ In the Extras menu, each entry has a mark of its own, so it is not mistaken for 
 - **Refine my latest message**: a speech bubble with its tail on the right.
 - **Refine what I am typing**: a text box with the typing cursor in it.
 - **Refine the part I selected** and **Take out what I selected**: the same marks as the buttons on the message.
+- **Turn Auto Refine off in this chat**: a round speech bubble with the power sign in it. In a chat you switched off it says **Turn Auto Refine on in this chat**, with a line through the mark.
 
 **Where the input box is** is under **Refining the draft in your input box**, and shows while that switch is on. It is only needed if a Lumiverse update moves the input box.
 

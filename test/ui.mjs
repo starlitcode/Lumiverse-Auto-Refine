@@ -6698,6 +6698,9 @@ console.log("\na temporary chat");
         .click();
     });
     await settle(page);
+    // The count of chats switched off opens under the card, and the panel is
+    // drawn again once it has finished moving.
+    await page.waitForTimeout(700);
     // Now an ordinary chat, switched off in turn. The reply has to answer the
     // question the panel actually asked: an answer to anything else is about a
     // chat nobody is looking at, and the panel is right to drop it.
@@ -10138,6 +10141,79 @@ console.log("\nswitching without the panel jumping");
   });
 }
 
+console.log("\nthe switch for this chat in the menus");
+{
+  // The Extras menu and the floating button's menu each have the switch for
+  // the chat on screen. In Extras it has a mark of its own, with a line
+  // through it while the chat is off.
+  const inChat = async (page) => {
+    await page.evaluate(async () => {
+      (window.__handlers["CHAT_CHANGED"] || []).forEach((f) => f({ chatId: "chat-reed" }));
+      await new Promise((r) => setTimeout(r, 100));
+      const req = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
+      window.__fromBackend({ type: "active_chat", requestId: req, chatId: "chat-reed", character: "Odile", hasCharacter: true, resolved: true, found: true });
+      await new Promise((r) => setTimeout(r, 500));
+    });
+  };
+  await inTab(browser, { saved: { widgetOn: false, enabled: true, inputRefine: true } }, async (page) => {
+    await goTab(page, "Setup");
+    const before = await page.evaluate(() => Object.keys(window.__inputActions || {}).filter((k) => /chat-o/.test(k)).join());
+    await inChat(page);
+    const out = await page.evaluate(async () => {
+      const ids = () => Object.keys(window.__inputActions || {}).filter((k) => /chat-o/.test(k)).sort().join();
+      const r = { inChat: ids() };
+      const one = window.__inputActions["auto-refine-chat-off"] || {};
+      r.label = one.label;
+      r.onMark = one.iconSvg;
+      r.others = Object.keys(window.__inputActions).filter((k) => !/chat-o/.test(k)).map((k) => window.__inputActions[k].iconSvg);
+      window.__sent.length = 0;
+      window.__inputClicks["auto-refine-chat-off"]();
+      await new Promise((res) => setTimeout(res, 500));
+      r.afterOff = ids();
+      r.offLabel = (window.__inputActions["auto-refine-chat-on"] || {}).label;
+      r.offMark = (window.__inputActions["auto-refine-chat-on"] || {}).iconSvg;
+      r.said = window.__sent.filter((m) => m.type === "notify").map((m) => m.text);
+      r.card = Array.from(document.querySelectorAll("#drawer button")).some((b) => b.textContent === "Turn on here");
+      window.__inputClicks["auto-refine-chat-on"]();
+      await new Promise((res) => setTimeout(res, 500));
+      r.afterOn = ids();
+      return r;
+    });
+    ok("no entry while no chat is known", before === "", before);
+    ok("in a chat, the Extras menu offers to turn it off there", out.inChat === "auto-refine-chat-off" && out.label === "Turn Auto Refine off in this chat", out.inChat + " " + out.label);
+    ok("its mark is not any other entry's", !!out.onMark && out.others.indexOf(out.onMark) < 0, out.onMark);
+    ok("pressed, it offers to turn it back on", out.afterOff === "auto-refine-chat-on" && out.offLabel === "Turn Auto Refine on in this chat", out.afterOff + " " + out.offLabel);
+    ok("with a line through the mark", !!out.offMark && out.offMark !== out.onMark, out.offMark);
+    ok("a notification says what changed", out.said.some((t) => /off in this chat/.test(t)), out.said.join(" | "));
+    ok("the This chat card follows", out.card);
+    ok("pressed again, it is back to the first", out.afterOn === "auto-refine-chat-off", out.afterOn);
+  });
+  await inTab(browser, { saved: { widgetOn: false, enabled: true, inputRefine: false } }, async (page) => {
+    await inChat(page);
+    const ids = await page.evaluate(() => Object.keys(window.__inputActions || {}).filter((k) => /chat-o/.test(k)).join());
+    ok("not in the Extras menu unless its row is asked for", ids === "", ids);
+  });
+  await inTab(browser, { saved: { widgetOn: true, enabled: true, inputRefine: true } }, async (page) => {
+    await inChat(page);
+    const out = await page.evaluate(async () => {
+      const ids = Object.keys(window.__inputActions || {}).filter((k) => /chat-o/.test(k)).join();
+      const open = async (pick) => {
+        window.__menuPick = pick;
+        window.__menu = null;
+        document.querySelector("#float .arf-float").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 400));
+        return ((window.__menu || {}).items || []).map((i) => i.label).filter(Boolean);
+      };
+      const first = await open("chat");
+      const second = await open(null);
+      return { ids, first, second };
+    });
+    ok("not in the Extras menu while the floating button is up", out.ids === "", out.ids);
+    ok("the floating button's menu has Turn off in this chat", out.first.indexOf("Turn off in this chat") >= 0, out.first.join(" | "));
+    ok("and, once picked, Turn on in this chat", out.second.indexOf("Turn on in this chat") >= 0, out.second.join(" | "));
+  });
+}
+
 console.log("\nthe chats switched off, counted and turned back on");
 {
   // Turn off here changes the card's words where they stand, and the count
@@ -10287,7 +10363,7 @@ console.log("\nwalking back into a chat");
     ok(
       "and names the chat it is in",
       await page.evaluate(
-        () => document.querySelector("#drawer").textContent.indexOf("You are in Wren's chat") >= 0,
+        () => document.querySelector("#drawer").textContent.indexOf("This chat, with Wren") >= 0,
       ),
     );
 
@@ -10381,7 +10457,7 @@ console.log("\nwalking back into a chat");
     ok(
       "and it lands in the chat once the server agrees it exists",
       await page.evaluate(
-        () => document.querySelector("#drawer").textContent.indexOf("You are in Wren's chat") >= 0,
+        () => document.querySelector("#drawer").textContent.indexOf("This chat, with Wren") >= 0,
       ),
     );
   });
