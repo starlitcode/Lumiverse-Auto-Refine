@@ -30,7 +30,7 @@ Two things are taken out of a message before it is sent:
 - **The model's own thinking.** It is only sent when a block with `{{reply_thinking}}` is switched on, such as **Writers Plan**. Both are off by default.
 - **Your markup.** Tags, code and image links are replaced with stand-ins, such as `[[AR1]]`, and put back afterward, so a rewrite cannot change them.
 
-Your settings are never sent. Nothing from a chat you are not in is sent. [Word swaps](swaps.md) send nothing: they are made on your server with no model call.
+Your settings are never sent. Nothing from a chat you are not in is sent. The panel asks your own Lumiverse which branch it runs, main or staging, and whether it is Lumiverse Desktop, to know whether to show the notice for main. That question stays on your server. [Word swaps](swaps.md) send nothing: they are made on your server with no model call.
 
 The extension has no networking of its own. It never contacts a server of mine. The one address it loads is a sound link you type yourself, which your browser loads to play the sound. You can check by searching the two source files for `fetch(`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource`. None of them appear. With two models, Cut filler or Fresh names on, the call to the Decision model goes through Lumiverse, with `spindle.decisions`, to the Decision connection in use.
 

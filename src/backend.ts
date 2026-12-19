@@ -10049,6 +10049,26 @@ async function askJev(
   return { answers: got.answers, cost: Number.isFinite(cost) ? cost : 0, model: model };
 }
 
+// The server's branch, for the notice shown on a Lumiverse that runs main.
+// Only main and staging are passed on. A lookup that fails or stalls passes
+// nothing, and then no notice is shown.
+async function lumiverseBranch(): Promise<string | null> {
+  let timer: any = null;
+  try {
+    const got = await Promise.race([
+      spindle.version.getBranch(),
+      new Promise((done) => {
+        timer = setTimeout(() => done(null), 3000);
+      }),
+    ]);
+    return got === 'main' || got === 'staging' ? got : null;
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // The reader's Decision connections, for the panel's picker. Never the key:
 // Lumiverse says only whether one is saved.
 async function decisionConnections(userId: string | undefined): Promise<{ list: any[]; state: string; why?: string }> {
@@ -11896,6 +11916,12 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
           ? 'This chat has ' + replies + (replies === 1 ? ' reply' : ' replies') + '. A phrase has to be in ' + wornLeast + ' replies to count.'
           : 'No phrase is in ' + wornLeast + ' of the last ' + replies + ' replies yet.',
       );
+    }
+
+    // The server's branch, for the notice shown on a Lumiverse on main.
+    if (payload.type === 'lumiverse_branch') {
+      replyTo(userId, { type: 'lumiverse_branch', requestId: payload.requestId, branch: await lumiverseBranch() });
+      return;
     }
 
     // The reader's Decision connections, for the panel's picker.
