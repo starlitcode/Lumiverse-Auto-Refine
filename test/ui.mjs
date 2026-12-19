@@ -5993,6 +5993,40 @@ console.log("\nno scroll bar at the side of the drawer");
   });
 }
 
+console.log("\ntab names are never cut short");
+{
+  // A phone that draws the names a little wider, or a narrow drawer, leaves
+  // too little room for all six names on one line. The tabs then go to two
+  // rows, with every name whole.
+  const cases = [
+    { name: "laptop", viewport: { width: 1280, height: 860 }, css: "", rows: 1 },
+    { name: "phone", viewport: { width: 412, height: 860 }, css: "", touch: true },
+    { name: "phone, narrow drawer", viewport: { width: 412, height: 860 }, css: "#drawer{width:300px}", touch: true },
+    { name: "phone, wider font", viewport: { width: 412, height: 860 }, css: "#drawer{width:330px}.arf-tabs .arf-tab{font-size:15px!important}", touch: true, rows: 2 },
+    { name: "tiny drawer, wider font", viewport: { width: 412, height: 860 }, css: "#drawer{width:200px}.arf-tabs .arf-tab{font-size:15px!important}", touch: true },
+  ];
+  for (const c of cases) {
+    const errors = await inTab(browser, { viewport: c.viewport, touch: !!c.touch, css: c.css }, async (page) => {
+      await settle(page);
+      await page.waitForTimeout(200);
+      const got = await page.evaluate(() => {
+        const strip = document.querySelector("#drawer .arf-tabs");
+        const tabs = [...strip.querySelectorAll(".arf-tab")];
+        return {
+          rows: Number(strip.getAttribute("data-rows") || 1),
+          cut: tabs.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent),
+          wide: strip.scrollWidth > strip.clientWidth + 1,
+          tall: Math.min(...tabs.map((t) => t.getBoundingClientRect().height)),
+        };
+      });
+      ok(c.name + ": no tab name is cut short", got.cut.length === 0 && !got.wide, JSON.stringify(got));
+      if (c.rows) ok(c.name + ": the tabs take " + c.rows + (c.rows === 1 ? " row" : " rows"), got.rows === c.rows, JSON.stringify(got));
+      if (c.touch) ok(c.name + ": each tab is at least 32 pixels high", got.tall >= 31.5, JSON.stringify(got));
+    });
+    ok(c.name + ": no page errors", errors.length === 0, errors.join(" | "));
+  }
+}
+
 console.log("\nthe notice for a Lumiverse on main");
 {
   // On a server running main, the server owner is told once how to switch
