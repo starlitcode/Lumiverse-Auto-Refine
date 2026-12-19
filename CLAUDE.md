@@ -208,6 +208,15 @@ Two skills are available. Load them before starting work.
   word for word unless the owner asks for a change. It says what is allowed
   (sex scenes are between adults, 18 and older) and avoids alarm words, which
   can make a model refuse the whole job.
+- Every built-in text sent to a model, prompts, notes and checks alike,
+  uses none of the words or phrases it tells the model to cut, such as
+  "just", "actually" or a stock phrase. A model copies the words it is
+  given. A sentence that asks the model for nothing is cut. The built-in
+  prompts work for a model that thinks and one that does not, and for a
+  small local model as well as a large one: a model that does not reason is
+  given rules to follow while it writes, never a step to check its answer.
+  `test/prompt-own-rules.test.ts` checks the built-in prompts, and
+  `docs/rules.md` gives readers the same advice.
 - The built-in prompts use no `{{user}}`, `{{char}}` or `{{charGroupFocused}}`,
   so they suit group chats and do not assume who plays which character.
 - The built-in prompts are in English and tell the model to keep the

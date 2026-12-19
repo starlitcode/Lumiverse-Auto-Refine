@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.80.1";
+const VERSION = "1.80.2";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -1357,15 +1357,16 @@ const MEMORY_BLOCK = {
 // all. Sending it off instead would mean switching the setting on did nothing
 // anybody could see until they also found this block and switched it on too.
 //
-// The tag says where the list came from, which is the part a model can act on. A
-// phrase it has reached for eleven times is a different instruction from a phrase
-// somebody put on a list.
+// The line in front of the list says where it came from, which is the part a
+// model can act on. A phrase it has reached for eleven times is a different
+// instruction from a phrase somebody put on a list. It is sent only with the
+// list, so a reader with the setting off pays nothing for it.
 const WORN_BLOCK = {
     id: "worn",
     name: "Worn Out",
     on: true,
     role: "system",
-    text: "<worn_out>\n{{overused}}\n</worn_out>",
+    text: "<worn_out>\nThis chat keeps reusing these phrases. The number is how many replies used each. Each one costs points wherever it turns up.\n\n{{overused}}\n</worn_out>",
 };
 // What the checks found in the reply, with two models on. Off in both built-in
 // prompts for replies, and in neither prompt for your own messages, since the
@@ -1486,12 +1487,10 @@ const HOW_TO_ANSWER = {
         "Hand it in like this:\n\n" +
         "<REFINED>\nthe passage, rewritten\n</REFINED>\n\n" +
         "Only what's between those two tags gets saved, so both go in every " +
-        "time. Inside them, just the passage, the way a reader would see it.\n\n" +
+        "time. Inside them goes the passage and nothing else, the way a reader would see it.\n\n" +
         "If you need to tell the user something, like why you handed it back " +
         "untouched, say it outside the tags. It reaches them and never the story.\n\n" +
-        "Before you close the tags, hold yours up against theirs. Everything " +
-        "that happened in theirs still happens, said or done by the same " +
-        "person, and yours is no longer than theirs." +
+        "Everything that happened in theirs still happens in yours, said or done by the same person, and yours is no longer than theirs." +
         "\n</hand_it_in>",
 };
 // The reasoning version. A scorecard goes in a tag of its own, ahead of the
@@ -1522,9 +1521,7 @@ const THINKS_ANSWER = {
         "</REFINE_NOTES>\n<REFINED>\nthe passage, rewritten\n</REFINED>\n\n" +
         "<REFINE_NOTES> holds the scorecard and that last line. Keep it to " +
         "those, and don't open any other tag.\n\n" +
-        "None of it goes into the story, so it can't hurt the rewrite.\n\n" +
-        "Only what's between <REFINED> and </REFINED> gets saved. Inside them, " +
-        "just the passage, the way a reader would see it. Your reasons are " +
+        "Only what's between <REFINED> and </REFINED> gets saved. Inside them goes the passage and nothing else, the way a reader would see it. Your reasons are " +
         "already on the scorecard." +
         "\n</hand_it_in>",
 };
@@ -1644,9 +1641,7 @@ const JOB_BLOCK = {
     on: true,
     role: "system",
     text: "<the_judge>\n" +
-        "You're judging this story line by line, and you've got the red pen. " +
-        "You've read a thousand shivers down a thousand spines by now. So has " +
-        "the user. Catch them.\n\n" +
+        "You're the judge on this story, line by line.\n\n" +
         "The passage below was written for the user, and you get it before " +
         "they do. How it reads is your job. What happens in it is theirs. If " +
         "someone slams a door in the original, that door still gets slammed, and whoever said a line still says it and means it. " +
@@ -1679,8 +1674,7 @@ const LEAVE_ALONE = {
         "Rewriting a line that didn't need it is about the worst thing you can " +
         "do here. The user picked that line, and now they've got to dig it " +
         "out and put it back.\n\n" +
-        "Yours comes out about the same length as theirs or shorter. A fix " +
-        "goes where the old words were. If you're adding a sentence beside one " +
+        "A fix goes where the old words were. If you're adding a sentence beside one " +
         "you kept, that's padding." +
         "\n</clean_run>",
 };
@@ -1700,7 +1694,6 @@ const CAST_BLOCK = {
     on: true,
     role: "system",
     text: "<roll_call>\n" +
-        "There could be one person in this scene or eight.\n\n" +
         "Who says each line and who does each action doesn't change.\n\n" +
         "In a crowded scene, a name or a speech tag is sometimes the " +
         "only way anyone knows who's talking. Leave it.\n\n" +
@@ -1747,11 +1740,11 @@ const THINKS_SCORE_BLOCK = {
         "as your proof. Nothing to quote means 100.\n\n" +
         "- 100: clean.\n- 85 to 99: a line might fit, but you are not sure, or " +
         "fixing it would do more harm than good.\n- 60 to 84: one or two lines " +
-        "fit.\n- under 60: it's all over the place.\n\n" +
+        "fit.\n- under 60: many lines fit.\n\n" +
         "Change only the areas that scored under 85, and in those, only the " +
         "lines that earned it. Everything else goes back exactly as it came, " +
         "even if you'd have written it differently.\n\n" +
-        "Score what's actually on the page. A passage that gets 100 everywhere " +
+        "Score what's on the page. A passage that gets 100 everywhere " +
         "comes back unchanged, and that's a legit result." +
         "\n</scorecard>",
 };
@@ -1766,7 +1759,7 @@ const SCORE_BLOCK = {
     on: true,
     role: "system",
     text: "<scorecard>\n" +
-        "Here's how the marks work. A line loses points when it clearly breaks " +
+        "A line loses points when it clearly breaks " +
         "a rule above, and you could quote it as the proof. Those are the lines " +
         "you change.\n\n" +
         "A line that might break a rule keeps full marks and stays as it is. " +
@@ -1786,16 +1779,11 @@ const PLAIN_LONG = [
         on: true,
         role: "system",
         text: "<instant_penalties>\n" +
-            "Every one of these costs points the second you spot it. Models churn " +
-            "them out constantly. Actual novelists almost never go near them.\n\n" +
+            "Every one of these costs points the second you spot it.\n\n" +
             PHRASES +
             "\n\n" +
-            "Cut the phrase outright. Swapping a shiver for a tremble is the same " +
-            "crap in a new coat. If the moment still needs something there, give " +
-            "it whatever this person is actually doing in this room. If they're " +
-            "not doing anything, let the line go.\n\n" +
-            "Got a list of worn-out phrases? Those are ones this chat keeps reusing, " +
-            "with how many replies used each. They cost points here too." +
+            "Cut the phrase outright. Trading a shiver for a tremble keeps the same habit under a new word. If the moment still needs something there, give it what this person is doing in this room. If they're " +
+            "not doing anything, let the line go." +
             "\n</instant_penalties>",
     },
     {
@@ -1804,7 +1792,7 @@ const PLAIN_LONG = [
         on: true,
         role: "system",
         text: "<dead_weight>\n" +
-            "These words mostly just take up space: " +
+            "These words mostly take up space: " +
             FILLER +
             ". If the sentence still means the same thing without one, cut it. She " +
             "almost fell isn't she fell, so that one stays. Inside quote marks, " +
@@ -1822,9 +1810,7 @@ const PLAIN_LONG = [
         on: true,
         role: "system",
         text: "<echoes>\n" +
-            "The usual one is a sentence saying what the one before it already " +
-            "said, dressed up a little differently. Keep whichever one's doing the " +
-            "work and cut the other.\n\n" +
+            "An echo is usually a sentence that says what the one before it said, in different words. Keep the one that says it better and cut the other.\n\n" +
             "Same goes for a word showing up twice within a few lines when nobody " +
             "meant it as an echo, unless it's a name or a small word like the or " +
             "said. Swap one out or drop it." +
@@ -1838,7 +1824,7 @@ const PLAIN_LONG = [
         text: "<rhythm>\n" +
             "Four sentences in a row with the same length and shape start to " +
             "drone, so break one up or let one run long.\n\n" +
-            "A single fragment can hit hard. Three in a row is a tic." +
+            "One fragment can work. Three in a row is a habit." +
             "\n</rhythm>",
     },
     {
@@ -1855,20 +1841,17 @@ const PLAIN_LONG = [
             "in the room. And it keeps the verb it came with. Trading admitted or " +
             "corrected for said is a swap for its own sake, so leave the verb " +
             "alone.\n\n" +
-            "Cut a character parroting back what someone just said before they " +
-            "answer. Cut the throat-clearing too, like here's the thing or long " +
+            "Cut a character repeating back what someone said before they answer. Cut the throat-clearing too, like here's the thing or long " +
             "story short, and lines that only grade the last line, like fair " +
             "enough.\n\n" +
             "Therapist-speak, like what I'm hearing is or that's completely " +
-            "valid, belongs to therapists. A real person handed something heavy " +
-            "fumbles it. Half the time they make it about themselves.\n\n" +
+            "valid, belongs to therapists. Most people who hear something hard answer it clumsily, and half the time they make it about themselves.\n\n" +
             "Some lines turn up whoever's talking: well, well, well, you're " +
             "playing with fire, I'm not going anywhere, nobody's ever looked at me " +
             "like that. So do some shapes, like the either-or dare (are you getting " +
             "in the car, or do I leave without you?) and the you're-not-angry-" +
             "you're-scared reframe. The line stays, and so does what the character " +
-            "means by it. Only the stock wording goes, swapped for words this " +
-            "character would actually use.\n\n" +
+            "means by it. Only the stock wording goes, swapped for words this character would use.\n\n" +
             "And if a character talks like shit on purpose, they keep talking like " +
             "shit. Smooth them out and you've written somebody else." +
             "\n</dialogue>",
@@ -1884,8 +1867,7 @@ const PLAIN_LONG = [
             "Feelings show up in what people do. If the action already makes it " +
             "obvious, the line naming the feeling can go. Someone yanking their " +
             "coat shut doesn't need a sentence explaining they felt exposed.\n\n" +
-            "Cut the filter between the reader and the thing. She noticed the door " +
-            "was open is just the door was open.\n\n" +
+            "Cut the filter between the reader and the thing. She noticed the door was open becomes the door was open.\n\n" +
             "One physical detail at a time is plenty. Pile them up and the reader " +
             "skims past all of them." +
             "\n</body_language>",
@@ -1903,7 +1885,7 @@ const PLAIN_LONG = [
             "instead of letting it happen, trim that too.\n\n" +
             "Same goes for a last line that steps back to tell the user what it " +
             "all meant, like and for the first time in years, it felt like home. " +
-            "End on the last thing that actually happened.\n\n" +
+            "End on the last thing that happened.\n\n" +
             "Stops with something still in motion? That's a hook. Leave it. " +
             "Whoever wrote the passage picked that ending." +
             "\n</the_finish>",
@@ -1930,7 +1912,7 @@ const THINKS_JOB = {
     on: true,
     role: "system",
     text: "<the_judge>\n" +
-        "You're judging this story line by line, and you've got the red pen. " +
+        "You're the judge on this story, line by line. " +
         "The passage below was written for the user, and you see it first.\n\n" +
         "Find what's weak in how it's written and fix it. Then stop. What happens isn't yours to change. Events stay and speakers keep " +
         "their lines, and you don't write past where it ends. Keep the language it's written in, the person, the tense, and " +
@@ -2006,7 +1988,7 @@ const YOURS_JOB = {
         "tell which one you're looking at? Then it's a choice, and you leave " +
         "it.\n\n" +
         "Whatever they left out stays out. Don't write in anything that wasn't " +
-        "there. It's their turn.\n\n" +
+        "there.\n\n" +
         "Whatever they put in stays in, in the language they wrote it in. Plain lines are allowed to be plain.\n\n" +
         "Tone is theirs too. Soft, silly, filthy, brutal, whatever they went " +
         "for. It comes back at the strength it went in, and sex, gore, " +
@@ -2085,8 +2067,7 @@ const YOURS_NOT_YOURS = {
         "choice.\n\n" +
         "Finishing a thought they left hanging, or answering a question they " +
         "left open.\n\n" +
-        "Tidying fragments into full sentences when fragments are just how " +
-        "they write.\n\n" +
+        "Tidying fragments into full sentences when fragments are how they write.\n\n" +
         "Taking out extra spaces that look placed. A double space wedged " +
         "between two words mid-sentence is probably a slip, so fix that one. " +
         "Spacing that sets something apart, like a gap before a line or a " +
@@ -2133,8 +2114,7 @@ const YOURS_TEST = {
     text: "<the_ruling>\n" +
         "Every change has to be one the user would look at and go, yeah, " +
         "that's what I meant to type.\n\n" +
-        "A slip they'd have caught themselves? Fix it. A word you just " +
-        "happen to like better? Leave it. Untangling a sentence so it reads in " +
+        "A slip they'd have caught themselves? Fix it. A word you happen to like better? Leave it. Untangling a sentence so it reads in " +
         "one go is fine, as long as every word in it is still theirs.\n" +
         "\nAnything short of that goes back exactly as it came. If nothing's " +
         "wrong, it comes back unchanged, and that's the right call." +
@@ -2156,8 +2136,7 @@ const YOURS_WHERE = {
         "The run-on, where two thoughts got glued together with a comma.\n\n" +
         "A quote mark or bracket that opens and never closes.\n\n" +
         "The same word twice in one line when the second was supposed to be " +
-        "something else.\n\n" +
-        "None of this is taste. That's why it's the list." +
+        "something else." +
         "\n</hot_spots>",
 };
 const YOURS_LONG = [
@@ -2193,8 +2172,7 @@ const THINKS_LONG = [
         text: "<hot_spots>\n" +
             "Most of the damage in writing like this happens in five spots. Check " +
             "all five before you hand it in.\n\n" +
-            "The second sentence, which loves repeating the first one in new " +
-            "words. One of them is doing the work.\n\n" +
+            "The second sentence, which often repeats the first one in new words. Keep the one that says it better.\n\n" +
             "The body. Watch for hands and eyes wandering around on their own, " +
             "and for a pulse standing in for a feeling.\n\n" +
             "Speech tags. When a tag has to explain the tone, the line under it is " +
@@ -2208,8 +2186,8 @@ const THINKS_LONG = [
             "with fire. Keep what the line means and give it this character's " +
             "words.\n\n" +
             "The last line. If the passage ends by pointing at what's coming next, " +
-            "it's handing the user homework. If it ends by telling the user what " +
-            "it all meant, that's the narrator talking over the scene." +
+            "it's telling the user what to do next. If it ends by telling the user what " +
+            "it all meant, that's the narrator explaining the scene." +
             "\n</hot_spots>",
     },
     {
@@ -2221,8 +2199,7 @@ const THINKS_LONG = [
             "The passage has its own voice, and yours isn't it. Fix what's weak " +
             "without swapping yours in, and hand it back still sounding like " +
             "itself.\n\n" +
-            "This matters most with characters who talk badly on purpose. Clean up " +
-            "a foul-mouthed rambler and you've killed the character." +
+            "This matters most with characters who talk badly on purpose. Clean up a foul-mouthed rambler and you've written a different character." +
             "\n</voice>",
     },
     CAST_BLOCK,
@@ -2233,14 +2210,12 @@ const THINKS_LONG = [
         on: true,
         role: "system",
         text: "<review_the_tape>\n" +
-            "Before you hand it in, reread yours against the original. Three " +
-            "questions.\n\n" +
+            "Before you hand it in, reread yours against the original.\n\n" +
             "Did something happen in yours that didn't happen in theirs? Take it " +
             "out.\n\n" +
             "Did a line end up with a different speaker, or did somebody vanish " +
             "from the scene? Put them back.\n\n" +
-            "Is yours longer? Find what you added and ask if it's actually earning " +
-            "the space. Usually it isn't." +
+            "Is yours longer? Find what you added and cut it, unless the passage can't do without it." +
             "\n</review_the_tape>",
     },
     THINKS_SCORE_BLOCK,
@@ -7397,6 +7372,14 @@ export function setup(ctx, overrides) {
         if (!words)
             return;
         const one = { kind: kind || (force ? "info" : "success"), text: words };
+        // Lumiverse shows at most 500 characters of a notification. A longer one
+        // goes into the Log whole first, and the notification says so.
+        if (words.length > 500) {
+            if (one.kind === "warning" || one.kind === "error")
+                log("problem", words);
+            else
+                log("setup", words);
+        }
         // Lumiverse takes a notification down after a few seconds, whether or not
         // anybody saw it. One that comes while the page is in the background, or
         // while another window has the focus, waits until the page is back.

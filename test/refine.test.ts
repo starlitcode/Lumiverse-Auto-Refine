@@ -9485,7 +9485,21 @@ describe("notifications the panel asks for", () => {
   test("are shown as Lumiverse's own, in the color asked for, to the account that asked", async () => {
     const h = await armed([]);
     await h.front({ type: "notify", kind: "warning", text: "A refine is already running." }, "u7");
-    expect(h.notes).toEqual([{ kind: "warning", text: "A refine is already running.", opts: { userId: "u7" } }]);
+    expect(h.notes).toEqual([{ kind: "warning", text: "A refine is already running.", opts: { userId: "u7", duration: 6000 } }]);
+  });
+  // Lumiverse cuts a notification at 500 characters. A longer one ends at a
+  // whole sentence and points to the Log, which has all of it, and it stays
+  // up long enough to read.
+  test("a long one ends at a whole sentence, points to the Log, and stays up longer", async () => {
+    const h = await armed([]);
+    const one = "The connection for the rewrite was closed by the provider before any text came back. ";
+    const long = one.repeat(8) + "Lumiverse said: the provider answered 502.";
+    await h.front({ type: "notify", kind: "error", text: long }, "u7");
+    const n = h.notes[0];
+    expect(n.text.length).toBeLessThanOrEqual(500);
+    expect(n.text.endsWith("came back. The Log has the whole message.")).toBe(true);
+    expect(n.opts.duration).toBeGreaterThan(8000);
+    expect(n.opts.duration).toBeLessThanOrEqual(30000);
   });
   test("an unknown color is shown as information", async () => {
     const h = await armed([]);

@@ -143,6 +143,7 @@ Every switched-on block is sent on every refine.
 - Chat history is how much of the chat is sent with the reply. More history helps a model keep track of the story. A refine only edits one reply, so it needs less history than your roleplay model does. Set it with **Messages of chat history to send** on the **Context** tab.
 
 - **One subject per block.** Give each block one job.
+- **Cut sentences that ask for nothing.** A line that praises the job, or says why models do something, is sent and paid for on every refine and changes nothing. Keep a reason only when it helps the model act, as in [Give the reason in one short sentence](#more-ways-to-make-it-work-better).
 - **Take out rules that never change anything.** If a rule has not changed anything in a week, take it out.
 - **Put the rules you care about most near the bottom.** A rule close to the passage is followed more closely.
 
@@ -254,6 +255,8 @@ These are small habits. Each one fixes a way a prompt can go wrong without you n
 **Describe a limit by what is allowed.** Some words sound alarming to a model, even in a rule that forbids something. They can make it refuse the whole job, even when your story is fine. So write the rule as what is allowed. For example, "Sex scenes are between adults, 18 and older" works better than a list of what is banned.
 
 **Say what good looks like, not only what is banned.** A long list of banned words can make the model more likely to use them. Describe the result you want as well. See [Step 4](#step-4-say-what-to-write-instead).
+
+**Do not use what you ban.** If a rule tells the model to cut "just" and "actually", or stock phrases like "a wave of", the rest of the prompt should not use them either. Models copy the words they are given, so a prompt that uses its own banned words teaches them. Read your prompt through once for the words and phrases it bans. The built-in prompts are checked for this.
 
 **Watch your own repeated words.** Models copy the words they are given. If one word turns up in every block, like "call" or "clean", it can start turning up in your story too. Read your prompt through once and change any word you used more than two or three times.
 
