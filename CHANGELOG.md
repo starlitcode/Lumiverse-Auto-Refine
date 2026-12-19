@@ -13,7 +13,7 @@ _2026-12-19_
 ### Fixed
 
 - **Tabs kept their rows after a UI Scale change.** When UI Scale was changed in Lumiverse's Settings, the tabs went to two rows, or back to one, only after something else was pressed. They now fit the new room as soon as the drawer shows them again.
-- **The buttons in the notice for a Lumiverse on main did not go down when tapped.** **Back**, **Play**, **Next** and **Got it** now go down and spring back like the panel's buttons. Auto Retry and Auto Foley have the same fix.
+- **The buttons in the notice for a Lumiverse on main did not go down when tapped.** **Back**, **Play**, **Next** and **Got it** now go down and spring back like the panel's buttons, and their light bottom edge goes away while they are down. Auto Retry and Auto Foley have the same fix.
 
 ---
 
