@@ -4,6 +4,10 @@ Please read this page before you ask for help. Each answer is short, and links t
 
 ## Setting it up
 
+**Which version of Lumiverse do I need?**
+
+The `staging` version. Lumiverse comes in two versions: `staging` gets fixes and new features first, and `main` gets them later. Auto Refine is built and tested on `staging`. You can still use it on `main`, at your own risk. Some parts may not work and some settings may be missing there, and I cannot help with a problem that comes from something `main` does not have yet. See [Install](../README.md#install).
+
 **Do I need to set anything up?**
 
 No. A prompt comes with it, so switching it on is all the setup you need. Everything else is optional. See [What to use](recommended.md#start-here).

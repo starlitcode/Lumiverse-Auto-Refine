@@ -10427,11 +10427,30 @@ export function setup(ctx, overrides) {
         // So the reason is built with the switch off as well, hidden, and hangs
         // off the switch. Turning it on or off opens or closes the notice where it
         // stands, and the rebuild after the switch finds it already in place.
-        const said = (refinesReplies() && whyNot(false, true)) || (refinesMine() && whyNot(true, true)) || "";
+        //
+        // Built whether or not there is a reason, so a reason that comes with a
+        // change, such as this chat being switched off, opens and fades in where
+        // it stands. Its words are read again each time it is asked whether it
+        // shows, and new words fade in. Closing, it keeps the words it last said.
+        const headerWhy = () => (refinesReplies() && whyNot(false, true)) || (refinesMine() && whyNot(true, true)) || "";
+        const said = headerWhy();
         if (said)
-            wrap.appendChild(hangsOff(warn(said), () => !!cfg.enabled, "headerWhy"));
-        if (outsideAnyChat())
-            wrap.appendChild(note("Refining runs inside a chat. On the home screen or a character page there is nothing to refine yet, so the panel waits here."));
+            saidLast.set("headerWhy", said);
+        const whyBox = warn(said || saidLast.get("headerWhy") || "");
+        const whyWords = whyBox.lastElementChild;
+        wrap.appendChild(hangsOff(whyBox, () => {
+            const now = headerWhy();
+            if (now && whyWords.textContent !== now) {
+                const seen = !whyBox.hidden && whyBox.isConnected;
+                whyWords.textContent = now;
+                saidLast.set("headerWhy", now);
+                if (seen && !noMotion() && typeof whyWords.animate === "function")
+                    whyWords.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+            }
+            return !!cfg.enabled && !!now;
+        }, "headerWhy"));
+        // Built either way too, so it opens and closes on leaving or entering a chat.
+        wrap.appendChild(hangsOff(note("Refining runs inside a chat. On the home screen or a character page there is nothing to refine yet, so the panel waits here."), () => outsideAnyChat(), "headerNoChat"));
         return wrap;
     }
     function readWrote(one) {

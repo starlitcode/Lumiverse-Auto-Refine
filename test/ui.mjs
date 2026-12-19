@@ -5008,7 +5008,7 @@ console.log("\nwhen the backend is not there at all");
       body: document.querySelector("#drawer .arf-body").textContent,
       toasts: (window.__toasts || []).join(" | "),
       // The panel must not still think something is running.
-      spinning: /Refining/.test(document.querySelector("#drawer").textContent),
+      spinning: /Refining/.test(document.querySelector("#drawer").innerText),
     }));
     ok("it says the backend did not answer", /backend did not answer/.test(said.body), said.body.slice(0, 200));
     ok("out loud, not only in the log", /backend is not answering/.test(said.toasts), said.toasts);
@@ -5074,7 +5074,7 @@ console.log("\nwhen the tab sleeps past the time to give up");
       const id = window.__sent.filter((m) => m.type === "refine_now").pop().requestId;
       window.__fromBackend({ type: "refine_ack", requestId: id });
       window.__fromBackend({ type: "refine_progress", stage: "thinking" });
-      return /Thinking|Refining/.test(document.querySelector("#drawer").textContent);
+      return /Thinking|Refining/.test(document.querySelector("#drawer").innerText);
     });
     ok("a refine is running", started);
     await page.evaluate(() => {
@@ -5088,12 +5088,12 @@ console.log("\nwhen the tab sleeps past the time to give up");
     await new Promise((r) => setTimeout(r, 1000));
     const asked = await page.evaluate(() => ({
       asked: window.__sent.some((m) => m.type === "run_check"),
-      spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent),
+      spinning: /Thinking|Refining/.test(document.querySelector("#drawer").innerText),
     }));
     ok("past the limit, it asks the backend before giving up", asked.asked && asked.spinning);
     await new Promise((r) => setTimeout(r, 5500));
     const said = await page.evaluate(() => ({
-      spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent),
+      spinning: /Thinking|Refining/.test(document.querySelector("#drawer").innerText),
       toasts: (window.__toasts || []).join(" | "),
       body: document.querySelector("#drawer .arf-body").textContent,
     }));
@@ -5148,7 +5148,7 @@ console.log("\nback from the background, a refine that finished there is caught 
       if (!ask) return { asked: false, spinning: true, toasts: "", body: "no run_check was sent" };
       window.__fromBackend({ type: "run_check", requestId: ask.requestId, running: false, now: Date.now(), ended: [{ at: Date.now() - 500, msg: { type: "refine_result", requestId: id, ok: false, why: "the model said no" } }] });
       await new Promise((r) => setTimeout(r, 300));
-      return { asked: !!ask, spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent), body: document.querySelector("#drawer .arf-body").textContent };
+      return { asked: !!ask, spinning: /Thinking|Refining/.test(document.querySelector("#drawer").innerText), body: document.querySelector("#drawer .arf-body").textContent };
     }, id);
     ok("coming back, the panel asks whether the refine is still running", got.asked);
     ok("a result sent while the tab slept is taken, and the run ends", !got.spinning, got.body.slice(0, 200));
@@ -5163,7 +5163,7 @@ console.log("\nback from the background, a refine that finished there is caught 
       if (!ask) return { asked: false, spinning: true, toasts: "", body: "no run_check was sent" };
       window.__fromBackend({ type: "run_check", requestId: ask.requestId, running: false, now: Date.now(), ended: [] });
       await new Promise((r) => setTimeout(r, 300));
-      return { spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent), toasts: (window.__toasts || []).join(" | ") };
+      return { spinning: /Thinking|Refining/.test(document.querySelector("#drawer").innerText), toasts: (window.__toasts || []).join(" | ") };
     });
     ok("with nothing running and nothing missed, the run ends at once", !got.spinning);
     ok("and a notice says to check the reply", /in the background/.test(got.toasts), got.toasts);
@@ -5178,7 +5178,7 @@ console.log("\nback from the background, a refine that finished there is caught 
       if (!ask) return { asked: false, spinning: true, toasts: "", body: "no run_check was sent" };
       window.__fromBackend({ type: "run_check", requestId: ask.requestId, running: true, now: Date.now(), ended: [] });
       await new Promise((r) => setTimeout(r, 300));
-      return { spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent) };
+      return { spinning: /Thinking|Refining/.test(document.querySelector("#drawer").innerText) };
     });
     ok("a refine still running keeps showing as running", got.spinning);
   });
@@ -5193,10 +5193,10 @@ console.log("\nback from the background, a refine that finished there is caught 
       window.__show();
       await new Promise((r) => setTimeout(r, 900));
       const ask = window.__sent.filter((m) => m.type === "run_check").pop();
-      if (!ask) return { asked: false, spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent), toasts: (window.__toasts || []).join(" | ") };
+      if (!ask) return { asked: false, spinning: /Thinking|Refining/.test(document.querySelector("#drawer").innerText), toasts: (window.__toasts || []).join(" | ") };
       window.__fromBackend({ type: "run_check", requestId: ask.requestId, running: false, now: Date.now(), ended: [{ at: Date.now() - 500, msg: { type: "refine_result", requestId: id, ok: false, why: "the model said no", endMark: "t-1" } }] });
       await new Promise((r) => setTimeout(r, 300));
-      return { asked: true, spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent), toasts: (window.__toasts || []).join(" | "), log: document.querySelector("#drawer .arf-body").textContent };
+      return { asked: true, spinning: /Thinking|Refining/.test(document.querySelector("#drawer").innerText), toasts: (window.__toasts || []).join(" | "), log: document.querySelector("#drawer .arf-body").textContent };
     }, id);
     ok("past its time, coming back still asks what finished", got.asked, got.toasts);
     ok("and takes the result instead of giving up", !got.spinning && !/did not come back|never came back/.test(got.toasts), got.toasts);
@@ -5226,7 +5226,7 @@ console.log("\nback from the background, a refine that finished there is caught 
       if (!ask) return { asked: false, spinning: true };
       window.__fromBackend({ type: "run_check", requestId: ask.requestId, running: false, now: Date.now(), ended: [{ at: Date.now() - 500, msg: { type: "refine_result", requestId: id, ok: false, why: "the model said no", endMark: "t-2" } }] });
       await new Promise((r) => setTimeout(r, 300));
-      return { asked: true, spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent) };
+      return { asked: true, spinning: /Thinking|Refining/.test(document.querySelector("#drawer").innerText) };
     });
     ok("with no word from the page, a running refine is checked on", got.asked);
     ok("and a result that went missing is taken", got.asked && !got.spinning);
@@ -5247,7 +5247,7 @@ console.log("\nback from the background, a refine that finished there is caught 
         .click();
       if (ask) window.__fromBackend({ type: "run_check", requestId: ask.requestId, running: true, now: Date.now(), ended: [{ at: Date.now(), msg: done }] });
       await new Promise((r) => setTimeout(r, 300));
-      return { lines: lines(), spinning: /Thinking|Refining/.test(document.querySelector("#drawer").textContent) };
+      return { lines: lines(), spinning: /Thinking|Refining/.test(document.querySelector("#drawer").innerText) };
     }, id);
     ok("a result already taken is not taken a second time", got.lines === 0 && got.spinning, JSON.stringify(got));
   });
@@ -6387,7 +6387,7 @@ console.log("\na refine the backend says is still working is not given up on");
         }, secs);
       const state = () =>
         page.evaluate(() => ({
-          busy: /Refining|Thinking|Writing|Checking/.test(document.querySelector("#drawer").textContent),
+          busy: /Refining|Thinking|Writing|Checking/.test(document.querySelector("#drawer").innerText),
           toasts: (window.__toasts || []).join(" | "),
         }));
       await page.evaluate(() => {
@@ -6433,7 +6433,7 @@ console.log("\na refine the backend says is still working is not given up on");
             Date.now = () => window.__realNow() + window.__ahead;
           }
         }, secs);
-      const busy = () => page.evaluate(() => /Refining|Thinking|Writing|Checking/.test(document.querySelector("#drawer").textContent));
+      const busy = () => page.evaluate(() => /Refining|Thinking|Writing|Checking/.test(document.querySelector("#drawer").innerText));
       await page.evaluate(() => {
         Array.from(document.querySelectorAll("#drawer button"))
           .find((b) => /Refine the latest reply/.test(b.textContent))
@@ -6468,7 +6468,7 @@ console.log("\nthe time left is for the call that is running");
         window.__fromBackend({ type: "active_chat", requestId: id, chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
       });
       await settle(page);
-      const line = () => page.evaluate(() => (document.querySelector("#drawer").textContent.match(/Refining, \d+s(, \d+s\sleft(\son\sthis\stry)?)?/) || [""])[0]);
+      const line = () => page.evaluate(() => (document.querySelector("#drawer").innerText.match(/Refining, \d+s(, \d+s\sleft(\son\sthis\stry)?)?/) || [""])[0]);
       const ahead = (secs) =>
         page.evaluate((secs) => {
           window.__ahead = (window.__ahead || 0) + secs * 1000;
@@ -6499,7 +6499,7 @@ console.log("\nthe time left is for the call that is running");
       await ahead(50);
       await page.waitForTimeout(600);
       const still = await page.evaluate(() => ({
-        busy: /Refining/.test(document.querySelector("#drawer").textContent),
+        busy: /Refining/.test(document.querySelector("#drawer").innerText),
         toasts: (window.__toasts || []).join(" | "),
       }));
       ok(label + ": the panel does not give up on a call still inside its wait", still.busy && !/never came back/.test(still.toasts), JSON.stringify(still));
@@ -6508,7 +6508,7 @@ console.log("\nthe time left is for the call that is running");
       // nothing answers within 5 seconds.
       await page.waitForTimeout(5600);
       const gone = await page.evaluate(() => ({
-        busy: /Refining/.test(document.querySelector("#drawer").textContent),
+        busy: /Refining/.test(document.querySelector("#drawer").innerText),
         toasts: (window.__toasts || []).join(" | "),
       }));
       ok(label + ": and gives up once that call is past it", !gone.busy && /never came back/.test(gone.toasts), JSON.stringify(gone));
@@ -6529,7 +6529,7 @@ console.log("\na pass on its own model setup has that setup's wait");
         window.__fromBackend({ type: "active_chat", requestId: id, chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
       });
       await settle(page);
-      const line = () => page.evaluate(() => (document.querySelector("#drawer").textContent.match(/Refining, \d+s(, \d+s\sleft(\son\sthis\stry)?)?/) || [""])[0]);
+      const line = () => page.evaluate(() => (document.querySelector("#drawer").innerText.match(/Refining, \d+s(, \d+s\sleft(\son\sthis\stry)?)?/) || [""])[0]);
       const ahead = (secs) =>
         page.evaluate((secs) => {
           window.__ahead = (window.__ahead || 0) + secs * 1000;
@@ -6553,7 +6553,7 @@ console.log("\na pass on its own model setup has that setup's wait");
       await ahead(100);
       await page.waitForTimeout(600);
       const still = await page.evaluate(() => ({
-        busy: /Refining/.test(document.querySelector("#drawer").textContent),
+        busy: /Refining/.test(document.querySelector("#drawer").innerText),
         toasts: (window.__toasts || []).join(" | "),
       }));
       ok(label + ": past the Model tab's wait, the panel still waits for the pass", still.busy && !/never came back/.test(still.toasts), JSON.stringify(still));
@@ -6562,7 +6562,7 @@ console.log("\na pass on its own model setup has that setup's wait");
       // nothing answers within 5 seconds.
       await page.waitForTimeout(5600);
       const gone = await page.evaluate(() => ({
-        busy: /Refining/.test(document.querySelector("#drawer").textContent),
+        busy: /Refining/.test(document.querySelector("#drawer").innerText),
         toasts: (window.__toasts || []).join(" | "),
       }));
       ok(label + ": and gives up once the pass is past its own wait", !gone.busy && /never came back/.test(gone.toasts), JSON.stringify(gone));
@@ -10214,6 +10214,48 @@ console.log("\nthe switch for this chat in the menus");
   });
 }
 
+console.log("\nthe reason above the tabs opens when this chat is switched off");
+{
+  // "Auto Refine is switched off in this chat." comes with the switch, so
+  // it opens and fades in over several frames, and closes the same way.
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    await inTab(browser, { viewport, touch, saved: { enabled: true } }, async (page) => {
+      await goTab(page, "Setup");
+      await page.evaluate(async () => {
+        (window.__handlers["CHAT_CHANGED"] || []).forEach((f) => f({ chatId: "chat-fern" }));
+        await new Promise((r) => setTimeout(r, 100));
+        const req = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
+        window.__fromBackend({ type: "active_chat", requestId: req, chatId: "chat-fern", character: "Ilse", hasCharacter: true, resolved: true, found: true });
+        await new Promise((r) => setTimeout(r, 600));
+      });
+      const watch = (text) => page.evaluate(async (text) => {
+        const d = document.querySelector("#drawer");
+        const why = () => d.querySelector('[data-arf-header] [data-arf-hangs="headerWhy"]');
+        Array.from(d.querySelectorAll("button")).find((b) => b.textContent === text).click();
+        const looks = [];
+        const t0 = performance.now();
+        while (performance.now() - t0 < 600) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const n = why();
+          looks.push(n && !n.hidden ? { h: Math.round(n.getBoundingClientRect().height * 10) / 10, o: Math.round(parseFloat(getComputedStyle(n).opacity) * 100) / 100 } : { h: 0, o: 0 });
+        }
+        await new Promise((r) => setTimeout(r, 400));
+        const n = why();
+        return { looks, words: n && !n.hidden ? n.textContent : "" };
+      }, text);
+      const before = await page.evaluate(() => { const n = document.querySelector('#drawer [data-arf-header] [data-arf-hangs="headerWhy"]'); return !!n && !n.hidden; });
+      const open = await watch("Turn off here");
+      const shut = await watch("Turn on here");
+      const between = (ls) => { const top = Math.max(...ls.map((l) => l.h)); return ls.filter((l) => l.h > 0.5 && l.h < top - 0.5).length; };
+      ok(label + ": no reason shows while the chat is on", before === false);
+      ok(label + ": switched off here, the reason says so", /switched off in this chat/.test(open.words), open.words);
+      ok(label + ": it opens over several frames", between(open.looks) >= 3, JSON.stringify(open.looks.map((l) => l.h)));
+      ok(label + ": and fades in", open.looks.some((l) => l.h > 0 && l.o > 0 && l.o < 0.9), JSON.stringify(open.looks.map((l) => l.o)));
+      ok(label + ": switched on again, it closes over several frames", between(shut.looks) >= 3 && shut.words === "", JSON.stringify(shut.looks.map((l) => l.h)));
+    });
+  }
+}
+
 console.log("\nthe chats switched off, counted and turned back on");
 {
   // Turn off here changes the card's words where they stand, and the count
@@ -10244,6 +10286,10 @@ console.log("\nthe chats switched off, counted and turned back on");
       const label = d.textContent.indexOf("This chat, with Halvard") >= 0;
       const before = shown();
       const turnOff = Array.from(d.querySelectorAll("button")).find((b) => b.textContent === "Turn off here");
+      // The button a reader presses is in sight, and so is the count under
+      // it. A part out of sight opens at once, which is not what this reads.
+      turnOff.scrollIntoView({ block: "center" });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       turnOff.click();
       const wordsAtOnce = d.textContent.indexOf("Auto Refine is switched off in this chat.") >= 0 && turnOff.textContent === "Turn on here";
       const opening = await heights(500);
@@ -10339,8 +10385,9 @@ console.log("\nwalking back into a chat");
   };
   const asked = (page) =>
     page.evaluate(() => window.__sent.filter((m) => m.type === "active_chat").length);
+  // What is shown, not what a closed note still holds.
   const saysNoChat = (page) =>
-    page.evaluate(() => document.querySelector("#drawer").textContent.indexOf("No chat") >= 0);
+    page.evaluate(() => document.querySelector("#drawer").innerText.indexOf("No chat") >= 0);
   // Not in any chat by name, which is what "did it take a guess for a chat"
   // asks. Saying no chat is open is a different claim and has its own check.
   const noneNamed = (page) =>
@@ -17621,7 +17668,7 @@ await inTab(browser, { saved: { refineOn: false } }, async (page) => {
   const got = await page.evaluate(async () => {
     window.dispatchEvent(new CustomEvent("auto-retry:reroll-added", { detail: { chatId: "c1", messageId: "m2", swipe: 2 } }));
     await new Promise((r) => setTimeout(r, 100));
-    return { sent: window.__sent.filter((m) => m.type === "reroll_added").length, busy: !!document.querySelector("#drawer .arf-dot.arf-busy") || /Refining|Thinking|Writing|Checking/.test(document.querySelector("#drawer").textContent) };
+    return { sent: window.__sent.filter((m) => m.type === "reroll_added").length, busy: !!document.querySelector("#drawer .arf-dot.arf-busy") || /Refining|Thinking|Writing|Checking/.test(document.querySelector("#drawer").innerText) };
   });
   ok("with the automatic pass off, it is still handed over", got.sent === 1, JSON.stringify(got));
   ok("and nothing shows as busy", !got.busy, JSON.stringify(got));

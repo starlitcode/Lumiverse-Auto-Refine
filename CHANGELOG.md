@@ -18,6 +18,7 @@ _2026-12-18_
 ### Changed
 
 - **This chat is laid out like the other two.** The card's title names the character, such as **This chat, with Mira**, in place of a line under it. Switching the chat off or on no longer draws the whole tab again: the button changes, the line under it fades to its new words, and the count opens and closes smoothly.
+- **The line above the tabs opens smoothly.** The line that says why nothing is refined, such as **Auto Refine is switched off in this chat.**, opens and fades in, and closes the same way, in place of appearing at once. Its words fade when the reason changes. The note shown outside a chat does the same.
 
 ---
 
