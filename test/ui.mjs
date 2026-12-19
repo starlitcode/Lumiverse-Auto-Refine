@@ -6009,12 +6009,19 @@ console.log("\na pop-up fades in and out");
           const b = [...document.querySelectorAll("#drawer button")].find((x) => x.textContent.trim() === "Refine every reply here");
           b.click();
           await frame();
-          return parseFloat(getComputedStyle(window.__lv.shade).opacity);
+          return { frame: parseFloat(getComputedStyle(window.__lv.frame).opacity), dim: alpha(window.__lv.shade) };
         };
+        // The shade fades its color, not its opacity, and the window in it
+        // fades on its own.
+        const alpha = (n) => { const m = getComputedStyle(n).backgroundColor.match(/rgba?\(([^)]+)\)/); const p = m ? m[1].split(",").map(Number) : [0, 0, 0, 0]; return p.length > 3 ? p[3] : 1; };
         const out = {};
-        out.first = await openIt();
+        const opened = await openIt();
+        out.first = opened.frame;
+        out.firstDim = opened.dim;
         await new Promise((r) => setTimeout(r, 400));
-        out.settled = parseFloat(getComputedStyle(window.__lv.shade).opacity);
+        out.settled = parseFloat(getComputedStyle(window.__lv.frame).opacity);
+        out.settledDim = alpha(window.__lv.shade);
+        out.shadeOpacity = parseFloat(getComputedStyle(window.__lv.shade).opacity);
         out.slid = getComputedStyle(window.__lv.frame).transform;
         // Not now, from inside: it fades before it goes.
         const shade = window.__lv.shade;
@@ -6022,7 +6029,8 @@ console.log("\na pop-up fades in and out");
         // Part way through the fade, which is 180 ms.
         await new Promise((r) => setTimeout(r, 80));
         out.leavingThere = shade.isConnected;
-        out.leaving = parseFloat(getComputedStyle(shade).opacity);
+        out.leaving = parseFloat(getComputedStyle(window.__lv.frame).opacity);
+        out.leavingDim = alpha(shade);
         await new Promise((r) => setTimeout(r, 500));
         out.leftGone = !shade.isConnected;
         // Closed by Lumiverse: a copy fades out, then nothing is left.
@@ -6039,12 +6047,13 @@ console.log("\na pop-up fades in and out");
       }, still);
       const s = JSON.stringify(got);
       if (!still) {
-        ok("it starts see-through", got.first < 0.9, s);
+        ok("it starts see-through, and its shade starts faint", got.first < 0.9 && got.firstDim < got.settledDim, s);
+        ok("the shade fades its color, and is never faded as one layer", got.shadeOpacity === 1, s);
         ok("and is fully shown once it has faded in, with its slide done", got.settled === 1 && (got.slid === "none" || got.slid === "matrix(1, 0, 0, 1, 0, 0)"), s);
-        ok("Not now fades it out before it goes", got.leavingThere && got.leaving < 1 && got.leftGone, s);
+        ok("Not now fades it out before it goes", got.leavingThere && got.leaving < 1 && got.leavingDim < got.settledDim && got.leftGone, s);
         ok("closed by Lumiverse, a copy that cannot be pressed fades out", got.ghost && !got.ghostMarked, s);
       } else {
-        ok("with reduce motion on, it shows at once", got.first === 1, s);
+        ok("with reduce motion on, it shows at once", got.first === 1 && got.firstDim === got.settledDim, s);
         ok("with reduce motion on, Not now closes it at once", !got.leavingThere && !got.ghost, s);
       }
       ok((still ? "reduce motion: " : "") + "nothing is left on the page", got.after === 0, s);
@@ -8270,7 +8279,7 @@ console.log("\nwatching it work");
         ? {
             cards: document.querySelectorAll("[data-arf-pop]").length,
             diff: !!el.querySelector("[data-arf-diff]"),
-            moves: getComputedStyle(el).animationName === "arf-card-in" && !!dim && getComputedStyle(dim).animationName === "arf-fade-in" && still(el.querySelector(".arf-pop-body")),
+            moves: getComputedStyle(el).animationName === "arf-card-in" && !!dim && getComputedStyle(dim).animationName === "arf-dim-in" && still(el.querySelector(".arf-pop-body")),
           }
         : null;
     });
@@ -9026,7 +9035,7 @@ console.log("\nthe refine card fades in and glows once");
         const gone = await page.evaluate(() => document.querySelectorAll(".arf-pop, .arf-shade").length);
         const name = label + (how === "off" ? "" : ", Reduce motion from the " + how);
         if (how === "off") {
-          ok(name + ": the card fades in and slides up a little, and the dim fades in", !!got && got.pop === "arf-card-in" && got.shade === "arf-fade-in", JSON.stringify(got));
+          ok(name + ": the card fades in and slides up a little, and the dim fades in", !!got && got.pop === "arf-card-in" && got.shade === "arf-dim-in", JSON.stringify(got));
           ok(name + ": its edge glows once, slowly", !!got && got.glow === "arf-glow" && got.glowRuns === 1 && got.glowMs >= 1000, JSON.stringify(got));
           ok(name + ": closing, it fades out before it is taken away", leaving.still === 1 && leaving.open === 0, JSON.stringify(leaving));
         } else {
