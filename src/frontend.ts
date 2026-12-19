@@ -3995,17 +3995,23 @@ export function setup(ctx: Ctx, overrides?: any) {
   // (pointercancel) never presses the key. A tap that ends sooner is marked
   // once its click has gone out: a change to the button between the finger
   // lifting and the click makes Chrome send the click to the page instead.
-  // The mark is then kept for PRESS_HOLD_MS and two frames, so it is drawn
-  // even on a busy page, and taken off to let the key spring back. A mouse
-  // press is left to :active, which Chrome draws while the button is held.
-  // A menu entry is a row of a list, so it is not marked.
+  //
+  // While marked, the key is moved one frame at a time, as stepFold moves a
+  // part: down over KEY_PRESS_MS, held for PRESS_HOLD_MS and two frames, and
+  // back up over KEY_SPRING_MS with its spring. Each frame moves by the time
+  // since the last one, but never by more than FOLD_FRAME_MS. Left to a CSS
+  // transition, the clock ran it: the first frames after an update or a long
+  // idle can take longer than the whole press, and the key was drawn up when
+  // they arrived. A mouse press is left to :active, which Chrome draws while
+  // the button is held. A menu entry is a row of a list, so it is not marked.
   const PRESS_WAIT_MS = 50;
   const PRESS_HOLD_MS = 90;
   {
-    type Press = { el: HTMLElement; id: number; shown: number; wait: any; up: boolean };
+    type Press = { el: HTMLElement; id: number; shown: boolean; wait: any; let: boolean; frame: number; at: number; phase: number; spent: number; frames: number; from: number; now: number };
     let press: Press | null = null;
     let lifted: Press | null = null;
     const waits = new Set<any>();
+    const moving = new Set<Press>();
     const later = (fn: () => void, ms: number) => {
       const t = setTimeout(() => {
         waits.delete(t);
@@ -4014,27 +4020,88 @@ export function setup(ctx: Ctx, overrides?: any) {
       waits.add(t);
       return t;
     };
+    const put = (p: Press, v: number) => {
+      p.now = v;
+      p.el.style.setProperty("--arf-press", String(Math.round(v * 1000) / 1000));
+    };
+    const stop = (p: Press) => {
+      cancelAnimationFrame(p.frame);
+      moving.delete(p);
+      p.el.removeAttribute("data-arf-down");
+      p.el.style.removeProperty("--arf-press");
+    };
+    // Phase 0 goes down, 1 holds, 2 comes back up from where it was.
+    const step = (p: Press, t: number) => {
+      try {
+        if (!moving.has(p)) return;
+        if (!p.el.isConnected || noMotion()) return stop(p);
+        const dt = p.at ? Math.min(FOLD_FRAME_MS, Math.max(0, t - p.at)) : 0;
+        p.at = t;
+        p.frames++;
+        p.spent += dt;
+        if (p.phase === 0) {
+          put(p, curveAt(KEY_PRESS_CURVE, p.spent / KEY_PRESS_MS));
+          if (p.spent >= KEY_PRESS_MS) {
+            p.phase = 1;
+            p.spent = 0;
+            p.frames = 0;
+          }
+        } else if (p.phase === 1) {
+          if (p.let && p.spent >= PRESS_HOLD_MS && p.frames >= 2) {
+            p.phase = 2;
+            p.spent = 0;
+            p.from = p.now;
+          }
+        } else {
+          put(p, p.from * (1 - curveAt(KEY_SPRING_CURVE, p.spent / KEY_SPRING_MS)));
+          if (p.spent >= KEY_SPRING_MS) return stop(p);
+        }
+        p.frame = requestAnimationFrame((n) => step(p, n));
+      } catch (_) {
+        stop(p);
+      }
+    };
     const show = (p: Press) => {
       if (p.shown) return;
-      p.shown = performance.now();
+      p.shown = true;
+      // A second tap on a key still coming up takes it over.
+      for (const q of moving)
+        if (q.el === p.el) {
+          cancelAnimationFrame(q.frame);
+          moving.delete(q);
+        }
+      // Chrome may already be drawing :active part of the way down. The key
+      // starts from there, so it does not jump back up first.
+      let from = 0;
+      try {
+        const t = getComputedStyle(p.el).transform;
+        if (t && t !== "none") from = Math.max(0, Math.min(1, new DOMMatrix(t).m42 / 2));
+      } catch (_) {}
+      while (p.spent < KEY_PRESS_MS && curveAt(KEY_PRESS_CURVE, p.spent / KEY_PRESS_MS) < from) p.spent++;
       p.el.setAttribute("data-arf-down", "");
+      put(p, curveAt(KEY_PRESS_CURVE, p.spent / KEY_PRESS_MS));
+      moving.add(p);
+      p.frame = requestAnimationFrame((n) => step(p, n));
     };
+    // A touch that turned into a scroll. A key already going down comes back
+    // up from where it is.
     const drop = (p: Press) => {
       clearTimeout(p.wait);
       waits.delete(p.wait);
-      p.el.removeAttribute("data-arf-down");
+      if (!p.shown) return;
+      p.let = true;
+      if (p.phase < 2) {
+        p.phase = 2;
+        p.spent = 0;
+        p.from = p.now;
+      }
     };
     // Shown if it was not, then held and let go.
     const finish = (p: Press) => {
       clearTimeout(p.wait);
       waits.delete(p.wait);
       show(p);
-      const left = Math.max(0, PRESS_HOLD_MS - (performance.now() - p.shown));
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          p.wait = later(() => p.el.removeAttribute("data-arf-down"), left);
-        }),
-      );
+      p.let = true;
     };
     const onPressDown = (e: PointerEvent) => {
       if (press) drop(press);
@@ -4050,7 +4117,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       // and this extension"s pop-ups hold keys too.
       const mark = key.closest("[data-spindle-extension-root],[data-spindle-ext]");
       if (mark && (mark.getAttribute("data-spindle-extension-root") || mark.getAttribute("data-spindle-ext") || "") !== "auto_refine") return;
-      const p: Press = { el: key, id: e.pointerId, shown: 0, wait: 0, up: false };
+      const p: Press = { el: key, id: e.pointerId, shown: false, wait: 0, let: false, frame: 0, at: 0, phase: 0, spent: 0, frames: 0, from: 0, now: 0 };
       press = p;
       p.wait = later(() => {
         if (press === p) show(p);
@@ -4095,8 +4162,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       window.removeEventListener("click", onPressClick);
       for (const t of waits) clearTimeout(t);
       waits.clear();
-      if (press) drop(press);
-      if (lifted) drop(lifted);
+      for (const p of Array.from(moving)) stop(p);
       press = null;
       lifted = null;
     });
@@ -6931,9 +6997,17 @@ export function setup(ctx: Ctx, overrides?: any) {
   // they are the one place to change it. See .arf-btn.
   const KEY_EDGE = "inset 0 -2px 0 color-mix(in srgb,currentColor 30%,transparent)";
   const KEY_PRESSED = "inset 0 0 0 color-mix(in srgb,currentColor 30%,transparent)";
-  const KEY_DOWN = "box-shadow 60ms ease-out,transform 60ms ease-out";
+  // A touch moves the key from the panel's code, one frame at a time, with
+  // the same times and curves as numbers (see PRESS_HOLD_MS). --arf-press runs
+  // from 0, up, to 1, all the way down, and past 0 for the spring.
+  const KEY_PRESS_MS = 60;
+  const KEY_PRESS_CURVE = [0, 0, 0.58, 1];
   const KEY_SPRING_MS = 180;
-  const KEY_SPRING_EASE = "cubic-bezier(.3,1.5,.5,1)";
+  const KEY_SPRING_CURVE = [0.3, 1.5, 0.5, 1];
+  const KEY_PRESS_EASE = "cubic-bezier(" + KEY_PRESS_CURVE.join(",") + ")";
+  const KEY_SPRING_EASE = "cubic-bezier(" + KEY_SPRING_CURVE.join(",") + ")";
+  const KEY_DOWN = "box-shadow " + KEY_PRESS_MS + "ms " + KEY_PRESS_EASE + ",transform " + KEY_PRESS_MS + "ms " + KEY_PRESS_EASE;
+  const KEY_AT = "inset 0 calc((var(--arf-press,1) - 1)*2px) 0 color-mix(in srgb,currentColor 30%,transparent)";
   const KEY_UP =
     "box-shadow " + KEY_SPRING_MS + "ms " + KEY_SPRING_EASE + ",transform " + KEY_SPRING_MS + "ms " + KEY_SPRING_EASE;
   const TAB_KEY =
@@ -7409,7 +7483,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     "box-shadow:" + KEY_EDGE + ";" +
     "transition:background-color var(--lumiverse-transition-fast,150ms ease)," + KEY_UP + "}" +
     "@media (prefers-reduced-motion: no-preference){" +
-    PRESS + ".arf-btn:active:not(:disabled)," + PRESS + ".arf-btn[data-arf-down]:not(:disabled){transform:translateY(2px);box-shadow:" + KEY_PRESSED + ";" +
+    PRESS + ".arf-btn:active:not(:disabled){transform:translateY(2px);box-shadow:" + KEY_PRESSED + ";" +
     "transition:background-color var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}}" +
     // A phone keeps the hover color on the last thing tapped, so it stays lit
     // after the tap. Each hover color is only for a device that hovers.
@@ -7435,7 +7509,14 @@ export function setup(ctx: Ctx, overrides?: any) {
     ".arf-btn:focus-visible{outline:none;box-shadow:" + FOCUS_RING + "," + KEY_EDGE + "}" +
     // A press from the keyboard keeps the focus ring while the key is down.
     "@media (prefers-reduced-motion: no-preference){" +
-    PRESS + ".arf-btn:focus-visible:active:not(:disabled)," + PRESS + ".arf-btn:focus-visible[data-arf-down]:not(:disabled){box-shadow:" + FOCUS_RING + "," + KEY_PRESSED + "}}" +
+    PRESS + ".arf-btn:focus-visible:active:not(:disabled){box-shadow:" + FOCUS_RING + "," + KEY_PRESSED + "}}" +
+    // A touch: the panel's code moves --arf-press each frame, so nothing here
+    // runs on the clock. After the rules above, so these win while a finger
+    // is down.
+    "@media (prefers-reduced-motion: no-preference){" +
+    PRESS + ".arf-btn[data-arf-down]:not(:disabled){transform:translateY(calc(var(--arf-press,1)*2px));box-shadow:" + KEY_AT + ";" +
+    "transition:background-color var(--lumiverse-transition-fast,150ms ease)}" +
+    PRESS + ".arf-btn:focus-visible[data-arf-down]:not(:disabled){box-shadow:" + FOCUS_RING + "," + KEY_AT + "}}" +
     ".arf-box{-webkit-appearance:none;appearance:none;margin:0;flex:none;position:relative;" +
     "width:38px;height:22px;border-radius:11px;cursor:pointer;" +
     "background:var(--lumiverse-fill,rgba(0,0,0,.15));" +
@@ -7676,8 +7757,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Pressed, a tab goes down like a button, and comes back up raised once
     // it is the open one.
     "@media (prefers-reduced-motion: no-preference){" +
-    PRESS + ".arf-tab:active," + PRESS + ".arf-tab[data-arf-down]{transform:translateY(2px);transition:color var(--lumiverse-transition-fast,150ms ease)," +
-    "background var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}}" +
+    PRESS + ".arf-tab:active{transform:translateY(2px);transition:color var(--lumiverse-transition-fast,150ms ease)," +
+    "background var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}" +
+    PRESS + ".arf-tab[data-arf-down]{transform:translateY(calc(var(--arf-press,1)*2px));transition:color var(--lumiverse-transition-fast,150ms ease)," +
+    "background var(--lumiverse-transition-fast,150ms ease)}}" +
     // The smallest phones leave the row a few pixels short of every label, so
     // the space either side of a label shrinks there instead of the label.
     // Written as .arf-tabs .arf-tab so it outranks the taller padding a touch
