@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.80.1';
+const VERSION = '1.80.2';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -747,13 +747,32 @@ function say(level: 'info' | 'warn', text: string) {
 // shows the extension's name as the title, so none is added. It also shows at
 // most five in ten seconds from one extension and drops the rest.
 const NOTIFY_KINDS = ['success', 'info', 'warning', 'error'];
-function notify(kind: any, text: any, userId?: string) {
+// Lumiverse shows at most 500 characters of a notification and cuts the
+// rest. A longer one ends at the last whole sentence that fits. One the panel
+// sent is in its Log in full, and says so. Each one stays up long enough to
+// read: at least Lumiverse's own time for its kind, and about 70 ms a
+// character, up to the 30 seconds Lumiverse allows.
+const TOAST_MAX = 500;
+const TOAST_IN_LOG = ' The Log has the whole message.';
+const TOAST_MS: Record<string, number> = { success: 4000, info: 5000, warning: 6000, error: 8000 };
+function fitToast(words: string, inLog: boolean): string {
+  if (words.length <= TOAST_MAX) return words;
+  const tail = inLog ? TOAST_IN_LOG : '';
+  const head = words.slice(0, TOAST_MAX - tail.length - 1);
+  const end = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+  const cut = end > head.length / 2 ? head.slice(0, end + 1) : head.replace(/\s+\S*$/, '') + '\u2026';
+  return cut + tail;
+}
+function toastMs(kind: string, words: string): number {
+  return Math.min(30000, Math.max(TOAST_MS[kind] || 5000, 2000 + words.length * 70));
+}
+function notify(kind: any, text: any, userId?: string, inLog = false) {
   const k = NOTIFY_KINDS.indexOf(String(kind)) >= 0 ? String(kind) : 'info';
-  const words = String(text == null ? '' : text).trim().slice(0, 500);
+  const words = fitToast(String(text == null ? '' : text).trim(), inLog);
   if (!words) return;
   try {
     if (!spindle.toast || typeof spindle.toast[k] !== 'function') return;
-    spindle.toast[k](words, userId ? { userId: userId } : undefined);
+    spindle.toast[k](words, userId ? { userId: userId, duration: toastMs(k, words) } : { duration: toastMs(k, words) });
   } catch (e) {
     say('warn', 'could not show a notification: ' + String((e && (e as any).message) || e));
   }
@@ -2979,6 +2998,9 @@ async function buildPrompt(
     // The same for the reader's instruction. The words around it tell the
     // model how to take it, and with no instruction they are about nothing.
     if (!piece.instruction && /\{\{\s*instruction\s*\}\}/i.test(String(b.text || ''))) continue;
+    // The same for the worn-out phrases. The line in front of the list says
+    // what the list is, and with no list it would ask about nothing.
+    if (!piece.worn && /\{\{\s*overused\s*\}\}/i.test(String(b.text || ''))) continue;
     // The same for the request for edits, while Answer with edits is off.
     if (!piece.edits && EDITS_MACRO_RE.test(String(b.text || ''))) continue;
     // Ours are masked, not filled, so the host pass runs over the block's own
@@ -10980,7 +11002,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
     }
 
     if (payload.type === 'notify') {
-      notify(payload.kind, payload.text, userId);
+      notify(payload.kind, payload.text, userId, true);
       return;
     }
 

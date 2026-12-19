@@ -6,6 +6,23 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.80.2
+
+_2026-12-19_
+
+### Fixed
+
+- **A long notification was cut off.** Lumiverse shows at most 500 characters of a notification, so a longer warning lost its end, such as what Lumiverse said went wrong. A longer one now ends at a whole sentence and says that the Log has the whole message, and the Log has all of it. Each notification also stays up long enough to read it, up to 30 seconds. Auto Retry and Auto Foley have the same fix.
+
+### Changed
+
+- **The built-in prompts follow their own rules.** They used words they tell the model to cut, such as "just" and "actually", and a few stock phrases. A model can copy those into a rewrite. They are reworded, and sentences that asked for nothing are taken out. You are told that the built-in prompts have changed.
+- **The line about worn-out phrases is sent only with the list.** It was in **Instant Penalties**, so it was sent on every refine, even with **Find phrases this chat has worn out** off. It is now in the **Worn Out** block, which is left out when the list is empty.
+- **A judge and A line judge no longer ask the model to check its answer.** A model that does not reason has no step to check it in. The same rule is now said as something to follow while it writes.
+- **Making your own prompt** has two more tips: **Do not use what you ban**, and **Cut sentences that ask for nothing**.
+
+---
+
 ## 1.80.1
 
 _2026-12-19_

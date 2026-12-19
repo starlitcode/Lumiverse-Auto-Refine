@@ -59,7 +59,7 @@ The **Macros you can use** card on the Prompt tab lists them. Tap one to copy it
 | `{{history}}` | The messages before it, as many as the **Context** tab says. A message you hid from the prompt in Lumiverse is left out. |
 | `{{lore}}` | The lorebook entries this chat has active. |
 | `{{memories}}` | What Lumiverse remembers of this chat from further back than the history. Empty when memory is off for the chat, or when the `chats` permission is not granted. |
-| `{{overused}}` | Phrases the replies in this chat keep using, one per line with a count, like `shiver ran down (4 replies)`. Only when **Find phrases this chat has worn out** is on. |
+| `{{overused}}` | Phrases the replies in this chat keep using, one per line with a count, like `shiver ran down (4 replies)`. Only when **Find phrases this chat has worn out** is on. A block with this macro is left out when the list is empty. |
 | `{{checks_found}}` | With two models, the checks the second model found in the reply, strongest first, each with its score. They come after a short lead-in that names the second model and says to treat each one as a lead to check. Only filled in when the second model read the reply and picked it out. A block saved with the older `{{jev_found}}` is switched to this one when it is loaded. See [Passing on what the checks found](two-models.md#passing-on-what-the-checks-found). |
 | `{{reply_thinking}}` | The thinking the model wrote before the reply, when it kept any. Lumiverse's **Reasoning** box is read first, then thinking at the start of the reply. Long thinking is cut to its end at **Most tokens of the reply's thinking** on the Context tab. A block with this macro is left out when the reply has no thinking. Only filled in for a reply, never for your own message. See [The writer's plan](#the-writers-plan). |
 | `{{whole_reply}}` | The reply with the part being rewritten marked. Only filled in when you refine part of a reply. |
@@ -526,6 +526,8 @@ the air thick with (3 replies)
 let out a breath (3 replies)
 ```
 
+In the built-in prompts, the **Worn Out** block puts one line in front of the list. It tells the model that the chat keeps reusing these phrases, and that each one costs points. The block is left out whenever the list is empty, so the line is only sent with a list.
+
 What it counts:
 
 - **Across replies, not within one.** A phrase has to be in a number of different replies, three by default. Set this with **How many replies a phrase has to be in**. Five times in one reply never counts.
@@ -543,7 +545,7 @@ What it counts:
   - a reply's own reasoning
 - A line of prose that looks like a label line, such as one with a colon near its start, is only left out of the counting. The reply itself is never changed.
 
-It adds no extra call, because it reads replies the refine already has. It does add tokens: about 150 to a request of about 3,900 with **A judge**, so about 4 percent more per refine while it is on.
+It adds no extra call, because it reads replies the refine already has. It does add tokens: the list and the line in front of it, usually under 200, so about 5 percent more per refine with **A judge** while it is on.
 
 **Phrases to leave alone** takes one phrase a line. Nothing listed there is ever reported. Use it when a repeated phrase is part of your story, or when a long chat starts flagging its own setting.
 
