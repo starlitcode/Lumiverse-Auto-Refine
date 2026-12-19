@@ -17,6 +17,10 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 
 **This chat** switches Auto Refine off in the chat you are in. Other chats are not changed.
 
+- The card's title names the character, such as **This chat, with Mira**.
+- **Turn off here** switches it off. The button then reads **Turn on here**.
+- While at least one chat is switched off, a line under the button counts them, with **Turn them all back on**. It opens and closes smoothly.
+
 - It is saved to your account and in your browser, as a list of chat ids, so every browser and device you use has the same chats switched off.
 - In a **temporary chat**, one with no character card, the switch works while the chat is open but is not saved, because the next temporary chat has a different id.
 

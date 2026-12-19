@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.80.0
+
+_2026-12-18_
+
+### Added
+
+- **Turn them all back on.** While at least one chat is switched off, a line under the **This chat** card's button counts them, with **Turn them all back on**. Auto Retry and Auto Foley have the same line.
+
+### Changed
+
+- **This chat is laid out like the other two.** The card's title names the character, such as **This chat, with Mira**, in place of a line under it. Switching the chat off or on no longer draws the whole tab again: the button changes, the line under it fades to its new words, and the count opens and closes smoothly.
+
+---
+
 ## 1.79.0
 
 _2026-12-18_
