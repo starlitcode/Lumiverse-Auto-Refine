@@ -3964,6 +3964,13 @@ function instructionIcon(): string {
 function mineIcon(): string {
   return lineIcon('<path d="M4 15a2 2 0 0 0 2 2h9l5 4V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2Z"/><path d="M8 8.5h8"/><path d="M8 12h5"/>');
 }
+// The switch for the chat on screen: a round speech bubble with the power
+// sign in it, so it is not taken for Auto Retry's or Auto Foley's switch in
+// the same menu. A line goes through it while the chat is switched off.
+function chatSwitchIcon(off: boolean): () => string {
+  return () =>
+    lineIcon('<path d="M20 11a8 7 0 0 1-11.6 6.2L4 19l1.4-3.7A8 7 0 1 1 20 11Z"/><path d="M9.6 8.4a3.4 3.4 0 1 0 4.8 0"/><path d="M12 6.8v3.6"/>' + (off ? '<path d="M4 4l16 16"/>' : ""));
+}
 // Refine what I am typing: a text box with the typing cursor in it.
 function typingIcon(): string {
   return lineIcon('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M12 9v6"/><path d="M10.4 9h3.2"/><path d="M10.4 15h3.2"/>');
@@ -5588,6 +5595,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     lastMessageId = null;
     character = null;
     preview = null;
+    syncExtrasSoon();
     paint();
   }
 
@@ -5714,6 +5722,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (id == null) return;
     const changed = String(id) !== String(lastChatId);
     lastChatId = id;
+    if (changed) syncExtrasSoon();
     noChatOpen = false;
     // Being in a chat means there is nothing left behind to mistake an answer
     // for, including this chat itself if it is the one being walked back into,
@@ -16136,6 +16145,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     reveal();
     settle();
+    // The Extras entries for this chat say which way a press goes.
+    syncExtrasSoon();
   }
 
   function buildChatCard(): HTMLElement {
@@ -20401,9 +20412,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     if (menuToken) return;
 
-    // Nothing that is a setting. The automatic pass and the per chat switch are
-    // not here: they belong on the tab with their explanations next to them,
-    // not in a menu opened over the chat where the label is all you get.
+    // Nothing that is a setting, apart from the switch for the chat on screen.
+    // The automatic pass is not here: it belongs on the tab with its
+    // explanation next to it, not in a menu opened over the chat where the
+    // label is all you get. The chat switch is, because it is asked for in the
+    // middle of a scene, and its label says the whole of what it does.
     //
     // Starting a refine is here, though a tap does it too. The row on a message
     // holds only the way back, so this menu and the Extras rows are where a
@@ -20469,6 +20482,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       doing.push({ key: "draft", label: "Refine what I am typing" });
     groups.push(doing);
 
+    // The switch for the chat on screen, as on the Setup tab.
+    if (lastChatId != null && !outsideAnyChat())
+      groups.push([{ key: "chat", label: chatIsOff(lastChatId) ? "Turn on in this chat" : "Turn off in this chat" }]);
+
     // Last, under everything else, because these two are the only entries that
     // take the button off the screen.
     groups.push([
@@ -20530,6 +20547,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       try {
         tab && tab.activate && tab.activate();
       } catch (_) {}
+    } else if (picked === "chat") {
+      if (lastChatId != null) switchHere(!chatIsOff(lastChatId));
     } else if (picked === "off") {
       cfg.enabled = false;
       persist(true);
@@ -20595,11 +20614,26 @@ export function setup(ctx: Ctx, overrides?: any) {
     extra("auto-refine-snip", "Take out what I selected", inExtras && !!pickedHere(), () =>
       snipPicked(), snipIcon,
     );
+    // The switch for the chat on screen. Two entries, one for each way, so
+    // the words always say what a press does: Lumiverse cannot change an
+    // entry's words once it is up.
+    const here = lastChatId != null && !outsideAnyChat();
+    const offHere = here && chatIsOff(lastChatId);
+    extra("auto-refine-chat-off", "Turn Auto Refine off in this chat", inExtras && here && !offHere, () => switchHere(true), chatSwitchIcon(false));
+    extra("auto-refine-chat-on", "Turn Auto Refine on in this chat", inExtras && here && offHere, () => switchHere(false), chatSwitchIcon(true));
 
     // The two that live in the host's own slots. Last, because putting them up
     // means starting to watch the page, and that is the one thing here worth
     // not doing for somebody who has them off.
     watchSlots();
+  }
+
+  // From a menu, where nothing on screen shows the change once the menu
+  // closes, so it is said in a notification.
+  function switchHere(off: boolean) {
+    if (lastChatId == null) return;
+    setChatOff(lastChatId, off);
+    toast(off ? "Auto Refine is off in this chat. Every other chat carries on as it is." : "Auto Refine is on again in this chat.", true);
   }
 
   // One Extras entry, put up or taken down to match. Registered by id, so the

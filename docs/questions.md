@@ -62,7 +62,7 @@ Turn on one of the ways in, on the Setup tab: **A floating button**, **A button 
 
 **Can I turn it off in one chat?**
 
-Yes. Press **Turn off here** in the **This chat** card on the Setup tab. Other chats are left as they are. See [This chat](setup.md#this-chat).
+Yes. Press **Turn off here** in the **This chat** card on the Setup tab. Other chats are left as they are. The floating button's menu has the same switch, as **Turn off in this chat**. See [This chat](setup.md#this-chat).
 
 **Can it refine my own messages?**
 
