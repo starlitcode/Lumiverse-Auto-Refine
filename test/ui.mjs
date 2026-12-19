@@ -6025,6 +6025,39 @@ console.log("\ntab names are never cut short");
     });
     ok(c.name + ": no page errors", errors.length === 0, errors.join(" | "));
   }
+  // UI Scale is changed in Lumiverse's Settings, and Lumiverse takes the
+  // drawer tab out of the page while Settings is open. When it comes back,
+  // the tabs are fitted to the new room without anything else being pressed.
+  await inTab(browser, { viewport: { width: 412, height: 915 }, touch: true, css: "body>*{zoom:var(--lumiverse-ui-scale,1)}" }, async (page) => {
+    await settle(page);
+    const rows = () => page.evaluate(() => Number(document.querySelector("#drawer .arf-tabs").getAttribute("data-rows") || 1));
+    const before = await rows();
+    await page.evaluate(async () => {
+      const d = document.getElementById("drawer");
+      const kids = [...d.childNodes];
+      kids.forEach((k) => k.remove());
+      await new Promise((r) => setTimeout(r, 300));
+      document.documentElement.style.setProperty("--lumiverse-ui-scale", "1.5");
+      await new Promise((r) => setTimeout(r, 300));
+      kids.forEach((k) => d.appendChild(k));
+    });
+    await page.waitForTimeout(500);
+    const after = await rows();
+    ok("UI Scale changed while the tab was away: the tabs fit the new room when it is back", before === 1 && after === 2, JSON.stringify({ before, after }));
+    // And back the other way: made smaller while away, one row again.
+    await page.evaluate(async () => {
+      const d = document.getElementById("drawer");
+      const kids = [...d.childNodes];
+      kids.forEach((k) => k.remove());
+      await new Promise((r) => setTimeout(r, 300));
+      document.documentElement.style.setProperty("--lumiverse-ui-scale", "1");
+      await new Promise((r) => setTimeout(r, 300));
+      kids.forEach((k) => d.appendChild(k));
+    });
+    await page.waitForTimeout(500);
+    const back = await rows();
+    ok("UI Scale made smaller while the tab was away: one row again when it is back", back === 1, JSON.stringify({ back }));
+  });
 }
 
 console.log("\nthe notice for a Lumiverse on main");
@@ -6138,6 +6171,28 @@ console.log("\nthe notice for a Lumiverse on main");
       await page.waitForTimeout(2200);
       const openAgain = await drawerOpen();
       ok(label + ": Back closes the drawer and opens it again with the tap", openBefore && closedAfterBack && openAgain, JSON.stringify({ openBefore, closedAfterBack, openAgain }));
+      // The window's buttons go down when tapped, like the panel's keys.
+      if (touch) {
+        const at = await page.evaluate(() => {
+          const b = document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector('[data-go="next"]');
+          const r = b.getBoundingClientRect();
+          window.__deep = 0;
+          const step = () => {
+            const t = getComputedStyle(b).transform;
+            window.__deep = Math.max(window.__deep, t === "none" ? 0 : new DOMMatrix(t).m42);
+            window.__probe = requestAnimationFrame(step);
+          };
+          window.__probe = requestAnimationFrame(step);
+          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+        });
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+        await page.waitForTimeout(100);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await page.waitForTimeout(500);
+        const deep = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return window.__deep; });
+        ok(label + ": a tapped button in the window goes down", deep >= 1, deep.toFixed(2) + " pixels");
+      }
       // Another extension joins the same window, as one that shares it does.
       await page.evaluate(() => {
         const box = document.querySelector("[data-lv-staging-guide]");
