@@ -8,7 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ## 1.80.0
 
-_2026-12-18_
+_2026-12-19_
 
 ### Added
 
@@ -23,6 +23,7 @@ _2026-12-18_
 
 ### Changed
 
+- **Only Build preview builds the Debug info report.** **Expand** opens the box as it is, even when it is empty. **Copy** on an empty box builds nothing and says to press **Build preview** first. Auto Retry and Auto Foley work the same way.
 - **The dim behind a pop-up comes in like the big editor's.** Its color fades in, and with Glass effects on, the blur of the page behind it grows at the same pace, in place of the whole dim fading as one layer. With Liquid glass on, the pop-up's own blur is drawn from the start, not only once the fade ends. Auto Foley's big editor and Auto Retry's pop-ups do the same.
 - **This chat is laid out like the other two.** The card's title names the character, such as **This chat, with Mira**, in place of a line under it. Switching the chat off or on no longer draws the whole tab again: the button changes, the line under it fades to its new words, and the count opens and closes smoothly.
 - **The line above the tabs opens smoothly.** The line that says why nothing is refined, such as **Auto Refine is switched off in this chat.**, opens and fades in, and closes the same way, in place of appearing at once. Its words fade when the reason changes. The note shown outside a chat does the same.
