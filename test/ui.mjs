@@ -18230,6 +18230,51 @@ console.log("\na press is drawn on a busy page");
       ok(say + ": it ends back up", Math.abs(ys[ys.length - 1]) < 0.05, String(ys[ys.length - 1]));
     });
   }
+  // Drawn again under the finger, as the panel is just after an update while
+  // the settings, the chat and the permissions come in. The key in that place
+  // is a new one, and the press goes on there.
+  for (const [what, sel] of [["a button", "#drawer .arf-btn:not(:disabled)"]]) {
+    const say = what + ", drawn again while it is pressed";
+    const noActive = "html .arf-btn:active:not([data-arf-down]),html .arf-tab:active:not([data-arf-down]){transform:none!important;transition:none!important}";
+    await inTab(browser, { css: noActive, viewport: { width: 390, height: 760 }, touch: true, saved: { enabled: true } }, async (page) => {
+      await goTab(page, "Prompt");
+      const at = await page.evaluate((sel) => {
+        const b = Array.from(document.querySelectorAll(sel)).find((x) => {
+          if (!x.getBoundingClientRect().width) return false;
+          x.scrollIntoView({ block: "center" });
+          const r = x.getBoundingClientRect();
+          return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === x;
+        });
+        if (!b) return null;
+        const r = b.getBoundingClientRect();
+        const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+        // Each new copy is put in place of the one there, twice, as two
+        // answers arriving one after the other would.
+        document.addEventListener("pointerdown", () => {
+          for (const ms of [20, 120]) setTimeout(() => { const old = document.elementFromPoint(x, y).closest(".arf-btn, .arf-tab"); const copy = old.cloneNode(true); copy.removeAttribute("data-arf-down"); copy.style.removeProperty("--arf-press"); copy.addEventListener("click", (e) => e.stopImmediatePropagation(), true); old.replaceWith(copy); }, ms);
+        }, { capture: true, once: true });
+        b.addEventListener("click", (e) => e.stopImmediatePropagation(), true);
+        window.__deep = 0;
+        const step = () => {
+          const k = document.elementFromPoint(x, y);
+          const n = k && k.closest(".arf-btn, .arf-tab");
+          if (n) { const t = getComputedStyle(n).transform; window.__deep = Math.max(window.__deep, new DOMMatrix(t === "none" ? undefined : t).m42); }
+          window.__probe = requestAnimationFrame(step);
+        };
+        window.__probe = requestAnimationFrame(step);
+        return { x, y };
+      }, sel);
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+      await page.waitForTimeout(100);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(900);
+      const deep = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return window.__deep; });
+      ok(say + ": the key in its place goes all the way down", deep >= 1.9, deep.toFixed(2) + " pixels");
+      const after = await page.evaluate((at) => { const n = document.elementFromPoint(at.x, at.y).closest(".arf-btn, .arf-tab"); return getComputedStyle(n).transform + (n.hasAttribute("data-arf-down") ? " down" : ""); }, at);
+      ok(say + ": it comes back up", after === "none" || after === "matrix(1, 0, 0, 1, 0, 0)", after);
+    });
+  }
 }
 
 console.log("\nwith glass effects on, the tabs held at the top match the drawer");
