@@ -6177,9 +6177,14 @@ console.log("\nthe notice for a Lumiverse on main");
           const b = document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector('[data-go="next"]');
           const r = b.getBoundingClientRect();
           window.__deep = 0;
+          window.__edge = -9;
           const step = () => {
             const t = getComputedStyle(b).transform;
             window.__deep = Math.max(window.__deep, t === "none" ? 0 : new DOMMatrix(t).m42);
+            // The bottom edge is an inset shadow; pressed all the way, its
+            // drop is 0 and the edge is gone.
+            const m = getComputedStyle(b).boxShadow.match(/(-?[\d.]+)px (-?[\d.]+)px/);
+            if (m) window.__edge = Math.max(window.__edge, Number(m[2]));
             window.__probe = requestAnimationFrame(step);
           };
           window.__probe = requestAnimationFrame(step);
@@ -6190,8 +6195,9 @@ console.log("\nthe notice for a Lumiverse on main");
         await page.waitForTimeout(100);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await page.waitForTimeout(500);
-        const deep = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return window.__deep; });
+        const { deep, edge } = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return { deep: window.__deep, edge: window.__edge }; });
         ok(label + ": a tapped button in the window goes down", deep >= 1, deep.toFixed(2) + " pixels");
+        ok(label + ": and its light bottom edge goes away while it is down, like the panel's keys", edge > -0.5, String(edge));
       }
       // Another extension joins the same window, as one that shares it does.
       await page.evaluate(() => {
