@@ -6095,7 +6095,7 @@ console.log("\nthe notice for a Lumiverse on main");
         const filmBg = getComputedStyle(film).backgroundColor;
         const bg = lum(rgb(filmBg));
         // The words sit in the drawn Settings window, on its background.
-        const winBg = getComputedStyle(sr.querySelector(".film .win")).backgroundColor;
+        const winBg = getComputedStyle(film).getPropertyValue("--d-win").trim();
         const under = lum(rgb(filmBg, winBg));
         let low = 99;
         let worst = "";
