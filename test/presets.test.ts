@@ -503,6 +503,7 @@ describe("every setting can leave the panel", () => {
     tab: "which tab of the panel was last open",
     builtInSeen: "the built-in prompts as they were when you last took one",
     movedSeen: "which moved defaults you have already been told about, which is about this browser rather than about your setup",
+    stagingSeen: "whether the notice for a Lumiverse on main has been read, which is about this server rather than about your setup",
   };
 
   test("there are parts to check, or this proves nothing", () => {

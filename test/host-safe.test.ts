@@ -56,6 +56,8 @@ describe("Lumiverse's own memory is left alone", () => {
       "spindle.userStorage.exists",
       "spindle.userStorage.read",
       "spindle.userStorage.setJson",
+      // Reads which branch the server runs, for the notice on main.
+      "spindle.version.getBranch",
     ]);
     expect(calls.filter((c) => !allowed.has(c))).toEqual([]);
   });

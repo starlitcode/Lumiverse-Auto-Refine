@@ -5993,6 +5993,131 @@ console.log("\nno scroll bar at the side of the drawer");
   });
 }
 
+console.log("\nthe notice for a Lumiverse on main");
+{
+  // On a server running main, the server owner is told once how to switch
+  // to staging, in a window shared with other extensions. Staging says
+  // nothing. A window another extension already opened is joined, not
+  // opened a second time. Got it saves the mark to the account.
+  const answer = (page, branch) =>
+    page.evaluate(async (branch) => {
+      for (let i = 0; i < 40; i++) {
+        const ask = window.__sent.filter((m) => m.type === "lumiverse_branch").pop();
+        if (ask) {
+          window.__fromBackend({ type: "lumiverse_branch", requestId: ask.requestId, branch });
+          return true;
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return false;
+    }, branch);
+  const settingsIn = (page, settings) =>
+    page.evaluate((settings) => {
+      const id = window.__sent.filter((m) => m.type === "load_settings").pop().requestId;
+      window.__fromBackend({ type: "loaded_settings", requestId: id, settings });
+    }, settings);
+  const pane = (page) =>
+    page.evaluate(() => {
+      const box = document.querySelector("[data-lv-staging-guide]");
+      const sr = box && box.shadowRoot;
+      if (!sr) return null;
+      return {
+        owner: box.getAttribute("data-lv-staging-guide"),
+        warn: sr.querySelector(".warn").textContent,
+        steps: sr.querySelectorAll(".steps li").length,
+        now: (sr.querySelector(".steps li.now") || {}).textContent || "",
+        dev: (sr.querySelector('[data-dev][aria-pressed="true"]') || {}).textContent || "",
+        others: sr.querySelector(".others").hidden ? "" : Array.from(sr.querySelectorAll(".others b")).map((b) => b.textContent).join(","),
+        windows: document.querySelectorAll("[data-lv-staging-guide]").length,
+      };
+    });
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 844 }, true], ["laptop", { width: 1280, height: 860 }, false]]) {
+    await inTab(browser, { viewport, touch }, async (page) => {
+      await page.evaluate(() => (window.__lvModal = true));
+      await settingsIn(page, {});
+      ok(label + ": it asks which branch the server runs", await answer(page, "main"));
+      await page.waitForTimeout(900);
+      const got = await pane(page);
+      ok(label + ": on main, the window opens, named for the extension", !!got && got.owner === "Auto Refine" && /built and tested on Lumiverse's staging version/.test(got.warn), JSON.stringify(got));
+      ok(label + ": it shows the steps for this device", !!got && got.steps === 6 && got.dev === (touch ? "On a phone" : "On a computer"), JSON.stringify(got));
+      ok(label + ": the first step is lit", !!got && /sparkle tab/.test(got.now), JSON.stringify(got));
+      await page.waitForTimeout(3100);
+      const later = await pane(page);
+      ok(label + ": it plays on to the next step", !!later && /gear/.test(later.now), JSON.stringify(later));
+      // Another extension joins the same window, as one that shares it does.
+      await page.evaluate(() => {
+        const box = document.querySelector("[data-lv-staging-guide]");
+        const others = box.shadowRoot.querySelector(".others");
+        const b = document.createElement("b");
+        b.textContent = "Lantern Notes";
+        others.append(b);
+        others.hidden = false;
+      });
+      ok(label + ": another extension's name shows in it", (await pane(page)).others === "Lantern Notes");
+      await page.evaluate(() => document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector('[data-go="ok"]').click());
+      await page.waitForTimeout(800);
+      const saved = await page.evaluate(() => {
+        const last = window.__sent.filter((m) => m.type === "set_settings").pop();
+        return { gone: !document.querySelector("[data-lv-staging-guide]"), seen: !!(last && last.settings && last.settings.stagingSeen) };
+      });
+      ok(label + ": Got it closes it and saves the mark to the account", saved.gone && saved.seen, JSON.stringify(saved));
+    });
+  }
+  // Staging says nothing.
+  await inTab(browser, {}, async (page) => {
+    await page.evaluate(() => (window.__lvModal = true));
+    await settingsIn(page, {});
+    await answer(page, "staging");
+    await page.waitForTimeout(500);
+    ok("on staging, no window opens", (await pane(page)) === null);
+  });
+  // Read before, it does not ask at all.
+  await inTab(browser, {}, async (page) => {
+    await page.evaluate(() => (window.__lvModal = true));
+    await settingsIn(page, { stagingSeen: true });
+    await page.waitForTimeout(2500);
+    ok("once read, it does not ask again", (await page.evaluate(() => window.__sent.filter((m) => m.type === "lumiverse_branch").length)) === 0);
+  });
+  // Another extension's window is already open: it is joined.
+  await inTab(browser, {}, async (page) => {
+    await page.evaluate(() => {
+      window.__lvModal = true;
+      const box = document.createElement("div");
+      box.setAttribute("data-lv-staging-guide", "Lantern Notes");
+      const sr = box.attachShadow({ mode: "open" });
+      sr.innerHTML = '<div class="others" hidden>Also required by </div><p>Their window.</p>';
+      document.body.appendChild(box);
+      window.__theirs = box;
+    });
+    await settingsIn(page, {});
+    await answer(page, "main");
+    await page.waitForTimeout(400);
+    const joined = await page.evaluate(() => {
+      const sr = window.__theirs.shadowRoot;
+      return { windows: document.querySelectorAll("[data-lv-staging-guide]").length, others: sr.querySelector(".others").hidden ? "" : Array.from(sr.querySelectorAll(".others b")).map((b) => b.textContent).join(",") };
+    });
+    ok("a window another extension opened is joined, with no second window", joined.windows === 1 && joined.others === "Auto Refine", JSON.stringify(joined));
+    await page.evaluate(() => window.__theirs.remove());
+    await page.waitForTimeout(800);
+    const seen = await page.evaluate(() => {
+      const last = window.__sent.filter((m) => m.type === "set_settings").pop();
+      return !!(last && last.settings && last.settings.stagingSeen);
+    });
+    ok("once that window closes, it counts as read", seen);
+  });
+  // Reduce motion: it waits for Next.
+  await inTab(browser, { saved: { reduceMotion: true } }, async (page) => {
+    await page.evaluate(() => (window.__lvModal = true));
+    await settingsIn(page, { reduceMotion: true });
+    await answer(page, "main");
+    await page.waitForTimeout(3600);
+    const still = await pane(page);
+    ok("with Reduce motion on, it stays on the first step until Next", !!still && /sparkle tab/.test(still.now), JSON.stringify(still));
+    await page.evaluate(() => document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector('[data-go="next"]').click());
+    ok("and Next moves it on", /gear/.test((await pane(page)).now));
+  });
+}
+
 console.log("\na pop-up fades in and out");
 {
   // Lumiverse draws the frame of a pop-up with no motion. The panel fades it
