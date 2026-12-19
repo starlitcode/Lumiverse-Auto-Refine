@@ -4852,8 +4852,26 @@ export function setup(ctx: Ctx, overrides?: any) {
     };
     const IN = [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }];
     const OUT = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(4px)" }];
+    // The shade fades its color, and its blur grows from nothing, at the
+    // same pace, as the big editor's does. Faded as one layer, a blur in the
+    // window, such as its glass with Liquid glass on, would see only the
+    // shade and come on all at once at the end.
+    const dim = (box: HTMLElement, out: boolean) => {
+      try {
+        const cs = getComputedStyle(box);
+        const lit: any = { backgroundColor: cs.backgroundColor };
+        const off: any = { backgroundColor: "transparent" };
+        if (cs.backdropFilter && cs.backdropFilter !== "none") {
+          lit.backdropFilter = cs.backdropFilter;
+          off.backdropFilter = "blur(0)";
+        }
+        return play(box, out ? [lit, off] : [off, lit]);
+      } catch (_) {
+        return null;
+      }
+    };
     if (shade && frame && !noMotion()) {
-      play(shade, [{ opacity: 0 }, { opacity: 1 }]);
+      dim(shade, false);
       play(frame, IN);
     }
     const ghostOut = () => {
@@ -4871,8 +4889,8 @@ export function setup(ctx: Ctx, overrides?: any) {
           modalGhosts.delete(copy);
           copy.remove();
         };
-        const a = play(copy, [{ opacity: 1 }, { opacity: 0 }]);
-        play(copy.firstElementChild, [{ transform: "none" }, { transform: "translateY(4px)" }]);
+        const a = dim(copy, true);
+        play(copy.firstElementChild, OUT);
         if (a) a.onfinish = gone;
         setTimeout(gone, MS + 200);
       } catch (_) {}
@@ -4892,7 +4910,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       };
       if (!shade || !frame || noMotion()) return done();
       shade.style.pointerEvents = "none";
-      const a = play(shade, [{ opacity: 1 }, { opacity: 0 }]);
+      const a = dim(shade, true);
       play(frame, OUT);
       if (a) a.onfinish = done;
       setTimeout(done, MS + 200);
@@ -8082,7 +8100,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     // fade is still held as a layer of its own, and a blur inside it, such as
     // the full-screen box's with Liquid glass on, then sees only the dim and
     // not the page.
-    ".arf-shade{animation:arf-fade-in 200ms ease-out backwards}" +
+    ".arf-shade{animation:arf-dim-in 200ms ease-out backwards}" +
+    // A pop-up's shade holds nothing, so its own blur grows with its color.
+    "html[data-glass] .arf-shade{animation:arf-dim-in 200ms ease-out backwards,arf-blur-in 200ms ease-out backwards}" +
     // The full-screen box's dim holds its blur on a layer of its own. While
     // the dim's opacity moves, that blur sees only the dim, so it would stay
     // off for the whole fade and come on all at once at the end. So the dim
@@ -8092,10 +8112,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     "@keyframes arf-dim-in{from{background-color:transparent}}" +
     "@keyframes arf-blur-in{from{backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0)}}" +
     "@keyframes arf-card-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}" +
-    "@keyframes arf-fade-in{from{opacity:0}to{opacity:1}}" +
     ".arf-leaving{pointer-events:none;animation:arf-fade-out 160ms ease-in both!important}" +
     ".arf-pop.arf-leaving{animation:arf-card-out 160ms ease-in both!important}" +
-    ".arf-over.arf-leaving{animation:arf-dim-out 160ms ease-in both!important}" +
+    ".arf-over.arf-leaving,.arf-shade.arf-leaving{animation:arf-dim-out 160ms ease-in both!important}" +
+    "html[data-glass] .arf-shade.arf-leaving{animation:arf-dim-out 160ms ease-in both,arf-blur-out 160ms ease-in both!important}" +
     ".arf-over.arf-leaving .arf-bigbox{animation:arf-card-out 160ms ease-in both!important}" +
     "html[data-glass] .arf-over.arf-leaving::before{animation:arf-blur-out 160ms ease-in both}" +
     "@keyframes arf-dim-out{to{background-color:transparent}}" +
