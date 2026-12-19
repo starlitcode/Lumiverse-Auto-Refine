@@ -10138,6 +10138,58 @@ console.log("\nswitching without the panel jumping");
   });
 }
 
+console.log("\nthe chats switched off, counted and turned back on");
+{
+  // Turn off here changes the card's words where they stand, and the count
+  // under them opens over several frames, as Auto Retry's does. Turn them
+  // all back on closes it the same way.
+  await inTab(browser, {}, async (page) => {
+    await goTab(page, "Setup");
+    await page.evaluate(async () => {
+      (window.__handlers["CHAT_CHANGED"] || []).forEach((f) => f({ chatId: "chat-tide" }));
+      await new Promise((r) => setTimeout(r, 100));
+      const req = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
+      window.__fromBackend({ type: "active_chat", requestId: req, chatId: "chat-tide", character: "Halvard", hasCharacter: true, resolved: true, found: true });
+    });
+    await settle(page);
+    const out = await page.evaluate(async () => {
+      const d = document.querySelector("#drawer");
+      const row = () => d.querySelector("[data-arf-chats-off]");
+      const shown = () => !!row() && !row().hidden && row().getBoundingClientRect().height > 0;
+      const heights = async (ms) => {
+        const hs = [];
+        const t0 = performance.now();
+        while (performance.now() - t0 < ms) {
+          await new Promise((r) => requestAnimationFrame(r));
+          hs.push(row() ? Math.round(row().getBoundingClientRect().height * 10) / 10 : -1);
+        }
+        return hs;
+      };
+      const label = d.textContent.indexOf("This chat, with Halvard") >= 0;
+      const before = shown();
+      const turnOff = Array.from(d.querySelectorAll("button")).find((b) => b.textContent === "Turn off here");
+      turnOff.click();
+      const wordsAtOnce = d.textContent.indexOf("Auto Refine is switched off in this chat.") >= 0 && turnOff.textContent === "Turn on here";
+      const opening = await heights(500);
+      await new Promise((r) => setTimeout(r, 400));
+      const text = row().textContent;
+      Array.from(d.querySelectorAll("button")).find((b) => b.textContent === "Turn them all back on").click();
+      const closing = await heights(500);
+      await new Promise((r) => setTimeout(r, 400));
+      const back = Array.from(d.querySelectorAll("button")).some((b) => b.textContent === "Turn off here");
+      return { label, before, wordsAtOnce, opening, text, closing, after: shown(), back };
+    });
+    const between = (hs) => { const top = Math.max(...hs); return hs.filter((h) => h > 0.5 && h < top - 0.5).length; };
+    ok("the card names the chat as the others do", out.label);
+    ok("with no chat switched off, there is no count", out.before === false, String(out.before));
+    ok("Turn off here changes the words and the button at once", out.wordsAtOnce);
+    ok("the count opens over several frames", between(out.opening) >= 3, JSON.stringify(out.opening));
+    ok("it counts the chat and offers the way back", /1 chat switched off/.test(out.text) && /Turn them all back on/.test(out.text), out.text);
+    ok("Turn them all back on closes it over several frames", between(out.closing) >= 3, JSON.stringify(out.closing));
+    ok("and the count is gone, with this chat on again", out.after === false && out.back, JSON.stringify({ after: out.after, back: out.back }));
+  });
+}
+
 console.log("\na chat's settings saved");
 {
   // Lumiverse sends CHAT_CHANGED with the chat in p.chat whenever a chat's
@@ -10156,7 +10208,7 @@ console.log("\na chat's settings saved");
     const named = () =>
       page.evaluate(() => {
         const t = document.querySelector("#drawer").textContent;
-        return { inWren: t.indexOf("You are in Wren's chat") >= 0, noChat: t.indexOf("No chat") >= 0 };
+        return { inWren: t.indexOf("This chat, with Wren") >= 0, noChat: t.indexOf("No chat") >= 0 };
       });
     const before = await named();
     ok("in the chat to start with", before.inWren && !before.noChat, JSON.stringify(before));
@@ -10216,7 +10268,7 @@ console.log("\nwalking back into a chat");
   // Not in any chat by name, which is what "did it take a guess for a chat"
   // asks. Saying no chat is open is a different claim and has its own check.
   const noneNamed = (page) =>
-    page.evaluate(() => !/You are in .*'s chat/.test(document.querySelector("#drawer").textContent));
+    page.evaluate(() => !/This chat, with /.test(document.querySelector("#drawer").textContent));
   // The watch reads the address on a timer, so these have to wait for a tick.
   const tick = (page) => page.evaluate(() => new Promise((r) => setTimeout(r, 1600)));
 

@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.79.0";
+const VERSION = "1.80.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -6739,7 +6739,7 @@ export function setup(ctx, overrides) {
         while (chatsOff.length > 500)
             chatsOff.shift();
         saveChatsOff();
-        paint();
+        chatsChanged();
     }
     // One of Lumiverse's own notifications. Lumiverse takes them only from an
     // extension's server side, so the words are sent there to be shown. `force`
@@ -15610,56 +15610,90 @@ export function setup(ctx, overrides) {
         }));
         return wrap;
     }
+    // The card's own update, set while it is on the panel. A switch here
+    // changes its words where they stand, and the count under it opens or
+    // closes, before the rebuild catches the rest of the panel up.
+    let chatCardNow = null;
+    function chatsChanged() {
+        if (chatCardNow) {
+            try {
+                chatCardNow();
+            }
+            catch (_) { }
+        }
+        reveal();
+        settle();
+    }
     function buildChatCard() {
         const known = lastChatId != null;
         const temp = isTemporary(lastChatId);
         const wrap = card("This chat", undefined, temp ? "temporary" : undefined);
         const top = el("div", "arf-between");
-        top.appendChild(el("span", "arf-lab", "Auto Refine here"));
-        const off = chatIsOff(lastChatId);
-        const act = button(off ? "Turn on here" : "Turn off here", false);
+        top.appendChild(el("span", "arf-lab arf-grow", known && character ? "This chat, with " + character : "This chat"));
+        const act = button(chatIsOff(lastChatId) ? "Turn on here" : "Turn off here", false);
         act.disabled = !known;
         act.style.opacity = known ? "1" : "0.45";
         act.style.cursor = known ? "pointer" : "not-allowed";
-        act.addEventListener("click", () => setChatOff(lastChatId, !off));
+        act.addEventListener("click", () => setChatOff(lastChatId, !chatIsOff(lastChatId)));
         top.appendChild(act);
         wrap.appendChild(top);
-        // Which chat, by name where there is one. A chat id is not an answer to
+        // A chat with no name to show says why. A chat id is not an answer to
         // "which chat is this", and a card the characters permission was refused
         // for is a different thing from a chat with no card on it.
-        if (known) {
-            const who = character
-                ? "You are in " + character + "'s chat."
-                : nameWithheld
-                    ? "This chat has a character on it. Its name needs the characters permission, which is not granted."
-                    : temp
-                        ? "This is a temporary chat, so there is no character card to send. A refine goes without that block, which is what you want here: there is no character voice to keep."
-                        : "This chat has no character card on it, which is fine: a refine just goes without that block.";
+        if (known && !character) {
+            const who = nameWithheld
+                ? "This chat has a character on it. Its name needs the characters permission, which is not granted."
+                : temp
+                    ? "This is a temporary chat, so there is no character card to send. A refine goes without that block, which is what you want here: there is no character voice to keep."
+                    : "This chat has no character card on it, which is fine: a refine just goes without that block.";
             wrap.appendChild(note(who));
         }
-        wrap.appendChild(note(!known
-            ? outsideAnyChat()
-                ? "You are not in a chat. Open one and this switch comes back."
-                : "Waiting to be told which chat you are in."
-            : off
-                ? temp
-                    ? "Auto Refine is off in this temporary chat. Every other chat carries on as it is. This lasts while the chat is open and is not remembered, since the chat itself is not kept."
-                    : "Auto Refine is switched off in this chat. Every other chat carries on as it is."
-                : temp
-                    ? "Switch Auto Refine off for this temporary chat. It lasts while the chat is open and is not remembered, since the chat itself is not kept."
-                    : "Leave one chat completely alone while every other chat carries on."));
-        if (chatsOff.length) {
-            const row = el("div", "arf-between");
-            row.appendChild(el("span", "arf-note arf-grow", chatsOff.length + " chat" + (chatsOff.length === 1 ? "" : "s") + " switched off"));
-            const all = button("Turn them all back on", false);
-            all.addEventListener("click", () => {
-                chatsOff = [];
-                saveChatsOff();
-                paint();
-            });
-            row.appendChild(all);
-            wrap.appendChild(row);
-        }
+        const words = () => {
+            const off = chatIsOff(lastChatId);
+            return !known
+                ? outsideAnyChat()
+                    ? "You are not in a chat. Open one and this switch comes back."
+                    : "Waiting to be told which chat you are in."
+                : off
+                    ? temp
+                        ? "Auto Refine is off in this temporary chat. Every other chat carries on as it is. This lasts while the chat is open and is not remembered, since the chat itself is not kept."
+                        : "Auto Refine is switched off in this chat. Every other chat carries on as it is."
+                    : temp
+                        ? "Switch Auto Refine off for this temporary chat. It lasts while the chat is open and is not remembered, since the chat itself is not kept."
+                        : "Leave one chat completely alone while every other chat carries on.";
+        };
+        const said = note(words());
+        wrap.appendChild(said);
+        // How many chats are switched off, with the way to turn them all back
+        // on. Built either way, so it opens and closes with the count.
+        const count = (n) => n + " chat" + (n === 1 ? "" : "s") + " switched off";
+        const row = hangsOff(el("div", "arf-between"), () => chatsOff.length > 0, "chats-off");
+        row.setAttribute("data-arf-chats-off", "");
+        const howMany = el("span", "arf-note arf-grow", count(chatsOff.length));
+        row.appendChild(howMany);
+        const all = button("Turn them all back on", false);
+        all.addEventListener("click", () => {
+            chatsOff = [];
+            saveChatsOff();
+            chatsChanged();
+        });
+        row.appendChild(all);
+        wrap.appendChild(row);
+        chatCardNow = () => {
+            if (!wrap.isConnected)
+                return;
+            act.textContent = chatIsOff(lastChatId) ? "Turn on here" : "Turn off here";
+            const now = words();
+            if (said.textContent !== now) {
+                said.textContent = now;
+                // New words fade in, as they do on Auto Retry's line at the top.
+                if (!noMotion() && typeof said.animate === "function")
+                    said.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+            }
+            // Closing, the count keeps the number it last said.
+            if (chatsOff.length)
+                howMany.textContent = count(chatsOff.length);
+        };
         return wrap;
     }
     function buildAlertCard() {
