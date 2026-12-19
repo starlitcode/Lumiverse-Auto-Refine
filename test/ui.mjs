@@ -200,7 +200,7 @@ async function inTab(browser, { css = "", viewport, touch = false, saved = null,
       body:
         '<!doctype html><meta charset="utf-8">' +
         '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-        "<title>tab</title><div id=drawer></div>",
+        "<title>tab</title><div id=drawer data-spindle-extension-root=\"3f6c1d2e-8a47-4b19-9d0e-5c2b7a6e4f18\" data-spindle-ext-id=auto_refine></div>",
     }),
   );
   await page.goto("http://lumiverse.test/");
