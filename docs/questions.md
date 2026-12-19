@@ -26,7 +26,14 @@ A fast, cheaper model that follows instructions well. It does not need to be the
 
 **Can I write my own prompt?**
 
-Yes. On the Prompt tab, change the text of any block, switch blocks off, or add your own. Save it as a preset under its own name. To go back, load one of the four built-in presets. See [The Prompt tab](prompt.md#the-prompt-tab).
+Yes, in a copy. The four built-in prompts are read-only on purpose, so they always stay as they came. To change one:
+
+1. On the Prompt tab, pick the built-in prompt to start from.
+2. Type a name in the box under **Presets**.
+3. Press **Save as new**.
+
+The copy is yours and opens for editing. Change the text of any block, switch blocks off, or add your own. To go back, load one of the four built-in presets.
+See [The Prompt tab](prompt.md#the-prompt-tab).
 
 **Can a refine make more than one pass, like Recast Post-Processing in SillyTavern?**
 

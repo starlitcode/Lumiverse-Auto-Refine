@@ -23,6 +23,7 @@ _2026-12-19_
 
 ### Changed
 
+- **How to edit a built-in prompt.** [Questions people ask](docs/questions.md) says the four built-in prompts are read-only on purpose, and how to make your own copy to edit with **Save as new**. Asked about by a Discord user.
 - **Only Build preview builds the Debug info report.** **Expand** opens the box as it is, even when it is empty. **Copy** on an empty box builds nothing and says to press **Build preview** first. Auto Retry and Auto Foley work the same way.
 - **The dim behind a pop-up comes in like the big editor's.** Its color fades in, and with Glass effects on, the blur of the page behind it grows at the same pace, in place of the whole dim fading as one layer. With Liquid glass on, the pop-up's own blur is drawn from the start, not only once the fade ends. Auto Foley's big editor and Auto Retry's pop-ups do the same.
 - **This chat is laid out like the other two.** The card's title names the character, such as **This chat, with Mira**, in place of a line under it. Switching the chat off or on no longer draws the whole tab again: the button changes, the line under it fades to its new words, and the count opens and closes smoothly.

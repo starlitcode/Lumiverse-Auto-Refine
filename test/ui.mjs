@@ -6125,6 +6125,18 @@ console.log("\nthe notice for a Lumiverse on main");
       return { inside: r.width > 0 && r.left >= film.left && r.right <= film.right - 1, sparkle: !!e.querySelector("svg path"), drawerOpen: sr.querySelector(".drawer").getBoundingClientRect().left < film.right - 20 };
     });
     ok("with the drawer open, its sparkle tab is still in sight beside it", tab.drawerOpen && tab.inside && tab.sparkle, JSON.stringify(tab));
+    // The ring a tap draws is centered on the finger or the arrow's tip.
+    const ring = await page.evaluate(() => {
+      const d = document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector(".dot");
+      d.classList.add("tap");
+      const cs = getComputedStyle(d, "::after");
+      const extra = cs.boxSizing === "content-box" ? 2 * parseFloat(cs.borderLeftWidth) : 0;
+      return {
+        x: parseFloat(cs.marginLeft) + (parseFloat(cs.width) + extra) / 2,
+        y: parseFloat(cs.marginTop) + (parseFloat(cs.height) + extra) / 2,
+      };
+    });
+    ok("a tap's ring is centered on the pointer", Math.abs(ring.x) < 0.5 && Math.abs(ring.y) < 0.5, JSON.stringify(ring));
   });
 }
 
