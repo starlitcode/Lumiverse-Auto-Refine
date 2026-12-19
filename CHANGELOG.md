@@ -17,6 +17,7 @@ _2026-12-18_
 
 ### Fixed
 
+- **A part could jump as it opened near the bottom of the drawer.** On a phone, a part that opens with an arrow or a switch could move the rows up and then jump them in one step at the end. The drawer no longer moves its scroll by itself while a part opens, and a part that opens while the drawer scrolls keeps moving smoothly to its whole height. Auto Foley and Auto Retry have the same fix.
 - **Fixed again: a tapped tab or button sometimes did not go down.** 1.78.0 said this was fixed, but it missed one case. Just after an update or a long idle, a phone can take longer to draw each of its first frames than the whole press lasts, so the key was drawn up again before it was seen going down. The key now moves one drawn frame at a time: it goes down, holds and springs back over several frames, however slowly they come.
 
 ### Changed

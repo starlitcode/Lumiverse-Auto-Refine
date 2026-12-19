@@ -7727,6 +7727,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     // the panel keep theirs.
     ":has(>div>[data-arf-drawer]){scrollbar-width:none}" +
     ":has(>div>[data-arf-drawer])::-webkit-scrollbar{display:none;width:0;height:0}" +
+    // The drawer itself does not move its scroll to hold a row in place
+    // either, for the same reason as .arf: a part that opens would push the
+    // rows above it up, and they would jump when it let go.
+    ":has(>div>[data-arf-drawer]){overflow-anchor:none}" +
     // Lumiverse styles every scroll bar on the page, with no least size for the
     // thumb, so a box holding a very long text gets a thumb a few pixels tall.
     // Inside our boxes it is never shorter than this, and keeps the theme's
@@ -11899,6 +11903,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     // still scroll, so nothing in sight moves when it goes.
     const tall = moves.find((m) => m[0] === "height");
     let scroller: any = null;
+    // An opening held to the room in sight, with the height it is going to
+    // and where its box was scrolled to.
+    let capped: { full: number; at: number } | null = null;
     if (tall && !whole) {
       try {
         const seen = seenRoom(node);
@@ -11920,7 +11927,10 @@ export function setup(ctx: Ctx, overrides?: any) {
           const edge = seen.room + SEEN_SPARE;
           const travel = Math.abs(tall[2] - tall[1]);
           if (edge < travel / 2) {
-            if (tall[2] > tall[1]) tall[2] = Math.max(tall[1], edge);
+            if (tall[2] > tall[1]) {
+              capped = { full: tall[2], at: seen.box.scrollTop };
+              tall[2] = Math.max(tall[1], edge);
+            }
             else tall[1] -= Math.max(0, Math.min(tall[1] - Math.max(tall[2], edge), seen.below));
           }
         }
@@ -11936,6 +11946,17 @@ export function setup(ctx: Ctx, overrides?: any) {
     const put = (k: number) => {
       const e = curveAt(curve, k);
       if (drive && Math.abs(scroller.scrollTop - drive.last) > 2) drive = null;
+      // The box scrolled while this opens, such as a phone's browser moving
+      // the rows to hold one in place. The room counted at the start is wrong
+      // then, and the rest of the height would arrive in sight in one step at
+      // the end. It goes on to its whole height from where it is instead.
+      if (capped && tall && e < 1 && Math.abs(scroller.scrollTop - capped.at) > 1) {
+        const now = tall[1] + (tall[2] - tall[1]) * e;
+        tall[1] = (now - capped.full * e) / (1 - e);
+        tall[2] = capped.full;
+        if (mine) mine.to = capped.full;
+        capped = null;
+      }
       for (const [name, a, b] of moves) node.style[name] = a + (b - a) * e + "px";
       if (drive) {
         scroller.scrollTop = drive.from + (drive.to - drive.from) * e;
