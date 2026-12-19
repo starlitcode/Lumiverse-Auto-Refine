@@ -15,6 +15,10 @@ _2026-12-18_
 - **Turn them all back on.** While at least one chat is switched off, a line under the **This chat** card's button counts them, with **Turn them all back on**. Auto Retry and Auto Foley have the same line.
 - **The switch for this chat in the menus.** The floating button's menu has **Turn off in this chat**, or **Turn on in this chat** in a chat you switched off. With the button off, the Extras menu has the same switch while **Refining the draft in your input box** is on. Its mark is a round speech bubble with the power sign. Auto Retry and Auto Foley have the same switch.
 
+### Fixed
+
+- **Fixed again: a tapped tab or button sometimes did not go down.** 1.78.0 said this was fixed, but it missed one case. Just after an update or a long idle, a phone can take longer to draw each of its first frames than the whole press lasts, so the key was drawn up again before it was seen going down. The key now moves one drawn frame at a time: it goes down, holds and springs back over several frames, however slowly they come.
+
 ### Changed
 
 - **This chat is laid out like the other two.** The card's title names the character, such as **This chat, with Mira**, in place of a line under it. Switching the chat off or on no longer draws the whole tab again: the button changes, the line under it fades to its new words, and the count opens and closes smoothly.

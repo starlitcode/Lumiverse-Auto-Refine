@@ -18186,6 +18186,50 @@ console.log("\na press is drawn on a busy page");
       });
     }
   }
+  // Slow frames, as the first ones after an update or a long idle can be.
+  // Each frame takes longer than the whole press would on the clock, so a
+  // press left to CSS transitions is drawn down and up with nothing between.
+  // Moved one frame at a time, it goes down over frames and springs back over
+  // several more.
+  for (const [what, sel] of [["a tab", "#drawer .arf-tab:not([aria-selected=\"true\"])"], ["a button", "#drawer .arf-btn:not(:disabled)"]]) {
+    const say = what + ", with slow frames";
+    const noActive = "html .arf-btn:active:not([data-arf-down]),html .arf-tab:active:not([data-arf-down]){transform:none!important;transition:none!important}";
+    await inTab(browser, { css: "#drawer{height:600px;overflow-y:auto}#drawer::after{content:'';display:block;height:2000px}" + noActive, viewport: { width: 390, height: 760 }, touch: true, saved: { enabled: true } }, async (page) => {
+      await goTab(page, "Prompt");
+      const at = await page.evaluate((sel) => {
+        const b = Array.from(document.querySelectorAll(sel)).find((x) => {
+          if (!x.getBoundingClientRect().width) return false;
+          x.scrollIntoView({ block: "center" });
+          const r = x.getBoundingClientRect();
+          return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === x;
+        });
+        b.addEventListener("click", (e) => e.stopImmediatePropagation(), true);
+        const r = b.getBoundingClientRect();
+        window.__ys = [];
+        const t0 = performance.now();
+        const step = () => {
+          const t = getComputedStyle(b).transform;
+          window.__ys.push(Math.round(new DOMMatrix(t === "none" ? undefined : t).m42 * 100) / 100);
+          const s = performance.now();
+          while (performance.now() - s < 110) {}
+          if (performance.now() - t0 < 3500) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      }, sel);
+      const cdp = await page.context().newCDPSession(page);
+      await page.waitForTimeout(300);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+      await page.waitForTimeout(100);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(3600);
+      const ys = await page.evaluate(() => window.__ys);
+      const between = ys.filter((y) => (y > 0.05 && y < 1.95) || y < -0.05).length;
+      ok(say + ": some frame shows it all the way down", Math.max(...ys) >= 1.9, JSON.stringify(ys));
+      ok(say + ": it moves over several frames, not in one step", between >= 4, between + " frames between: " + JSON.stringify(ys));
+      ok(say + ": it ends back up", Math.abs(ys[ys.length - 1]) < 0.05, String(ys[ys.length - 1]));
+    });
+  }
 }
 
 console.log("\nwith glass effects on, the tabs held at the top match the drawer");
