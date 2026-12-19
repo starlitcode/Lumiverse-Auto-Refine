@@ -3771,12 +3771,42 @@ export function setup(ctx, overrides) {
             p.el.removeAttribute("data-arf-down");
             p.el.style.removeProperty("--arf-press");
         };
+        // The panel can be drawn again while a finger is down, such as just
+        // after an update, when the settings, the chat and the permissions come
+        // in one after another. The key pressed is then a new one, in the same
+        // place with the same words, and the press goes on there. One that
+        // moves on its own, such as a tab that springs up as it opens, is left
+        // to that.
+        const refind = (p) => {
+            if (p.el.isConnected)
+                return true;
+            try {
+                const at = document.elementFromPoint(p.x, p.y);
+                const k = at && typeof at.closest === "function" ? at.closest(".arf-btn, .arf-tab") : null;
+                if (!k || k.disabled || (k.textContent || "") !== p.label)
+                    return false;
+                const mark = k.closest("[data-spindle-extension-root],[data-spindle-ext]");
+                if (mark && (mark.getAttribute("data-spindle-extension-root") || mark.getAttribute("data-spindle-ext") || "") !== "auto_refine")
+                    return false;
+                if (typeof k.getAnimations === "function" && k.getAnimations().length)
+                    return false;
+                p.el = k;
+                if (p.shown) {
+                    k.setAttribute("data-arf-down", "");
+                    put(p, p.now);
+                }
+                return true;
+            }
+            catch (_) {
+                return false;
+            }
+        };
         // Phase 0 goes down, 1 holds, 2 comes back up from where it was.
         const step = (p, t) => {
             try {
                 if (!moving.has(p))
                     return;
-                if (!p.el.isConnected || noMotion())
+                if (noMotion() || !refind(p))
                     return stop(p);
                 const dt = p.at ? Math.min(FOLD_FRAME_MS, Math.max(0, t - p.at)) : 0;
                 p.at = t;
@@ -3809,7 +3839,7 @@ export function setup(ctx, overrides) {
             }
         };
         const show = (p) => {
-            if (p.shown)
+            if (p.shown || !refind(p))
                 return;
             p.shown = true;
             // A second tap on a key still coming up takes it over.
@@ -3874,7 +3904,7 @@ export function setup(ctx, overrides) {
             const mark = key.closest("[data-spindle-extension-root],[data-spindle-ext]");
             if (mark && (mark.getAttribute("data-spindle-extension-root") || mark.getAttribute("data-spindle-ext") || "") !== "auto_refine")
                 return;
-            const p = { el: key, id: e.pointerId, shown: false, wait: 0, let: false, frame: 0, at: 0, phase: 0, spent: 0, frames: 0, from: 0, now: 0 };
+            const p = { el: key, id: e.pointerId, shown: false, wait: 0, let: false, frame: 0, at: 0, phase: 0, spent: 0, frames: 0, from: 0, now: 0, x: e.clientX, y: e.clientY, label: key.textContent || "" };
             press = p;
             p.wait = later(() => {
                 if (press === p)
