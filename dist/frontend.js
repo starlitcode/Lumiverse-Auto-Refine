@@ -10012,6 +10012,72 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
+    // A row of tabs whose names do not all fit on one line, as on a narrow
+    // phone or with a wider font, goes to two rows of equal columns, or more if
+    // two are still too tight. A name cut short with dots is hard to read.
+    // Each name is measured at its full width, from its text, so a tab that
+    // the row stretched wider than its name does not count as needing room.
+    function fitTabs(strip) {
+        const fit = () => {
+            try {
+                if (!strip.isConnected) {
+                    if (seen)
+                        seen.disconnect();
+                    return;
+                }
+                const tabs = Array.prototype.slice.call(strip.children);
+                if (!tabs.length)
+                    return;
+                const cs = getComputedStyle(strip);
+                const gap = parseFloat(cs.columnGap) || 0;
+                const room = strip.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+                if (room <= 0)
+                    return;
+                // Measured on the screen, which Lumiverse's UI Scale zooms, and
+                // compared in the strip's own pixels.
+                const z = strip.getBoundingClientRect().width / (strip.offsetWidth || 1) || 1;
+                const need = tabs.map((t) => {
+                    const r = document.createRange();
+                    r.selectNodeContents(t);
+                    const ts = getComputedStyle(t);
+                    return Math.ceil(r.getBoundingClientRect().width / z) + (parseFloat(ts.paddingLeft) || 0) + (parseFloat(ts.paddingRight) || 0) + 2;
+                });
+                const n = tabs.length;
+                let cols = n;
+                if (need.reduce((a, b) => a + b, 0) + gap * (n - 1) > room) {
+                    const widest = Math.max.apply(null, need);
+                    cols = 1;
+                    for (let rows = 2; rows <= n; rows++) {
+                        const c = Math.ceil(n / rows);
+                        if (widest * c + gap * (c - 1) <= room) {
+                            cols = c;
+                            break;
+                        }
+                    }
+                }
+                const rows = cols >= n ? 1 : Math.ceil(n / cols);
+                if (strip.getAttribute("data-rows") === String(rows))
+                    return;
+                strip.setAttribute("data-rows", String(rows));
+                strip.style.display = rows > 1 ? "grid" : "";
+                strip.style.gridTemplateColumns = rows > 1 ? "repeat(" + cols + ",minmax(0,1fr))" : "";
+            }
+            catch (_) { }
+        };
+        let seen = null;
+        try {
+            if (typeof ResizeObserver === "function") {
+                seen = new ResizeObserver(() => fit());
+                seen.observe(strip);
+            }
+        }
+        catch (_) { }
+        requestAnimationFrame(fit);
+        try {
+            document.fonts.ready.then(fit, () => { });
+        }
+        catch (_) { }
+    }
     function buildTabs() {
         const strip = el("div", "arf-tabs");
         strip.setAttribute("role", "tablist");
@@ -10037,6 +10103,7 @@ export function setup(ctx, overrides) {
             });
             strip.appendChild(b);
         }
+        fitTabs(strip);
         return strip;
     }
     // Whatever is actually doing the scrolling. The drawer gives the tab a root
