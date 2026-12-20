@@ -6035,6 +6035,19 @@ describe("trying another connection after a refusal", () => {
     expect(order).toEqual(["asked", "done"]);
   });
 
+  test("the other connection gets the same samplers, or its own while Its own samplers is on", async () => {
+    const same = await armed([refusal, clean], { connectionId: "conn-first", backupOn: true, backupConnection: "conn-other", samplers: { temperature: 0.9, top_k: 40 } });
+    await same.ended({ chatId: "c1", messageId: "m2" });
+    await wait(80);
+    expect(same.asked[1].parameters).toMatchObject({ temperature: 0.9, top_k: 40 });
+    const own = await armed([refusal, clean], { connectionId: "conn-first", backupOn: true, backupConnection: "conn-other", samplers: { temperature: 0.9, top_k: 40 }, backupOwnSamplers: true, backupSamplers: { temperature: 0.5 } });
+    await own.ended({ chatId: "c1", messageId: "m2" });
+    await wait(80);
+    expect(own.asked[0].parameters).toMatchObject({ temperature: 0.9, top_k: 40 });
+    expect(own.asked[1].parameters).toMatchObject({ temperature: 0.5 });
+    expect("top_k" in (own.asked[1].parameters || {})).toBe(false);
+  });
+
   // The default settings ask for the rewrite between tags. A refusal has
   // none, and still has to be read as a refusal, not as missing tags.
   test("with the tags asked for, as by default, a refusal still goes to the other connection", async () => {
@@ -9759,6 +9772,16 @@ describe("another extension's block in a reply", () => {
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
     expect(h.body("m2")).toBe("She stepped through and the cold hit her.\n" + BLOCK);
+  });
+
+  test("a block with a colon in its name is hidden whole too, as a tracker a preset writes with no tag around it", async () => {
+    const tracker = "<ledger:room>\n  <spot>Cellar</spot>\n  <lamp>lit</lamp>\n</ledger:room>\n<ledger:mood>Odile: wary</ledger:mood>";
+    const h = await armed(["ok"], {}, withBlock("She stepped through and, suddenly, the cold just hit her.\n\n" + tracker));
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(turnOf(h)).not.toContain("Cellar");
+    expect(turnOf(h)).not.toContain("wary");
+    expect(turnOf(h)).toContain("the cold just hit her");
   });
 
   test("is hidden with the protect switch off too", async () => {

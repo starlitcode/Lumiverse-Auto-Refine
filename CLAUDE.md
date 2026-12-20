@@ -318,7 +318,7 @@ Two skills are available. Load them before starting work.
   reply, such as a tracker a preset has written at the end
   (`extraBlocks`). The story above it is still refined: a block counts as
   working in front of the reply only when words follow it (`wordsIn`).
-  Comments, tags, blocks with a hyphen and blocks in these names are not
+  Comments, tags, blocks with a hyphen or a colon and blocks in these names are not
   words, so a second tracker after the first is not a reply. Auto Retry
   uses the same rule.
   Fresh names still changes a name inside such a block, so it matches the

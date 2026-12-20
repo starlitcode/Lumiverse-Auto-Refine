@@ -306,6 +306,8 @@ The steps:
 
 What it sends: the same request the refine connection was sent, with the same blocks, thinking setting, wait and samplers. Nothing else goes to it.
 
+**Its own samplers**, under **Which other connection**, is off by default. On, the other connection gets the samplers under the switch instead of the ones on the Model tab, and a blank one is left to that connection. A provider can refuse a sampler another one takes, so another provider may need its own.
+
 An example. The refine connection is "Quill" and the other connection is "Ember". **Ask again when a check fails** is 0.
 
 1. A reply arrives, and Quill answers "I'm sorry, but I can't help with that."

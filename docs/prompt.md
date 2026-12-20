@@ -722,7 +722,7 @@ Some things cannot be found by pattern, such as a stat block or a translation li
 
 Another extension can ask the model to write data into a reply, inside a tag that extension named, such as `<note-card>…</note-card>`. Lumiverse hides the block on screen and hands it to that extension.
 
-- A block whose tag name has a hyphen in it is hidden whole with everything inside it. HTML has no tag names with a hyphen, so a name with one belongs to somebody.
+- A block whose tag name has a hyphen or a colon in it, such as `<tide-note>` or `<ledger:room>`, is hidden whole with everything inside it. HTML has no tag names with either, so a name with one belongs to somebody. Some presets write their tracker as a run of these blocks with no tag around them.
 - This happens even with **Hide markup from the model** off. The block is not your writing, and a changed block can make that extension act on it twice.
 - A line under **Patterns to keep visible** that matches the whole block lets the model see the words inside it. With **Hide markup from the model** on, the tags around them stay hidden. Use this for a tracker your preset or card writes, not for a block another extension reads.
 - The second model, if you use one, does not read these blocks either. It reads the reply as you see it.
