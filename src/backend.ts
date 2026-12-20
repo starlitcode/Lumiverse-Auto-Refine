@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.81.0';
+const VERSION = '1.81.1';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -1394,6 +1394,11 @@ const OTHERS_BLOCKS: RegExp[] = [
   /<([a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+)\b[^<>]{0,2000}>[\s\S]{0,20000}?<\/\1\s*>/g,
   /<[a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+\b[^<>]{0,2000}\/\s*>/g,
 ];
+// One such block left open runs to the end of the reply. A tracker comes
+// last, and a reply that stopped part-way through one, at its length limit
+// or by the model's choice, leaves its last block with no closer. Used after
+// OTHERS_BLOCKS, so every block that does close is already taken.
+const OTHERS_LEFT_OPEN = /<[a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+\b(?:[^<>]{0,2000}[^<>\/])?>[\s\S]*$/;
 // Only text with such a tag in it is searched for one, so a reply full of
 // unfinished tags of other names costs nothing extra.
 const OTHERS_TAG = /<[a-zA-Z][a-zA-Z0-9_]*[-:][a-zA-Z0-9_]/;
@@ -1543,7 +1548,7 @@ function keptVisible(hit: string): boolean {
 }
 
 function shield(text: string): Shield {
-  const others = extraBlocks().concat(OTHERS_TAG.test(String(text)) ? OTHERS_BLOCKS : []);
+  const others = extraBlocks().concat(OTHERS_TAG.test(String(text)) ? OTHERS_BLOCKS.concat([OTHERS_LEFT_OPEN]) : []);
   if (!protectOn && !others.length) return { text: text, parts: [] };
   const parts: string[] = [];
   const left: string[] = [];
@@ -7735,7 +7740,7 @@ function swapMask(text: string): { text: string; parts: string[]; full: boolean;
   // A block in an Extra thinking tag name, such as a tracker, is story for
   // Fresh names, so a name in it changes with the same name in the prose.
   const extra = extraBlocks();
-  for (const rule of extra.concat(OTHERS_BLOCKS, protectOn ? shieldAdd : [], GUARDED)) {
+  for (const rule of extra.concat(OTHERS_BLOCKS, [OTHERS_LEFT_OPEN], protectOn ? shieldAdd : [], GUARDED)) {
     const isStory = STORY_SHAPES.indexOf(rule) >= 0 || extra.indexOf(rule) >= 0;
     out = out.replace(rule, (hit) => {
       if (parts.length >= SW_TOKENS_MAX) {
@@ -10160,7 +10165,7 @@ const BEFORE_CHECKS = [
 function withoutOthersBlocks(text: string): string {
   let out = String(text == null ? '' : text);
   if (!OTHERS_TAG.test(out)) return out;
-  for (const re of OTHERS_BLOCKS) out = out.replace(re, '');
+  for (const re of OTHERS_BLOCKS.concat([OTHERS_LEFT_OPEN])) out = out.replace(re, '');
   return out;
 }
 
