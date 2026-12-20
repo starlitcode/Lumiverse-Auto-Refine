@@ -1847,10 +1847,16 @@ function openChannelRunsOut(text: string): boolean {
 function closerOnlyEnd(text: string): number {
   const alt = thinkNames().join('|');
   let end = -1;
-  const close = new RegExp('<\\/(?:' + alt + ')\\s*>|\\[\\/(?:' + alt + ')\\s*\\]', 'i').exec(text);
+  const close = new RegExp('<\\/(' + alt + ')\\s*>|\\[\\/(' + alt + ')\\s*\\]', 'i').exec(text);
   if (close) {
     const open = new RegExp('<\\|?(?:' + alt + ')(?:\\s[^>]*)?\\|?>|\\[(?:' + alt + ')(?:\\s[^\\]]*)?\\]', 'i');
-    if (!open.test(text.slice(0, close.index))) end = close.index + close[0].length;
+    // A closer in one of the reader's extra names with no words after it is
+    // the end of a tracker whose opener the model left out, at the end of
+    // the reply. It ends no working, so the story in front of it stays.
+    const name = String(close[1] || close[2] || '').toLowerCase();
+    const after = close.index + close[0].length;
+    const tracker = extraThinkTags.indexOf(name) >= 0 && !wordsIn(text.slice(after));
+    if (!tracker && !open.test(text.slice(0, close.index))) end = after;
   }
   // The formats with tokens of their own, and the Prefix and Suffix saved on
   // a connection, work the same way: a local model's chat template can put
