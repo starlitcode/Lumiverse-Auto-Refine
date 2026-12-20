@@ -6,12 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.80.2
+## 1.81.0
 
 _2026-12-19_
 
+### Added
+
+- **The other connection can have its own samplers.** Under **Which other connection**, **Its own samplers** is off by default, so the other connection gets the samplers on the Model tab. On, it gets the samplers under the switch, and a blank one is left to that connection. A provider can refuse a sampler another one takes.
+
 ### Fixed
 
+- **A tracker written as blocks with a colon in their names was rewritten.** Some presets have the model write a tracker as blocks such as `<ledger:room>`, and the model can leave out the tag meant to hold them. A block whose tag name has a colon is now kept out of the rewrite whole, as a block with a hyphen is. Auto Retry and Auto Foley have the same fix. Reported by a Discord user.
 - **The panel moved down a little at each tap of some buttons.** A button that draws the tab again, such as **Clear the log** while a kind of line is hidden in **Show in the Log**, moved the whole panel down a pixel or two at each tap, more with UI Scale above 100%. The panel now stays where it is.
 - **A message under a button closed and opened again at every tap.** A second tap on a button that says the same thing, such as **Use the built-in list** or **Test**, made its message close and open again, and the rows under it moved up and down. The message now stays where it is, and new words take its place without the rows jumping. Auto Retry and Auto Foley have the same fix.
 - **A long notification was cut off.** Lumiverse shows at most 500 characters of a notification, so a longer warning lost its end, such as what Lumiverse said went wrong. A longer one now ends at a whole sentence and says that the Log has the whole message, and the Log has all of it. Each notification also stays up long enough to read it, up to 30 seconds. Auto Retry and Auto Foley have the same fix.

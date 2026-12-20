@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.80.2';
+const VERSION = '1.81.0';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -1313,15 +1313,16 @@ const STORY_SHAPES = [CODE_FENCE, CODE_TILDE, CODE_INLINE, WIKI_BRACKETS, TRACKE
 // acts on it. The rule above for a single tag would hide the two tags and
 // leave the words between them to the rewrite, and a changed block is a new
 // one to the extension that reads it, so it would act on it again. HTML has
-// no element names with a hyphen in them, so a name with one is somebody's
-// own, and never prose.
+// no element names with a hyphen or a colon in them, so a name with one is
+// somebody's own, and never prose. A preset's tracker can come as a run of
+// blocks named like <ledger:room>, with no tag around them.
 const OTHERS_BLOCKS = [
-    /<([a-zA-Z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)+)\b[^<>]{0,2000}>[\s\S]{0,20000}?<\/\1\s*>/g,
-    /<[a-zA-Z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)+\b[^<>]{0,2000}\/\s*>/g,
+    /<([a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+)\b[^<>]{0,2000}>[\s\S]{0,20000}?<\/\1\s*>/g,
+    /<[a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+\b[^<>]{0,2000}\/\s*>/g,
 ];
 // Only text with such a tag in it is searched for one, so a reply full of
 // unfinished tags of other names costs nothing extra.
-const OTHERS_TAG = /<[a-zA-Z][a-zA-Z0-9]*-[a-zA-Z0-9]/;
+const OTHERS_TAG = /<[a-zA-Z][a-zA-Z0-9_]*[-:][a-zA-Z0-9_]/;
 // An element with nothing inside it, such as <span id="a4"></span>: an anchor
 // another extension keeps its place by. Hidden as one piece, so its two tags
 // stay together and on their own line.
@@ -1960,8 +1961,8 @@ function stripControlTokens(text) {
         .replace(/\n{3,}/g, '\n\n')
         .trim();
 }
-// Whether text holds any words once comments, blocks with a hyphen in their
-// tag name, blocks in the reader's extra thinking tag names and every tag are
+// Whether text holds any words once comments, blocks with a hyphen or a
+// colon in their tag name, blocks in the reader's extra thinking tag names and every tag are
 // taken out. A tracker in an extra tag name after the story is not the reply.
 function wordsIn(t) {
     let rest = String(t).replace(/<!--[\s\S]*?-->/g, ' ');
@@ -3824,6 +3825,10 @@ let retryRefine = 0;
 // connection the chat's replies use.
 let backupOn = false;
 let backupConnection = '';
+// The other connection's own samplers, sent while backupOwnSamplers is on.
+// Off, it gets the samplers of the model that refines.
+let backupOwnSamplers = false;
+let backupSamplers = {};
 // How many rewrites one ask writes at the same time, and 1 when Several
 // rewrites at once is off. The first that passes every check is used and the
 // rest are stopped. Each one is a whole call to pay for, so it is off by default.
@@ -7064,7 +7069,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
         };
         // Named as it was set, so an empty one still goes where the chat's
         // replies go, with the model set on that connection.
-        const other = Object.assign({}, from, { connectionId: backupConnection, costIn: 0, costOut: 0 });
+        const other = Object.assign({}, from, { connectionId: backupConnection, costIn: 0, costOut: 0 }, backupOwnSamplers ? { samplers: backupSamplers } : {});
         asks = 0;
         waits = 0;
         verdict = { ok: false, text: '', why: 'nothing was tried' };
@@ -10526,6 +10531,8 @@ function applyRules(s) {
     retryRefine = Number.isFinite(retryRefine) ? Math.min(3, Math.max(0, retryRefine)) : 0;
     backupOn = s.backupOn === true;
     backupConnection = String(s.backupConnection == null ? '' : s.backupConnection).trim().slice(0, 200);
+    backupOwnSamplers = s.backupOwnSamplers === true;
+    backupSamplers = s.backupSamplers && typeof s.backupSamplers === 'object' && !Array.isArray(s.backupSamplers) ? s.backupSamplers : {};
     askNote = s.askNote === true;
     askNoteRole = s.askNoteRole === 'system' || s.askNoteRole === 'assistant' ? s.askNoteRole : 'user';
     askNoteRefused = typeof s.askNoteRefused === 'string' ? s.askNoteRefused.trim() : null;

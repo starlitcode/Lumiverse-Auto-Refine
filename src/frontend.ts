@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.80.2";
+const VERSION = "1.81.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -174,6 +174,8 @@ const PARTS: Array<{ id: string; label: string; what: string; keys: string[] }> 
       "askNoteBroken",
       "backupOn",
       "backupConnection",
+      "backupOwnSamplers",
+      "backupSamplers",
       "refineAtOnce",
       "refineAtOnceCount",
       "rateWaits",
@@ -991,6 +993,8 @@ const CONFIG = {
   // the chat's replies use, the same as for Refine using.
   backupOn: false,
   backupConnection: "",
+  backupOwnSamplers: false,
+  backupSamplers: {} as Record<string, any>,
   // Write several rewrites at the same time and use the first that passes every
   // check. Off by default: each one is a whole call to pay for.
   refineAtOnce: false,
@@ -2814,6 +2818,14 @@ const GUARD_FIELDS: Field[] = [
     hint: "Pick a different connection from the one that refines, such as another provider. The same one is not asked twice.",
   },
   {
+    key: "backupOwnSamplers",
+    label: "Its own samplers",
+    type: "bool",
+    needs: { key: "backupOn" },
+    under: true,
+    hint: "Off by default, so it gets the samplers of the model that refines. On, it gets the ones under this, and a blank one is left to its connection.",
+  },
+  {
     key: "refineAtOnce",
     label: "Several rewrites at once",
     type: "bool",
@@ -4303,7 +4315,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             text: blockText(b.text),
             name: b.name == null ? "" : String(b.name),
           }));
-      } else if (key === "samplers") {
+      } else if (key === "samplers" || key === "backupSamplers") {
         if (!got || typeof got !== "object" || Array.isArray(got)) continue;
         const clean: Record<string, number> = {};
         for (const f of SAMPLER_FIELDS) {
@@ -4311,7 +4323,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           if (got[f.id] === "" || got[f.id] == null || !Number.isFinite(v)) continue;
           clean[f.id] = Math.min(f.max, Math.max(f.min, v));
         }
-        out.samplers = clean;
+        out[key] = clean;
       } else if (key === "blocksShut") {
         // A few hundred, for the folds of every preset kept apart, and made
         // into strings whatever the store held. A fold saved before folds were
@@ -15194,11 +15206,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     max: number;
     step: string;
     hint: string;
-  }): HTMLElement {
+  }, key: "samplers" | "backupSamplers" = "samplers"): HTMLElement {
     const wrap = el("div", "arf-col");
+    const tag = key === "samplers" ? "sampler:" : "backupsampler:";
     // A sampler is a field like any other from here, so its description sits
     // behind the same "?" and its row is findable by the same search.
-    wrap.setAttribute("data-arf-row", "sampler:" + s.id);
+    wrap.setAttribute("data-arf-row", tag + s.id);
     wrap.appendChild(labelRow({ label: s.label, hint: s.hint }));
     const box = document.createElement("input");
     box.type = "number";
@@ -15208,11 +15221,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     box.className = "arf-field";
     box.placeholder = "Leave to the connection";
     box.setAttribute("aria-label", s.label);
-    box.setAttribute("data-arf-field", "sampler:" + s.id);
-    const held = cfg.samplers && cfg.samplers[s.id];
+    box.setAttribute("data-arf-field", tag + s.id);
+    const held = cfg[key] && cfg[key][s.id];
     box.value = held == null || held === "" ? "" : String(held);
     box.addEventListener("change", () => {
-      const next = Object.assign({}, cfg.samplers || {});
+      const next = Object.assign({}, cfg[key] || {});
       const raw = String(box.value).trim();
       // Cleared means handing it back to the connection, which is not the same
       // as sending zero, so the key goes rather than being set to 0.
@@ -15228,7 +15241,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           box.value = String(v);
         }
       }
-      cfg.samplers = next;
+      (cfg as any)[key] = next;
       persist(true);
     });
     wrap.appendChild(box);
@@ -15467,6 +15480,18 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (c.under && !softens(c) && c.needs && c.needs.key === f.key) {
           wrap.appendChild(fieldRow(c));
           if (c.key === "askNote") for (const n of buildAskNotes()) wrap.appendChild(n);
+          // The other connection's own samplers, under the switch that
+          // gives it them.
+          if (c.key === "backupOwnSamplers")
+            wrap.appendChild(
+              hangsOff(
+                fold("Its sampler values", (body) => {
+                  for (const sm of SAMPLER_FIELDS) body.appendChild(samplerRow(sm, "backupSamplers"));
+                }),
+                () => fieldShows(c) && !!cfg.backupOwnSamplers,
+                "backup samplers",
+              ),
+            );
         }
     }
     // Built whole and hidden as one, rather than built from whichever checks
@@ -18339,7 +18364,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           }));
         tookLists.push(key);
         took++;
-      } else if (key === "samplers") {
+      } else if (key === "samplers" || key === "backupSamplers") {
         if (!got || typeof got !== "object" || Array.isArray(got)) continue;
         const clean: Record<string, number> = {};
         for (const f of SAMPLER_FIELDS) {
@@ -18347,7 +18372,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           if (got[f.id] === "" || got[f.id] == null || !Number.isFinite(v)) continue;
           clean[f.id] = Math.min(f.max, Math.max(f.min, v));
         }
-        cfg.samplers = clean;
+        (cfg as any)[key] = clean;
         took++;
       } else if (key === "swaps") {
         if (!Array.isArray(got)) continue;

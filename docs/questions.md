@@ -158,7 +158,7 @@ Presets, cards and extensions can have the model write a tracker into every repl
 
 **Does turning off Hide markup let a refine fix a tracker in a tag with a hyphen, such as `<story-state>`?**
 
-No. A block whose tag name has a hyphen is always kept out of the rewrite, and so is a block named under **Extra thinking tag names**. To let a refine correct one:
+No. A block whose tag name has a hyphen or a colon is always kept out of the rewrite, and so is a block named under **Extra thinking tag names**. To let a refine correct one:
 
 1. Leave **Hide markup from the model** on.
 2. Under **Patterns to keep visible**, add a line that matches the whole block, such as `<story-state>[\s\S]*?</story-state>`. Use your tracker's tag name.
