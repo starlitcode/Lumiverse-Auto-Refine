@@ -4429,10 +4429,14 @@ export function setup(ctx, overrides) {
                 node.hidden = true;
             return;
         }
-        node.textContent = text;
         // A line that was not showing opens into place. One built with the
-        // panel is drawn as it is.
+        // panel is drawn as it is. One already showing keeps its place, and new
+        // words move its space to their height.
         const wasHidden = node.hidden;
+        if (!wasHidden && node.isConnected && node.textContent !== text)
+            swapWords(node, text);
+        else
+            node.textContent = text;
         node.hidden = false;
         if (wasHidden && node.isConnected)
             unfold(node, true);
@@ -4491,10 +4495,43 @@ export function setup(ctx, overrides) {
             if (!node || node.hidden)
                 continue;
             const area = (node.parentElement && node.parentElement.closest("[data-arf-said-area]")) || node.parentElement;
-            if (area && area.contains(t))
+            if (!area || !area.contains(t))
+                continue;
+            // A press takes the line away once it is over, after its click. A press
+            // that says the same words again, such as a second tap on Use the
+            // built-in list, leaves the line where it is. Taken away as the finger
+            // landed, the line closed and opened again at every tap, and the rows
+            // under it went up and down with it.
+            if (e.type === "pointerdown")
+                afterPress(() => {
+                    if (saidLines.get(slot) === one)
+                        dropLine(slot);
+                });
+            else
                 dropLine(slot);
         }
     };
+    // Runs fn once the press under way is over: after the click it makes, or
+    // when it ends with none, as a touch that turns into a scroll does.
+    function afterPress(fn) {
+        let done = false;
+        const go = () => {
+            if (done)
+                return;
+            done = true;
+            for (const [type, f] of ends)
+                document.removeEventListener(type, f, true);
+            clearTimeout(timer);
+            fn();
+        };
+        // After the click's own handlers, which run in the same turn.
+        const later = () => setTimeout(go, 0);
+        const ends = [["click", later], ["pointercancel", go]];
+        for (const [type, f] of ends)
+            document.addEventListener(type, f, true);
+        // A press that ends with no click, such as one let go off the button.
+        const timer = setTimeout(go, 800);
+    }
     const SAID_EVENTS = ["pointerdown", "keydown", "input", "change"];
     if (typeof document !== "undefined")
         for (const type of SAID_EVENTS)

@@ -18459,6 +18459,65 @@ console.log("\nbuttons and the open tab are raised like keys");
   }
 }
 
+console.log("\na line under a button stays put when a tap says it again");
+{
+  // Use the built-in list, pressed while the list is already the built-in
+  // one, says so in the line under it. A second and third tap say the same
+  // words. The line stays shown the whole time and the rows under it do not
+  // move. Taken away as the finger landed, it closed and opened at every tap.
+  for (const zoom of [1, 1.25]) {
+    const css = zoom === 1 ? "" : "body>*{zoom:" + zoom + "}";
+    await inTab(browser, { css, viewport: { width: 390, height: 900 }, touch: true, saved: { enabled: true, inputRefine: true } }, async (page) => {
+      await goTab(page, "Setup");
+      await page.waitForTimeout(400);
+      const at = await page.evaluate(() => {
+        const b = document.querySelector("#drawer [data-arf-resetinput]");
+        b.scrollIntoView({ block: "center" });
+        const r = b.getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      });
+      await page.waitForTimeout(300);
+      const cdp = await page.context().newCDPSession(page);
+      const tap = async () => {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+        await page.waitForTimeout(60);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      await tap();
+      await page.waitForTimeout(700);
+      // From here on, every frame: the line under the buttons, and where the
+      // row below the line is.
+      await page.evaluate(() => {
+        const b = document.querySelector("#drawer [data-arf-resetinput]");
+        const area = b.closest("[data-arf-said-area]");
+        window.__seen = [];
+        const step = () => {
+          const line = area && area.querySelector("[data-arf-said]");
+          const shown = !!line && !line.hidden && line.getBoundingClientRect().height > 1;
+          const words = line ? line.textContent : "";
+          // The first row after the one the line is in, such as Tried in this order.
+          let row = line;
+          while (row && row.parentElement !== area) row = row.parentElement;
+          const next = row ? row.nextElementSibling : null;
+          const below = next ? next.getBoundingClientRect().top : -1;
+          window.__seen.push({ shown, words, below: Math.round(below * 10) / 10 });
+          window.__probe = requestAnimationFrame(step);
+        };
+        window.__probe = requestAnimationFrame(step);
+      });
+      for (let k = 0; k < 2; k++) {
+        await tap();
+        await page.waitForTimeout(700);
+      }
+      const seen = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return window.__seen; });
+      const hidden = seen.filter((f) => !f.shown).length;
+      const tops = Array.from(new Set(seen.map((f) => f.below)));
+      ok("UI Scale " + Math.round(zoom * 100) + "%: two more taps on Use the built-in list keep its line shown", seen.length > 20 && hidden === 0 && /already the built-in list/.test(seen[seen.length - 1].words), hidden + " of " + seen.length + " frames hidden");
+      ok("UI Scale " + Math.round(zoom * 100) + "%: and the rows under it do not move", tops.length === 1 && tops[0] > 0, tops.join(" "));
+    });
+  }
+}
+
 console.log("\na rebuild under a pressed key leaves the panel still");
 {
   // Clear the log rebuilds the tab while the finger is still on the key, so

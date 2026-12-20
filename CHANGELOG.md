@@ -13,6 +13,7 @@ _2026-12-19_
 ### Fixed
 
 - **The panel moved down a little at each tap of some buttons.** A button that draws the tab again, such as **Clear the log** while a kind of line is hidden in **Show in the Log**, moved the whole panel down a pixel or two at each tap, more with UI Scale above 100%. The panel now stays where it is.
+- **A message under a button closed and opened again at every tap.** A second tap on a button that says the same thing, such as **Use the built-in list** or **Test**, made its message close and open again, and the rows under it moved up and down. The message now stays where it is, and new words take its place without the rows jumping. Auto Retry and Auto Foley have the same fix.
 - **A long notification was cut off.** Lumiverse shows at most 500 characters of a notification, so a longer warning lost its end, such as what Lumiverse said went wrong. A longer one now ends at a whole sentence and says that the Log has the whole message, and the Log has all of it. Each notification also stays up long enough to read it, up to 30 seconds. Auto Retry and Auto Foley have the same fix.
 
 ### Changed
