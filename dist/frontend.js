@@ -13402,7 +13402,9 @@ export function setup(ctx, overrides) {
                         .map((c) => ({
                         value: c.id,
                         label: (c.name || c.provider || "Decision connection") + (c.model ? " (" + c.model + ")" : "") + (c.isDefault ? " - default" : ""),
-                        group: "",
+                        // Sorted under whoever serves it, as the chat
+                        // connections are.
+                        group: String(c.provider || "Other"),
                     })))
                         // Kept and said out loud, for the same reason as a lost chat
                         // connection above.
