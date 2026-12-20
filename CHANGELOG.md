@@ -18,6 +18,7 @@ _2026-12-19_
 
 ### Changed
 
+- **Which Decision connection lists connections under their provider.** It was one flat list, while the list of chat connections was grouped. Both are now sorted the same way.
 - **The light edge along the bottom of a button stays while it is pressed.** It went off and on in one frame at each press, which read as a flicker on a phone. A pressed button still goes down and springs back. This holds for every button, and for the buttons in the notice for a Lumiverse on main. Auto Retry and Auto Foley have the same change.
 - **The built-in prompts follow their own rules.** They used words they tell the model to cut, such as "just" and "actually", and a few stock phrases. A model can copy those into a rewrite. They are reworded, and sentences that asked for nothing are taken out. You are told that the built-in prompts have changed.
 - **The line about worn-out phrases is sent only with the list.** It was in **Instant Penalties**, so it was sent on every refine, even with **Find phrases this chat has worn out** off. It is now in the **Worn Out** block, which is left out when the list is empty.
