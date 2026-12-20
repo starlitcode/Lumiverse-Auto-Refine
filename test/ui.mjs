@@ -6177,14 +6177,14 @@ console.log("\nthe notice for a Lumiverse on main");
           const b = document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector('[data-go="next"]');
           const r = b.getBoundingClientRect();
           window.__deep = 0;
-          window.__edge = -9;
+          window.__edges = [];
           const step = () => {
             const t = getComputedStyle(b).transform;
             window.__deep = Math.max(window.__deep, t === "none" ? 0 : new DOMMatrix(t).m42);
-            // The bottom edge is an inset shadow; pressed all the way, its
-            // drop is 0 and the edge is gone.
+            // The bottom edge is an inset shadow 2 pixels up. It stays the
+            // same through the whole press.
             const m = getComputedStyle(b).boxShadow.match(/(-?[\d.]+)px (-?[\d.]+)px/);
-            if (m) window.__edge = Math.max(window.__edge, Number(m[2]));
+            window.__edges.push(m ? Number(m[2]) : 0);
             window.__probe = requestAnimationFrame(step);
           };
           window.__probe = requestAnimationFrame(step);
@@ -6195,9 +6195,9 @@ console.log("\nthe notice for a Lumiverse on main");
         await page.waitForTimeout(100);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await page.waitForTimeout(500);
-        const { deep, edge } = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return { deep: window.__deep, edge: window.__edge }; });
+        const { deep, edges } = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return { deep: window.__deep, edges: window.__edges }; });
         ok(label + ": a tapped button in the window goes down", deep >= 1, deep.toFixed(2) + " pixels");
-        ok(label + ": and its light bottom edge goes away while it is down, like the panel's keys", edge > -0.5, String(edge));
+        ok(label + ": and its light bottom edge stays as it is while it is down, like the panel's keys", edges.length > 5 && edges.every((y) => y === -2), Array.from(new Set(edges)).join(" "));
       }
       // Another extension joins the same window, as one that shares it does.
       await page.evaluate(() => {
@@ -18354,7 +18354,7 @@ console.log("\nno pressed button is cut off");
 console.log("\nbuttons and the open tab are raised like keys");
 {
   // A button has a raised edge along its bottom, read from what is drawn. Held
-  // down, it goes down 2 pixels and the edge goes. Let go, it comes back. The
+  // down, it goes down 2 pixels with its edge as it is. Let go, it comes back. The
   // press is let go off the button, so it changes nothing. The open tab has its
   // own raised edge and the other tabs have none. With Reduce motion on, from
   // the panel or the device, a held button stays where it is. Read on
@@ -18415,7 +18415,7 @@ console.log("\nbuttons and the open tab are raised like keys");
           const moved = Math.round((held.y - box.y) * 10) / 10;
           if (how === "off") {
             ok(where + ": held, the button goes down 2 pixels", moved === 2, "moved " + moved);
-            ok(where + ": held, the edge is gone", (await drawnEdge(page, btn)).bottom === 0);
+            ok(where + ": held, the edge stays as it is", (await drawnEdge(page, btn)).bottom >= 2);
           } else {
             ok(where + ": held, the button stays where it is", moved === 0, "moved " + moved);
           }

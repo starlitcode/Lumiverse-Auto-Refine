@@ -5001,12 +5001,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     "[hidden]{display:none!important}" +
     "@media (pointer:coarse){button{min-height:40px}.seg button{min-height:36px}}" +
     ":host([data-still]) .film *{transition:none!important;animation:none!important}" +
-    // A button goes down 2 pixels when pressed, its bottom edge goes with it,
-    // and it springs back, like the panel's keys. A touch marks it with data-down, since a phone can draw
-    // :active late or not at all. Reduce motion keeps the edge and stops
-    // the movement.
-    "@media (prefers-reduced-motion:no-preference){:host(:not([data-still])) button{transition:transform 180ms cubic-bezier(.3,1.5,.5,1),box-shadow 180ms cubic-bezier(.3,1.5,.5,1)}" +
-    ":host(:not([data-still])) button:not(:disabled):is(:active,[data-down]){transform:translateY(2px);box-shadow:inset 0 0 0 color-mix(in srgb,currentColor 30%,transparent);transition:transform 60ms cubic-bezier(0,0,.58,1),box-shadow 60ms cubic-bezier(0,0,.58,1)}}";
+    // A button goes down 2 pixels when pressed, with its bottom edge as it
+    // is, and springs back, like the panel's keys. A touch marks it with
+    // data-down, since a phone can draw :active late or not at all. Reduce
+    // motion stops the movement.
+    "@media (prefers-reduced-motion:no-preference){:host(:not([data-still])) button{transition:transform 180ms cubic-bezier(.3,1.5,.5,1)}" +
+    ":host(:not([data-still])) button:not(:disabled):is(:active,[data-down]){transform:translateY(2px);transition:transform 60ms cubic-bezier(0,0,.58,1)}}";
   function stagingNotice(o: {
     name: string;
     ctx: any;
@@ -7528,7 +7528,6 @@ export function setup(ctx: Ctx, overrides?: any) {
   // pressed and let go. Every button and tab takes its key look from these, so
   // they are the one place to change it. See .arf-btn.
   const KEY_EDGE = "inset 0 -2px 0 color-mix(in srgb,currentColor 30%,transparent)";
-  const KEY_PRESSED = "inset 0 0 0 color-mix(in srgb,currentColor 30%,transparent)";
   // A touch moves the key from the panel's code, one frame at a time, with
   // the same times and curves as numbers (see PRESS_HOLD_MS). --arf-press runs
   // from 0, up, to 1, all the way down, and past 0 for the spring.
@@ -7538,10 +7537,8 @@ export function setup(ctx: Ctx, overrides?: any) {
   const KEY_SPRING_CURVE = [0.3, 1.5, 0.5, 1];
   const KEY_PRESS_EASE = "cubic-bezier(" + KEY_PRESS_CURVE.join(",") + ")";
   const KEY_SPRING_EASE = "cubic-bezier(" + KEY_SPRING_CURVE.join(",") + ")";
-  const KEY_DOWN = "box-shadow " + KEY_PRESS_MS + "ms " + KEY_PRESS_EASE + ",transform " + KEY_PRESS_MS + "ms " + KEY_PRESS_EASE;
-  const KEY_AT = "inset 0 calc((var(--arf-press,1) - 1)*2px) 0 color-mix(in srgb,currentColor 30%,transparent)";
-  const KEY_UP =
-    "box-shadow " + KEY_SPRING_MS + "ms " + KEY_SPRING_EASE + ",transform " + KEY_SPRING_MS + "ms " + KEY_SPRING_EASE;
+  const KEY_DOWN = "transform " + KEY_PRESS_MS + "ms " + KEY_PRESS_EASE;
+  const KEY_UP = "transform " + KEY_SPRING_MS + "ms " + KEY_SPRING_EASE;
   const TAB_KEY =
     "inset 0 0 0 1px var(--lumiverse-primary-050,rgba(147,112,219,.5))," +
     "inset 0 -3px 0 var(--lumiverse-primary-text,rgba(186,135,255,.95))";
@@ -8009,13 +8006,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     // A raised edge along the bottom, like a key, in the button's own text
     // color at a tint, so it is lighter on a dark theme and darker on a
     // light one, and follows a primary or danger button's color. Pressed,
-    // the button goes down by the edge's height and the edge goes, quickly.
-    // Let go, it comes back up a little slower, with a small spring at the
-    // end. Each state's transition is the one used on the way into it.
+    // the button goes down by the edge's height, with its edge as it is. An
+    // edge that changed with the press went off and on in one frame on a
+    // phone, which read as a flicker. Let go, it comes back up a little
+    // slower, with a small spring at the end. Each state's transition is the
+    // one used on the way into it.
     "box-shadow:" + KEY_EDGE + ";" +
     "transition:background-color var(--lumiverse-transition-fast,150ms ease)," + KEY_UP + "}" +
     "@media (prefers-reduced-motion: no-preference){" +
-    PRESS + ".arf-btn:active:not(:disabled){transform:translateY(2px);box-shadow:" + KEY_PRESSED + ";" +
+    PRESS + ".arf-btn:active:not(:disabled){transform:translateY(2px);" +
     "transition:background-color var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}}" +
     // A phone keeps the hover color on the last thing tapped, so it stays lit
     // after the tap. Each hover color is only for a device that hovers.
@@ -8039,16 +8038,12 @@ export function setup(ctx: Ctx, overrides?: any) {
     "background:var(--lumiverse-primary-050,rgba(147,112,219,.5))}}" +
     ".arf-btn:disabled{opacity:.5;cursor:not-allowed}" +
     ".arf-btn:focus-visible{outline:none;box-shadow:" + FOCUS_RING + "," + KEY_EDGE + "}" +
-    // A press from the keyboard keeps the focus ring while the key is down.
-    "@media (prefers-reduced-motion: no-preference){" +
-    PRESS + ".arf-btn:focus-visible:active:not(:disabled){box-shadow:" + FOCUS_RING + "," + KEY_PRESSED + "}}" +
     // A touch: the panel's code moves --arf-press each frame, so nothing here
     // runs on the clock. After the rules above, so these win while a finger
     // is down.
     "@media (prefers-reduced-motion: no-preference){" +
-    PRESS + ".arf-btn[data-arf-down]:not(:disabled){transform:translateY(calc(var(--arf-press,1)*2px));box-shadow:" + KEY_AT + ";" +
-    "transition:background-color var(--lumiverse-transition-fast,150ms ease)}" +
-    PRESS + ".arf-btn:focus-visible[data-arf-down]:not(:disabled){box-shadow:" + FOCUS_RING + "," + KEY_AT + "}}" +
+    PRESS + ".arf-btn[data-arf-down]:not(:disabled){transform:translateY(calc(var(--arf-press,1)*2px));" +
+    "transition:background-color var(--lumiverse-transition-fast,150ms ease)}}" +
     ".arf-box{-webkit-appearance:none;appearance:none;margin:0;flex:none;position:relative;" +
     "width:38px;height:22px;border-radius:11px;cursor:pointer;" +
     "background:var(--lumiverse-fill,rgba(0,0,0,.15));" +
