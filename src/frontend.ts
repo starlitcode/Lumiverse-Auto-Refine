@@ -10231,6 +10231,24 @@ export function setup(ctx: Ctx, overrides?: any) {
     return null;
   }
 
+  // Where an element sits on screen, without its own transform. A key that
+  // is pressed is drawn up to 2 pixels lower, and the key built in its place
+  // by the rebuild is not pressed. Read with the press, the scroll was moved
+  // by the press on every rebuild, and the panel crept down a pixel or two
+  // at each tap. The offset is in CSS pixels, so it is scaled to the screen,
+  // as UI Scale zooms the page.
+  function layoutTop(n: any): number {
+    const r = n.getBoundingClientRect();
+    try {
+      const t = getComputedStyle(n).transform;
+      if (t && t !== "none") {
+        const scale = n.offsetHeight ? r.height / n.offsetHeight : 1;
+        return r.top - new DOMMatrix(t).m42 * scale;
+      }
+    } catch (_) {}
+    return r.top;
+  }
+
   // One element written down as something findable again after the rebuild.
   function markOf(root: any, node: any): Anchor | null {
     const sel = node && anchorSel(node);
@@ -10244,7 +10262,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         nth = i;
         break;
       }
-    return { sel: sel, nth: nth, at: node.getBoundingClientRect().top };
+    return { sel: sel, nth: nth, at: layoutTop(node) };
   }
 
   // The nearest marked thing above the one being held, skipping anything inside
@@ -10261,7 +10279,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (n.contains && n.contains(node)) continue;
         const sel = anchorSel(n);
         if (!sel || root.querySelectorAll(sel).length !== 1) continue;
-        return { sel: sel, nth: 0, at: n.getBoundingClientRect().top };
+        return { sel: sel, nth: 0, at: layoutTop(n) };
       }
     } catch (_) {}
     return null;
@@ -10323,14 +10341,14 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (!n) return;
       const w: any = globalThis as any;
       for (const one of held) {
-        const drift = n.getBoundingClientRect().top - use.at;
+        const drift = layoutTop(n) - use.at;
         if (Math.abs(drift) < 1) return;
         const was = one.node === w ? w.scrollY : one.node.scrollTop;
         const want = Math.max(0, was + drift);
         if (one.node === w && one.node.scrollTo) one.node.scrollTo(0, want);
         else one.node.scrollTop = want;
         const now = one.node === w ? w.scrollY : one.node.scrollTop;
-        if (Math.abs(n.getBoundingClientRect().top - use.at) >= Math.abs(drift)) {
+        if (Math.abs(layoutTop(n) - use.at) >= Math.abs(drift)) {
           // Moving this one did not bring the anchor closer, so it is not the
           // box the panel is scrolling in.
           if (one.node === w && one.node.scrollTo) one.node.scrollTo(0, was);
