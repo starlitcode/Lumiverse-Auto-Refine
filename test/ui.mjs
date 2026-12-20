@@ -18459,6 +18459,41 @@ console.log("\nbuttons and the open tab are raised like keys");
   }
 }
 
+console.log("\na rebuild under a pressed key leaves the panel still");
+{
+  // Clear the log rebuilds the tab while the finger is still on the key, so
+  // the key is drawn pressed. With a kind hidden in Show in the Log there is
+  // no line to fade first, and the rebuild runs at once. The scroll is put
+  // back from where the key was, and read with the press, the panel moved
+  // down a pixel or two at every tap.
+  for (const zoom of [1, 1.25, 0.85]) {
+    const css = "#drawer{height:600px;overflow-y:auto}#drawer::after{content:'';display:block;height:2000px}" + (zoom === 1 ? "" : "body>*{zoom:" + zoom + "}");
+    await inTab(browser, { css, viewport: { width: 390, height: 760 }, touch: true, saved: { enabled: true, logShow: { setup: false } } }, async (page) => {
+      await goTab(page, "Log");
+      await page.waitForTimeout(400);
+      const at = await page.evaluate(() => {
+        const b = Array.from(document.querySelectorAll("#drawer button")).find((x) => x.textContent.trim() === "Clear the log");
+        b.scrollIntoView({ block: "center" });
+        const r = b.getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      });
+      await page.waitForTimeout(300);
+      const where = () => page.evaluate(() => Array.from(document.querySelectorAll("#drawer button")).find((x) => x.textContent.trim() === "Copy").getBoundingClientRect().top);
+      const seq = [await where()];
+      const cdp = await page.context().newCDPSession(page);
+      for (let k = 0; k < 4; k++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+        await page.waitForTimeout(40);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await page.waitForTimeout(600);
+        seq.push(await where());
+      }
+      const moved = Math.max(...seq.map((y) => Math.abs(y - seq[0])));
+      ok("UI Scale " + Math.round(zoom * 100) + "%: four taps on Clear the log leave the panel where it was", moved < 0.5, seq.map((y) => y.toFixed(2)).join(" "));
+    });
+  }
+}
+
 console.log("\na press is drawn on a busy page");
 {
   for (const gap of [60, 120, 200]) {
