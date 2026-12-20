@@ -9793,6 +9793,23 @@ describe("another extension's block in a reply", () => {
     expect(turnOf(h)).toContain("the cold just hit her");
   });
 
+  test("a tracker block left open at the end of the reply is hidden to the end and put back as it was", async () => {
+    // The reply stopped part-way through the tracker: its last block has no
+    // closer.
+    const tracker = "<ledger:room>Cellar</ledger:room>\n<ledger:aside>\n  <aside>The ferry clerk is lying about the tide.</aside>";
+    const h0 = await armed(["ok"], {}, withBlock("She stepped through and, suddenly, the cold just hit her.\n\n" + tracker));
+    await h0.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(turnOf(h0)).toContain("the cold just hit her");
+    expect(turnOf(h0)).not.toContain("ferry clerk");
+    const t = tokensIn(h0);
+    const h = await armed(["<refined>She stepped through and the cold hit her.\n\n" + t.join("\n") + "</refined>"], {}, withBlock("She stepped through and, suddenly, the cold just hit her.\n\n" + tracker));
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toContain(tracker);
+    expect(h.body("m2")).toContain("She stepped through and the cold hit her.");
+  });
+
   test("is hidden with the protect switch off too", async () => {
     const h = await armed(["ok"], { protectOn: false }, withBlock(body));
     await h.ended({ chatId: "c1", messageId: "m2" });
