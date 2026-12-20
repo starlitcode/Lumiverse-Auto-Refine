@@ -9774,6 +9774,15 @@ describe("another extension's block in a reply", () => {
     expect(h.body("m2")).toBe("She stepped through and the cold hit her.\n" + BLOCK);
   });
 
+  test("a tracker whose opening tag was left out, closed at the end, does not stop the story being refined", async () => {
+    const tracker = "<ledger:room>Cellar</ledger:room>\n</ledger_state>";
+    const h = await armed(["ok"], { thinkTags: "ledger_state" }, withBlock("She stepped through and, suddenly, the cold just hit her.\n\n" + tracker));
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.asked.length).toBe(1);
+    expect(turnOf(h)).toContain("the cold just hit her");
+  });
+
   test("a block with a colon in its name is hidden whole too, as a tracker a preset writes with no tag around it", async () => {
     const tracker = "<ledger:room>\n  <spot>Cellar</spot>\n  <lamp>lit</lamp>\n</ledger:room>\n<ledger:mood>Odile: wary</ledger:mood>";
     const h = await armed(["ok"], {}, withBlock("She stepped through and, suddenly, the cold just hit her.\n\n" + tracker));

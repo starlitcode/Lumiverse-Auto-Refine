@@ -16,6 +16,7 @@ _2026-12-19_
 
 ### Fixed
 
+- **A reply that ended with only the closing tag of a tracker was not refined.** When the model left out a tracker's opening tag and wrote only its closing tag, such as `</ledger_state>` at the end, the whole reply counted as thinking. When the tag is one of your **Extra thinking tag names** and nothing follows it, only the tag is left out, and the story is refined. Auto Retry and Auto Foley have the same fix. Reported by a Discord user.
 - **A tracker written as blocks with a colon in their names was rewritten.** Some presets have the model write a tracker as blocks such as `<ledger:room>`, and the model can leave out the tag meant to hold them. A block whose tag name has a colon is now kept out of the rewrite whole, as a block with a hyphen is. Auto Retry and Auto Foley have the same fix. Reported by a Discord user.
 - **The panel moved down a little at each tap of some buttons.** A button that draws the tab again, such as **Clear the log** while a kind of line is hidden in **Show in the Log**, moved the whole panel down a pixel or two at each tap, more with UI Scale above 100%. The panel now stays where it is.
 - **A message under a button closed and opened again at every tap.** A second tap on a button that says the same thing, such as **Use the built-in list** or **Test**, made its message close and open again, and the rows under it moved up and down. The message now stays where it is, and new words take its place without the rows jumping. Auto Retry and Auto Foley have the same fix.
