@@ -576,6 +576,10 @@ Every change to the panel or the page has to work on a phone and on a laptop.
     while glass is on, and never on the strip or the sticky box itself. A sticky box with a backdrop-filter of its own
     can go missing on a phone. No z-index or isolation on the strip, or the
     blur sees only the strip. Without glass the strip stays solid.
+  - With no pattern, the layer is under the tabs at rest too, blurring
+    only, with no saturation, so the strip at rest looks as it did. A phone
+    can be a moment late to see the strip held while it scrolls, and the
+    rows showed sharp through the tabs until it did.
   - A pop-up follows Lumiverse's own. Under Glass effects it stays solid
     with the larger shadow, and the dim shade behind it is blurred. Under
     Liquid glass it takes the liquid tint, a blur of at least 10 pixels and

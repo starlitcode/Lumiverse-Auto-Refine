@@ -7646,11 +7646,22 @@ export function setup(ctx: Ctx, overrides?: any) {
     // its own group, and the blur would then see only the strip and not the
     // rows under it. The layer comes first, and the tabs, placed, draw over it.
     const under = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;' + frost + "}";
+    // At rest the layer only blurs, with no saturation, so the strip looks
+    // as it did: the drawer's glass behind it is already blurred.
+    const soft = blur.split(" saturate(")[0];
+    const rest = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;backdrop-filter:' + soft + ";-webkit-backdrop-filter:" + soft + ";}";
     return (
       on + ".arf-stick.arf-stuck .arf-tabs{" + strip + "}" +
       on + ".arf[data-arf-pattern] .arf-stick.arf-stuck .arf-tabs{" + pat + "}" +
       on + ".arf-stick.arf-stuck .arf-tabs," + on + ".arf-stick.arf-stuck .arf-tab{position:relative}" +
       on + ".arf-stick.arf-stuck .arf-tabs" + under +
+      // The layer is there before the strip is held too, with no pattern
+      // behind it. A phone can be a moment late to see the strip held
+      // while it scrolls, and the rows then showed sharp through the
+      // tabs. Not held, it blurs only the drawer's own glass behind it,
+      // which looks the same.
+      on + ".arf:not([data-arf-pattern]) .arf-stick .arf-tabs," + on + ".arf:not([data-arf-pattern]) .arf-stick .arf-tab{position:relative}" +
+      on + ".arf:not([data-arf-pattern]) .arf-stick .arf-tabs" + rest +
       "@container scroll-state(stuck: top){" + on + ".arf-stick .arf-tabs{" + strip + "}" +
       on + ".arf[data-arf-pattern] .arf-stick .arf-tabs{" + pat + "}" +
       on + ".arf-stick .arf-tabs," + on + ".arf-stick .arf-tab{position:relative}" +
