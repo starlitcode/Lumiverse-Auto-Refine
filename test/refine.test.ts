@@ -12528,3 +12528,33 @@ describe("the panel hears before a message is written", () => {
     expect(keyed(shorter).endsWith(told.mark) && !keyed(rewrite).endsWith(told.mark)).toBe(true);
   });
 });
+
+describe("cuts never leave empty quotation marks", () => {
+  const chatOf = (reply: string) => [{ id: "m1", role: "user", content: "Night." }, { id: "m2", role: "assistant", content: reply }];
+  const sureAbout = (words: RegExp) => (_u: string, init: any) => {
+    const body = JSON.parse(init.body);
+    const answers: any = {};
+    for (const id of Object.keys(body.questions)) answers[id] = { type: "noul", noul: words.test(String(body.questions[id].instructions).slice(-300)) ? 0.99 : 0.01 };
+    return { status: 200, body: JSON.stringify({ answers, model: "test-model" }) };
+  };
+  const run = async (reply: string, over: any, jev?: any) => {
+    const h = await armed([], { refineOn: false, ...over }, chatOf(reply), jev ? { jev } : {});
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
+    await wait(120);
+    return h;
+  };
+  test("Cut filler takes a quote whose every sentence is cut, with the tag that colors it", async () => {
+    const h = await run('Wren shifted in her sleep. <font color="#C2D2FF">"Hnn... mmh..."</font> Her hand curled round the quilt.', { fillerOn: true, fillerTalk: false, fillerCutMax: 100 }, sureAbout(/Hnn|mmh/));
+    expect(h.body("m2")).toBe("Wren shifted in her sleep. Her hand curled round the quilt.");
+    const said = h.sent.find((x: any) => x.type === "refined");
+    expect(said.swapped).toEqual(['"<font color="#C2D2FF">"Hnn... mmh..."</font>" cut as filler, 99% sure']);
+  });
+  test("a quote with a sentence left in it keeps its marks and its tag", async () => {
+    const h = await run('Wren shifted in her sleep. <font color="#C2D2FF">"Hnn... Stay."</font> Her hand curled round the quilt.', { fillerOn: true, fillerTalk: false, fillerCutMax: 100 }, sureAbout(/Hnn/));
+    expect(h.body("m2")).toBe('Wren shifted in her sleep. <font color="#C2D2FF">"Stay."</font> Her hand curled round the quilt.');
+  });
+  test("a word swap that cuts every sentence of a quote takes the quote", async () => {
+    const h = await run('Wren shifted in her sleep. \u201cHnn. Hnn.\u201d Her hand curled round the quilt.', { swapOn: true, swaps: [{ find: "Hnn", put: "", same: true, cut: "sentence" }] });
+    expect(h.body("m2")).toBe("Wren shifted in her sleep. Her hand curled round the quilt.");
+  });
+});
