@@ -10,6 +10,10 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 _2026-12-21_
 
+### Changed
+
+- **Words too long for their line wrap to a second line.** A word swap's summary was cut off with "…" on a phone. It now wraps, so all of it shows. A dropdown still shows one line, since a dropdown cannot wrap.
+
 ### Fixed
 
 - **Extra thinking tag names used only the first 20 names.** A name after the 20th was left out with no message, so a tracker named near the end of a long list was sent to be refined. Every name is used now, however many there are.

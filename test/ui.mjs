@@ -18131,7 +18131,8 @@ console.log("\nevery tab on a phone and under a mouse");
 // at least 32 pixels, with the switches answering a tap just around them. Under
 // a mouse: each kind of control answers the pointer.
 {
-  const SAVED = { inputRefine: true, judgeMode: "two", refineAtOnce: true, widgetOn: true };
+  // A word swap long enough not to fit on one line of a phone.
+  const SAVED = { inputRefine: true, judgeMode: "two", refineAtOnce: true, widgetOn: true, swapOn: true, swaps: [{ find: "the lantern swung against the harbor wall until the gulls settled", put: "the lantern knocked on the wall", same: true }] };
   await inTab(browser, { viewport: { width: 375, height: 812 }, touch: true, saved: SAVED }, async (page) => {
     await page.evaluate(() => (window.__handlers.CHAT_CHANGED || []).forEach((f) => f({ chatId: "c1" })));
     for (const tab of ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"]) {
@@ -18148,9 +18149,13 @@ console.log("\nevery tab on a phone and under a mouse");
         const box = root.querySelector(".arf-box");
         let around = true;
         if (box) { const r = box.getBoundingClientRect(); around = document.elementFromPoint(r.left + r.width / 2, r.top - 3) === box; }
-        return { sideways: document.documentElement.scrollWidth > window.innerWidth + 1, small, around };
+        // Words that do not fit wrap to another line. A dropdown cannot
+        // wrap, and a tab's name never needs to: fitTabs makes room for it.
+        const cut = [...root.querySelectorAll("*")].filter((n) => !n.closest("[hidden]") && !n.matches("select, .arf-tab") && getComputedStyle(n).textOverflow === "ellipsis" && n.scrollWidth > n.clientWidth + 1).map((n) => (n.textContent || "").trim().slice(0, 40));
+        return { sideways: document.documentElement.scrollWidth > window.innerWidth + 1, small, around, cut };
       });
       ok("phone, " + tab + ": nothing scrolls sideways", !got.sideways, "");
+      ok("phone, " + tab + ": no words are cut off with dots", !got.cut.length, JSON.stringify(got.cut.slice(0, 3)));
       ok("phone, " + tab + ": everything pressable is at least 32 pixels", !got.small.length, JSON.stringify(got.small.slice(0, 5)));
       ok("phone, " + tab + ": a switch answers a tap just above it", got.around, "");
     }
