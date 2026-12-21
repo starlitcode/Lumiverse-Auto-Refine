@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.81.3
+
+_2026-12-21_
+
+### Fixed
+
+- **A Decision test answered in one millisecond said "1 milliseconds".** It now says "1 millisecond".
+
+---
+
 ## 1.81.2
 
 _2026-12-21_
