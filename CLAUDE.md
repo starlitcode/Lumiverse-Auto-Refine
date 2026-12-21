@@ -192,6 +192,10 @@ Two skills are available. Load them before starting work.
   before a slow phone spends a moment on the rebuild.
 - Nothing a person writes has a character limit: prompts, blocks,
   instructions, word swaps, notes and checks are kept and sent whole.
+- A list a person fills, such as tag names, words, swaps or saved prompts,
+  is never cut off at a count. A cap drops entries with no warning.
+  `test/no-caps.test.ts` fails on a list that stops at a fixed count. A cap
+  found anywhere else is reported to the owner, not left in place.
 - `test/host-calls.test.ts` needs a `try {` within 60 lines above every
   `spindle.x.y(` call. Keep comments above the `try`, not between it and the call.
 - `test/presets.test.ts` needs every setting in `CONFIG` to belong to a part in
@@ -268,6 +272,13 @@ Two skills are available. Load them before starting work.
 ## Word swaps and Cut filler
 
 - Word swaps call no model. They are matched in code, on the server.
+- Word swaps, Cut filler and Fresh names run on each new reply only while
+  `swapAuto`, **Swap words and cut filler in every new reply
+  automatically**, is on. It is off by default. Off, they run with a
+  refine, on its rewrite, or from **Swaps, filler and names on the latest
+  reply**.
+- A cut that would leave a quotation with nothing in it takes the
+  quotation marks and the tags that wrap only it (`widenEmptied`).
 - Cut filler asks the Decision connection in `judgeConnection`, the same one
   two models use, with one `noul` question for each sentence in one call.
   **Which Decision connection** shows on the Model tab while two models
