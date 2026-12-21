@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.81.2";
+const VERSION = "1.81.3";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -23243,7 +23243,7 @@ export function setup(ctx: Ctx, overrides?: any) {
             toast(
               msg.ok
                 ? WhoName() + (msg.model ? " (" + String(msg.model) + ")" : "") +
-                    " answered" + (took ? " in " + took + " milliseconds" : "") + ". The Decision connection works."
+                    " answered" + (took ? " in " + took + (took === 1 ? " millisecond" : " milliseconds") : "") + ". The Decision connection works."
                 : WhoName() + " did not answer: " + String(msg.why || "no reason given") + ".",
               true,
               msg.ok ? "success" : "error",
