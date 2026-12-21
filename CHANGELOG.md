@@ -16,6 +16,7 @@ _2026-12-21_
 
 ### Fixed
 
+- **With Glass effects on, the tabs at the top could turn clear for a moment.** On a phone, a strip that had just been held at the top while you scrolled showed the rows under it sharp, with no blur, until the phone saw it was held. The blur is now under the tabs before they are held, so the rows never show sharp through them. Without a pattern behind the panel, the tabs at rest look the same as before.
 - **Extra thinking tag names used only the first 20 names.** A name after the 20th was left out with no message, so a tracker named near the end of a long list was sent to be refined. Every name is used now, however many there are.
 
 ---

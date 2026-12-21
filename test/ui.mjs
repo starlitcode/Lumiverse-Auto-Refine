@@ -18814,7 +18814,9 @@ console.log("\nwith glass effects on, the tabs held at the top match the drawer"
     const css =
       ":root{--lumiverse-bg:rgb(70,46,104);--lumiverse-bg-deep:rgb(10,8,18);" + tintVar + ":rgba(24,12,44,.55)}" +
       "body{background:var(--lumiverse-bg)}" +
-      "#drawer{height:520px;overflow-y:auto;background:var(" + tintVar + ")}";
+      // Tall enough on a phone for the whole strip at rest, so the spot read
+      // there is inside the drawer and a blur does not take in the page.
+      "#drawer{height:600px;overflow-y:auto;background:var(" + tintVar + ")}";
     for (const [label, viewport, touch, panelPattern] of [["phone", { width: 390, height: 760 }, true, ""], ["laptop", { width: 1280, height: 900 }, false, ""], ["phone with dots behind the panel", { width: 390, height: 760 }, true, "dots"]]) {
       await inTab(browser, { css, viewport, touch, saved: { enabled: true, panelPattern } }, async (page) => {
         await goTab(page, "Prompt");
@@ -18851,6 +18853,13 @@ console.log("\nwith glass effects on, the tabs held at the top match the drawer"
           return { band: avg(await page.screenshot({ clip: at.band })), inner: avg(await page.screenshot({ clip: at.inner })) };
         };
         const rest = await look();
+        // The blur layer is under the tabs before the strip is held, so a
+        // phone that sees the strip held a moment late never shows the rows
+        // sharp through it.
+        const restUnder = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector("#drawer [data-arf-stick] .arf-tabs"), "::before"); return /blur/.test((cs.backdropFilter || "") + (cs.webkitBackdropFilter || "")); });
+        // With a pattern it waits until the strip is held, so the pattern
+        // behind the strip at rest is not blurred.
+        ok(kind + ", " + label + ": the blur under the tabs is there before the strip is held" + (panelPattern ? ", except with a pattern" : ""), restUnder === !panelPattern, String(restUnder));
         const stuck = await page.evaluate(async () => {
           const drawer = document.getElementById("drawer");
           drawer.scrollTop = drawer.scrollHeight;
