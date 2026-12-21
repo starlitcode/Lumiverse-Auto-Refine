@@ -12,6 +12,7 @@ _2026-12-21_
 
 ### Changed
 
+- **Units are written as whole words.** The Decision connection's test says how many milliseconds the answer took, and names the model in full, where a long name was cut short. **Last refine took**, in Debug info, gives seconds, and so do the messages for an answer that never came.
 - **Words too long for their line wrap to a second line.** A word swap's summary was cut off with "…" on a phone. It now wraps, so all of it shows. A dropdown still shows one line, since a dropdown cannot wrap.
 
 ### Fixed
