@@ -6923,7 +6923,7 @@ export function setup(ctx, overrides) {
         // that: it should only ever fire when the answer itself went missing.
         deadAt = deadFrom + secs * 1000;
         deadWhy = cap
-            ? "nothing came back within " + Math.round(secs) + "s"
+            ? "nothing came back within " + Math.round(secs) + " seconds"
             : "nothing came back in an hour, and the wait is switched off, so this is the backstop";
         deadman = setTimeout(giveUpWaiting, left * 1000);
     }
@@ -14720,9 +14720,9 @@ export function setup(ctx, overrides) {
                     return;
                 if (Date.now() - jevTestAt >= JEV_TEST_WAIT_S * 1000) {
                     jevTestDone();
-                    jevSaid = WhoName() + " did not answer in " + JEV_TEST_WAIT_S + " s.";
+                    jevSaid = WhoName() + " did not answer in " + JEV_TEST_WAIT_S + " seconds.";
                     sayLine("jev", jevSaid, false, () => (jevSaid = ""));
-                    log("judge", "The test of " + whoName() + " got no answer in " + JEV_TEST_WAIT_S + " s", true);
+                    log("judge", "The test of " + whoName() + " got no answer in " + JEV_TEST_WAIT_S + " seconds", true);
                     paint();
                     return;
                 }
@@ -15804,7 +15804,7 @@ export function setup(ctx, overrides) {
         if (lastRun)
             rows.push([
                 "Last refine took",
-                (lastRun.ms / 1000).toFixed(1) + "s, " + (lastRun.ok ? "saved" : "dropped"),
+                (lastRun.ms / 1000).toFixed(1) + " seconds, " + (lastRun.ok ? "saved" : "dropped"),
             ]);
         // What that one actually put through the model, rather than what a preview
         // reckoned beforehand. A dropped rewrite is on this line too: the call was
@@ -22931,7 +22931,7 @@ export function setup(ctx, overrides) {
                             test: { through: (() => { const c = decisionInUse(); return c ? c.name || c.model : ""; })() },
                         };
                         jevSaid = msg.ok
-                            ? WhoName() + (msg.model ? " (" + String(msg.model).slice(0, 60) + ")" : "") +
+                            ? WhoName() + (msg.model ? " (" + String(msg.model) + ")" : "") +
                                 " answered. The Decision connection works. The Log tab shows the test under What " + whoName() + " decided."
                             : WhoName() + " did not answer: " + String(msg.why || "no reason given") + ".";
                         sayLine("jev", jevSaid, false, () => (jevSaid = ""));
@@ -22942,8 +22942,8 @@ export function setup(ctx, overrides) {
                         const took = jevTestAt ? Date.now() - jevTestAt : 0;
                         jevTestDone();
                         toast(msg.ok
-                            ? WhoName() + (msg.model ? " (" + String(msg.model).slice(0, 60) + ")" : "") +
-                                " answered" + (took ? " in " + took + " ms" : "") + ". The Decision connection works."
+                            ? WhoName() + (msg.model ? " (" + String(msg.model) + ")" : "") +
+                                " answered" + (took ? " in " + took + " milliseconds" : "") + ". The Decision connection works."
                             : WhoName() + " did not answer: " + String(msg.why || "no reason given") + ".", true, msg.ok ? "success" : "error");
                         // A new result is shown at once, whatever is leaving.
                         paintNow();

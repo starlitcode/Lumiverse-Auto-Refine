@@ -20786,7 +20786,7 @@ for (const [label, viewport, touch, full] of [["laptop", { width: 1280, height: 
     if (full) {
       await page.waitForTimeout(58500);
       const gave = await read();
-      ok(label + ": after 60 seconds it gives up and says so", /did not answer in 60 s\.$/.test(gave.said) && !gave.off, JSON.stringify(gave));
+      ok(label + ": after 60 seconds it gives up and says so", /did not answer in 60 seconds\.$/.test(gave.said) && !gave.off, JSON.stringify(gave));
     }
     ok(label + ": no errors", errors.length === 0, errors.join(" | "));
   });
