@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.81.4
+
+_2026-12-21_
+
+### Fixed
+
+- **Long lists were cut short.** Only the first 200 entries of **Words of your own to watch** and of **Swaps of your own to watch** were used, the first 500 of **Stock names**, and the Prefix and Suffix of the first 10 connections that have one. Every entry is now used.
+
+---
+
 ## 1.81.3
 
 _2026-12-21_

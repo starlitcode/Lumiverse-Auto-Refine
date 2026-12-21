@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.81.3';
+const VERSION = '1.81.4';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -3619,8 +3619,6 @@ function setStrong(raw) {
         if (STRONG.indexOf(w) >= 0 || out.indexOf(w) >= 0)
             continue;
         out.push(w);
-        if (out.length >= 200)
-            break;
     }
     extraStrong = out;
 }
@@ -3780,8 +3778,6 @@ function setPairs(raw) {
         else {
             out.push([soft, [blunt]]);
         }
-        if (out.length >= 200)
-            break;
     }
     extraPairs = out;
 }
@@ -8645,8 +8641,6 @@ function stockEntries() {
             continue;
         seen.add(k);
         out.push({ name: n, kind: kind });
-        if (out.length >= 500)
-            break;
     }
     return out;
 }
@@ -10331,8 +10325,6 @@ function pairsFrom(list) {
         if (out.some((p) => p.needs === open.toLowerCase() && p.close === escapeRe(close)))
             continue;
         out.push({ needs: open.toLowerCase(), open: escapeRe(open), close: escapeRe(close) });
-        if (out.length >= 10)
-            break;
     }
     return out;
 }
