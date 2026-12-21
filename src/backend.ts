@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.81.1';
+const VERSION = '1.81.2';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -1724,7 +1724,8 @@ function thinkNames(): string[] {
 // The names typed under Extra thinking tag names: one a line, or several on
 // a line with commas between. A name starts with a letter and holds letters,
 // digits, _, - or :, at most 40 characters. Brackets and pipes typed around
-// a name are taken off, and so is a space inside one. At most 20 are kept, and a built-in name is not
+// a name are taken off, and so is a space inside one. Every name is kept, so a
+// tracker at the end of a long list still counts. A built-in name is not
 // repeated. The same in Auto Retry, Auto Refine and Auto Foley.
 function thinkTagList(raw: any): string[] {
   const out: string[] = [];
@@ -1733,7 +1734,6 @@ function thinkTagList(raw: any): string[] {
     if (!/^[a-z][a-z0-9_:-]{0,39}$/.test(name)) continue;
     if (THINK_TAGS.indexOf(name) >= 0 || out.indexOf(name) >= 0) continue;
     out.push(name);
-    if (out.length >= 20) break;
   }
   return out;
 }

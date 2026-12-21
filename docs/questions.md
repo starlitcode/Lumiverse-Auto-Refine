@@ -169,7 +169,7 @@ See [Another extension's blocks](prompt.md#another-extensions-blocks).
 
 **Do I need to type the brackets or the closing tag under Extra thinking tag names?**
 
-No, but they do no harm. `<story_state>`, `</story_state>` and `story_state` all count as one name. So a list pasted from a preset, with each tag opened and closed, works as it is. Up to 20 names are kept. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
+No, but they do no harm. `<story_state>`, `</story_state>` and `story_state` all count as one name. So a list pasted from a preset, with each tag opened and closed, works as it is. Every name is kept, however many there are. See [The reply's own reasoning](prompt.md#the-replys-own-reasoning).
 
 **Why does the rewrite keep changing my speech tags to "said"?**
 

@@ -3332,6 +3332,22 @@ describe("seeing what gets sent", () => {
     expect(turn).not.toContain("Coins: three");
   });
 
+  // Every name typed counts, however long the list. A tracker named last
+  // in a list of thirty is hidden like the first.
+  test("a tracker named thirtieth in Extra thinking tag names is still hidden", async () => {
+    const names = Array.from({ length: 30 }, (_, i) => "<meter" + (i + 1) + ">");
+    const reply = 'Odile shut the ledger. "We are short again."\n<meter30>Coins: three</meter30>';
+    const msgs = chat();
+    msgs[2] = { id: "m2", role: "assistant", content: reply };
+    const h = await armed(["x"], { thinkTags: names.join("\n") }, msgs);
+    await h.front({ type: "preview_prompt", requestId: "p", chatId: "c1", messageId: "m2" });
+    await wait(50);
+    const whole = h.sent.find((m) => m.type === "prompt_preview").messages.map((m: any) => m.content).join("\n");
+    const turn = whole.slice(whole.lastIndexOf("<turn_to_refine>"));
+    expect(turn).toContain("Odile shut the ledger.");
+    expect(turn).not.toContain("Coins: three");
+  });
+
   test("a note of the reader's own is sent in place of the built-in one", async () => {
     const whole = await previewText({ protectNote: "Keep every [[AR1]] where it stands, spelled the same." });
     expect(whole).toContain("Keep every [[AR1]] where it stands, spelled the same.");
