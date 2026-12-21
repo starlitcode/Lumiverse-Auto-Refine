@@ -7922,6 +7922,72 @@ function sentenceEnd(text, s, found) {
     }
     return { start: s.start + cut, end: end };
 }
+// Cuts that would leave a quotation with nothing in it take the quotation
+// marks too, and any tags that wrap only the quotation, such as the <font>
+// that colors dialogue. So a quote of two short sentences, each cut on its
+// own, goes the same way a quote of one sentence does, and no empty "" is
+// left in the reply. Cuts with nothing but spaces between them are joined
+// first, and kept apart again when no quotation is emptied. text is the
+// masked text, with tags as stand-ins, and parts holds what they stand for.
+// words says whether a cut takes only words from a sentence, which never
+// empties a quotation.
+const QUOTE_PAIRS = { '"': '"', '\u201c': '\u201d', '\u00ab': '\u00bb', '\u300c': '\u300d', '\u300e': '\u300f' };
+function widenEmptied(text, cuts, words, parts) {
+    const sorted = cuts.slice().sort((x, y) => x.start - y.start);
+    const out = [];
+    const tagAt = (at) => {
+        if (text[at] !== SW_OPEN || text[at + 2] !== SW_CLOSE)
+            return null;
+        const p = parts[text.charCodeAt(at + 1) - 0xe100];
+        return typeof p === 'string' ? p : null;
+    };
+    for (let i = 0; i < sorted.length; i++) {
+        if (words(sorted[i])) {
+            out.push(sorted[i]);
+            continue;
+        }
+        let j = i;
+        while (j + 1 < sorted.length && !words(sorted[j + 1]) && sorted[j + 1].start >= sorted[j].end && !/\S/.test(text.slice(sorted[j].end, sorted[j + 1].start)))
+            j++;
+        let a = sorted[i].start;
+        let b = sorted[j].end;
+        let quoted = false;
+        for (;;) {
+            let x = a;
+            while (x > 0 && /[ \t\u00a0]/.test(text[x - 1]))
+                x--;
+            let y = b;
+            while (y < text.length && /[ \t\u00a0]/.test(text[y]))
+                y++;
+            const open = text[x - 1];
+            if (x > 0 && QUOTE_PAIRS[open] && text[y] === QUOTE_PAIRS[open]) {
+                a = x - 1;
+                b = y + 1;
+                quoted = true;
+                continue;
+            }
+            // A tag that opens right before the emptied quotation and its closer
+            // right after it hold nothing else, so they go too.
+            const left = quoted && x >= 3 ? tagAt(x - 3) : null;
+            const right = left ? tagAt(y) : null;
+            const name = left ? /^<([a-zA-Z][\w-]*)\b[^>]*>$/.exec(left) : null;
+            if (name && right && new RegExp('^</' + name[1] + '\\s*>$', 'i').test(right)) {
+                a = x - 3;
+                b = y + 3;
+                continue;
+            }
+            break;
+        }
+        if (!quoted) {
+            for (let k = i; k <= j; k++)
+                out.push(sorted[k]);
+        }
+        else
+            out.push(Object.assign({}, sorted[j], { start: a, end: b, keep: '' }));
+        i = j;
+    }
+    return out;
+}
 // Takes a stretch out of the text and tidies the spaces it leaves. A
 // stretch at the start of a line, or just after markup that opens one, takes
 // the spaces after it, and any other takes the spaces before it. A line left with nothing on it goes, and so
@@ -8087,9 +8153,10 @@ function swapWords(text, rules, pick, cutMax = 100) {
         spent += cost;
         taken.push(c);
     }
-    for (const c of taken)
+    const cutsMade = widenEmptied(out, taken, (c) => c.words, parts);
+    for (const c of cutsMade)
         note(out.slice(c.start, c.end));
-    for (const c of taken.slice().reverse()) {
+    for (const c of cutsMade.slice().reverse()) {
         any = true;
         if (c.words)
             out = out.slice(0, c.start) + (capOf(out.slice(c.start, c.end)) ? SW_GONE_CAP : SW_GONE) + out.slice(c.end);
@@ -8453,7 +8520,10 @@ async function fillerCut(text, userId) {
         return none;
     }
     taken.sort((x, y) => x.start - y.start);
-    const said = taken.map((c) => c.tail
+    // A cut that takes an emptied quotation with it says the least sure of
+    // the sentences in it.
+    const made = widenEmptied(out0, taken, (c) => c.tail, masked.parts).map((c) => Object.assign({}, c, { pct: Math.min(...taken.filter((t) => t.start >= c.start && t.end <= c.end).map((t) => t.pct).concat([c.pct])) }));
+    const said = made.map((c) => c.tail
         ? '"' + endWords(c).replace(/\s+/g, ' ').trim() + '" cut from the end of a sentence as filler, ' + c.pct + '% sure'
         : '"' + swapUnmask(out0.slice(c.start, c.end), masked.parts).replace(/\s+/g, ' ').trim() + '" cut as filler, ' + c.pct + '% sure');
     if (held || heldEnds)
@@ -8463,7 +8533,7 @@ async function fillerCut(text, userId) {
     if (recheckFailed)
         said.push(recheckFailed);
     let out = out0;
-    for (const c of taken.slice().reverse())
+    for (const c of made.slice().reverse())
         out = cutOut(out, c.start, c.end, c.keep);
     const done = swapUnmask(out, masked.parts);
     if (!/[\p{L}\p{N}]/u.test(done.replace(/<[^>]*>/g, '')))
