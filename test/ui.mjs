@@ -19004,12 +19004,16 @@ console.log("\nwith glass effects on, pop-ups follow Lumiverse's own");
         if (touch) await q.tap();
         else await q.click();
         await page.waitForTimeout(400);
+        // See-through rather than hidden: under a mouse the description is
+        // open while the pointer rests on the "?", and a hidden "?" is one the
+        // browser can find the pointer has left whenever it looks again, as
+        // it does when glass is turned on.
         await page.evaluate(() => {
-          document.getElementById("drawer").style.visibility = "hidden";
+          document.getElementById("drawer").style.opacity = "0";
         });
         await judge('the "?" description', ".arf-hint[data-arf-open]", null, null);
         await page.evaluate(() => {
-          document.getElementById("drawer").style.visibility = "";
+          document.getElementById("drawer").style.opacity = "";
         });
         if (touch) await q.tap();
         else await q.click();
