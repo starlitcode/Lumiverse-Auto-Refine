@@ -23,11 +23,12 @@
 5. To use a Decision connection other than your default one, pick it under **Which Decision connection**. It is the same setting as the one for two models and for [Cut filler](filler.md).
 6. Read **Stock names**. Add the names your model reaches for, one per line, each with its kind in brackets. Take out any you want to keep.
 7. Open **Naming traditions** and untick any you never want, such as all but the European ones for a story set in Europe.
-8. The next reply is checked. When a name is changed, the Log says what it became and why.
+8. To have every new reply checked, turn on **Swap words and cut filler in every new reply automatically** above the tabs. Off, names are changed when you refine a reply, or when you press **Swaps, filler and names on the latest reply**.
+9. The next reply checked shows it. When a name is changed, the Log says what it became and why.
 
 ## How it works
 
-For each new reply:
+For each reply it checks:
 
 1. Auto Refine looks for the stock names in the reply. Only a name that starts with a capital letter counts, so "a raven" is left alone when Raven is on the list.
 2. It reads what the story already holds. A stock name found in any of it was given on purpose, such as a main character's name, and is left alone. See [When a name is left alone](#when-a-name-is-left-alone).

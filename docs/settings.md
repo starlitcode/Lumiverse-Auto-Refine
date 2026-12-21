@@ -62,6 +62,7 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 - **Refine the part I selected** shows while part of a reply is selected.
 - **Swaps, filler and names on the latest reply** shows while [Word swaps](swaps.md), [Cut filler](filler.md) or [Fresh names](names.md) is on. It makes them on the latest reply with no refine. See [By hand](swaps.md#by-hand).
 - **Refine every new reply automatically** is the automatic pass. It is off by default.
+- **Swap words and cut filler in every new reply automatically** shows while Word swaps, Cut filler or Fresh names is on. It is off by default. On, they run on each new reply, with or without a refine. Off, they run only with a refine, on its rewrite, or from **Swaps, filler and names on the latest reply**.
   - It does not refine an impersonation. An impersonation is text Lumiverse writes for your character, as a draft in your input box or as a message of yours. It is not a reply.
 
 **Your messages:**
@@ -98,7 +99,7 @@ The greeting is not refined unless **Refine the greeting** is on. Your own messa
 - Auto Retry goes first. A reply it is about to retry is not refined.
 - With the automatic refine on, the reply is rewritten first with the prompt from the preset that is loaded.
 - Then **Cut filler** reads the rewrite, and then **Word swaps** run on it.
-- With no refine, **Cut filler** and **Word swaps** still run on the reply as it came in.
+- With no refine, **Cut filler** and **Word swaps** run on the reply as it came in only while **Swap words and cut filler in every new reply automatically** is on.
 - Everything is saved in one write, so one **Put it back** undoes all of it.
 - A preset only sets the prompt. It never turns **Cut filler** or **Word swaps** on or off, and never changes their settings.
 

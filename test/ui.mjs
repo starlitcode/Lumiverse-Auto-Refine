@@ -22189,6 +22189,37 @@ console.log("\nthe new text fades in");
   });
 }
 
+// Word swaps, Cut filler and Fresh names run on each new reply only while
+// their own box is on. The box shows while any of them is on, beside
+// Refine every new reply automatically, and saves what it is set to.
+console.log("\nthe box that swaps and cuts every new reply");
+for (const [viewport, touch, name] of [[{ width: 390, height: 900 }, true, "phone"], [{ width: 1280, height: 900 }, false, "laptop"]]) {
+  await inTab(browser, { viewport, touch, saved: { enabled: true, refineOn: false, swapOn: false, fillerOn: false, namesOn: false } }, async (page) => {
+    const box = () => page.evaluate(() => {
+      const b = document.querySelector("#drawer [data-arf-swapauto]");
+      const row = b && b.closest("[data-arf-hangs]");
+      return { there: !!b, shown: !!row && !row.hidden && !!b.getClientRects().length, checked: !!b && b.checked, h: b ? Math.round(row.getBoundingClientRect().height) : 0 };
+    });
+    const off = await box();
+    ok(name + ": hidden while swaps, filler and names are all off", off.there && !off.shown, JSON.stringify(off));
+  });
+  await inTab(browser, { viewport, touch, saved: { enabled: true, refineOn: false, swapOn: true, swapAuto: false } }, async (page) => {
+    const look = await page.evaluate(() => {
+      const b = document.querySelector("#drawer [data-arf-swapauto]");
+      const row = b && b.closest("[data-arf-hangs]");
+      return { shown: !!row && !row.hidden && !!b.getClientRects().length, checked: !!b && b.checked, h: row ? Math.round(row.getBoundingClientRect().height) : 0, words: row ? row.textContent : "" };
+    });
+    ok(name + ": shown while Word swaps is on, off by default", look.shown && !look.checked && /Swap words and cut filler in every new reply automatically/.test(look.words), JSON.stringify(look));
+    if (touch) ok(name + ": tall enough to tap", look.h >= 32, String(look.h));
+    const before = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").length);
+    await page.click("#drawer [data-arf-swapauto]");
+    await settle(page);
+    const sent = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").pop());
+    const after = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").length);
+    ok(name + ": ticking it saves it as on", after > before && sent && sent.settings && sent.settings.swapAuto === true, JSON.stringify(sent && sent.settings && sent.settings.swapAuto));
+  });
+}
+
 await browser.close();
 
 console.log("\n" + (ran - failures) + " of " + ran + " checks passed");
