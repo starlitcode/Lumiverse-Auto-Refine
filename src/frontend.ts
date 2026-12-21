@@ -8656,7 +8656,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     ".arf-blockfold{font-size:12px;padding:2px 4px;min-width:16px;text-align:center;flex:0 0 auto}" +
     ".arf-swaphead{display:flex;align-items:center;gap:6px;width:100%;min-height:32px;padding:2px 0;background:none;border:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}" +
     "@media (hover:hover){.arf-swaphead:hover{background:var(--lumiverse-fill-subtle,rgba(255,255,255,.04))}}" +
-    ".arf-swapsum{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+    ".arf-swapsum{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}" +
     // A block's name and role on a built-in prompt, as text where a box would be.
     ".arf-blockname,.arf-blockrole{min-width:0;overflow-wrap:anywhere;color:var(--lumiverse-text,rgba(255,255,255,.9));" +
     "font:13px/1.5 var(--lumiverse-font-family,system-ui)}" +
