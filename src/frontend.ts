@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.81.4";
+const VERSION = "1.82.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -223,7 +223,7 @@ const PARTS: Array<{ id: string; label: string; what: string; keys: string[] }> 
     id: "switches",
     label: "The on and off switches",
     what: "Whether it is running at all, whether the automatic pass is on, and what it goes back to.",
-    keys: ["enabled", "refineOn", "refineAgain", "refineGreeting"],
+    keys: ["enabled", "refineOn", "swapAuto", "refineAgain", "refineGreeting"],
   },
 ];
 
@@ -789,6 +789,10 @@ const CONFIG = {
   // with a model, which is not something to start doing to somebody's chat
   // because they installed an extension.
   refineOn: false,
+  // Word swaps, Cut filler and Fresh names on every new reply, with no
+  // refine. Off, they run only with a refine, on its rewrite, or from their
+  // own buttons.
+  swapAuto: false,
   refineAgain: false,
   // The greeting is written by the card's author, so it is left alone unless
   // the reader turns this on.
@@ -11205,6 +11209,27 @@ export function setup(ctx: Ctx, overrides?: any) {
     });
     auto.appendChild(autoBox);
     auto.appendChild(autoWords);
+    // The same for the word swaps, Cut filler and Fresh names, which call no
+    // refine. Shown while any of them is on.
+    const autoCuts = document.createElement("div");
+    autoCuts.className = "arf-row arf-note";
+    autoCuts.style.cssText = "display:inline-flex;align-self:flex-start;width:fit-content;max-width:100%";
+    const autoCutsWords = el("span", "", "Swap words and cut filler in every new reply automatically");
+    autoCutsWords.id = nextId() + "-name";
+    const autoCutsBox = document.createElement("input");
+    autoCutsBox.type = "checkbox";
+    autoCutsBox.setAttribute("aria-labelledby", autoCutsWords.id);
+    autoCutsBox.checked = !!cfg.swapAuto;
+    autoCutsBox.className = "arf-box";
+    autoCutsBox.setAttribute("data-arf-swapauto", "1");
+    autoCutsBox.addEventListener("change", () => {
+      cfg.swapAuto = !!autoCutsBox.checked;
+      persist(true);
+      reveal();
+      settle();
+    });
+    autoCuts.appendChild(autoCutsBox);
+    autoCuts.appendChild(autoCutsWords);
     // Its own line at the end of the Replies group, since it is about replies,
     // rather than flowing after the buttons. As one more item in a row that
     // wraps, where it landed depended on how much room the buttons before it
@@ -11213,6 +11238,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Only with replies: your own messages are never refined automatically.
     // It is hidden with the Replies group.
     (replies.parentElement || wrap).appendChild(auto);
+    (replies.parentElement || wrap).appendChild(hangsOff(autoCuts, () => !!(cfg.swapOn || cfg.fillerOn || cfg.namesOn), "swapAuto"));
     // Why the button is grayed out, said once rather than left to a tooltip
     // nobody sees on a phone. The master switch being off is not written out:
     // the switch is right there saying it.
@@ -16643,7 +16669,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (on("settings")) {
       lines.push("");
       lines.push("[settings]");
-      lines.push("on: " + (cfg.enabled ? "yes" : "no") + ", automatic: " + (cfg.refineOn ? "yes" : "no"));
+      lines.push("on: " + (cfg.enabled ? "yes" : "no") + ", automatic: " + (cfg.refineOn ? "yes" : "no") + ", swaps and cuts automatic: " + (cfg.swapAuto ? "yes" : "no"));
       lines.push(
         "connection: " +
           (cfg.connectionId ? "picked" : "none picked, so the one the chat's replies use") +

@@ -53,7 +53,7 @@ Older versions kept a key for the second model in Lumiverse's secure store. This
 
 ## Cut filler
 
-With **Cut filler from each reply** on, each new reply is sent to the Decision connection in use, the same one two models use. It goes through Lumiverse to that connection's provider. It receives:
+With **Cut filler from each reply** on, each reply it runs on is sent to the Decision connection in use, the same one two models use. It goes through Lumiverse to that connection's provider. It receives:
 
 - the reply, with its thinking taken out while **Keep the reply's own reasoning out of the refine** is on
 - one question for each sentence, made from **What it asks about each sentence**, with the sentence in it

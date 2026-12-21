@@ -37,6 +37,9 @@ const PROMPT = [
 const RULES = {
   enabled: true,
   refineOn: true,
+  // Most checks below are about what the swaps and cuts do to a new reply,
+  // so they run on every reply here. The checks for the switch itself set it.
+  swapAuto: true,
   blocks: PROMPT,
   connectionId: "",
   thinkingMode: "off",
@@ -12556,5 +12559,29 @@ describe("cuts never leave empty quotation marks", () => {
   test("a word swap that cuts every sentence of a quote takes the quote", async () => {
     const h = await run('Wren shifted in her sleep. \u201cHnn. Hnn.\u201d Her hand curled round the quilt.', { swapOn: true, swaps: [{ find: "Hnn", put: "", same: true, cut: "sentence" }] });
     expect(h.body("m2")).toBe("Wren shifted in her sleep. Her hand curled round the quilt.");
+  });
+});
+
+
+describe("swaps and cuts on every new reply only while their own switch is on", () => {
+  const swaps = { refineOn: false, swapOn: true, swaps: [{ find: "kettle", put: "pot", same: true }] };
+  const reply = () => [{ id: "m1", role: "user", content: "Tea?" }, { id: "m2", role: "assistant", content: "Bram set the kettle on the stove." }];
+  test("off, a new reply is left as it is", async () => {
+    const h = await armed([], { ...swaps, swapAuto: false }, reply());
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-off" });
+    await wait(80);
+    expect(h.body("m2")).toBe("Bram set the kettle on the stove.");
+  });
+  test("on, a new reply has its swaps made", async () => {
+    const h = await armed([], { ...swaps, swapAuto: true }, reply());
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-on" });
+    await wait(80);
+    expect(h.body("m2")).toBe("Bram set the pot on the stove.");
+  });
+  test("off, a refine by hand still makes the swaps on its rewrite", async () => {
+    const h = await armed(["<REFINED>Bram put the kettle on the stove.</REFINED>"], { ...swaps, swapAuto: false, swapYours: false }, reply());
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2" });
+    await wait(150);
+    expect(h.body("m2")).toBe("Bram put the pot on the stove.");
   });
 });

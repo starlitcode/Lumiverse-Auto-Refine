@@ -6,9 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.81.4
+## 1.82.0
 
 _2026-12-21_
+
+### Added
+
+- **Swap words and cut filler in every new reply automatically**, above the tabs, beside **Refine every new reply automatically**. It shows while Word swaps, Cut filler or Fresh names is on, and is off by default.
+
+### Changed
+
+- **Word swaps, Cut filler and Fresh names no longer run on every new reply by themselves.** They run on each new reply only while **Swap words and cut filler in every new reply automatically** is on. Off, they run when you refine a reply, on the rewrite, or from **Swaps, filler and names on the latest reply**. To keep them on every reply as before, turn the new box on.
 
 ### Fixed
 

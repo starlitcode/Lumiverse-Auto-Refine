@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.81.4';
+const VERSION = '1.82.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -8296,6 +8296,9 @@ function swapWords(
 // way a word swap takes out a whole sentence. With Trim the end of a sentence
 // on, it also asks about the end of each sentence that has one, and can take
 // out just that end, the same end a word swap takes.
+// Word swaps, Cut filler and Fresh names on every new reply with no refine.
+// Off by default: then they run with a refine, or from their own buttons.
+let swapAuto = false;
 let fillerOn = false;
 // How sure the Decision model must be, in percent, for a sentence to go.
 // jev-latest gives filler 65% to 92%, mostly in the 70s, and few other
@@ -10514,6 +10517,7 @@ async function ownerOf(p: any, userId?: string): Promise<string | undefined> {
 function applyRules(s: any): void {
   masterOn = s.enabled !== false;
   refineOn = !!s.refineOn;
+  swapAuto = s.swapAuto === true;
   repliesOn = s.refineSide !== 'mine';
   mineOn = s.refineSide !== 'replies';
   refineAgain = !!s.refineAgain;
@@ -10748,9 +10752,10 @@ async function autoPass(p: any, who: any): Promise<void> {
   if (isImpersonation(p)) return;
   if (p.error) return stand('the reply itself failed, so there was nothing to refine');
   if (!masterOn) return stand('Auto Refine is switched off');
-  // With the automatic pass off, the word swaps and Cut filler still run on
-  // the reply. They go through the same checks below first.
-  const swapsOnly = !refineOn && cutsWanted();
+  // With the automatic pass off, the word swaps, Cut filler and Fresh names
+  // run on the reply only while their own automatic switch is on. They go
+  // through the same checks below first.
+  const swapsOnly = !refineOn && swapAuto && cutsWanted();
   if (!refineOn && !swapsOnly) return stand('the automatic pass is switched off');
   if (!repliesOn) return stand('only your own messages are refined, as set in What to refine');
   if (chatsOff.has(String(p.chatId))) return stand('Auto Refine is switched off in this chat');
