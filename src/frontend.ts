@@ -10617,6 +10617,16 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (el && el.style) el.style.setProperty("--arf-box-layer", boxLayer(v));
   }
 
+  // Whether the swaps, filler or names box above the tabs shows, as of the
+  // last rebuild. Turning one of them on rebuilds the tab that holds its
+  // rows, and the box opens with them after the rebuild. Read at once, its
+  // opening held the rebuild back until it ended, and the new rows then
+  // came in at full height in one step.
+  let cutsAtPaint = false;
+  // Whether it showed before a rebuild that changes it. It is built that way,
+  // and reveal() opens or closes it on the next frame, so it moves rather
+  // than appearing with the rebuild.
+  let cutsWas: boolean | null = null;
   function paint(was?: Map<string, boolean>) {
     // A rebuild while something is leaving would take it away in one step,
     // so it waits, and runs once when the last one has gone.
@@ -10626,6 +10636,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     paints++;
     const from = was instanceof Map ? was : null;
+    const cutsNow = !!(cfg.swapOn || cfg.fillerOn || cfg.namesOn);
+    cutsWas = paints > 1 && cutsNow !== cutsAtPaint ? cutsAtPaint : null;
+    cutsAtPaint = cutsNow;
     holdSide();
     // A rebuild from any other cause has already done what the pending log
     // repaint and the settle were waiting to do.
@@ -11238,7 +11251,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Only with replies: your own messages are never refined automatically.
     // It is hidden with the Replies group.
     (replies.parentElement || wrap).appendChild(auto);
-    (replies.parentElement || wrap).appendChild(hangsOff(autoCuts, () => !!(cfg.swapOn || cfg.fillerOn || cfg.namesOn), "swapAuto"));
+    (replies.parentElement || wrap).appendChild(hangsOff(autoCuts, () => cutsAtPaint, "swapAuto"));
+    if (cutsWas !== null) {
+      autoCuts.hidden = !cutsWas;
+      requestAnimationFrame(() => reveal());
+    }
     // Why the button is grayed out, said once rather than left to a tooltip
     // nobody sees on a phone. The master switch being off is not written out:
     // the switch is right there saying it.
