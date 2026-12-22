@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.82.1";
+const VERSION = "1.83.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -179,7 +179,7 @@ const PARTS = [
         id: "reach",
         label: "Buttons and the widget",
         what: "The floating button, the buttons in the chat, and the input bar row.",
-        keys: ["widgetOn", "widgetSize", "inputRefine", "refineSide", "barButton", "messageButton", "freeSelect", "eyeStill", "reduceMotion", "showHelp", "panelPattern", "boxSolid", "cutColor", "addColor"],
+        keys: ["widgetOn", "widgetSize", "inputRefine", "refineSide", "barButton", "messageButton", "askPreset", "freeSelect", "eyeStill", "reduceMotion", "showHelp", "panelPattern", "boxSolid", "cutColor", "addColor"],
     },
     {
         id: "inputbox",
@@ -1050,6 +1050,10 @@ const CONFIG = {
     // without selecting the whole of it first. Off by default for the same
     // reason as the rest.
     messageButton: false,
+    // A tap on the floating button, the chat-row button or a message's button
+    // asks which preset to use, for that refine only. Off, a tap refines with
+    // the prompt on the Prompt tab.
+    askPreset: false,
     // Holding message text selects it, with Auto Refine's own bar by the
     // selection. Off by default, since it stands in for Lumiverse's own menu.
     freeSelect: false,
@@ -3714,6 +3718,10 @@ function lineIcon(body) {
 function instructionIcon() {
     return lineIcon('<path d="M12 20h8"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7.5 18.5 4 19.5l1-3.5Z"/>');
 }
+// Refine with a preset: three sheets in a stack, one to pick.
+function presetIcon() {
+    return lineIcon('<rect x="4" y="10" width="16" height="10.5" rx="2"/><path d="M6 6.8h12"/><path d="M8.5 3.6h7"/>');
+}
 // Refine my latest message: a speech bubble with its tail on the right, the
 // side a chat puts your own messages on, holding two lines of writing.
 function mineIcon() {
@@ -4212,21 +4220,29 @@ export function setup(ctx, overrides) {
         const want = name.toLowerCase();
         const mineNamed = presets.find((p) => p && String(p.name).toLowerCase() === want) || null;
         const builtIn = BUILT_IN_PROMPTS.find((p) => p && String(p.name).toLowerCase() === want);
-        const usable = (list) => (Array.isArray(list) ? list : []).filter((b) => b && typeof b === "object" && b.id);
         let blocks = [];
-        if (mineNamed && mineNamed.settings) {
-            const got = usable(mineNamed.settings[yours ? "userBlocks" : "blocks"]);
-            blocks = got.length ? got : yours ? YOURS_DEFAULT.map((b) => ({ ...b })) : [];
-        }
+        if (mineNamed && mineNamed.settings)
+            blocks = promptIn(mineNamed, yours);
         else if (builtIn) {
             if (yours && !builtIn.mine)
                 return { blocks: [], preset: null, why: "replies" };
-            blocks = usable(builtIn.blocks);
+            blocks = withTurn(builtIn.blocks);
         }
         else
             return { blocks: [], preset: null, why: "missing" };
-        const holds = blocks.some((b) => b && b.on !== false && String(b.text || "").indexOf(TURN_MACRO) >= 0);
-        return { blocks: holds ? blocks : [], preset: mineNamed, why: holds ? "" : "nomessage" };
+        return { blocks: blocks, preset: mineNamed, why: blocks.length ? "" : "nomessage" };
+    }
+    // The blocks of a prompt, or none when no block that is on shows the model
+    // the message.
+    function withTurn(list) {
+        const all = (Array.isArray(list) ? list : []).filter((b) => b && typeof b === "object" && b.id);
+        return all.some((b) => b.on !== false && String(b.text || "").indexOf(TURN_MACRO) >= 0) ? all : [];
+    }
+    // A preset's prompt for one side. One with no prompt for your messages uses
+    // the built-in one.
+    function promptIn(p, yours) {
+        const list = p.settings[yours ? "userBlocks" : "blocks"];
+        return withTurn(yours && !(Array.isArray(list) && list.some((b) => b && b.id)) ? YOURS_DEFAULT.map((b) => ({ ...b })) : list);
     }
     // What is wrong with a list of passes, in words, or nothing. Worked out the
     // way the passes are sent: a pass that cannot run is dropped, then
@@ -4284,27 +4300,28 @@ export function setup(ctx, overrides) {
             .filter(Boolean)
             .map((name) => {
             const got = passPrompt(name, yours);
-            // The model setup the preset names, sent as its values so the backend
-            // runs this pass on it. Only with the switch on, and only when that
-            // setup is saved here. A built-in prompt names none.
-            //
-            // A value the setup does not hold is taken from the Model tab, the same
-            // as loading the setup there leaves it. A setup saved before prices
-            // existed holds none, and its pass is priced at the Model tab's.
-            const wants = cfg.passOwnModel && got.preset ? String(got.preset.setup || "") : "";
-            const setup = wants ? setups.find((x) => x.name === wants) : null;
-            const model = setup
-                ? (() => {
-                    const one = { ...setupFromNow(), setup: setup.name };
-                    for (const k of SETUP_KEYS)
-                        if (k in setup.settings)
-                            one[k] = setup.settings[k];
-                    return one;
-                })()
-                : null;
+            // Only with the switch on does a pass run on the setup its preset names.
+            const model = cfg.passOwnModel && got.preset ? setupValues(got.preset.setup) : null;
             return { name: name, on: got.blocks.length > 0, blocks: got.blocks, model: model };
         })
             .filter((one) => one.blocks.length > 0);
+    }
+    // A saved model setup, sent as its values so the backend can run one prompt
+    // on it, or null when none is named or it is not saved here. A built-in
+    // prompt names none.
+    //
+    // A value the setup does not hold is taken from the Model tab, the same
+    // as loading the setup there leaves it. A setup saved before prices
+    // existed holds none, and is priced at the Model tab's.
+    function setupValues(name) {
+        const setup = name ? setups.find((x) => x.name === String(name)) : null;
+        if (!setup)
+            return null;
+        const one = { ...setupFromNow(), setup: setup.name };
+        for (const k of SETUP_KEYS)
+            if (k in setup.settings)
+                one[k] = setup.settings[k];
+        return one;
     }
     function forBackend() {
         const out = {};
@@ -8969,7 +8986,7 @@ export function setup(ctx, overrides) {
     // `mine` is for one of your own messages, which is refined with the prompt
     // for your messages rather than the one for replies. `evenOff` gives the
     // reason that would hold the button up with the master switch on.
-    function whyNot(mine = false, evenOff = false) {
+    function whyNotHere(evenOff = false) {
         if (!cfg.enabled && !evenOff)
             return "Auto Refine is switched off.";
         if (outsideAnyChat())
@@ -8978,6 +8995,15 @@ export function setup(ctx, overrides) {
             return "Waiting to be told which chat you are in.";
         if (chatIsOff(lastChatId))
             return "Auto Refine is switched off in this chat.";
+        return "";
+    }
+    // The same, and whether the prompt on the Prompt tab can be sent. A refine
+    // with a preset picked for it does not use that prompt, so it asks only the
+    // one above.
+    function whyNot(mine = false, evenOff = false) {
+        const here = whyNotHere(evenOff);
+        if (here)
+            return here;
         if (mine && noTurnMine())
             return "No block in the prompt for your messages has {{message}} in it, so the model would never see your message. Add it under Prompt.";
         if (!mine && noTurn())
@@ -17641,6 +17667,13 @@ export function setup(ctx, overrides) {
             hint: "One tap refines that message, including an older one. It sits in the space Lumiverse leaves for extensions on each message.",
         }));
         wrap.appendChild(fieldRow({
+            key: "askPreset",
+            label: "Ask which preset to use",
+            type: "bool",
+            when: (c) => !!(c.widgetOn || c.barButton || c.messageButton),
+            hint: "Off by default. On, a tap on any of these three buttons lists your presets. The one you tap is used for that refine only.",
+        }));
+        wrap.appendChild(fieldRow({
             key: "freeSelect",
             label: "Hold to select text in messages",
             type: "bool",
@@ -20624,21 +20657,17 @@ export function setup(ctx, overrides) {
     // for it. Its menu is Lumiverse's, not ours: a host without showContextMenu
     // has no menu to put them in, and an entry that hid for a button with nowhere
     // to hold it would simply be gone.
-    // Where the host should draw the menu: under the middle of the button.
-    // Null when the button cannot be measured, and the host then places it
-    // itself rather than being handed a wrong position.
-    function anchorOf() {
+    // Where the host should draw the menu: under the middle of the button that
+    // opened it, or in the middle of the screen when it cannot be measured. The
+    // host draws nothing for a menu with no position.
+    function anchorOf(btn) {
         try {
-            if (!floatBtn || typeof floatBtn.getBoundingClientRect !== "function")
-                return null;
-            const r = floatBtn.getBoundingClientRect();
-            if (!r || (!r.width && !r.height))
-                return null;
-            return { x: Math.round(r.left + r.width / 2), y: Math.round(r.bottom) };
+            const r = btn.getBoundingClientRect();
+            if (r.width || r.height)
+                return { x: Math.round(r.left + r.width / 2), y: Math.round(r.bottom) };
         }
-        catch (_) {
-            return null;
-        }
+        catch (_) { }
+        return { x: Math.round(window.innerWidth / 2), y: Math.round(window.innerHeight / 2) };
     }
     const widgetCarriesEntries = () => {
         try {
@@ -20669,7 +20698,9 @@ export function setup(ctx, overrides) {
             toast("A refine is waiting for you in the Auto Refine tab.", true);
             return;
         }
-        if (refinesReplies())
+        if (cfg.askPreset)
+            askPreset(floatBtn, null, !refinesReplies());
+        else if (refinesReplies())
             refineNow();
         else
             refineMineNow();
@@ -20693,7 +20724,7 @@ export function setup(ctx, overrides) {
             // there is no chat to refine, and the button was still drawn ready for
             // one: the tap explained itself in a toast, but only after you had
             // pressed a button that looked willing.
-            const stuck = working ? "" : whyNot(!refinesReplies());
+            const stuck = working ? "" : cfg.askPreset ? whyNotHere() : whyNot(!refinesReplies());
             // The icons are written at a fixed 20px, which is most of a 28px button
             // and lost inside a 96px one. Just over half the button leaves the ring
             // around it looking even at either end of the range.
@@ -20787,9 +20818,9 @@ export function setup(ctx, overrides) {
                 ? "Refining. Tap to stop it."
                 : stuck
                     ? stuck + " Hold for more."
-                    : refinesReplies()
-                        ? "Refine the latest reply. Hold for more."
-                        : "Refine my latest message. Hold for more.";
+                    : (refinesReplies() ? "Refine the latest reply" : "Refine my latest message") +
+                        (cfg.askPreset ? " with a preset you pick" : "") +
+                        ". Hold for more.";
             el2.setAttribute("aria-label", el2.title);
         }
         catch (_) { }
@@ -20799,6 +20830,87 @@ export function setup(ctx, overrides) {
     // gesture. The host's menu cannot be taken down and rebuilt, so the second
     // ask is dropped rather than stacked on the first.
     let menuToken = null;
+    // One menu, opened and answered: the key of what was tapped, or null when it
+    // closed with nothing picked. Groups are drawn with a line between one and
+    // the next, never above the first or below the last.
+    async function hostMenu(groups, from) {
+        if (menuToken)
+            return null;
+        const items = [];
+        for (const group of groups) {
+            if (!group.length)
+                continue;
+            if (items.length)
+                items.push({ key: "line" + items.length, label: "", type: "divider" });
+            for (const one of group)
+                items.push(one);
+        }
+        const token = {};
+        menuToken = token;
+        try {
+            const got = await ctx.ui.showContextMenu({ position: anchorOf(from), items: items });
+            return got && got.selectedKey ? String(got.selectedKey) : null;
+        }
+        catch (e) {
+            log("problem", "the menu could not be opened: " + ((e && e.message) || String(e)));
+            toast("The menu could not open. The Log says why.", true, "warning");
+            return null;
+        }
+        finally {
+            if (menuToken === token)
+                menuToken = null;
+        }
+    }
+    // Refine with a preset: a list of the presets that fit, then one refine with
+    // the one tapped. The prompt on the Prompt tab and its picker stay as they
+    // are. No id means the latest reply, or with mine set your latest message.
+    const PRESET_LABEL = "Refine with a preset";
+    // When the list last closed with nothing picked, and what it was opened
+    // from. A tap on that button while the list is open closes it as the finger
+    // lands, and the click that follows would open it again.
+    let presetShut = { at: 0, from: null };
+    async function askPreset(from, messageId, mine) {
+        if (tornDown || menuToken)
+            return;
+        if (from && presetShut.from === from && Date.now() - presetShut.at < 400)
+            return;
+        const why = busy ? "A refine is already running. Stop it first, or wait for it to finish." : whyNotHere();
+        if (why) {
+            toast(why, true, "warning");
+            return;
+        }
+        if (typeof ctx?.ui?.showContextMenu !== "function") {
+            log("problem", "this version of Lumiverse cannot open the list of presets");
+            toast("This version of Lumiverse cannot open the list of presets. Turn off Ask which preset to use on the Setup tab to refine with one tap.", true, "warning");
+            return;
+        }
+        const list = mine ? "userBlocks" : "blocks";
+        const pick = String((mine ? cfg.presetPickYours : cfg.presetPick) || "");
+        const built = builtIn().filter((p) => list in p.settings);
+        const yours = presets.slice();
+        const taken = yours.some((p) => p.name === pick);
+        const row = (kind, p, i) => ({
+            key: kind + i,
+            label: p.name,
+            active: p.name === pick && (kind === "yours" || !taken),
+        });
+        const groups = [[{ key: "head", label: "Comes with it", disabled: true }, ...built.map((p, i) => row("built", p, i))]];
+        if (yours.length)
+            groups.push([{ key: "headYours", label: "Yours", disabled: true }, ...yours.map((p, i) => row("yours", p, i))]);
+        const chat = lastChatId;
+        const got = await hostMenu(groups, from);
+        if (tornDown)
+            return;
+        if (!got) {
+            presetShut = { at: Date.now(), from: from };
+            return;
+        }
+        const at = Number(got.replace(/\D/g, ""));
+        const p = got.indexOf("yours") === 0 ? yours[at] : built[at];
+        // The chat can change while the list is open.
+        if (p && String(lastChatId) === String(chat))
+            refineOne(messageId, mine, p);
+    }
     // Held, or right clicked. Everything the button could do that one tap cannot,
     // drawn by Lumiverse rather than by us: a menu of ours over the chat would be
     // a second menu style on the same screen, and would have to guess at what a
@@ -20817,6 +20929,19 @@ export function setup(ctx, overrides) {
         }
         if (menuToken)
             return;
+        // Nothing that is a setting, apart from the switch for the chat on screen.
+        // The automatic pass is not here: it belongs on the tab with its
+        // explanation next to it, not in a menu opened over the chat where the
+        // label is all you get. The chat switch is, because it is asked for in the
+        // middle of a scene, and its label says the whole of what it does.
+        //
+        // Starting a refine is here, though a tap does it too. The row on a message
+        // holds only the way back, so this menu and the Extras rows are where a
+        // refine is asked for, and a tap is not a label anybody can read.
+        //
+        // Built in groups, with a line drawn between them. A menu of eight things
+        // in one column is eight things to read; the same eight in three groups is
+        // a decision to make, some things to do, and a way to put it away.
         const groups = [];
         // A refine holding for an answer comes before everything, because nothing
         // else is going to happen until it is settled.
@@ -20840,6 +20965,9 @@ export function setup(ctx, overrides) {
             // It opens a box first, so nothing is refined by choosing it.
             if (refinesReplies())
                 doing.push({ key: "instruction", label: ONCE_LABEL });
+            // With Ask which preset to use on, a tap on the button does this.
+            if (!cfg.askPreset)
+                doing.push({ key: "preset", label: PRESET_LABEL });
             if (refinesReplies())
                 doing.push({ key: "all", label: "Refine every reply in this chat" });
             // With only your messages refined, a tap on the button already refines
@@ -20885,35 +21013,7 @@ export function setup(ctx, overrides) {
             { key: "hide", label: "Hide this button" },
             { key: "off", label: "Turn Auto Refine off" },
         ]);
-        // A line between one group and the next, and never above the first or below
-        // the last: a menu that opens on a rule looks like it lost an entry.
-        const items = [];
-        for (const group of groups) {
-            if (!group.length)
-                continue;
-            if (items.length)
-                items.push({ key: "line" + items.length, label: "", type: "divider" });
-            for (const one of group)
-                items.push(one);
-        }
-        const token = {};
-        menuToken = token;
-        let picked = null;
-        try {
-            // Anchored to the button. A hold means the finger is already over it, and
-            // the menu is also reachable by right click, so the button is the one
-            // place that is right for both.
-            const at = anchorOf();
-            const got = await menu.call(ctx.ui, at ? { position: at, items: items } : { items: items });
-            picked = got && got.selectedKey ? String(got.selectedKey) : null;
-        }
-        catch (e) {
-            log("problem", "the button's menu could not be opened: " + ((e && e.message) || String(e)));
-        }
-        finally {
-            if (menuToken === token)
-                menuToken = null;
-        }
+        const picked = await hostMenu(groups, floatBtn);
         if (!picked)
             return;
         if (picked === "hide") {
@@ -20937,6 +21037,8 @@ export function setup(ctx, overrides) {
             refineMineNow();
         else if (picked === "instruction")
             openInstructionRefine();
+        else if (picked === "preset")
+            askPreset(floatBtn, null, !refinesReplies());
         else if (picked === "allmine")
             askSweep(true);
         else if (picked === "cuts")
@@ -21016,6 +21118,8 @@ export function setup(ctx, overrides) {
         const inExtras = !!cfg.enabled && !!cfg.inputRefine && !widgetCarriesEntries();
         extra("auto-refine-now", "Refine the latest reply", inExtras && refinesReplies(), () => refineNow());
         extra("auto-refine-instruction", ONCE_LABEL, inExtras && refinesReplies(), () => openInstructionRefine(), instructionIcon);
+        // Opened over the input box, which is under the Extras menu.
+        extra("auto-refine-preset", PRESET_LABEL, inExtras, () => askPreset(composer(), null, !refinesReplies()), presetIcon);
         extra("auto-refine-mine", "Refine my latest message", inExtras && refinesMine(), () => refineMineNow(), mineIcon);
         extra("auto-refine-input", "Refine what I am typing", inExtras && refinesMine(), () => refineInput(), typingIcon);
         // On the row's terms, not its own. Somebody who switched the row off wants an
@@ -21269,7 +21373,7 @@ export function setup(ctx, overrides) {
                 cancelRefine();
                 return;
             }
-            run();
+            run(b);
         });
         return b;
     }
@@ -21332,7 +21436,7 @@ export function setup(ctx, overrides) {
     // out, and after three of them it was no longer asked about. Once it ends
     // it is saved, so whose it is can be read now.
     function messageLanded(id) {
-        if (refinesReplies() && refinesMine())
+        if (refinesReplies() && refinesMine() && !cfg.askPreset)
             return;
         const k = id == null ? "" : String(id);
         if (k && roleChat === String(lastChatId) && roleById[k])
@@ -21396,8 +21500,11 @@ export function setup(ctx, overrides) {
     // Whether the button belongs on this message. With both sides refined it is
     // on every message. With one side off it waits until the backend has said
     // whose the message is, so it never shows on a message it would refuse.
+    // With Ask which preset to use on, whose it is decides which presets are
+    // listed, so it is asked for with both sides refined too.
     function buttonFor(id) {
-        if (refinesReplies() && refinesMine())
+        const both = refinesReplies() && refinesMine();
+        if (both && !cfg.askPreset)
             return true;
         if (roleChat !== String(lastChatId) || !roleById[id]) {
             // Counted only when a question goes out for it. Seen again while one is
@@ -21413,7 +21520,7 @@ export function setup(ctx, overrides) {
                 had.n++;
                 askRoles();
             }
-            return false;
+            return both;
         }
         return roleById[id] === "user" ? refinesMine() : refinesReplies();
     }
@@ -21464,7 +21571,7 @@ export function setup(ctx, overrides) {
                     // mount's, which holds only ours.
                     const like = hostButton(bar.parentElement || bar);
                     if (!bar.querySelector('[data-arf-slot="bar"]'))
-                        bar.appendChild(slotButton("bar", "Refine the latest reply", () => refineNow(), undefined, like));
+                        bar.appendChild(slotButton("bar", "Refine the latest reply", (from) => (cfg.askPreset ? askPreset(from, null, false) : refineNow()), undefined, like));
                     // The toolbar answers a selection the same way the row under a
                     // message does. Somebody who would rather not have a button under
                     // every reply can keep those switched off and still reach the two
@@ -21604,7 +21711,7 @@ export function setup(ctx, overrides) {
                         catch (_) { }
                     }
                     if (!into.querySelector('[data-arf-slot="message"]')) {
-                        const made = slotButton("message", "Refine this message", () => refineOne(id), undefined, like);
+                        const made = slotButton("message", "Refine this message", (from) => (cfg.askPreset ? askPresetFor(from, id) : refineOne(id)), undefined, like);
                         made.setAttribute("data-arf-message", id);
                         into.appendChild(made);
                     }
@@ -22402,21 +22509,47 @@ export function setup(ctx, overrides) {
     function refineNow() {
         refineOne(null);
     }
+    // The list of presets for one message, once it is known whose it is, since
+    // your own messages have a prompt of their own.
+    function askPresetFor(from, id) {
+        const whose = roleChat === String(lastChatId) ? roleById[id] : "";
+        if (whose) {
+            askPreset(from, id, whose === "user");
+            return;
+        }
+        toast("Auto Refine is still finding out whose message this is. Try again in a moment.", true, "warning");
+        reaskRoles();
+    }
     // One message, by id. No id means the latest reply, which is what the backend
     // works out: it holds the messages and the panel only knows what it happened
     // to watch arrive.
-    function refineOne(messageId, mine = false) {
+    //
+    // With a preset, that preset's prompt is sent for this refine alone, once,
+    // with its reading limits and the model setup linked to it.
+    function refineOne(messageId, mine = false, preset) {
         // One at a time. Two against the same reply means whichever finishes last
         // wins, and which one that is cannot be predicted.
         if (busy) {
             toast("A refine is already running. Stop it first, or wait for it to finish.", true, "warning");
             return;
         }
-        const why = whyNot(mine);
+        const why = preset ? whyNotHere() : whyNot(mine);
         if (why) {
             toast(why, true, "warning");
             log("left", "nothing to refine: " + why.toLowerCase().replace(/\.$/, ""));
             return;
+        }
+        const picked = preset ? pickedForOne(preset, mine) : null;
+        if (preset && !picked) {
+            const gap = "The preset " + preset.name + " has no block with {{message}} in it that is switched on, so the model would never see the message. Add it under Prompt.";
+            toast(gap, true, "warning");
+            log("left", "nothing to refine: " + gap.replace(/^T/, "t").replace(/\.$/, ""));
+            return;
+        }
+        if (preset) {
+            const wants = String(preset.setup || "");
+            log("refine", "refining with the preset " + preset.name + ", for this refine only" +
+                (!wants ? "" : picked && picked.model ? ", on the model setup " + wants : ". It asks for the model setup " + wants + ", which is not saved, so the Model tab is used"));
         }
         retryAt = 0;
         retryOf = 0;
@@ -22430,7 +22563,21 @@ export function setup(ctx, overrides) {
             messageId: messageId,
             mine: mine,
             instruction: instructionFor(ask),
+            preset: picked || undefined,
         });
+    }
+    // A preset as the backend needs it for one refine: the prompt for this side,
+    // how much of the chat it reads, and its model setup. Null when none of its
+    // blocks shows the model the message.
+    function pickedForOne(p, mine) {
+        const blocks = promptIn(p, mine);
+        if (!blocks.length)
+            return null;
+        const reads = {};
+        for (const [as, k] of [["messages", "contextMessages"], ["history", "maxHistoryTokens"], ["lore", "maxLoreTokens"]])
+            if (k in p.settings)
+                reads[as] = p.settings[k];
+        return { name: p.name, blocks: blocks, model: setupValues(p.setup), reads: reads };
     }
     // Your latest message. The backend finds it, the same way it finds the
     // latest reply, since it holds the messages.

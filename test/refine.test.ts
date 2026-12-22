@@ -8239,6 +8239,80 @@ describe("a chain of passes", () => {
     expect(got.ended.some((e: any) => e.msg.type === "refine_stood_down")).toBe(true);
   });
 
+  // Refine with a preset: the preset travels with the request, and runs once
+  // in place of the prompt on the Prompt tab and of the list of passes.
+  const answer = "<REFINED>She stepped through and the cold hit her at once.</REFINED>";
+  const picked = (over: any = {}) => ({ ...pass("Only the weather", "PICKED PRESET"), model: null, reads: {}, ...over });
+
+  test("a preset picked for one refine is the only prompt sent, and once", async () => {
+    const h = await armed([answer, answer, answer], { passMode: "many", passes: two, refineAgain: true }, reply(body));
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", preset: picked() });
+    await wait(80);
+    expect(h.asked.length).toBe(1);
+    expect(JSON.stringify(h.asked[0].messages)).toContain("PICKED PRESET");
+    expect(JSON.stringify(h.asked[0].messages)).not.toContain("PASS ONE");
+    // The refine after it is back to the passes.
+    await h.front({ type: "refine_now", requestId: "r2", chatId: "c1", messageId: "m2" });
+    await wait(80);
+    expect(JSON.stringify(h.asked[1].messages)).toContain("PASS ONE");
+  });
+
+  test("it runs on the model setup sent with it", async () => {
+    const model = { setup: "Small one", connectionId: "conn-small", thinkingMode: "off", samplers: { temperature: 0.3 } };
+    const h = await armed([answer], { connectionId: "conn-main" }, reply(body));
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", preset: picked({ model }) });
+    await wait(80);
+    expect(h.asked[0].connection_id).toBe("conn-small");
+    expect(h.asked[0].parameters).toMatchObject({ temperature: 0.3 });
+  });
+
+  test("it reads as much of the chat as the preset says", async () => {
+    const withHistory = (reads: any) => {
+      const one = picked({ reads });
+      one.blocks = [{ id: "before", name: "Before", on: true, role: "system", text: "<before>{{history}}</before>" }, ...one.blocks];
+      return one;
+    };
+    const told = async (reads: any) => {
+      const h = await armed([answer], { contextMessages: 4 }, chat());
+      await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", preset: withHistory(reads) });
+      await wait(80);
+      return JSON.stringify(h.asked[0].messages);
+    };
+    expect(await told({})).toContain("<before>");
+    // None, so the block with nothing to hold is left out.
+    expect(await told({ messages: 0 })).not.toContain("<before>");
+  });
+
+  test("a reply that still holds its refine is refined again with a preset", async () => {
+    const h = await armed([answer, "<REFINED>She stepped through, and the cold took her breath.</REFINED>"], { refineAgain: false }, reply(body));
+    await h.front({ type: "refine_now", requestId: "r1", chatId: "c1", messageId: "m2" });
+    await wait(80);
+    await h.front({ type: "refine_now", requestId: "r2", chatId: "c1", messageId: "m2" });
+    await wait(80);
+    expect(h.asked.length).toBe(1);
+    await h.front({ type: "refine_now", requestId: "r3", chatId: "c1", messageId: "m2", preset: picked() });
+    await wait(80);
+    expect(h.asked.length).toBe(2);
+  });
+
+  test("a preset that never shows the message is refused, and nothing is sent", async () => {
+    const h = await armed([answer], {}, reply(body));
+    const one = picked();
+    one.blocks = one.blocks.slice(0, 1);
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", preset: one });
+    await wait(80);
+    expect(h.asked.length).toBe(0);
+    expect(h.sent.find((m: any) => m.type === "refine_result").why).toContain("{{message}}");
+  });
+
+  test("an instruction the preset has no block for is refused, naming the preset", async () => {
+    const h = await armed([answer], {}, reply(body));
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2", instruction: "Keep the lamp unlit.", preset: picked() });
+    await wait(80);
+    expect(h.asked.length).toBe(0);
+    expect(h.sent.find((m: any) => m.type === "refine_result").why).toContain("the preset Only the weather");
+  });
+
   test("one pass is still one call, with the setting off", async () => {
     const h = await armed(["<REFINED>She stepped through and the cold hit her at once.</REFINED>"], { passMode: "one", passes: two }, reply(body));
     await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2" });

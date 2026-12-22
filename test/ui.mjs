@@ -21517,6 +21517,154 @@ for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, tr
   });
 }
 
+// Refine with a preset. The floating button's menu and the Extras menu open a
+// list of the presets, and the one tapped goes with one refine. With Ask which
+// preset to use on, a tap on the floating button, the chat-row button or a
+// message's button opens the same list. The picker on the Prompt tab stays.
+console.log("\nrefine with a preset");
+for (const [size, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+  const prompt = (mark) => [
+    { id: "rule", name: "Rule", on: true, role: "system", text: mark },
+    { id: "turn", name: "Turn", on: true, role: "user", text: "{{message}}" },
+  ];
+  const mine = [
+    { name: "Shorter", at: 1, setup: "Small one", settings: { blocks: prompt("CUT IT DOWN"), userBlocks: prompt("CUT MINE DOWN"), contextMessages: 2, maxHistoryTokens: 900, maxLoreTokens: 0 } },
+    { name: "Empty one", at: 2, settings: { blocks: [{ id: "rule", name: "Rule", on: true, role: "system", text: "No place for it" }] } },
+  ];
+  const setup = { name: "Small one", at: 1, settings: { connectionId: "conn-small", thinkingMode: "off" } };
+  const base = { barButton: true, messageButton: true, presetPick: "A judge" };
+  const start = async (page, quiet = false) => {
+    await page.evaluate(async (quiet) => {
+      window.__makeComposer("");
+      for (const id of ["msg-reply", "msg-mine"]) {
+        const m = document.createElement("div");
+        m.setAttribute("data-message-id", id);
+        m.innerHTML = '<div data-component="MessageContent"><p>The ferry was late.</p></div><span data-spindle-mount="message_footer" data-spindle-scope="message:' + id + ':footer"></span>';
+        document.body.appendChild(m);
+      }
+      (window.__handlers["CHAT_CHANGED"] || []).forEach((f) => f({ chatId: "c1" }));
+      await new Promise((r) => setTimeout(r, 700));
+      const ask = window.__sent.filter((m) => m && m.type === "message_roles").pop();
+      if (ask && !quiet) window.__fromBackend({ type: "message_roles", requestId: ask.requestId, chatId: "c1", ok: true, roles: { "msg-mine": "user", "msg-reply": "assistant" } });
+      await new Promise((r) => setTimeout(r, 300));
+    }, quiet);
+  };
+  // Presses one thing with an answer ready for the menu, and says what the
+  // menu held and what was sent. Any refine started is ended after.
+  const go = (page, sel, pick, how = "click") =>
+    page.evaluate(
+      async ([sel, pick, how]) => {
+        window.__menu = null;
+        window.__menuPick = null;
+        window.__sent.length = 0;
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        // The key belongs to a name, so the name is looked up as it opens.
+        Object.defineProperty(window, "__menuPick", {
+          configurable: true,
+          get: () => {
+            const one = window.__menu && (window.__menu.items.find((i) => i.key === pick) || window.__menu.items.find((i) => i.label === pick));
+            return one ? one.key : null;
+          },
+          set: () => {},
+        });
+        const b = document.querySelector(sel);
+        const r = b.getBoundingClientRect();
+        b.dispatchEvent(new MouseEvent(how, { bubbles: true, cancelable: true }));
+        await wait(120);
+        const out = {
+          items: window.__menu ? window.__menu.items : null,
+          at: window.__menu && window.__menu.position,
+          under: { x: Math.round(r.left + r.width / 2), y: Math.round(r.bottom) },
+          sent: window.__sent.filter((m) => m.type === "refine_now"),
+        };
+        for (const one of out.sent) window.__fromBackend({ type: "refine_result", requestId: one.requestId, chatId: "c1", messageId: one.messageId, ok: false, stood: true, why: "stopped" });
+        await wait(500);
+        return out;
+      },
+      [sel, pick, how],
+    );
+  const names = (got) => (got.items || []).filter((i) => i.type !== "divider").map((i) => i.label);
+
+  await inTab(browser, { viewport, touch, presets: mine, setups: [setup], saved: { ...base, widgetOn: true, askPreset: true } }, async (page, errors) => {
+    await start(page);
+    const float = await go(page, "#float .arf-float", "Shorter");
+    ok(size + ": a tap on the floating button lists the built-in presets, then yours", names(float).join("|") === "Comes with it|A judge|" + names(float)[2] + "|Yours|Shorter|Empty one", names(float).join("|"));
+    ok(size + ": the headings cannot be tapped, and the one picked on the Prompt tab is marked", float.items.filter((i) => i.disabled).length === 2 && float.items.filter((i) => i.active).map((i) => i.label).join() === "A judge", JSON.stringify(float.items));
+    ok(size + ": the list opens at the button", float.at && Math.abs(float.at.x - float.under.x) <= 1 && Math.abs(float.at.y - float.under.y) <= 1, JSON.stringify([float.at, float.under]));
+    const one = float.sent[0] || {};
+    ok(size + ": the one tapped goes with one refine of the latest reply", float.sent.length === 1 && one.messageId == null && one.preset && one.preset.name === "Shorter" && one.preset.blocks[0].text === "CUT IT DOWN", JSON.stringify(one));
+    ok(size + ": with its model setup and its reading limits", one.preset && one.preset.model && one.preset.model.connectionId === "conn-small" && one.preset.reads.messages === 2 && one.preset.reads.history === 900 && one.preset.reads.lore === 0, JSON.stringify(one.preset));
+    const bar = await go(page, '[data-arf-slot="bar"]', "A judge");
+    ok(size + ": so does the button in the row of controls", bar.sent.length === 1 && bar.sent[0].preset.name === "A judge", JSON.stringify(names(bar)));
+    const reply = await go(page, '[data-arf-message="msg-reply"]', "Shorter");
+    ok(size + ": and the button on a reply, for that reply", reply.sent.length === 1 && reply.sent[0].messageId === "msg-reply" && reply.sent[0].preset.blocks[0].text === "CUT IT DOWN", JSON.stringify(reply.sent));
+    const own = await go(page, '[data-arf-message="msg-mine"]', "Shorter");
+    ok(size + ": on a message of yours, the list is for your messages", names(own).includes("A line judge") && !names(own).includes("A judge") && own.sent.length === 1 && own.sent[0].preset.blocks[0].text === "CUT MINE DOWN", JSON.stringify([names(own), own.sent]));
+    const none = await go(page, "#float .arf-float", "nothing");
+    ok(size + ": closing the list refines nothing", !!none.items && none.sent.length === 0, JSON.stringify(none.sent));
+    const bad = await go(page, "#float .arf-float", "Empty one");
+    const said = await page.evaluate(() => (window.__toasts || []).join(" | "));
+    ok(size + ": a preset with no {{message}} says so and refines nothing", bad.sent.length === 0 && /The preset Empty one has no block with \{\{message\}\}/.test(said), JSON.stringify(bad.sent));
+    const hold = await go(page, "#float .arf-float", "nothing", "contextmenu");
+    ok(size + ": the hold menu leaves it to the tap", !names(hold).includes("Refine with a preset"), names(hold).join("|"));
+    const pick = await page.evaluate(() => {
+      const last = window.__sent.filter((m) => m.type === "set_settings").pop();
+      const kept = JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1") || "{}");
+      return { sent: last && last.settings.presetPick, kept: kept.presetPick };
+    });
+    ok(size + ": the picker on the Prompt tab is as it was", pick.kept === "A judge" && (!pick.sent || pick.sent === "A judge"), JSON.stringify(pick));
+    ok(size + ": no errors", errors.length === 0, errors.join(" | "));
+  });
+
+  await inTab(browser, { viewport, touch, presets: mine, saved: { ...base, widgetOn: true } }, async (page, errors) => {
+    await start(page);
+    const tap = await go(page, "#float .arf-float", "Shorter");
+    ok(size + ": with the switch off, a tap refines with the prompt on the Prompt tab", !tap.items && tap.sent.length === 1 && !tap.sent[0].preset, JSON.stringify(tap.sent));
+    const hold = await go(page, "#float .arf-float", "nothing", "contextmenu");
+    ok(size + ": and the hold menu has Refine with a preset", names(hold).includes("Refine with a preset"), names(hold).join("|"));
+    await goTab(page, "Setup");
+    // The switch shows only while one of its three buttons is on, and it
+    // opens and closes as they are switched.
+    const shows = () => page.evaluate(() => !!(document.querySelector('#drawer [data-arf-row="askPreset"]') || {}).offsetParent);
+    const flip = async (key) => {
+      await page.evaluate((k) => document.querySelector('#drawer [data-arf-row="' + k + '"] [data-arf-field="' + k + '"]').click(), key);
+      await new Promise((r) => setTimeout(r, 500));
+    };
+    const withThree = await shows();
+    for (const k of ["widgetOn", "barButton"]) await flip(k);
+    const withOne = await shows();
+    await flip("messageButton");
+    const withNone = await shows();
+    ok(size + ": the switch shows while one of its buttons is on, and only then", withThree && withOne && !withNone, JSON.stringify([withThree, withOne, withNone]));
+    ok(size + ": no errors with the switch off", errors.length === 0, errors.join(" | "));
+  });
+
+  // A tap on a message before the backend has said whose it is.
+  await inTab(browser, { viewport, touch, presets: mine, saved: { ...base, askPreset: true } }, async (page) => {
+    await start(page, true);
+    const early = await go(page, '[data-arf-message="msg-mine"]', "Shorter");
+    const said = await page.evaluate(() => (window.__toasts || []).join(" | "));
+    ok(size + ": with whose message it is not known yet, it says so and refines nothing", !early.items && early.sent.length === 0 && /still finding out whose message/.test(said), said);
+  });
+
+  await inTab(browser, { viewport, touch, presets: mine, saved: { inputRefine: true } }, async (page, errors) => {
+    await start(page);
+    const got = await page.evaluate(async () => {
+      const ids = Object.keys(window.__inputActions || {});
+      return { ids, off: !!document.querySelector('#drawer [data-arf-field="askPreset"]')?.offsetParent };
+    });
+    ok(size + ": the Extras menu has it while the floating button is off", got.ids.includes("auto-refine-preset"), got.ids.join(","));
+    const opened = await page.evaluate(async () => {
+      window.__menu = null;
+      window.__inputClicks["auto-refine-preset"]();
+      await new Promise((r) => setTimeout(r, 120));
+      return window.__menu && { at: window.__menu.position, names: window.__menu.items.map((i) => i.label) };
+    });
+    ok(size + ": and it opens the list, at a place on the screen", opened && opened.at.x > 0 && opened.names.includes("Shorter"), JSON.stringify(opened));
+    ok(size + ": no errors from Extras", errors.length === 0, errors.join(" | "));
+  });
+}
+
 // The Waiting for you card can edit the rewrite before it is accepted. Edit
 // it swaps what changed for a box holding the rewrite, past the thinking
 // that was held back. Accept it saves the box, with the thinking put back in
