@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.82.1';
+const VERSION = '1.83.0';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -829,9 +829,9 @@ function instructionFrom(raw) {
 // Why a refine with an instruction was refused before anything was sent: no
 // block in the prompt it would use carries {{instruction}}, so the
 // instruction would be dropped and the refine paid for without it.
-function whyNoInstructionBlock(isUser) {
-    return ('no block in your ' +
-        (isUser ? 'prompt for your messages' : 'prompt for replies') +
+function whyNoInstructionBlock(isUser, preset) {
+    return ('no block in ' +
+        (preset ? 'the preset ' + preset : isUser ? 'your prompt for your messages' : 'your prompt for replies') +
         ' has {{instruction}} in it, so your instruction could not be sent, and nothing was sent. Load a built-in prompt again, or add a block with {{instruction}} in it');
 }
 // How much of that thinking goes in, from its end, which is where the model
@@ -1110,8 +1110,7 @@ function tellEdits(userId, v) {
 function promptAsksForEdits() {
     if (!answerEdits)
         return false;
-    const all = activeBlocks(false).concat(activeBlocks(true), manyPasses ? passList.concat(passListYours).flatMap((p) => p.blocks || []) : []);
-    for (const b of all)
+    for (const b of everyBlock())
         if (b && b.on !== false && EDITS_MACRO_RE.test(String(b.text || '')))
             return true;
     return false;
@@ -1137,6 +1136,13 @@ function activeBlocks(isUser) {
         return userBlocks.slice();
     return Array.isArray(blocks) ? blocks.slice() : [];
 }
+// The presets picked for one refine, held while that refine runs.
+const pickedNow = new Set();
+// Every block in any prompt that can be sent: both lists, the passes, and a
+// preset picked for a refine that is running.
+function everyBlock() {
+    return activeBlocks(false).concat(activeBlocks(true), manyPasses ? passList.concat(passListYours).flatMap((p) => p.blocks || []) : [], Array.from(pickedNow).flatMap((p) => p.blocks || []));
+}
 // Whether the prompt shows the model the thing it is meant to rewrite. Asked
 // before any model is called, so a prompt that could not possibly work is
 // refused rather than paid for.
@@ -1147,8 +1153,7 @@ function promptHasTurn(isUser) {
 // A prompt of your own that never mentions them is not held to them.
 const OUT_ASK = new RegExp('<\\s*' + OUT_TAG + '\\b', 'i');
 function promptAsksForTags() {
-    const all = activeBlocks(false).concat(activeBlocks(true), manyPasses ? passList.concat(passListYours).flatMap((p) => p.blocks || []) : []);
-    for (const b of all)
+    for (const b of everyBlock())
         if (b && b.on !== false && OUT_ASK.test(String(b.text || '')))
             return true;
     return false;
@@ -3886,6 +3891,21 @@ let wornFine = [];
 // One pass or several. One is the default and what every refine did before this
 // existed. Several walks a list, each pass handed what the one before it wrote.
 let manyPasses = false;
+// A preset picked for one refine, checked the same way as a pass, or null
+// when it has nothing to send.
+function pickedPreset(raw) {
+    const one = passesFrom([raw])[0];
+    if (!one)
+        return null;
+    const from = raw.reads && typeof raw.reads === 'object' ? raw.reads : {};
+    const reads = {};
+    for (const k of ['messages', 'history', 'lore']) {
+        const v = Number(from[k]);
+        if (from[k] != null && from[k] !== '' && Number.isFinite(v) && v >= 0)
+            reads[k] = v;
+    }
+    return { ...one, reads: reads };
+}
 // A list of passes as the panel sent it, checked.
 function passesFrom(raw) {
     return Array.isArray(raw)
@@ -5286,8 +5306,8 @@ function cutHistory(text) {
 function hiddenFromPrompt(m) {
     return !!(m && m.extra && m.extra.hidden === true);
 }
-async function gatherHistory(msgs, at, charName, userId, youName) {
-    const want = Math.max(0, Math.min(40, Number(contextMessages) || 0));
+async function gatherHistory(msgs, at, charName, userId, youName, reads = {}) {
+    const want = Math.max(0, Math.min(40, Number(reads.messages ?? contextMessages) || 0));
     if (!want || at <= 0)
         return '';
     const them = charName || 'Character';
@@ -5315,7 +5335,7 @@ async function gatherHistory(msgs, at, charName, userId, youName) {
         const label = m.role === 'user' ? you : speakerOf(m) || them;
         out.push(nameSpeakers ? label + ': ' + body : body);
     }
-    const kept = await fitToBudget(out, maxHistoryTokens, userId);
+    const kept = await fitToBudget(out, reads.history ?? maxHistoryTokens, userId);
     return kept.reverse().join('\n\n');
 }
 // The lorebook entries the host says are active for this chat. Read through the
@@ -5718,7 +5738,7 @@ async function gatherMemory(chatId, userId) {
         return '';
     }
 }
-async function gatherLore(chatId, userId) {
+async function gatherLore(chatId, userId, reads = {}) {
     try {
         const books = spindle.world_books;
         if (!books || typeof books.getActivated !== 'function')
@@ -5748,7 +5768,7 @@ async function gatherLore(chatId, userId) {
         }
         // Trimmed to the budget rather than to a character count, whole entries at
         // a time.
-        return (await fitToBudget(out, maxLoreTokens, userId)).join('\n\n');
+        return (await fitToBudget(out, reads.lore ?? maxLoreTokens, userId)).join('\n\n');
     }
     catch (_) {
         // No permission, or a host without lorebooks. Refine without it.
@@ -6453,7 +6473,10 @@ async function refineMessage(chatId, messageId, userId, byHand,
 pick, 
 // The reader's instruction for this refine alone, from the box in the
 // panel. Only a refine started by hand carries one.
-asked) {
+asked, 
+// The preset picked for this refine alone. It runs once, in place of the
+// prompt on the Prompt tab and of the list of passes.
+preset) {
     const run = {
         stopped: false,
         abort() {
@@ -6468,8 +6491,10 @@ asked) {
     };
     holdRun(userId, run);
     liveRuns.add(run);
+    if (preset)
+        pickedNow.add(preset);
     try {
-        const out = await refineRun(run, chatId, messageId, userId, byHand, pick, asked);
+        const out = await refineRun(run, chatId, messageId, userId, byHand, pick, asked, preset);
         // Called off while it ran. Whatever the call that was cut short said, the
         // reason is the one the refine was called off for, and it is not a
         // failure. A rewrite that was saved before then stays saved.
@@ -6483,6 +6508,8 @@ asked) {
         return out;
     }
     finally {
+        if (preset)
+            pickedNow.delete(preset);
         liveRuns.delete(run);
         dropRun(userId, run);
     }
@@ -6525,7 +6552,7 @@ function callOff(userId, hit, why) {
     }
     return n;
 }
-async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
+async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, preset) {
     if (!masterOn)
         return { ok: false, why: 'Auto Refine is switched off' };
     // Only by hand. The automatic pass has nobody typing an instruction for it.
@@ -6591,12 +6618,14 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     // on whose message this is and the two can be in different states.
     // Told apart from a prompt that is there and wrong, because the answer is
     // different: this one clears itself the moment the panel is open.
-    if (!activeBlocks(m.role === 'user').length)
+    // A preset picked for this refine brings a prompt of its own, checked when it
+    // arrived.
+    if (!preset && !activeBlocks(m.role === 'user').length)
         return {
             ok: false,
             why: 'your prompt has not reached the backend yet, so nothing was sent. Opening the Auto Refine tab hands it over',
         };
-    if (!promptHasTurn(m.role === 'user'))
+    if (!preset && !promptHasTurn(m.role === 'user'))
         return {
             ok: false,
             why: 'no block in your ' +
@@ -6621,8 +6650,8 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     // somebody who wants one turns the setting on.
     //
     // An instruction is a request for something new, so a reply refined before
-    // is refined again with one.
-    if (!refineAgain && !instruction && refined.get(String(m.id)) === markOf(original))
+    // is refined again with one. So is a preset picked for this refine.
+    if (!refineAgain && !instruction && !preset && refined.get(String(m.id)) === markOf(original))
         return { ok: false, stood: true, why: 'this reply is still holding the refine it was given' };
     // The ceiling above. Only the automatic pass counts against it: pressing the
     // button is somebody asking for this one, now, and a person pressing a button
@@ -6659,7 +6688,10 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     // Replies run the passes for replies. Your own messages run the passes for
     // your messages, built from each preset's prompt for them, or run once with
     // their own prompt when that list is empty.
-    const chain = chainFor(isUser) || [{ name: 'the prompt', blocks: activeBlocks(isUser) }];
+    const chain = preset
+        ? [preset]
+        : chainFor(isUser) || [{ name: 'the prompt', blocks: activeBlocks(isUser) }];
+    const reads = (preset && preset.reads) || {};
     // Every block any pass is going to send. The scene is built once, before the
     // first pass runs, so a macro only the last pass asks for still has to be
     // gathered for it.
@@ -6670,7 +6702,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     // An instruction no block sends would be dropped, and the refine paid for
     // without it. Refused before anything is read or spent.
     if (instruction && instructionRole === 'block' && !promptWants(INSTRUCTION_MACRO, isUser, willSend))
-        return { ok: false, why: whyNoInstructionBlock(isUser) };
+        return { ok: false, why: whyNoInstructionBlock(isUser, preset && preset.name) };
     const cardBy = cardReplyFor(msgs, m);
     const card = await gatherCard(chatId, userId, cardBy ? speakerOf(cardBy) : '', cardBy ? speakerIdOf(cardBy) : '');
     const at = msgs.findIndex((x) => x && x.id === m.id);
@@ -6680,7 +6712,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     // The card is read on every refine either way, so it costs nothing. The
     // lorebook is only used where a block was already asking for it: fetching it
     // solely for this would be the extra call this feature promises not to make.
-    const lore = promptWants(LORE_MACRO, isUser, willSend) ? await gatherLore(chatId, userId) : '';
+    const lore = promptWants(LORE_MACRO, isUser, willSend) ? await gatherLore(chatId, userId, reads) : '';
     // Only where the chat history is going out and the labels are on, since it is a
     // macro call and a label is the only thing it is for.
     const youName = nameSpeakers && promptWants(HISTORY_MACRO, isUser, willSend)
@@ -6689,7 +6721,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked) {
     let scene = {
         character: card.text,
         context: promptWants(HISTORY_MACRO, isUser, willSend)
-            ? await gatherHistory(msgs, at, card.name, userId, youName)
+            ? await gatherHistory(msgs, at, card.name, userId, youName, reads)
             : '',
         lore: lore,
         memory: promptWants(MEMORY_MACRO, isUser, willSend) ? await gatherMemory(chatId, userId) : '',
@@ -11496,7 +11528,12 @@ async function onPanel(payload, userId) {
                 });
                 return;
             }
-            const done = await refineMessage(payload.chatId, id, userId, true, undefined, payload.instruction);
+            // A preset picked for this refine. One with nothing to send is refused,
+            // rather than another prompt being used in its place.
+            const preset = payload.preset ? pickedPreset(payload.preset) : null;
+            const done = payload.preset && !preset
+                ? { ok: false, why: 'no block in that preset contains {{message}}, so the model would never see the message' }
+                : await refineMessage(payload.chatId, id, userId, true, undefined, payload.instruction, preset || undefined);
             await swapAfter(done, payload.chatId, id, userId);
             replyTo(userId, {
                 type: 'refine_result',

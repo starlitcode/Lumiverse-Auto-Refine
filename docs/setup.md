@@ -50,8 +50,8 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 
 **A floating button** puts a round button over the chat. It needs the **UI panels** permission (`ui_panels`).
 
-- A tap refines the latest reply. That is all a tap does.
-- Hold it, or right-click it, to open its menu: the tab, refining every reply, stopping a refine, putting one back, refining your draft, hiding the button, and the main switch.
+- A tap refines the latest reply. To pick a preset at each tap, turn on **Ask which preset to use**, below.
+- Hold it, or right-click it, to open its menu: the tab, refining with an instruction or a preset, refining every reply, stopping a refine, putting one back, refining your draft, hiding the button, and the main switch.
 - Holding fills a ring around the edge. The menu opens when the ring is full. Let go early and nothing happens.
 - Its mark is an eye. It is shut when nothing is running. While a refine runs, it is open and its pupil moves from side to side. It blinks once when a refine finishes, and closes without a blink when you stop one.
 - Drag it where you want it. It stays there in this browser.
@@ -66,6 +66,13 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 - On the greeting, it says the greeting is not refined, unless **Refine the greeting** is on.
 - While a message is open for editing, its button is hidden, like Lumiverse's own.
 - On a reply Lumiverse is still writing, it says the reply is still being written, and nothing is sent. Press it again once the reply is done.
+
+**Ask which preset to use** is off by default. It shows while one of the three buttons above is on.
+
+- On, a tap on any of the three buttons opens a list of your presets. Tap one, and the refine starts with it.
+- The preset is used for that refine only. See [Refining with a preset you pick](prompt.md#refining-with-a-preset-you-pick).
+- Tap anywhere outside the list to close it. Nothing is refined.
+- While a refine runs, a tap still stops it.
 
 **Hold to select text in messages** is off by default. It is for selecting text on a phone.
 
@@ -152,12 +159,13 @@ Lumiverse shows curly quotes and apostrophes as straight ones. Your selection is
 
 **Refining the draft in your input box** is off by default, because it writes into the box you type in. On, **Refine what I am typing** appears above the tabs and in the Extras menu, or in the floating button's menu when that is on screen. It is grayed out when no chat is open, because there is no input box to read. Like every button above the tabs, it is also grayed out while the panel is waiting to be told which chat you are in. **Your draft, refined** then shows at the top of the tab, with **Put it back**, **Dismiss** and **Read it in full**.
 
-While the floating button is on screen, its menu holds **Refine the latest reply**, **Refine my latest message**, **Refine what I am typing**, **Refine the part I selected** and **Take out what I selected**. With the button off, they are in the chat input's Extras menu instead, while **Refining the draft in your input box** is on. That is how you reach them on a phone.
+While the floating button is on screen, its menu holds **Refine with an instruction**, **Refine with a preset**, **Refine my latest message**, **Refine what I am typing**, **Refine the part I selected** and **Take out what I selected**. With the button off, they are in the chat input's Extras menu instead, while **Refining the draft in your input box** is on. That is how you reach them on a phone.
 
 In the Extras menu, each entry has a mark of its own, so it is not mistaken for another one, Auto Retry's among them:
 
 - **Refine the latest reply**: Auto Refine's eye.
 - **Refine with an instruction**: a pencil over a line.
+- **Refine with a preset**: three sheets in a stack.
 - **Refine my latest message**: a speech bubble with its tail on the right.
 - **Refine what I am typing**: a text box with the typing cursor in it.
 - **Refine the part I selected** and **Take out what I selected**: the same marks as the buttons on the message.

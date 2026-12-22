@@ -895,6 +895,49 @@ The buttons:
 
 The **Model setups** card on the Model tab works the same way.
 
+## Refining with a preset you pick
+
+### In short
+
+- You can pick a preset for one refine, without loading it on the Prompt tab.
+- It is used for that refine only. The preset picked on the Prompt tab stays as it is.
+- It helps when you keep presets for different jobs, such as one that shortens and one that fixes mistakes.
+
+### The steps
+
+1. Open the list of presets, in one of these ways:
+   - Hold or right-click the floating button, and choose **Refine with a preset**.
+   - Open the **Extras** menu, and choose **Refine with a preset**. It is there while **Refining the draft in your input box** is on and the floating button is off.
+   - Turn on **Ask which preset to use** on the Setup tab. Then tap the floating button, the button in the chat's row of controls, or the button on a message.
+2. The built-in presets are under **Comes with it**. Your own are under **Yours**. The one picked on the Prompt tab is in your theme's color.
+3. Tap a preset. The refine starts.
+
+To close the list without a refine, tap anywhere outside it.
+
+### What it sends
+
+- The preset's prompt, once. With several passes on, the passes are not run for this refine.
+- As many earlier messages as the preset says, within its size limits for history and lorebook. A built-in preset holds none of these, so it uses the ones on the Context tab.
+- It goes to the model setup linked to the preset, if there is one. With no setup linked, it goes to the model on the Model tab.
+
+### An example
+
+Odile has two presets of her own. `Trim` makes a reply shorter. `Fix slips` only corrects mistakes. **A judge** is picked on her Prompt tab, and **Ask which preset to use** is on.
+
+1. A reply about the lighthouse is too long. She taps the floating button.
+2. The list opens. Under **Comes with it** are **A judge** and **A judge that thinks**. Under **Yours** are `Trim` and `Fix slips`.
+3. She taps `Trim`. The reply is refined with that prompt.
+4. The Log says: "refining with the preset Trim, for this refine only".
+5. The next automatic refine uses **A judge**, as before.
+
+### Details
+
+- **Your own messages.** On a message of yours, the list has the built-in presets for your messages, and your own presets. The preset's prompt for your messages is used. A preset with none uses **A line judge**.
+- **A reply that holds its refine.** With **Refine something that has been refined before** off, a reply that still holds its refine is refined again anyway, since you picked a preset for it.
+- **A preset with no `{{message}}` block.** Nothing is sent, and a message says why.
+- **A model setup that is not saved here.** The Model tab is used, and the Log says so.
+- **An instruction.** What is typed in **An instruction for this refine** goes with it too, when the preset has a block with `{{instruction}}`.
+
 ## Import and export
 
 - **Export to file** saves one JSON file with the parts ticked under **What goes in the file**.

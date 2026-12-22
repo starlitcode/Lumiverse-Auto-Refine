@@ -35,6 +35,10 @@ Yes, in a copy. The four built-in prompts are read-only on purpose, so they alwa
 The copy is yours and opens for editing. Change the text of any block, switch blocks off, or add your own. To go back, load one of the four built-in presets.
 See [The Prompt tab](prompt.md#the-prompt-tab).
 
+**Can I pick a preset without opening the panel?**
+
+Yes. On the Setup tab, turn on a button, such as **A floating button**. Then turn on **Ask which preset to use** under it. Now a tap on that button lists your presets, and the one you tap is used for that refine only. See [Refining with a preset you pick](prompt.md#refining-with-a-preset-you-pick).
+
 **Can a refine make more than one pass, like Recast Post-Processing in SillyTavern?**
 
 Yes. On the Guardrails tab, set **How many passes a refine makes** to **Several passes, one after another**. In **The passes, in order**, type one preset name per line. Each pass gets what the one before it wrote. Turn on **Each pass uses its preset's model setup** to run each pass on its own model. Each pass is one more call. See [Several passes instead of one](prompt.md#several-passes-instead-of-one).
