@@ -3,7 +3,7 @@
 ## In short
 
 - **Cut filler** takes sentences out of a reply when your Decision model is sure they are filler.
-- It runs with a refine, or from **Swaps, filler and names on the latest reply**. On each new reply it runs only while **Swap words and cut filler in every new reply automatically** is on.
+- It runs with a refine, or from **Swaps, filler and names on the latest reply**. On each new reply it runs only while **Swaps, filler and names on every new reply automatically** is on.
 - Nothing is rewritten. A sentence is kept as it is, taken out whole, or loses its end.
 - **Trim the end of a sentence** is on by default. The part after the last comma, dash, "and", "but", "as" or "while" can be cut by itself, such as ", jaw tight".
 - **Check what is left of the sentence** is on by default. Before an end is cut, the rest of its sentence is asked about again. If the rest is also filler, the end is not cut by itself. The whole sentence is cut if it scored high enough. If not, nothing is cut.

@@ -11230,7 +11230,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     const autoCuts = document.createElement("div");
     autoCuts.className = "arf-row arf-note";
     autoCuts.style.cssText = "display:inline-flex;align-self:flex-start;width:fit-content;max-width:100%;flex-wrap:nowrap";
-    const autoCutsWords = el("span", "", "Swap words and cut filler in every new reply automatically");
+    const autoCutsWords = el("span", "", "Swaps, filler and names on every new reply automatically");
     autoCutsWords.id = nextId() + "-name";
     autoCutsWords.style.minWidth = "0";
     const autoCutsBox = document.createElement("input");

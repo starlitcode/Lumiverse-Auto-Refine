@@ -223,7 +223,7 @@ The reply is refined, the same as with one model. The Log says why it could not 
 
 **Why are word swaps and Cut filler not made on a new reply?**
 
-They run on each new reply only while **Swap words and cut filler in every new reply automatically** is on. It is above the tabs, and off by default. Off, they run when you refine a reply, on the rewrite, or when you press **Swaps, filler and names on the latest reply**. See [Above the tabs](settings.md#above-the-tabs).
+They run on each new reply only while **Swaps, filler and names on every new reply automatically** is on. It is above the tabs, and off by default. Off, they run when you refine a reply, on the rewrite, or when you press **Swaps, filler and names on the latest reply**. See [Above the tabs](settings.md#above-the-tabs).
 
 **Do word swaps cost anything?**
 
@@ -263,7 +263,7 @@ Press **Put it back**. To cut less, raise **Cut when it is at least this sure (%
 
 **Cut filler does nothing. Why?**
 
-On a new reply, it runs only while **Swap words and cut filler in every new reply automatically** is on. It also needs a Decision connection and the **Decision models** permission. When it cannot ask, the reply is left as it was, and the Log and the card say why. See [When it cannot ask](filler.md#when-it-cannot-ask).
+On a new reply, it runs only while **Swaps, filler and names on every new reply automatically** is on. It also needs a Decision connection and the **Decision models** permission. When it cannot ask, the reply is left as it was, and the Log and the card say why. See [When it cannot ask](filler.md#when-it-cannot-ask).
 
 ## Fresh names
 
