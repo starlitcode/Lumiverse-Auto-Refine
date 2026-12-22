@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.82.0";
+const VERSION = "1.82.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -4308,7 +4308,6 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (!Array.isArray(got)) continue;
         out[key] = got
           .filter((b: any) => b && typeof b === "object" && b.id)
-          .slice(0, 40)
           .map((b: any) => ({
             id: String(b.id),
             on: b.on !== false,
@@ -4347,7 +4346,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       } else if (typeof want === "string") {
         if (typeof got === "string") out[key] = got;
       } else if (Array.isArray(want)) {
-        if (Array.isArray(got)) out[key] = got.slice(0, 60);
+        if (Array.isArray(got)) out[key] = got.slice();
       }
     }
     return out;
@@ -4798,7 +4797,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     cfg[pickKey()] = String(name == null ? "" : name);
     persist(true);
   }
-  // A preset of yours renamed or deleted, followed on whichever list names it.
+  // A preset of yours renamed, followed on whichever list names it.
   function repick(from: string, to: string) {
     for (const k of ["presetPick", "presetPickYours"] as const) if (cfg[k] === from) cfg[k] = to;
     persist(true);
@@ -10267,7 +10266,9 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   // In the order they are worth holding on to. What you touched comes before
   // what happens to be on screen, and a named card outlives the blocks inside it.
-  const ANCHOR_MARKS = ["data-arf-field", "data-arf-btn", "data-arf-block", "data-arf-row", "data-arf-card"];
+  // The buttons on the preset and model setup cards go by their own marks,
+  // since Delete is also on every block and their count changes with a load.
+  const ANCHOR_MARKS = ["data-arf-field", "data-arf-preset", "data-arf-setup", "data-arf-btn", "data-arf-block", "data-arf-row", "data-arf-card"];
 
   function anchorSel(n: any): string | null {
     for (const name of ANCHOR_MARKS) {
@@ -10333,6 +10334,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     return null;
   }
 
+  // The button a question came from, while its yes is being carried out.
+  // Lumiverse's own window takes the focus as it opens, so by then nothing in
+  // the panel has it. Kept as a mark, since the panel can be rebuilt while the
+  // question is up.
+  let askedFrom: Anchor | null = null;
+  const markedAt = (root: any, node: any): any => {
+    while (node && node !== root && !anchorSel(node)) node = node.parentElement;
+    return node === root ? null : node;
+  };
   function anchorNow(root: any): Anchor | null {
     try {
       let node: any = null;
@@ -10340,10 +10350,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       // The button you just pressed, or the box you are typing in, or the
       // nearest thing above it with a name.
       if (on && root.contains && root.contains(on)) {
-        node = on;
-        while (node && node !== root && !anchorSel(node)) node = node.parentElement;
-        if (node === root) node = null;
+        node = markedAt(root, on);
       }
+      if (!node && askedFrom) node = root.querySelectorAll(askedFrom.sel)[askedFrom.nth] || null;
       if (!node) {
         // Nothing touched, so the topmost card still on screen. A card and not
         // whatever element happens to be highest: a block is given a new id by
@@ -13055,9 +13064,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     armSays: string,
     go: () => void,
   ) {
+    const root = tab && tab.root;
+    const pressed = (globalThis as any).event && (globalThis as any).event.target;
+    const from = root && pressed && root.contains(pressed) ? markOf(root, markedAt(root, pressed)) : null;
     const said = await askHost(spec);
     if (said !== null) {
-      if (said) doConfirmed(go);
+      if (!said) return;
+      askedFrom = from;
+      doConfirmed(go);
+      askedFrom = null;
       return;
     }
     const waiting = armedFor.get(key);
@@ -13663,7 +13678,6 @@ export function setup(ctx: Ctx, overrides?: any) {
     const raw = Array.isArray(cfg[key]) ? cfg[key] : [];
     const list: Block[] = raw
       .filter((b: any) => b && typeof b === "object" && b.id)
-      .slice(0, 60)
       .map((b: any) => ({
         id: String(b.id),
         on: b.on !== false,
@@ -15082,7 +15096,6 @@ export function setup(ctx: Ctx, overrides?: any) {
         return;
       }
       setups.push({ name: name, at: Date.now(), settings: setupFromNow() });
-      setups = setups.slice(-40);
       saveSetups();
       setupPick = name;
       setupUndo = null;
@@ -18406,7 +18419,6 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (!Array.isArray(got)) continue;
         cfg[key] = got
           .filter((b: any) => b && typeof b === "object" && b.id)
-          .slice(0, 40)
           .map((b: any) => ({
             id: String(b.id),
             on: b.on !== false,
@@ -18478,7 +18490,6 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (partOn("importParts", PART_PRESETS) && Array.isArray(body.presets)) {
       const clean = body.presets
         .filter((x: any) => x && typeof x === "object" && x.name && !isBuiltIn(String(x.name)))
-        .slice(0, 60)
         .map((x: any) => ({
           name: String(x.name),
           at: Number(x.at) || Date.now(),
@@ -18515,7 +18526,6 @@ export function setup(ctx: Ctx, overrides?: any) {
           replaced.push(one);
         }
         if (took || over) {
-          presets = presets.slice(-60);
           savePresets();
           if (took) extra.push(took + " preset" + (took === 1 ? "" : "s"));
           if (over)
@@ -18561,7 +18571,6 @@ export function setup(ctx: Ctx, overrides?: any) {
           over++;
         }
         if (took || over) {
-          setups = setups.slice(-40);
           saveSetups();
           if (took) extra.push(took + " model setup" + (took === 1 ? "" : "s"));
           if (over)
@@ -19056,7 +19065,6 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (Array.isArray(list))
         presets = list
           .filter((x: any) => x && typeof x === "object" && x.name)
-          .slice(0, 60)
           .map((x: any) => ({
             name: String(x.name),
             at: Number(x.at) || 0,
@@ -19115,7 +19123,6 @@ export function setup(ctx: Ctx, overrides?: any) {
   function cleanSetups(list: any): Setup[] {
     return (Array.isArray(list) ? list : [])
       .filter((x: any) => x && typeof x === "object" && x.name)
-      .slice(0, 40)
       .map((x: any) => ({
         name: String(x.name),
         at: Number(x.at) || 0,
@@ -19313,7 +19320,6 @@ export function setup(ctx: Ctx, overrides?: any) {
     const clean = list
       ? list
           .filter((x: any) => x && typeof x === "object" && x.name)
-          .slice(0, 60)
           .map((x: any) => ({
             name: String(x.name),
             at: Number(x.at) || 0,
@@ -19386,7 +19392,6 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (!Array.isArray(got)) continue;
         cfg[k] = got
           .filter((b: any) => b && typeof b === "object" && b.id)
-          .slice(0, 40)
           .map((b: any) => ({
             id: String(b.id),
             on: b.on !== false,
@@ -19487,6 +19492,25 @@ export function setup(ctx: Ctx, overrides?: any) {
     setupUndo = took ? before : null;
     setupSaid = sayLine("setup", took ? "Loaded " + one.name + "." : "There was nothing in that setup to load.", true, () => (setupSaid = null));
     log("setup", "loaded the model setup " + one.name, true);
+  }
+
+  // A preset of yours is about to go. Each list that has it picked takes the
+  // first built-in prompt written for that list, so the picker always names
+  // the prompt on screen. Left alone, the deleted prompt would stay in use
+  // with nothing picked. The deleted preset's folds go with it, so the blocks
+  // come open, except any the reader has folded in the built-in one.
+  const builtInFor = (list: "blocks" | "userBlocks") => builtIn().find((x) => list in x.settings) as Preset;
+  const pickedOn = (name: string) =>
+    (["blocks", "userBlocks"] as const).filter((l) => cfg[l === "blocks" ? "presetPick" : "presetPickYours"] === name);
+  function leavePreset(name: string) {
+    for (const list of pickedOn(name)) {
+      const next = builtInFor(list);
+      applyPreset(next, list);
+      cfg[list === "blocks" ? "presetPick" : "presetPickYours"] = next.name;
+    }
+    markBuiltInSeen();
+    carryFolds(name, null, false);
+    persist(true);
   }
 
   // The preset the box names, whether it comes with the extension or is one of
@@ -19763,7 +19787,6 @@ export function setup(ctx: Ctx, overrides?: any) {
         return;
       }
       presets.push({ name: name, at: Date.now(), settings: presetFromNow(), setup: presetSetup || undefined });
-      presets = presets.slice(-60);
       savePresets();
       carryFolds(currentPick(), name, true);
       pickPreset(name);
@@ -19846,7 +19869,9 @@ export function setup(ctx: Ctx, overrides?: any) {
         {
           title: "Delete preset",
           message:
-            "Delete the preset " + p.name + "? It holds a whole prompt, and there is no undo.",
+            "Delete the preset " + p.name + "? It holds a whole prompt, and there is no undo. " +
+            pickedOn(p.name).map((l) => builtInFor(l).name).join(" and ") +
+            (pickedOn(p.name).length > 1 ? " are" : " is") + " loaded in its place.",
           confirmLabel: "Delete",
           // Deletes, so it is drawn as danger.
           variant: "danger",
@@ -19855,8 +19880,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         () => {
           presets = presets.filter((x) => x !== p);
           savePresets();
-          carryFolds(p.name, null, false);
-          repick(p.name, "");
+          leavePreset(p.name);
+          presetUndo = null;
           presetName = "";
           presetSetup = "";
           presetSaid = sayLine("preset", "Deleted " + p.name + ".", true, () => (presetSaid = null));

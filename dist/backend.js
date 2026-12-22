@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.82.0';
+const VERSION = '1.82.1';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -10538,7 +10538,6 @@ function applyRules(s) {
     userBlocks = Array.isArray(s.userBlocks)
         ? s.userBlocks
             .filter((b) => b && typeof b === 'object' && b.id)
-            .slice(0, 60)
             .map((b) => ({
             id: String(b.id),
             name: b.name == null ? undefined : String(b.name),
@@ -10550,7 +10549,6 @@ function applyRules(s) {
     blocks = Array.isArray(s.blocks)
         ? s.blocks
             .filter((b) => b && typeof b === 'object' && b.id)
-            .slice(0, 40)
             .map((b) => ({
             id: String(b.id),
             name: b.name == null ? undefined : String(b.name),

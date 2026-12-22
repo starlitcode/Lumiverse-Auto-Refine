@@ -194,10 +194,18 @@ Two skills are available. Load them before starting work.
   instructions, word swaps, notes and checks are kept and sent whole.
 - A list a person fills, such as tag names, words, swaps or saved prompts,
   is never cut off at a count. A cap drops entries with no warning.
-  `test/no-caps.test.ts` fails on a list that stops at a fixed count. A cap
+  `test/no-caps.test.ts` fails on a list that stops at a fixed count. The panel and the
+  server each clean a list, so a cap is taken out of both. A cap
   found anywhere else is reported to the owner, not left in place.
 - `test/host-calls.test.ts` needs a `try {` within 60 lines above every
   `spindle.x.y(` call. Keep comments above the `try`, not between it and the call.
+- Deleting a preset loads a built-in prompt in its place (`leavePreset`), so
+  the picker always names the prompt on screen. Auto Foley does the same with
+  the Director's prompt. Blocks start open, and stay folded only once the
+  reader folds them.
+- A question in Lumiverse's own window takes the focus from the panel, so
+  `askFirst` remembers the button it came from (`askedFrom`), and the redraw
+  after a yes holds the screen at that button.
 - `test/presets.test.ts` needs every setting in `CONFIG` to belong to a part in
   `PARTS`, or be listed as staying put.
 - The built-in prompts are written around a scorecard, at the owner's request.
