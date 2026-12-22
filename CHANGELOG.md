@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.83.1
+
+_2026-12-22_
+
+### Fixed
+
+- **The floating button moved each time Lumiverse loaded.** This happened with Lumiverse's **UI Scale** at anything but 100%, after you had dragged the button. It now comes back where you left it. If yours is in the wrong place, drag it once more.
+
+---
+
 ## 1.83.0
 
 _2026-12-22_
@@ -14,10 +24,6 @@ _2026-12-22_
 
 - **Refine with a preset.** Pick a preset from a list, and the latest reply is refined with it. The preset is used for that refine only, so the one picked on the Prompt tab stays as it is. It is in the floating button's menu. It is also in the **Extras** menu while **Refining the draft in your input box** is on and the floating button is off. Suggested by a Discord user.
 - **Ask which preset to use.** With this switch on, a tap on the floating button, the button in the chat's row of controls or the button on a message opens the same list. It is on the Setup tab, under those buttons, and it is off by default. Suggested by a Discord user.
-
-### Fixed
-
-- **The floating button moved each time Lumiverse loaded.** This happened with Lumiverse's **UI Scale** at anything but 100%, after you had dragged the button. It now comes back where you left it. If yours is in the wrong place, drag it once more.
 
 ---
 
