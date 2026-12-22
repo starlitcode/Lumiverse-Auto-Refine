@@ -22202,6 +22202,33 @@ for (const [viewport, touch, name] of [[{ width: 390, height: 900 }, true, "phon
     });
     const off = await box();
     ok(name + ": hidden while swaps, filler and names are all off", off.there && !off.shown, JSON.stringify(off));
+    // Each of the three brings it out from its own switch on the Guardrails
+    // tab, and it is in place once the switch has settled.
+    for (const key of ["swapOn", "fillerOn", "namesOn"]) {
+      await goTab(page, "Guardrails");
+      await settle(page);
+      const hs = await page.evaluate(async (k) => {
+        document.querySelector('#drawer [data-arf-field="' + k + '"]').click();
+        const out = [];
+        for (let i = 0; i < 50; i++) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const b = document.querySelector("#drawer [data-arf-swapauto]");
+          const row = b && b.closest("[data-arf-hangs]");
+          out.push(row && !row.hidden ? Math.round(row.getBoundingClientRect().height * 10) / 10 : 0);
+        }
+        return out;
+      }, key);
+      const end = hs[hs.length - 1];
+      const part = hs.filter((h) => h > 0.5 && h < end - 0.5).length;
+      ok(name + ": turning " + key + " on opens it over several frames", end > 0 && part >= 3, hs.join(","));
+      await page.waitForTimeout(400);
+      const on = await box();
+      ok(name + ": shown once " + key + " is turned on", on.shown, JSON.stringify(on));
+      await page.evaluate((k) => document.querySelector('#drawer [data-arf-field="' + k + '"]').click(), key);
+      await page.waitForTimeout(1200);
+      const back = await box();
+      ok(name + ": hidden again once " + key + " is off", !back.shown, JSON.stringify(back));
+    }
   });
   await inTab(browser, { viewport, touch, saved: { enabled: true, refineOn: false, swapOn: true, swapAuto: false } }, async (page) => {
     const look = await page.evaluate(() => {
