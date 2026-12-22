@@ -2,7 +2,7 @@
 
 ## In short
 
-- **Word swaps** replace words and phrases in each reply. No model is asked, so they cost nothing.
+- **Word swaps** replace words and phrases in a reply. No model is asked, so they cost nothing.
 - They are for words a model keeps writing word for word, such as the same few names for new characters, or a phrase like "barely above a whisper".
 - Each swap has what to find and what to put instead. With several choices, one is picked at random.
 - **Keep the same pick in a chat** gives a found word the same choice in every later reply of that chat, so a character is not renamed partway through.
@@ -28,13 +28,15 @@
 9. To swap a word only when its capitals match, such as a name that is also a common word, turn on **Match capitals**.
 10. To let a phrase stay once in a while, and only swap it when it keeps coming back, turn on **Only once it is a habit**.
 11. To see each reply's swaps before they are saved, turn on **Ask before swapping** under **Swap words in each reply**.
-12. The swaps are used on the next reply. The Log says what was swapped.
+12. To have every new reply swapped, turn on **Swaps, filler and names on every new reply automatically** above the tabs. Off, the swaps are made when you refine a reply, or when you press **Swaps, filler and names on the latest reply**.
+13. The Log says what was swapped.
 
 ### A long list
 
 - Each swap folds to one line, such as `gaze → look, glance`. Press the line to open the swap, and again to close it.
 - A new swap starts open.
 - With 6 swaps or more, a search box shows above the list, with a count. Type part of a word to show only the swaps that hold it in **Find** or **Put instead**.
+- **Find** and **Put instead** each have **Expand**, which opens the box at full size for a long list. Press **Done** to keep what you typed.
 
 ## What it sends
 
@@ -283,7 +285,7 @@ For example, `"Is the rope dry?" asked Tamsin.` is one sentence. It holds dialog
 
 ## Limits
 
-- Up to 100 swaps, each with up to 30 words to find and 40 choices.
+- There is no limit on how many swaps you add, or on the words to find and the choices in each.
 - A sentence is found by its end: a period, question mark, exclamation mark or ellipsis, before a space or the end of a line. See [How a sentence is found](#how-a-sentence-is-found).
 - A swap does not change the form of a word. "jolted" is not turned into "shivered". Add the forms you want as their own swaps.
 - A swap does not read what a sentence means. A name swapped in one chat is also swapped in a sentence that uses the same word for something else.

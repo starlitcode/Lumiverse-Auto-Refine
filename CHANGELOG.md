@@ -13,6 +13,7 @@ _2026-12-21_
 ### Added
 
 - **Swaps, filler and names on every new reply automatically**, above the tabs, beside **Refine every new reply automatically**. It shows while Word swaps, Cut filler or Fresh names is on, and is off by default.
+- **Expand on a word swap's Find and Put instead.** It opens the box at full size, for a long list of words or choices.
 
 ### Changed
 
@@ -21,7 +22,7 @@ _2026-12-21_
 ### Fixed
 
 - **Empty quotation marks were left in a reply.** With **Leave dialogue alone** off, Cut filler asks about each sentence of a quote on its own. When it cut every sentence of one quote, such as a moan written as two short sentences, the quotation marks and the tags that color them stayed behind, empty. A word swap that cut every sentence of a quote did the same. The whole quote now goes, tags included, as a quote of one sentence always did.
-- **Long lists were cut short.** Only the first 200 entries of **Words of your own to watch** and of **Swaps of your own to watch** were used, the first 500 of **Stock names**, and the Prefix and Suffix of the first 10 connections that have one. Every entry is now used.
+- **Long lists were cut short.** **Add a swap** stopped working at 100 word swaps, and only 30 words to find and 40 choices in each swap were used. Only the first 200 entries of **Words of your own to watch** and of **Swaps of your own to watch** were used, the first 500 of **Stock names**, and the Prefix and Suffix of the first 10 connections that have one. Every entry is now used.
 
 ---
 
