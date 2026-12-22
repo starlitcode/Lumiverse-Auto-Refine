@@ -9557,6 +9557,14 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   const vpW = (): number => (typeof window !== "undefined" && window.innerWidth) || 360;
   const vpH = (): number => (typeof window !== "undefined" && window.innerHeight) || 640;
+  // The screen's size in CSS pixels is vpW and vpH divided by this. The
+  // floating button is placed in CSS pixels.
+  // Lumiverse's UI Scale zooms the page's body, and it gives the scale in a
+  // variable of its own.
+  const uiScale = (): number => {
+    const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--lumiverse-ui-scale"));
+    return z > 0 ? z : 1;
+  };
 
   // Put a fixed element at a viewport position and check it got there. Where it
   // is told to go is not always where it lands: Lumiverse's UI Scale is applied
@@ -20891,7 +20899,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       const r = root && root.getBoundingClientRect ? root.getBoundingClientRect() : null;
       if (!r) return null;
       if (!r.width && !r.height && !r.left && !r.top) return null;
-      return { x: Math.round(r.left), y: Math.round(r.top) };
+      // Read in screen pixels, and kept in the CSS pixels it is placed in.
+      return { x: Math.round(r.left / uiScale()), y: Math.round(r.top / uiScale()) };
     } catch (_) {
       return null;
     }
@@ -20913,10 +20922,10 @@ export function setup(ctx: Ctx, overrides?: any) {
       // can sit past the edge otherwise.
       const start = at
         ? {
-            x: Math.max(8, Math.min(at.x, vpW() - d - 8)),
-            y: Math.max(8, Math.min(at.y, vpH() - d - 8)),
+            x: Math.max(8, Math.min(at.x, vpW() / uiScale() - d - 8)),
+            y: Math.max(8, Math.min(at.y, vpH() / uiScale() - d - 8)),
           }
-        : { x: 16, y: Math.max(16, Math.min(160, vpH() - d - 8)) };
+        : { x: 16, y: Math.max(16, Math.min(160, vpH() / uiScale() - d - 8)) };
       // Remembered as asked for, before the host has a say. Snapping moves the
       // button afterward, and this is only ever used to work out where the next
       // size should sit, which is a question about where it was put.

@@ -7777,6 +7777,26 @@ console.log("\nthe floating button's size");
   });
 }
 
+// Lumiverse's UI Scale zooms the page's body, and gives the scale in a
+// variable. A place read off the screen and kept without it moved the button
+// at every load.
+console.log("\nthe floating button under UI Scale");
+for (const zoom of [0.85, 1.25]) {
+  const css = ":root{--lumiverse-ui-scale:" + zoom + " !important}body{zoom:" + zoom + "}";
+  await inTab(browser, { saved: { widgetOn: true, widgetSize: 44 }, viewport: { width: 1000, height: 800 }, css }, async (page) => {
+    const out = await page.evaluate(async () => {
+      const host = document.getElementById("float");
+      host.style.position = "fixed";
+      host.style.left = "300px";
+      host.style.top = "260px";
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 520));
+      return JSON.parse(localStorage.getItem("lv-auto-refine:layout:v1") || "{}").float;
+    });
+    ok("scale " + zoom + ": it is kept where it was left", !!out && Math.abs(out.x - 300) <= 1 && Math.abs(out.y - 260) <= 1, JSON.stringify(out));
+  });
+}
+
 console.log("\nsearch");
 {
   await inTab(browser, {}, async (page) => {
