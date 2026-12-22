@@ -212,7 +212,7 @@ An example, with a swap for "dock" and "wharf", both to "pier". You write "i wai
 
 Word swaps are the last step before a reply is saved. See [What happens to a new reply](settings.md#what-happens-to-a-new-reply) for the whole order.
 
-- **A new reply.** Swaps are made on each new reply while **Swap words and cut filler in every new reply automatically** is on, above the tabs. It is off by default.
+- **A new reply.** Swaps are made on each new reply while **Swaps, filler and names on every new reply automatically** is on, above the tabs. It is off by default.
 - **A refine.** A refine gets the swaps in the same write, on the rewrite. A refine of part of a reply swaps only in the part that was rewritten.
 - **A refine that wrote nothing.** A reply that was not refined, such as one a check turned away, still gets its swaps, as their own write.
 - **Rerolls from Auto Retry.** A reroll is a new reply, so it gets its swaps. A reply that Auto Retry is about to retry is left alone, since it is being replaced.

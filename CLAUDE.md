@@ -273,7 +273,7 @@ Two skills are available. Load them before starting work.
 
 - Word swaps call no model. They are matched in code, on the server.
 - Word swaps, Cut filler and Fresh names run on each new reply only while
-  `swapAuto`, **Swap words and cut filler in every new reply
+  `swapAuto`, **Swaps, filler and names on every new reply
   automatically**, is on. It is off by default. Off, they run with a
   refine, on its rewrite, or from **Swaps, filler and names on the latest
   reply**.

@@ -23,7 +23,7 @@
 5. To use a Decision connection other than your default one, pick it under **Which Decision connection**. It is the same setting as the one for two models and for [Cut filler](filler.md).
 6. Read **Stock names**. Add the names your model reaches for, one per line, each with its kind in brackets. Take out any you want to keep.
 7. Open **Naming traditions** and untick any you never want, such as all but the European ones for a story set in Europe.
-8. To have every new reply checked, turn on **Swap words and cut filler in every new reply automatically** above the tabs. Off, names are changed when you refine a reply, or when you press **Swaps, filler and names on the latest reply**.
+8. To have every new reply checked, turn on **Swaps, filler and names on every new reply automatically** above the tabs. Off, names are changed when you refine a reply, or when you press **Swaps, filler and names on the latest reply**.
 9. The next reply checked shows it. When a name is changed, the Log says what it became and why.
 
 ## How it works

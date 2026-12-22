@@ -22236,7 +22236,7 @@ for (const [viewport, touch, name] of [[{ width: 360, height: 900 }, true, "narr
       const row = b && b.closest("[data-arf-hangs]");
       return { shown: !!row && !row.hidden && !!b.getClientRects().length, checked: !!b && b.checked, h: row ? Math.round(row.getBoundingClientRect().height) : 0, words: row ? row.textContent : "" };
     });
-    ok(name + ": shown while Word swaps is on, off by default", look.shown && !look.checked && /Swap words and cut filler in every new reply automatically/.test(look.words), JSON.stringify(look));
+    ok(name + ": shown while Word swaps is on, off by default", look.shown && !look.checked && /Swaps, filler and names on every new reply automatically/.test(look.words), JSON.stringify(look));
     // Both boxes keep their words beside the switch, wrapped there if need be.
     const beside = await page.evaluate(() =>
       ["#drawer [data-arf-swapauto]", "#drawer .arf-row.arf-note input.arf-box"].map((sel) => {
