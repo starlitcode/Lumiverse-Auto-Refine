@@ -22193,7 +22193,7 @@ console.log("\nthe new text fades in");
 // their own box is on. The box shows while any of them is on, beside
 // Refine every new reply automatically, and saves what it is set to.
 console.log("\nthe box that swaps and cuts every new reply");
-for (const [viewport, touch, name] of [[{ width: 390, height: 900 }, true, "phone"], [{ width: 1280, height: 900 }, false, "laptop"]]) {
+for (const [viewport, touch, name] of [[{ width: 360, height: 900 }, true, "narrow phone"], [{ width: 390, height: 900 }, true, "phone"], [{ width: 1280, height: 900 }, false, "laptop"]]) {
   await inTab(browser, { viewport, touch, saved: { enabled: true, refineOn: false, swapOn: false, fillerOn: false, namesOn: false } }, async (page) => {
     const box = () => page.evaluate(() => {
       const b = document.querySelector("#drawer [data-arf-swapauto]");
@@ -22237,6 +22237,18 @@ for (const [viewport, touch, name] of [[{ width: 390, height: 900 }, true, "phon
       return { shown: !!row && !row.hidden && !!b.getClientRects().length, checked: !!b && b.checked, h: row ? Math.round(row.getBoundingClientRect().height) : 0, words: row ? row.textContent : "" };
     });
     ok(name + ": shown while Word swaps is on, off by default", look.shown && !look.checked && /Swap words and cut filler in every new reply automatically/.test(look.words), JSON.stringify(look));
+    // Both boxes keep their words beside the switch, wrapped there if need be.
+    const beside = await page.evaluate(() =>
+      ["#drawer [data-arf-swapauto]", "#drawer .arf-row.arf-note input.arf-box"].map((sel) => {
+        const b = document.querySelector(sel);
+        const row = b.parentElement;
+        const words = row.querySelector("span");
+        const br = b.getBoundingClientRect();
+        const wr = words.getBoundingClientRect();
+        return { ok: wr.left >= br.right - 1 && wr.top < br.bottom && wr.right <= row.getBoundingClientRect().right + 1, b: [Math.round(br.right), Math.round(br.top), Math.round(br.bottom)], w: [Math.round(wr.left), Math.round(wr.top)] };
+      }),
+    );
+    ok(name + ": the words sit beside each switch, not under it", beside.every((x) => x.ok), JSON.stringify(beside));
     if (touch) ok(name + ": tall enough to tap", look.h >= 32, String(look.h));
     const before = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").length);
     await page.click("#drawer [data-arf-swapauto]");
