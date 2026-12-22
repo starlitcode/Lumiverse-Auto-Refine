@@ -5776,7 +5776,7 @@ export function setup(ctx, overrides) {
             const raw = localStorage.getItem(CHATS_OFF_KEY);
             const list = raw ? JSON.parse(raw) : [];
             if (Array.isArray(list))
-                chatsOff = list.map((x) => String(x)).slice(0, 500);
+                chatsOff = list.map((x) => String(x));
         }
     }
     catch (_) { }
@@ -7374,7 +7374,7 @@ export function setup(ctx, overrides) {
             // A temporary chat switched off in this browser stays off while it is
             // open. It was never written down, so the account cannot know it.
             const open = chatsOff.filter((c) => cardless.has(c));
-            const fromAccount = st.chatsOff.map((x) => String(x)).slice(-500);
+            const fromAccount = st.chatsOff.map((x) => String(x));
             chatsOff = fromAccount.concat(open.filter((c) => fromAccount.indexOf(c) < 0));
             try {
                 if (typeof localStorage !== "undefined")
@@ -18097,7 +18097,7 @@ export function setup(ctx, overrides) {
         // list present and usually empty, so counting it as taken would put "the
         // chats switched off" on the end of every import that never carried one.
         if (partOn("importParts", PART_CHATS) && body.chatsOff.length) {
-            const ids = body.chatsOff.map((x) => String(x)).slice(0, 500);
+            const ids = body.chatsOff.map((x) => String(x));
             let added = 0;
             for (const id of ids)
                 if (chatsOff.indexOf(id) < 0) {

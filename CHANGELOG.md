@@ -15,6 +15,7 @@ _2026-12-22_
 - **Deleting a preset left its prompt in use.** The picker went empty, the deleted prompt stayed on screen, and its folded blocks all opened. Now the built-in prompt is loaded in its place, **A judge** for replies and **A line judge** for your own messages. The question before a delete says which one. Its blocks come open, except any you have folded in it yourself.
 - **The screen jumped after a delete.** After you said yes to a delete, the panel could land far from the button you pressed. It now stays where you were.
 - **Presets, model setups and blocks could be lost.** Saving a 61st preset dropped the oldest one, and so did a 41st model setup. A prompt with more than 40 blocks lost the rest when the panel loaded again. Only the first 60 phrases under **Leave alone** were kept. All of them are kept now.
+- **Chats switched off could come back on.** With more than 500 switched off, the ones past that were refined all the same. Every one is now remembered.
 
 ---
 
