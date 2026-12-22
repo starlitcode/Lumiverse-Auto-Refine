@@ -15686,7 +15686,9 @@ console.log("\nhold to select text in messages");
             await settle(page);
             const row = await page.evaluate(() => {
               const r = document.querySelector('#drawer [data-arf-row="freeSelect"]');
-              const rows = [...document.querySelectorAll("#drawer [data-arf-row]")].map((n) => n.getAttribute("data-arf-row"));
+              // Only the rows on screen: Ask which preset to use is between the
+              // two, hidden while every button it is for is off.
+              const rows = [...document.querySelectorAll("#drawer [data-arf-row]")].filter((n) => n.offsetParent).map((n) => n.getAttribute("data-arf-row"));
               return { has: !!r, off: !!r && !r.querySelector("input[type=checkbox]").checked, after: rows.indexOf("freeSelect") === rows.indexOf("messageButton") + 1 };
             });
             ok(tag + ": the switch is under A button on every message, and off", row.has && row.off && row.after, JSON.stringify(row));
