@@ -12585,3 +12585,16 @@ describe("swaps and cuts on every new reply only while their own switch is on", 
     expect(h.body("m2")).toBe("Bram put the pot on the stove.");
   });
 });
+
+describe("every word swap is used, however long the list", () => {
+  test("a swap past the hundredth, and a word past the thirtieth in one swap, are swapped", async () => {
+    const filler = Array.from({ length: 100 }, (_, k) => ({ find: "zzword" + k, put: "x", same: true }));
+    const manyFinds = Array.from({ length: 34 }, (_, k) => "qqfind" + k).concat(["lantern"]).join("\n");
+    const swaps = filler.concat([{ find: "kettle", put: "pot", same: true }, { find: manyFinds, put: "lamp", same: true }] as any);
+    const reply = [{ id: "m1", role: "user", content: "Tea?" }, { id: "m2", role: "assistant", content: "Bram set the kettle by the lantern." }];
+    const h = await armed([], { refineOn: false, swapOn: true, swapYours: false, swaps }, reply);
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-many" });
+    await wait(80);
+    expect(h.body("m2")).toBe("Bram set the pot by the lamp.");
+  });
+});

@@ -7570,27 +7570,23 @@ let swapCutMax = 30;
 let swapYours = true;
 // How many replies before a reply a swap kept for habits looks across.
 const SWAP_HABIT_BACK = 5;
-const SWAP_RULES_MAX = 100;
-const SWAP_FINDS_MAX = 30;
-const SWAP_PUTS_MAX = 40;
 
+// Every swap is used, with every word to find and every choice in it.
 function swapRulesFrom(raw: any): SwapRule[] {
   if (!Array.isArray(raw)) return [];
-  const lines = (v: any, cap: number) =>
+  const lines = (v: any) =>
     String(v == null ? '' : v)
       .split('\n')
       .map((l) => l.replace(/\s+/g, ' ').trim())
-      .filter(Boolean)
-      .slice(0, cap);
+      .filter(Boolean);
   const out: SwapRule[] = [];
   for (const r of raw) {
     if (!r || typeof r !== 'object') continue;
-    const finds = lines(r.find, SWAP_FINDS_MAX);
+    const finds = lines(r.find);
     if (!finds.length) continue;
-    const puts = lines(r.put, SWAP_PUTS_MAX);
+    const puts = lines(r.put);
     const cut = !puts.length && (r.cut === 'end' || r.cut === 'sentence') ? r.cut : 'words';
     out.push({ finds: finds, puts: puts, same: r.same !== false, cut: cut, noTalk: r.noTalk === true, exactCase: r.exactCase === true, habit: r.habit === true });
-    if (out.length >= SWAP_RULES_MAX) break;
   }
   return out;
 }

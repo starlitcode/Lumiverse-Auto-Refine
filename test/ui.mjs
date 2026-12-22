@@ -2015,6 +2015,33 @@ console.log("\nthe big editor keeps what was typed unless Cancel is pressed");
   ok("the big editor: no page errors", !errors.length, errors.join(" | "));
 }
 
+console.log("\nExpand on a word swap");
+for (const [viewport, touch, name] of [[{ width: 390, height: 900 }, true, "phone"], [{ width: 1280, height: 900 }, false, "laptop"]]) {
+  // Find and Put instead each open at full size, and what is typed there
+  // is saved to the swap.
+  const errors = await inTab(browser, { viewport, touch, saved: { enabled: true, swapOn: true, swaps: [] } }, async (page) => {
+    await goTab(page, "Guardrails");
+    await settle(page);
+    await page.evaluate(() => document.querySelector("#drawer [data-arf-swap-add]").click());
+    await page.waitForTimeout(500);
+    const has = await page.evaluate(() => ["Find", "Put instead"].map((l) => !!document.querySelector('#drawer [data-arf-swap] [data-arf-expand="' + l + '"]')));
+    ok(name + ": Find and Put instead each have Expand", has.every(Boolean), JSON.stringify(has));
+    for (const [label, text, key] of [["Find", "lantern\nkettle", "find"], ["Put instead", "lamp", "put"]]) {
+      await page.evaluate((l) => document.querySelector('#drawer [data-arf-swap] [data-arf-expand="' + l + '"]').click(), label);
+      await page.waitForTimeout(300);
+      await page.locator("textarea.arf-bigta").fill(text);
+      await page.locator('.arf-bigbox button:has-text("Done")').click();
+      await page.waitForTimeout(500);
+      const got = await page.evaluate((k) => {
+        const last = window.__sent.filter((m) => m.type === "set_settings").pop();
+        return last && last.settings.swaps && last.settings.swaps[0] ? last.settings.swaps[0][k] : null;
+      }, key);
+      ok(name + ": Done on " + label + " at full size saves it to the swap", got === text, JSON.stringify(got));
+    }
+  });
+  ok(name + ": Expand on a word swap: no page errors", !errors.length, errors.join(" | "));
+}
+
 console.log("\nthe big editor's blur comes and goes with its dim");
 {
   // With Glass effects on, the page behind the big editor is blurred. The

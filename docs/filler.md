@@ -23,7 +23,8 @@
 6. Leave **Cut an end when it is at least this sure (%)** at 60 to start. It is the same kind of number for the end of a sentence.
 7. To use a Decision connection other than your default one, pick it under **Which Decision connection**, straight under the switch. It is the same setting as the one for two models on the **Model** tab.
 8. To see each reply's cuts before they are saved, turn on **Ask before cutting**.
-9. The next reply is checked. When something is cut, the before and after card comes up, with **Put it back**. The Log shows each sentence or end that was cut, and how sure the model was.
+9. To have every new reply checked, turn on **Swaps, filler and names on every new reply automatically** above the tabs. Off, Cut filler runs when you refine a reply, or when you press **Swaps, filler and names on the latest reply**.
+10. When something is cut, the before and after card comes up, with **Put it back**. The Log shows each sentence or end that was cut, and how sure the model was.
 
 ## What it sends
 

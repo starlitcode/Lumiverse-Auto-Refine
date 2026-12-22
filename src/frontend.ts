@@ -67,8 +67,6 @@ function blockText(raw: any): string {
 type DecisionConnection = { id: string; name: string; provider: string; model: string; isDefault: boolean; hasKey: boolean };
 
 const STORE_KEY = "lv-auto-refine:settings:v1";
-// The most word swaps kept, the same number the backend reads.
-const SWAPS_MAX = 100;
 // How many swaps there are before the list gets a search box.
 const SWAP_SEARCH_FROM = 6;
 // cut is what goes when there is nothing to put instead: the words, the end
@@ -81,7 +79,6 @@ type Swap = { find: string; put: string; same: boolean; cut: "words" | "end" | "
 function cleanSwaps(got: any[]): Swap[] {
   return got
     .filter((r: any) => r && typeof r === "object")
-    .slice(0, SWAPS_MAX)
     .map((r: any) => ({
       find: String(r.find == null ? "" : r.find),
       put: String(r.put == null ? "" : r.put),
@@ -15710,7 +15707,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   function buildFillerCard(): HTMLElement {
     const wrap = card(
       "Cut filler",
-      "Sentences your Decision model is sure are filler are taken out of each new reply. Nothing is rewritten.",
+      "Sentences your Decision model is sure are filler are taken out of a reply. Nothing is rewritten.",
     );
     wrap.setAttribute("data-arf-filler", "1");
     wrap.appendChild(
@@ -15718,7 +15715,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         key: "fillerOn",
         label: "Cut filler from each reply",
         type: "bool",
-        hint: "Off by default. On, each new reply's sentences go to your Decision connection in one call, which costs one Decision call per reply.",
+        hint: "Off by default. On, a reply's sentences go to your Decision connection in one call, which costs one Decision call per reply.",
       }),
     );
     // Its connection first, with what is wrong with it under it. Built
@@ -15803,14 +15800,14 @@ export function setup(ctx: Ctx, overrides?: any) {
   function buildSwapCard(): HTMLElement {
     const wrap = card(
       "Word swaps",
-      "Words and phrases replaced in each reply with no model call, so they cost nothing.",
+      "Words and phrases replaced in a reply with no model call, so they cost nothing.",
     );
     wrap.appendChild(
       fieldRow({
         key: "swapOn",
         label: "Swap words in each reply",
         type: "bool",
-        hint: "Off by default. On, each new reply and each refine gets the swaps below. The Log says what was swapped.",
+        hint: "Off by default. On, each refine gets the swaps below, and so does each new reply while the box above the tabs is on.",
       }),
     );
     wrap.appendChild(
@@ -15894,9 +15891,6 @@ export function setup(ctx: Ctx, overrides?: any) {
     });
     const add = button("Add a swap", false);
     add.setAttribute("data-arf-swap-add", "1");
-    const sayFull = () => {
-      add.disabled = swaps().length >= SWAPS_MAX;
-    };
     const rowFor = (one: Swap): HTMLElement => {
       const box = el("div", "arf-block");
       box.setAttribute("data-arf-swap", "1");
@@ -15905,7 +15899,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       };
       const area = (label: string, hint: string, part: "find" | "put", mark: string) => {
         const col = el("div", "arf-col");
-        col.appendChild(labelRow({ label: label, hint: hint }));
+        const lab = labelRow({ label: label, hint: hint });
+        col.appendChild(lab);
         const ta = document.createElement("textarea");
         ta.className = "arf-field";
         ta.rows = 2;
@@ -15924,6 +15919,9 @@ export function setup(ctx: Ctx, overrides?: any) {
           one[part] = ta.value;
           save(true);
         });
+        // A long list of words or choices is easier to read and edit at full
+        // size. What is typed there comes back through the box's own handlers.
+        lab.appendChild(expandButton(label, ta));
         col.appendChild(ta);
         return col;
       };
@@ -16076,7 +16074,6 @@ export function setup(ctx: Ctx, overrides?: any) {
               swapsOpen.delete(one);
               box.remove();
               persist(true);
-              sayFull();
               filterSwaps();
             });
           },
@@ -16133,7 +16130,6 @@ export function setup(ctx: Ctx, overrides?: any) {
     for (const one of swaps()) list.appendChild(rowFor(one));
     filterSwaps();
     add.addEventListener("click", () => {
-      if (swaps().length >= SWAPS_MAX) return;
       const one: Swap = { find: "", put: "", same: true, cut: "words", noTalk: false, exactCase: false, habit: false };
       cfg.swaps = swaps().concat([one]);
       // A new swap starts open, and the search is cleared so it can be seen.
@@ -16148,7 +16144,6 @@ export function setup(ctx: Ctx, overrides?: any) {
       box.hidden = false;
       unfold(box, true, undefined, true);
       persist(true);
-      sayFull();
       filterSwaps();
       // The new Find box gets the cursor with a mouse only. On a touch
       // screen a box with the cursor in it opens the keyboard, which nobody
@@ -16163,7 +16158,6 @@ export function setup(ctx: Ctx, overrides?: any) {
           first.focus({ preventScroll: true } as any);
         } catch (_) {}
     });
-    sayFull();
     const foot = el("div", "arf-row");
     foot.appendChild(add);
     under.appendChild(foot);
