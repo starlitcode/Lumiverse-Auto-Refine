@@ -1758,6 +1758,95 @@ console.log("\npresets");
   ok("no errors working with presets", errors.length === 0, errors.join("\n         "));
 }
 
+// ---- deleting the preset in use ----
+console.log("\ndeleting the preset in use loads the built-in prompt, open");
+for (const [viewport, touch, name] of [[{ width: 390, height: 900 }, true, "phone"], [{ width: 1280, height: 900 }, false, "laptop"]]) {
+  // The preset is picked on both lists, with every block folded. Deleting it
+  // puts the built-in prompt for each list in its place, with every block
+  // open.
+  const own = (id) => ({ id, on: true, role: "user", name: "Own " + id, text: "Own text " + id });
+  const preset = { name: "Night shift", at: 1, settings: { blocks: [own("b1"), own("b2")], userBlocks: [own("b1"), own("b2")] } };
+  const errors = await inTab(
+    browser,
+    {
+      viewport,
+      touch,
+      // A scroll box of the drawer's own, so the question is the host's dialog.
+      css: "#drawer{height:100vh;overflow-y:auto;box-sizing:border-box}",
+      saved: {
+        blocks: preset.settings.blocks,
+        userBlocks: preset.settings.userBlocks,
+        presetPick: "Night shift",
+        presetPickYours: "Night shift",
+        blocksShut: ["blocks@Night shift\nb1", "blocks@Night shift\nb2", "userBlocks@Night shift\nb1", "userBlocks@Night shift\nb2"],
+      },
+      presets: [preset],
+    },
+    async (page) => {
+      const look = () =>
+        page.evaluate(() => {
+          const texts = [...document.querySelectorAll('#drawer [data-arf-field^="blocktext:"]')];
+          return {
+            pick: document.querySelector('#drawer [data-arf-field="presetPick"]').value,
+            blocks: document.querySelectorAll("#drawer [data-arf-block]").length,
+            shown: texts.filter((t) => t.getClientRects().length).length,
+            own: texts.some((t) => /Own text/.test(t.value)),
+          };
+        });
+      await goTab(page, "Prompt");
+      await settle(page);
+      const before = await look();
+      ok(name + ": the preset starts picked, with its blocks folded", before.pick === "Night shift" && before.blocks === 2 && before.shown === 0, JSON.stringify(before));
+      await page.evaluate(() => {
+        window.__confirms = [];
+        window.__confirmSay = true;
+        document.querySelector('#drawer [data-arf-preset="delete"]').scrollIntoView({ block: "center" });
+      });
+      await page.waitForTimeout(300);
+      // Pressed as a finger or a mouse does. The host's window takes the focus
+      // from the panel as it opens, so the button does not have it any more.
+      const place = () => page.evaluate(() => document.querySelector('#drawer [data-arf-preset="delete"]').getBoundingClientRect().top);
+      const stood = await place();
+      await page.evaluate(() => document.addEventListener("click", () => document.activeElement && document.activeElement.blur(), { once: true }));
+      await page.locator('#drawer [data-arf-preset="delete"]')[touch ? "tap" : "click"]();
+      await settle(page);
+      await page.waitForTimeout(400);
+      const stands = await place();
+      ok(name + ": the screen stays at the preset card", Math.abs(stands - stood) < 3, Math.round(stood) + " to " + Math.round(stands));
+      const said = JSON.stringify(await page.evaluate(() => window.__confirms));
+      ok(name + ": the question says what is loaded in its place", /A judge and A line judge are loaded in its place/.test(said), said);
+      const after = await look();
+      ok(name + ": the picker names the built-in prompt, and its prompt is on screen", after.pick === "A judge" && !after.own && after.blocks > 2, JSON.stringify(after));
+      ok(name + ": every block is open", after.shown === after.blocks, JSON.stringify(after));
+      const kept = await page.evaluate(() => {
+        const last = window.__sent.filter((m) => m.type === "set_settings").pop().settings;
+        return { yours: last.presetPickYours, own: /Own text/.test(JSON.stringify([last.blocks, last.userBlocks])), folds: last.blocksShut };
+      });
+      ok(name + ": the list for your own messages gets its built-in prompt too", kept.yours === "A line judge" && !kept.own, JSON.stringify(kept));
+      ok(name + ": the folds of the deleted preset go with it", !JSON.stringify(kept.folds).includes("Night shift"), JSON.stringify(kept.folds));
+    },
+  );
+  ok(name + ": deleting the preset in use: no page errors", !errors.length, errors.join(" | "));
+}
+
+console.log("\na sixty-first preset does not push out the oldest");
+{
+  const many = Array.from({ length: 61 }, (_, k) => ({ name: "Kept " + k, at: k, settings: { contextMessages: 3 } }));
+  const errors = await inTab(browser, { presets: many }, async (page) => {
+    await goTab(page, "Prompt");
+    await page.evaluate(() => {
+      const n = document.querySelector('#drawer [data-arf-field="presetName"]');
+      n.value = "One more";
+      n.dispatchEvent(new Event("input", { bubbles: true }));
+      document.querySelector('#drawer [data-arf-preset="new"]').click();
+    });
+    await settle(page);
+    const names = await page.evaluate(() => JSON.parse(localStorage.getItem("lv-auto-refine:presets:v1")).map((p) => p.name));
+    ok("all 61 presets are still there with the new one", names.length === 62 && names[0] === "Kept 0" && names[61] === "One more", names.length + " " + names[0]);
+  });
+  ok("many presets: no page errors", !errors.length, errors.join(" | "));
+}
+
 // ---- a preset leaves the Model tab where it found it ----
 // A way of reading and the model that runs it are two separate choices, so
 // loading the first has to leave the second exactly where it was.

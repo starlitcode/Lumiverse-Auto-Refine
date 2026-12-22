@@ -6,6 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.82.1
+
+_2026-12-22_
+
+### Fixed
+
+- **Deleting a preset left its prompt in use.** The picker went empty, the deleted prompt stayed on screen, and its folded blocks all opened. Now the built-in prompt is loaded in its place, **A judge** for replies and **A line judge** for your own messages. The question before a delete says which one. Its blocks come open, except any you have folded in it yourself.
+- **The screen jumped after a delete.** After you said yes to a delete, the panel could land far from the button you pressed. It now stays where you were.
+- **Presets, model setups and blocks could be lost.** Saving a 61st preset dropped the oldest one, and so did a 41st model setup. A prompt with more than 40 blocks lost the rest when the panel loaded again. Only the first 60 phrases under **Leave alone** were kept. All of them are kept now.
+
+---
+
 ## 1.82.0
 
 _2026-12-21_

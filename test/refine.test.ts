@@ -12598,3 +12598,14 @@ describe("every word swap is used, however long the list", () => {
     expect(h.body("m2")).toBe("Bram set the pot by the lamp.");
   });
 });
+
+describe("every prompt block is sent, however many there are", () => {
+  test("a block past the sixtieth reaches the model", async () => {
+    const blocks = Array.from({ length: 65 }, (_, k) => ({ id: "x" + k, on: true, role: "user", name: "", text: "Rule number " + k + " of the list." })).concat([{ id: "msg", on: true, role: "user", name: "", text: "{{message}}" }]);
+    const reply = [{ id: "m1", role: "user", content: "Tea?" }, { id: "m2", role: "assistant", content: "Bram set the kettle on the stove and waited for it to boil." }];
+    const h = await armed(["Bram set the kettle on the stove and waited for it to boil again."], { refineOn: true, blocks }, reply);
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-blocks" });
+    await wait(80);
+    expect(JSON.stringify(h.asked)).toContain("Rule number 64 of the list.");
+  });
+});

@@ -42,6 +42,7 @@ Each block has an arrow beside its switch. A folded block shows only its switch 
 - **Fold all**, above the list, folds every block. It then says **Open all**.
 - Beside it is how many blocks there are, and how many are folded.
 - A folded block is still sent exactly as it is. Folding only changes the screen. Its switch still works.
+- Every block starts open, so you can read what is in it. A block stays folded only once you fold it.
 - Each preset keeps its own folds. The two lists, for replies and for your messages, fold separately.
 - Folds are never part of a preset or an export.
 
@@ -890,7 +891,7 @@ The buttons:
 - **Save as new** saves what is on screen under the name in the box.
 - **Update selected** saves over the picked preset.
 - **Rename selected** renames it. A name already in use is refused. Only the name changes: edits you have not saved with **Update selected** are not put in it, and the message under the buttons says so.
-- **Delete** removes it after asking.
+- **Delete** removes it after asking, and loads a built-in prompt in its place: **A judge** for replies, **A line judge** for your own messages.
 
 The **Model setups** card on the Model tab works the same way.
 
