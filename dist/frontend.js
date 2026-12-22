@@ -11198,9 +11198,12 @@ export function setup(ctx, overrides) {
         // for a screen reader.
         const auto = document.createElement("div");
         auto.className = "arf-row arf-note";
-        auto.style.cssText = "display:inline-flex;align-self:flex-start;width:fit-content;max-width:100%";
+        // The words stay beside the switch, and wrap there when the panel is
+        // narrow, rather than the row dropping them onto a line of their own.
+        auto.style.cssText = "display:inline-flex;align-self:flex-start;width:fit-content;max-width:100%;flex-wrap:nowrap";
         const autoWords = el("span", "", "Refine every new reply automatically");
         autoWords.id = nextId() + "-name";
+        autoWords.style.minWidth = "0";
         const autoBox = document.createElement("input");
         autoBox.type = "checkbox";
         autoBox.setAttribute("aria-labelledby", autoWords.id);
@@ -11218,9 +11221,10 @@ export function setup(ctx, overrides) {
         // refine. Shown while any of them is on.
         const autoCuts = document.createElement("div");
         autoCuts.className = "arf-row arf-note";
-        autoCuts.style.cssText = "display:inline-flex;align-self:flex-start;width:fit-content;max-width:100%";
+        autoCuts.style.cssText = "display:inline-flex;align-self:flex-start;width:fit-content;max-width:100%;flex-wrap:nowrap";
         const autoCutsWords = el("span", "", "Swap words and cut filler in every new reply automatically");
         autoCutsWords.id = nextId() + "-name";
+        autoCutsWords.style.minWidth = "0";
         const autoCutsBox = document.createElement("input");
         autoCutsBox.type = "checkbox";
         autoCutsBox.setAttribute("aria-labelledby", autoCutsWords.id);
