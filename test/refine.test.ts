@@ -2136,6 +2136,14 @@ describe("refining a reply", () => {
     expect(h.body("m2")).toBe("She stepped through and, suddenly, the cold just hit her.");
   });
 
+  test("a chat switched off after six hundred others is left alone too", async () => {
+    const h = await armed(["Something better."]);
+    await h.front({ type: "set_chats_off", chats: Array.from({ length: 600 }, (_, i) => "old" + i).concat("c1") });
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toBe("She stepped through and, suddenly, the cold just hit her.");
+  });
+
   test("a prompt that cannot work is refused before a model is called", async () => {
     const h = await armed(["anything"], {
       blocks: [{ id: "a", name: "Rules only", on: true, role: "system", text: "cut filler" }],

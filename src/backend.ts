@@ -11432,7 +11432,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
 
     if (payload.type === 'set_chats_off') {
       const list = Array.isArray(payload.chats) ? payload.chats : [];
-      const off = new Set<string>(list.slice(0, 500).map((c: any) => String(c)));
+      const off = new Set<string>(list.map((c: any) => String(c)));
       const k = keyOf(userId);
       chatsOffBy.set(k, off);
       if (turnCount === 0 || turnKey === k) chatsOff = off;

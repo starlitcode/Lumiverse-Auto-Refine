@@ -3852,6 +3852,17 @@ console.log("\nsettings that follow the account");
     ok("and this browser's list is never sent up over them", got.up === 0, JSON.stringify(got));
   });
 
+  // However many there are, the first one switched off stays off.
+  await inTab(browser, {}, async (page) => {
+    await page.evaluate(() => {
+      const ask = window.__sent.filter((m) => m.type === "load_state").pop();
+      if (ask) window.__fromBackend({ type: "loaded_state", requestId: ask.requestId, state: { chatsOff: Array.from({ length: 650 }, (_, i) => "chat-" + i) } });
+    });
+    await settle(page);
+    const told = await page.evaluate(() => (window.__sent.filter((m) => m.type === "set_chats_off").pop() || {}).chats || []);
+    ok("every chat switched off is kept, however many there are", told.length === 650 && told[0] === "chat-0", told.length + " " + told[0]);
+  });
+
   // An account with no list yet takes this browser's, so updating loses nothing.
   await inTab(browser, { storage: { "lv-auto-refine:chats-off:v1": JSON.stringify(["chat-test"]) } }, async (page) => {
     await page.evaluate(() => {

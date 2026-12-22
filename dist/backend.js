@@ -11466,7 +11466,7 @@ async function onPanel(payload, userId) {
         }
         if (payload.type === 'set_chats_off') {
             const list = Array.isArray(payload.chats) ? payload.chats : [];
-            const off = new Set(list.slice(0, 500).map((c) => String(c)));
+            const off = new Set(list.map((c) => String(c)));
             const k = keyOf(userId);
             chatsOffBy.set(k, off);
             if (turnCount === 0 || turnKey === k)
