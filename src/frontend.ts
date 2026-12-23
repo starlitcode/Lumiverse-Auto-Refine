@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.84.0";
+const VERSION = "1.84.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -17280,9 +17280,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         }),
       );
       if (soundSaid) {
-        const said = note(soundSaid);
-        said.setAttribute("data-arf-said", "sound");
-        sound.appendChild(said);
+        sound.appendChild(saidNote("sound", soundSaid));
       }
     }
     wrap.appendChild(sound);
@@ -17424,7 +17422,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       pickSaid = { key: key, text: text, good: good };
       // Kept until the next press or edit in its box.
-      sayLine(key === "inputSelector" ? "testinput" : "testswipe", text, false, () => (pickSaid = null));
+      sayLine(key === "inputSelector" ? "testinput" : "testswipe", text, false, () => (pickSaid = null), !good && text !== "Picking canceled.");
       paint();
       // The tab opens again on its own card, which shows what was picked. A
       // Lumiverse that cannot open it gets a notification in its place, since
@@ -17600,9 +17598,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (!pickSaid || pickSaid.key !== key) return;
     said.textContent = pickSaid.text;
     said.hidden = false;
-    said.style.color = pickSaid.good
-      ? "var(--lumiverse-success,#22c55e)"
-      : "var(--lumiverse-text-muted,rgba(255,255,255,.65))";
+    dressSaid(said, key === "inputSelector" ? "testinput" : "testswipe");
+    said.style.color = pickSaid.good ? "var(--lumiverse-success,#22c55e)" : "";
   }
 
   // Where the next-swipe arrow is, under the switch that puts a refine in beside the

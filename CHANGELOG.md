@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.84.1
+
+_2026-12-23_
+
+### Fixed
+
+- **Warnings and errors were easy to miss.** Many of them were plain gray words, such as the line that says what the second model finds is not passed to the refine model. Each one is now in a colored box with a **!** in front: orange for a warning, red for something that did not work. This covers the answer to a press too, such as **Give it a name first.** Words that say all is well stay plain.
+- **A refine was thrown away because of a preset's tracker.** Since 1.81.0, a tracker written as blocks with a colon in their names, such as `<ledger:room>`, was swapped for stand-ins even with **Hide markup from the model** off. A model often left them out, so the rewrite was not saved. A tracker like this at the start or the end of a reply is no longer sent to the model. It goes back around the rewrite as it was. The same goes for blocks with a hyphen in their names and for your **Extra thinking tag names**. Reported by a Discord user.
+
+---
+
 ## 1.84.0
 
 _2026-12-23_
@@ -14,11 +25,6 @@ _2026-12-23_
 
 - **The box for word swaps, Cut filler and Fresh names is named after what you have on.** It always said **Swaps, filler and names on every new reply automatically**. With only Word swaps on, it now says **Word swaps on every new reply automatically**, and with Word swaps and Fresh names on it says **Swaps and names on every new reply automatically**. The name changes smoothly as you turn each one on or off. The buttons and menu entries that run them on the latest reply or on your latest message are named the same way.
 - **The reason a rewrite lost your formatting says what to do.** It only said that the rewrite dropped pieces of formatting it was told to keep. It now names **Hide markup from the model**, the switch that decides it. When your prompt has no `{{protect_notes}}`, it says that the model was not told to keep them. When the pieces were blocks such as a tracker, which stay hidden with the switch off, it says so. Reported by a Discord user.
-
-### Fixed
-
-- **Warnings and errors were easy to miss.** Many of them were plain gray words, such as the line that says what the second model finds is not passed to the refine model. Each one is now in a colored box with a **!** in front: orange for a warning, red for something that did not work. This covers the answer to a press too, such as **Give it a name first.** Words that say all is well stay plain.
-- **A refine was thrown away because of a preset's tracker.** Since 1.81.0, a tracker written as blocks with a colon in their names, such as `<ledger:room>`, was swapped for stand-ins even with **Hide markup from the model** off. A model often left them out, so the rewrite was not saved. A tracker like this at the start or the end of a reply is no longer sent to the model. It goes back around the rewrite as it was. The same goes for blocks with a hyphen in their names and for your **Extra thinking tag names**. Reported by a Discord user.
 
 ---
 
