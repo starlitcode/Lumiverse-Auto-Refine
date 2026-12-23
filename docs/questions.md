@@ -108,7 +108,7 @@ A rewrite may grow the reply by 60% at most, and shrink it by 40% at most. Those
 
 **Hide markup from the model** is on to start. It swaps tags, code and links for stand-ins, and the rewrite has to bring every one back. A colored line of dialogue has two, one tag on each side, so 8 colored lines are 16 pieces. The model left them out, so your reply was kept. You can do one of these:
 
-- To save the rewrite anyway, turn off **Hide markup from the model**. It is at the top of the Guardrails tab, under **Protecting what is not prose**, apart from the checks under **What it refuses to save**. A rewrite can then lose your colors and other formatting. A tracker in tags with a hyphen or a colon in their names is still hidden, and still has to come back.
+- To save the rewrite anyway, turn off **Hide markup from the model**. It is at the top of the Guardrails tab, under **Protecting what is not prose**, apart from the checks under **What it refuses to save**. A rewrite can then lose your colors and other formatting. A tracker in tags with a hyphen or a colon in their names is still hidden. At the start or the end of a reply it is put back for the model, so it cannot be lost there.
 - To keep the formatting, leave it on. If you wrote your own prompt, add a block with `{{protect_notes}}` in it. That is the text that tells the model to keep the stand-ins.
 
 See [Protecting what is not prose](prompt.md#protecting-what-is-not-prose).

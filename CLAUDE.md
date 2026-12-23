@@ -348,6 +348,11 @@ Two skills are available. Load them before starting work.
   it still ends the thinking.
   Fresh names still changes a name inside such a block, so it matches the
   story.
+  Blocks like these, and blocks with a hyphen or a colon in their names, are
+  hidden with **Hide markup from the model** off too. On lines of their own at
+  the start or the end of a reply they are not sent at all, not even as
+  stand-ins, and go back as they were (`shieldReply`), since a model leaves
+  the stand-ins of a long tracker out.
 - Both extensions recognize the same thinking formats. A new one goes into both,
   with a test for it closed and a test for it opened with no closer, and a row
   in both docs tables (`docs/detection.md` in Auto Retry, `docs/prompt.md` in
