@@ -10049,7 +10049,7 @@ console.log("\nswaps by hand");
         };
       });
       ok(label + ": with only Fresh names on, the button for the latest reply shows, and none for your message", out.reply && !out.mine, JSON.stringify(out));
-      ok(label + ": it is called Swaps, filler and names on the latest reply, on one line", out.text === "Swaps, filler and names on the latest reply" && out.lines === 1, JSON.stringify(out));
+      ok(label + ": it is called Fresh names on the latest reply, on one line", out.text === "Fresh names on the latest reply" && out.lines === 1, JSON.stringify(out));
       ok(label + ": the menu offers it for the latest reply only", out.keys.indexOf("cuts") >= 0 && out.keys.indexOf("cutsmine") < 0, out.keys.join(","));
     });
   }
@@ -22507,8 +22507,14 @@ for (const [viewport, touch, name] of [[{ width: 360, height: 900 }, true, "narr
       const hs = await page.evaluate(async (k) => {
         document.querySelector('#drawer [data-arf-field="' + k + '"]').click();
         const out = [];
+        window.__wrong = [];
+        const says = { swapOn: "Word swaps", fillerOn: "Cut filler", namesOn: "Fresh names" }[k];
         for (let i = 0; i < 50; i++) {
           await new Promise((r) => requestAnimationFrame(r));
+          for (const one of document.querySelectorAll("#drawer [data-arf-cuts], #drawer [data-arf-swapauto]")) {
+            const hangs = one.closest("[data-arf-hangs]");
+            if (hangs && !hangs.hidden && hangs.textContent.indexOf(says + " on ") !== 0) window.__wrong.push(hangs.textContent);
+          }
           const b = document.querySelector("#drawer [data-arf-swapauto]");
           const row = b && b.closest("[data-arf-hangs]");
           out.push(row && !row.hidden ? Math.round(row.getBoundingClientRect().height * 10) / 10 : 0);
@@ -22517,6 +22523,7 @@ for (const [viewport, touch, name] of [[{ width: 360, height: 900 }, true, "narr
       }, key);
       const end = hs[hs.length - 1];
       const part = hs.filter((h) => h > 0.5 && h < end - 0.5).length;
+      ok(name + ": the box and the button have their names from the first frame with " + key, !(await page.evaluate(() => window.__wrong.length)), await page.evaluate(() => window.__wrong[0]));
       ok(name + ": turning " + key + " on opens it over several frames", end > 0 && part >= 3, hs.join(","));
       await page.waitForTimeout(400);
       const on = await box();
@@ -22533,7 +22540,7 @@ for (const [viewport, touch, name] of [[{ width: 360, height: 900 }, true, "narr
       const row = b && b.closest("[data-arf-hangs]");
       return { shown: !!row && !row.hidden && !!b.getClientRects().length, checked: !!b && b.checked, h: row ? Math.round(row.getBoundingClientRect().height) : 0, words: row ? row.textContent : "" };
     });
-    ok(name + ": shown while Word swaps is on, off by default", look.shown && !look.checked && /Swaps, filler and names on every new reply automatically/.test(look.words), JSON.stringify(look));
+    ok(name + ": shown while Word swaps is on, off by default", look.shown && !look.checked && look.words === "Word swaps on every new reply automatically", JSON.stringify(look));
     // Both boxes keep their words beside the switch, wrapped there if need be.
     const beside = await page.evaluate(() =>
       ["#drawer [data-arf-swapauto]", "#drawer .arf-row.arf-note input.arf-box"].map((sel) => {
@@ -22552,6 +22559,45 @@ for (const [viewport, touch, name] of [[{ width: 360, height: 900 }, true, "narr
     await settle(page);
     const sent = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").pop());
     const after = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").length);
+    // Named after what is on, and the new name comes in over several frames,
+    // with the rows under it moving along when it takes another line.
+    const flip = (key, busy) => page.evaluate(async ({ k, busy }) => {
+      document.querySelector('#drawer [data-arf-field="' + k + '"]').click();
+      const out = [];
+      const at = performance.now();
+      while (performance.now() - at < 1400) {
+        await new Promise((r) => requestAnimationFrame(r));
+        const b = document.querySelector("#drawer [data-arf-swapauto]");
+        const row = b && b.closest("[data-arf-hangs]");
+        const w = row && !row.hidden && row.querySelector("span");
+        const last = out[out.length - 1];
+        const one = w ? { t: w.textContent, o: +parseFloat(getComputedStyle(w).opacity).toFixed(2), h: +w.getBoundingClientRect().height.toFixed(1) } : { t: "", o: 0, h: 0 };
+        out.push(one);
+        // The page is held up as the new name starts to come in.
+        if (busy && last && last.t && one.t !== last.t) { const hold = performance.now(); while (performance.now() - hold < 260); }
+      }
+      return out;
+    }, { k: key, busy });
+    await goTab(page, "Guardrails");
+    await settle(page);
+    const tail = " on every new reply automatically";
+    for (const [key, busy, says] of [
+      ["namesOn", false, "Swaps and names"],
+      ["fillerOn", true, "Swaps, filler and names"],
+      ["swapOn", false, "Filler and names"],
+      ["namesOn", true, "Cut filler"],
+    ]) {
+      const seen = await flip(key, busy);
+      const end = seen[seen.length - 1];
+      ok(name + ": after " + key + " it is called " + says + tail, end.t === says + tail && end.o === 1, JSON.stringify(end));
+      const first = seen.findIndex((x) => x.t === says + tail);
+      const fading = seen.slice(first).filter((x) => x.o < 0.99).length;
+      ok(name + ": the new name fades in" + (busy ? " on a busy page" : ""), first > 0 && fading >= 4 && seen.every((x) => x.t), fading + " " + JSON.stringify(seen.slice(first, first + 6)));
+      const step = Math.max(...seen.slice(1).map((x, i) => Math.abs(x.h - seen[i].h)));
+      ok(name + ": and its height never jumps", step < 9, String(step));
+    }
+    const closing = await flip("fillerOn", false);
+    ok(name + ": turning the last one off closes it with its name still on it", closing[closing.length - 1].t === "" && closing.every((x) => !x.t || x.t === "Cut filler" + tail) && closing.some((x) => x.t), JSON.stringify([...new Set(closing.map((x) => x.t))]));
     ok(name + ": ticking it saves it as on", after > before && sent && sent.settings && sent.settings.swapAuto === true, JSON.stringify(sent && sent.settings && sent.settings.swapAuto));
   });
 }

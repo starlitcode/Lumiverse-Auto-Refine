@@ -3785,6 +3785,49 @@ describe("protecting what is not prose", () => {
     expect(h.skipped().join(" ")).toMatch(/formatting/i);
   });
 
+  describe("the reason names what to change", () => {
+    const why = async (body: string, set: any = {}) => {
+      const msgs = marked();
+      msgs[2].content = body;
+      const h = await armed(["<REFINED>She said nothing and left.</REFINED>"], { maxGrowthPct: 0, minShrinkPct: 0, ...set }, msgs);
+      await h.ended({ chatId: "c1", messageId: "m2" });
+      await wait(50);
+      expect(h.writes.length).toBe(0);
+      return h.skipped().join(" ");
+    };
+    const code = "She said `hello there` and left.";
+    const tracker = "She said nothing at all and left.\n<tide:lamp>low</tide:lamp>\n<tide:rope>dry</tide:rope>";
+
+    test("the switch, when the model was told to keep them", async () => {
+      const said = await why(code);
+      expect(said).toContain("dropped 1 piece of formatting, such as color tags. To save rewrites like this anyway, turn off Hide markup from the model");
+      expect(said).not.toContain("not told");
+    });
+
+    test("the missing macro, when no block in the prompt has it", async () => {
+      const bare = PROMPT.map((b) => ({ ...b, text: b.text.replace("{{protect_notes}}", "") }));
+      const said = await why(code, { blocks: bare });
+      expect(said).toContain("The model was not told to keep it, since no block in the prompt has {{protect_notes}}");
+      expect(said).toContain("turn off Hide markup from the model");
+    });
+
+    test("the empty note, when the reader cleared it", async () => {
+      expect(await why(code, { protectNote: "" })).toContain("What the model is told about the stand-ins is empty");
+    });
+
+    test("not the switch, for a tracker it does not decide", async () => {
+      for (const protectOn of [true, false]) {
+        const said = await why(tracker, { protectOn });
+        expect(said).toContain("dropped 2 hidden blocks, such as a tracker");
+        expect(said).not.toContain("Hide markup");
+      }
+    });
+
+    test("both kinds are counted apart", async () => {
+      expect(await why(code + "\n<tide:lamp>low</tide:lamp>")).toContain("dropped 1 piece of formatting, such as color tags, and 1 hidden block, such as a tracker");
+    });
+  });
+
   test("the model's own thinking is never sent and comes back untouched", async () => {
     const thought = marked();
     thought[2].content =
@@ -12516,7 +12559,7 @@ describe("an answer made of edits", () => {
     const sentAs = /Pell tied ([\s\S]*?) to the piling/.exec(whole)![1];
     const back = await run([edits(edit("Pell tied " + sentAs, "Pell tied the line"))], {}, dock('Pell tied <font color="#3a6">the green line</font> to the piling, slowly, and then slowly again.'));
     expect(back.body("m2")).toBe('Pell tied <font color="#3a6">the green line</font> to the piling, slowly, and then slowly again.');
-    expect(back.skipped().some((w: string) => /formatting it was told to keep/.test(w))).toBe(true);
+    expect(back.skipped().some((w: string) => /dropped 2 pieces of formatting, such as color tags\. To save rewrites like this anyway, turn off Hide markup from the model/.test(w))).toBe(true);
   });
 
   test("a passage in quotation marks keeps them", async () => {

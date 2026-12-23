@@ -60,9 +60,9 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 - **Refine the latest reply** refines one reply now. While it runs, the buttons change to **Stop this refine**.
 - **Refine every reply here** goes through the chat you are in, oldest first, one model call each. It asks before it starts.
 - **Refine the part I selected** shows while part of a reply is selected.
-- **Swaps, filler and names on the latest reply** shows while [Word swaps](swaps.md), [Cut filler](filler.md) or [Fresh names](names.md) is on. It makes them on the latest reply with no refine. See [By hand](swaps.md#by-hand).
+- **Swaps, filler and names on the latest reply** shows while [Word swaps](swaps.md), [Cut filler](filler.md) or [Fresh names](names.md) is on. It makes them on the latest reply with no refine. Its name lists only the ones that are on, so with only Word swaps on it is **Word swaps on the latest reply**. See [By hand](swaps.md#by-hand).
 - **Refine every new reply automatically** is the automatic pass. It is off by default.
-- **Swaps, filler and names on every new reply automatically** shows while Word swaps, Cut filler or Fresh names is on. It is off by default. On, they run on each new reply, with or without a refine. Off, they run only with a refine, on its rewrite, or from **Swaps, filler and names on the latest reply**.
+- **Swaps, filler and names on every new reply automatically** shows while Word swaps, Cut filler or Fresh names is on. It is off by default. On, they run on each new reply, with or without a refine. Off, they run only with a refine, on its rewrite, or from **Swaps, filler and names on the latest reply**. Its name lists only the ones that are on too.
   - It does not refine an impersonation. An impersonation is text Lumiverse writes for your character, as a draft in your input box or as a message of yours. It is not a reply.
 
 **Your messages:**
@@ -70,7 +70,7 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 - **Refine my latest message** refines the last message you sent in this chat with the prompt for your messages.
 - **Refine all my messages here** goes through every message you sent in this chat, oldest first, one model call each. It asks before it starts. Replies are not changed.
 - **Refine what I am typing** shows when **Refining the draft in your input box** is switched on.
-- **Swaps and filler on my latest message** shows while Word swaps or Cut filler is on. It makes them on the last message you sent with no refine. Fresh names never changes your own message.
+- **Swaps and filler on my latest message** shows while Word swaps or Cut filler is on. It makes them on the last message you sent with no refine. Its name lists only the ones that are on. Fresh names never changes your own message.
 
 Below them:
 

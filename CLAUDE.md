@@ -284,7 +284,9 @@ Two skills are available. Load them before starting work.
   `swapAuto`, **Swaps, filler and names on every new reply
   automatically**, is on. It is off by default. Off, they run with a
   refine, on its rewrite, or from **Swaps, filler and names on the latest
-  reply**.
+  reply**. The box, the buttons and the menu entries name only the ones that
+  are on (`cutsName`), such as **Word swaps on the latest reply**, and the
+  new name fades in (`cutsWords`).
 - A cut that would leave a quotation with nothing in it takes the
   quotation marks and the tags that wrap only it (`widenEmptied`).
 - Cut filler asks the Decision connection in `judgeConnection`, the same one

@@ -28,7 +28,7 @@
 9. To swap a word only when its capitals match, such as a name that is also a common word, turn on **Match capitals**.
 10. To let a phrase stay once in a while, and only swap it when it keeps coming back, turn on **Only once it is a habit**.
 11. To see each reply's swaps before they are saved, turn on **Ask before swapping** under **Swap words in each reply**.
-12. To have every new reply swapped, turn on **Swaps, filler and names on every new reply automatically** above the tabs. Off, the swaps are made when you refine a reply, or when you press **Swaps, filler and names on the latest reply**.
+12. To have every new reply swapped, turn on **Word swaps on every new reply automatically** above the tabs. Off, the swaps are made when you refine a reply, or when you press **Word swaps on the latest reply**. With Cut filler or Fresh names on as well, both names list them too, such as **Swaps, filler and names on every new reply automatically**.
 13. The Log says what was swapped.
 
 ### A long list
@@ -234,6 +234,7 @@ Swaps are not made:
 Word swaps and [Cut filler](filler.md) can be made on a message with no refine.
 
 - On the Auto Refine tab, press **Swaps, filler and names on the latest reply**, or **Swaps and filler on my latest message**.
+- Each name lists only the ones that are on, such as **Word swaps on the latest reply**.
 - Or hold the floating button, or right click it, and pick the same from its menu.
 - The button for the latest reply shows while Word swaps, Cut filler or [Fresh names](names.md) is on. The one for your message shows while Word swaps or Cut filler is on, since Fresh names never changes your own message. **What to refine**, on the Setup tab, says which of the two show.
 - No model is asked for a rewrite. Only Cut filler asks its Decision connection about each sentence.

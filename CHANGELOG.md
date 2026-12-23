@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.84.0
+
+_2026-12-23_
+
+### Changed
+
+- **The box for word swaps, Cut filler and Fresh names is named after what you have on.** It always said **Swaps, filler and names on every new reply automatically**. With only Word swaps on, it now says **Word swaps on every new reply automatically**, and with Word swaps and Fresh names on it says **Swaps and names on every new reply automatically**. The name changes smoothly as you turn each one on or off. The buttons and menu entries that run them on the latest reply or on your latest message are named the same way.
+- **The reason a rewrite lost your formatting says what to do.** It only said that the rewrite dropped pieces of formatting it was told to keep. It now names **Hide markup from the model**, the switch that decides it. When your prompt has no `{{protect_notes}}`, it says that the model was not told to keep them. When the pieces were blocks such as a tracker, which stay hidden with the switch off, it says so. Reported by a Discord user.
+
+---
+
 ## 1.83.1
 
 _2026-12-22_
