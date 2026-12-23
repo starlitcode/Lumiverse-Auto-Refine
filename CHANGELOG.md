@@ -17,6 +17,7 @@ _2026-12-23_
 
 ### Fixed
 
+- **Warnings and errors were easy to miss.** Many of them were plain gray words, such as the line that says what the second model finds is not passed to the refine model. Each one is now in a colored box with a **!** in front: orange for a warning, red for something that did not work. This covers the answer to a press too, such as **Give it a name first.** Words that say all is well stay plain.
 - **A refine was thrown away because of a preset's tracker.** Since 1.81.0, a tracker written as blocks with a colon in their names, such as `<ledger:room>`, was swapped for stand-ins even with **Hide markup from the model** off. A model often left them out, so the rewrite was not saved. A tracker like this at the start or the end of a reply is no longer sent to the model. It goes back around the rewrite as it was. The same goes for blocks with a hyphen in their names and for your **Extra thinking tag names**. Reported by a Discord user.
 
 ---

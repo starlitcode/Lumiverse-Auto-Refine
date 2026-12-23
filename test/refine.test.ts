@@ -9977,6 +9977,38 @@ describe("another extension's block in a reply", () => {
     }
   }
 
+  // Every switch is turned the other way, one at a time, and the refine still
+  // has to save. A change to what is hidden from the model can work with a
+  // switch on and throw every rewrite away with it off.
+  const TRACKERS: Array<[string, string]> = [
+    ["in a tag and comments of its own", RUN],
+    ["with no tag around it", "<ledger:room>Cellar</ledger:room>\n<ledger:mood>Odile: wary</ledger:mood>"],
+    ["in one block with a dash in its name", "<path-pick>\n1. Go down\n2. Wait\n</path-pick>"],
+    ["with its opening tag left out", RUN.replace("<ledger_state>\n", "")],
+    ["cut off part-way", "<ledger:room>Cellar</ledger:room>\n<ledger:aside>\n  The ferry clerk is lying"],
+  ];
+  // Switches that leave the reply alone on purpose, or hold the rewrite back
+  // for a yes, so nothing is saved by itself.
+  const LEAVES_IT = ["enabled", "refineOn", "confirmBeforeSave"];
+  for (const [shape, tracker] of TRACKERS) {
+    test("no switch makes a refine fail on a reply with a tracker " + shape, async () => {
+      const { CONFIG } = __testing as any;
+      const was = STORY + "\n\n" + tracker;
+      const failed: string[] = [];
+      const base: any = { ...CONFIG, ...RULES };
+      const keys = Object.keys(CONFIG).filter((k) => typeof CONFIG[k] === "boolean" && LEAVES_IT.indexOf(k) < 0);
+      await Promise.all(
+        [""].concat(keys).map(async (k) => {
+          const h = await armed(["<refined>" + BETTER + "</refined>", "<refined>" + BETTER + "</refined>"], k ? { [k]: !base[k] } : {}, withBlock(was));
+          await h.ended({ chatId: "c1", messageId: "m2" });
+          await wait(150);
+          if (h.body("m2") !== BETTER + "\n\n" + tracker) failed.push((k ? k + " " + !base[k] : "nothing changed") + ": " + JSON.stringify(h.skipped()).slice(0, 160));
+        }),
+      );
+      expect(failed).toEqual([]);
+    });
+  }
+
   test("the color tags of the last line stay in the story when a tracker follows them", async () => {
     const was = '<font color="#4a90b8">"Mind the step,"</font> she just said.\n<font color="#4a90b8">"It is loose."</font>\n\n' + RUN;
     const seen = await armed(["ok"], {}, withBlock(was));

@@ -2652,7 +2652,7 @@ console.log("\nanswer with edits");
     await inTab(browser, { viewport, touch, saved: { enabled: true, answerEdits: true, blocks: old, userBlocks: old } }, async (page) => {
       await goTab(page, "Guardrails");
       await settle(page);
-      ok(label + ": a prompt with no block for the edits gets a warning under the switch", await vis(page, '#drawer [data-arf-editsblock="missing"]'));
+      ok(label + ": a prompt with no block for the edits gets a warning under the switch", await vis(page, '#drawer .arf-warn[data-arf-editsblock="missing"]'));
     });
   }
 }
@@ -2817,7 +2817,7 @@ console.log("\none model or two");
         byHand: vis('#drawer [data-arf-row="judgeByHand"]'),
         after: vis('#drawer [data-arf-row="judgeAfter"]'),
         before: vis('#drawer [data-arf-row="judgeBefore"]'),
-        found: vis("#drawer [data-arf-jevfound]"),
+        found: vis("#drawer .arf-warn[data-arf-jevfound]"),
         test: vis('#drawer [data-arf-jev="test"]'),
         testOff: !!test && test.disabled,
         options: sel ? [...sel.options].map((o) => o.textContent) : [],
@@ -2857,6 +2857,7 @@ console.log("\none model or two");
       ok(label + ": the picker offers the default, then each connection with its model",
         two.options.join("|") === "Your default Decision connection (Quick checks)|Quick checks (~typesafe/jev-latest) - default|Slow checks (jev-1.14.0)", JSON.stringify(two.options));
       ok(label + ": with a default that has a key, nothing is wrong and Test can be pressed", !two.problem && two.test && !two.testOff, JSON.stringify(two));
+      ok(label + ": with nothing set up to take what it finds, that is said in a warning box", two.found, JSON.stringify(two));
       ok(label + ": and the switches for the rest show", two.byHand && two.after && two.before, JSON.stringify(two));
 
       // A connection with no key saved.
@@ -7854,6 +7855,60 @@ console.log("\nDebug info holds every line the Log keeps");
     ok("all 16 lines from the second model are in it, not only the last dozen", got === 16, String(got));
   });
   ok("no page errors", errors.length === 0, errors.join(" | "));
+}
+
+// A problem is said in a colored box with a mark, never in plain gray words.
+// Good news stays a plain line.
+console.log("\nproblems are said in a colored box");
+{
+  const readBox = (n) => {
+        const cs = getComputedStyle(n), b = getComputedStyle(n, "::before");
+        const probe = document.createElement("i");
+        probe.style.color = "var(--lumiverse-danger,#ef4444)";
+        n.parentElement.appendChild(probe);
+        const danger = getComputedStyle(probe).color;
+        probe.remove();
+        return { text: n.textContent.trim(), edge: cs.borderTopWidth === "1px" && cs.borderTopColor === danger, filled: !/, 0\)$|transparent/.test(cs.backgroundColor), mark: b.content === '"!"' && b.color === danger, wide: n.scrollWidth > n.clientWidth + 1 };
+      };
+  const growth = async ([sel, press]) => {
+        const find = new Function("return (" + sel + ")");
+        const n = find();
+        const out = [];
+        new Function(press)();
+        const t0 = performance.now();
+        while (performance.now() - t0 < 600) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const m = find();
+          out.push(m && m.isConnected && !m.hidden ? m.getBoundingClientRect().height : 0);
+        }
+        return { steps: new Set(out.map((h) => Math.round(h))).size, end: out[out.length - 1] };
+      };
+  for (const [label, viewport, touch] of [["phone", { width: 380, height: 760 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    const errors = await inTab(browser, { viewport, touch }, async (page) => {
+      await goTab(page, "Log");
+      await settle(page);
+      const line = `document.querySelector('#drawer [data-arf-said="debug"]')`;
+      const press = (name) => `Array.from(document.querySelectorAll('#drawer [data-arf-card="Debug info"] button')).find((b) => b.textContent.trim() === "${name}").click()`;
+      const opened = await page.evaluate(growth, [line, press("Copy")]);
+      const said = await page.locator('#drawer [data-arf-said="debug"]').evaluate(readBox);
+      ok(label + ": a press that did not work is said in the red box, with its mark", /^Nothing to copy yet/.test(said.text) && said.edge && said.filled && said.mark && !said.wide, JSON.stringify(said));
+      ok(label + ": the box opens over several frames", opened.steps >= 6 && opened.end > 30, JSON.stringify(opened));
+      if (process.env.SHOTS) await page.locator('#drawer [data-arf-card="Debug info"]').screenshot({ path: process.env.SHOTS + "/refine-wrong-" + label + ".png" });
+      const swapped = await page.evaluate(growth, [line, press("Build preview")]);
+      const good = await page.locator('#drawer [data-arf-said="debug"]').evaluate(readBox);
+      ok(label + ": good news after it is a plain line again", /^Built\./.test(good.text) && !good.edge && !good.filled && !good.mark, JSON.stringify(good));
+      ok(label + ": and the box closes to it over several frames", swapped.steps >= 4 && swapped.end < opened.end, JSON.stringify([opened, swapped]));
+      await goTab(page, "Prompt");
+      await settle(page);
+      await page.evaluate(() => document.querySelector('#drawer [data-arf-preset="new"]').click());
+      await settle(page);
+      const name = await page.locator('#drawer [data-arf-said="preset"]').evaluate(readBox);
+      ok(label + ": a preset with no name says so in the red box, after the panel is drawn again too", /^Give it a name first/.test(name.text) && name.edge && name.mark, JSON.stringify(name));
+      const lost = await page.evaluate(() => document.querySelector("#drawer [data-arf-builtin-setup]").matches(".arf-warn"));
+      ok(label + ": a pick the built-in prompt cannot hold is said in a warning box", lost);
+    });
+    ok(label + ": no page errors", errors.length === 0, errors.join(" | "));
+  }
 }
 
 console.log("\nDebug info is laid out the same as in the other two extensions");
