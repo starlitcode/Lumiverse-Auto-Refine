@@ -10198,6 +10198,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Each name is measured at its full width, from its text, so a tab that
   // the row stretched wider than its name does not count as needing room.
   let tabStripNow: HTMLElement | null = null;
+  let fitTabsNow: () => void = () => {};
   function fitTabs(strip: HTMLElement): void {
     tabStripNow = strip;
     const fit = () => {
@@ -10251,6 +10252,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         seen.observe(strip);
       }
     } catch (_) {}
+    fitTabsNow = fit;
     requestAnimationFrame(fit);
     try {
       (document as any).fonts.ready.then(fit, () => {});
@@ -10823,6 +10825,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       stick.setAttribute("data-arf-stick", "1");
       stick.appendChild(buildTabs());
       root.appendChild(stick);
+      // In as many rows as the names need before the scroll is put back. Fitted
+      // a frame later, a second row would move everything under it.
+      fitTabsNow();
     }
 
     const body = el("div", "arf-body");

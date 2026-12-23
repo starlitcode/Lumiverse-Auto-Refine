@@ -1350,8 +1350,10 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 360, height: 780 
   });
 }
 
-// The six tab labels on one row, at a phone and a laptop width, at the UI
-// Scale steps the size checks use. Lumiverse's UI Scale zooms the whole page.
+// The six tab labels on one row wherever they fit, at a phone and a laptop
+// width, at the UI Scale steps the size checks use. Lumiverse's UI Scale zooms
+// the whole page. Names that do not fit, as in a font that draws wider, go to
+// more rows and are still whole.
 console.log("\nthe tab strip on one row at every UI Scale");
 for (const [size, viewport, touch] of [["phone", { width: 360, height: 780 }, true], ["phone 390", { width: 390, height: 780 }, true], ["phone 420", { width: 420, height: 780 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
   for (const zoom of [0.85, 1, 1.25]) {
@@ -1362,8 +1364,21 @@ for (const [size, viewport, touch] of [["phone", { width: 360, height: 780 }, tr
         const tabs = Array.from(document.querySelectorAll("#drawer .arf-tab"));
         const strip = document.querySelector("#drawer .arf-tabs").getBoundingClientRect();
         const tops = new Set(tabs.map((t) => Math.round(t.getBoundingClientRect().top)));
+        // The room the names need side by side, against the room there is.
+        const cs = getComputedStyle(document.querySelector("#drawer .arf-tabs"));
+        const scale = strip.width / document.querySelector("#drawer .arf-tabs").offsetWidth;
+        const wide = tabs.reduce((sum, t) => {
+          const r = document.createRange();
+          r.selectNodeContents(t);
+          const ts = getComputedStyle(t);
+          return sum + Math.ceil(r.getBoundingClientRect().width / scale) + parseFloat(ts.paddingLeft) + parseFloat(ts.paddingRight) + 2;
+        }, (parseFloat(cs.columnGap) || 0) * (tabs.length - 1));
+        const room = strip.width / scale - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
         return {
           labels: tabs.map((t) => t.textContent.trim()).join(" | "),
+          fits: wide <= room,
+          wide: Math.round(wide),
+          room: Math.round(room),
           rows: tops.size,
           cut: tabs.filter((t) => t.scrollWidth > t.clientWidth).length,
           outside: tabs.filter((t) => {
@@ -1374,7 +1389,7 @@ for (const [size, viewport, touch] of [["phone", { width: 360, height: 780 }, tr
         };
       }, zoom);
       ok(size + " at " + zoom + ": the tab is called Guardrails", /\| Guardrails \|/.test(got.labels), got.labels);
-      ok(size + " at " + zoom + ": the tabs are on one row, whole and inside the strip", got.rows === 1 && got.cut === 0 && got.outside === 0 && !got.sideways, JSON.stringify(got));
+      ok(size + " at " + zoom + ": the tabs are on one row where they fit, whole and inside the strip", (got.fits ? got.rows === 1 : got.rows > 1) && got.cut === 0 && got.outside === 0 && !got.sideways, JSON.stringify(got));
     });
   }
 }
@@ -18734,8 +18749,12 @@ console.log("\na rebuild under a pressed key leaves the panel still");
   // no line to fade first, and the rebuild runs at once. The scroll is put
   // back from where the key was, and read with the press, the panel moved
   // down a pixel or two at every tap.
-  for (const zoom of [1, 1.25, 0.85]) {
-    const css = "#drawer{height:600px;overflow-y:auto}#drawer::after{content:'';display:block;height:2000px}" + (zoom === 1 ? "" : "body>*{zoom:" + zoom + "}");
+  //
+  // The tabs are checked on one row and on two. Put on two rows a frame after
+  // the scroll was put back, they moved everything under them.
+  for (const [zoom, rows] of [[1, 1], [1.25, 1], [0.85, 1], [1, 2], [1.25, 2], [0.85, 2]]) {
+    const wide = rows > 1 ? "#drawer .arf-tab{letter-spacing:3px}" : "";
+    const css = wide + "#drawer{height:600px;overflow-y:auto}#drawer::after{content:'';display:block;height:2000px}" + (zoom === 1 ? "" : "body>*{zoom:" + zoom + "}");
     await inTab(browser, { css, viewport: { width: 390, height: 760 }, touch: true, saved: { enabled: true, logShow: { setup: false } } }, async (page) => {
       await goTab(page, "Log");
       await page.waitForTimeout(400);
@@ -18757,7 +18776,8 @@ console.log("\na rebuild under a pressed key leaves the panel still");
         seq.push(await where());
       }
       const moved = Math.max(...seq.map((y) => Math.abs(y - seq[0])));
-      ok("UI Scale " + Math.round(zoom * 100) + "%: four taps on Clear the log leave the panel where it was", moved < 0.5, seq.map((y) => y.toFixed(2)).join(" "));
+      if (rows > 1) ok("UI Scale " + Math.round(zoom * 100) + "%: wide tab names are on more than one row", await page.evaluate(() => Number(document.querySelector("#drawer .arf-tabs").getAttribute("data-rows")) > 1));
+      ok("UI Scale " + Math.round(zoom * 100) + "%" + (rows > 1 ? ", tabs on two rows" : "") + ": four taps on Clear the log leave the panel where it was", moved < 0.5, seq.map((y) => y.toFixed(2)).join(" "));
     });
   }
 }
