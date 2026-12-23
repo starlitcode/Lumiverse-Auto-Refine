@@ -236,7 +236,7 @@ The reply is refined, the same as with one model. The Log says why it could not 
 
 **Why are word swaps and Cut filler not made on a new reply?**
 
-They run on each new reply only while **Swaps, filler and names on every new reply automatically** is on. It is above the tabs, and off by default. Off, they run when you refine a reply, on the rewrite, or when you press **Swaps, filler and names on the latest reply**. See [Above the tabs](settings.md#above-the-tabs).
+They run on each new reply only while **Swaps, filler and names on every new reply automatically** is on. It is above the tabs, and off by default. Off, they run when you refine a reply, on the rewrite, or when you press **Swaps, filler and names on the latest reply**. Both names list only the ones that are on. See [Above the tabs](settings.md#above-the-tabs).
 
 **Do word swaps cost anything?**
 

@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.83.1";
+const VERSION = "1.84.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -4497,14 +4497,19 @@ export function setup(ctx, overrides) {
     // few frames while the words fade in, so nothing under it jumps.
     function swapWords(node, text) {
         const from = cssHeight(node);
+        clearFold(node);
         node.textContent = text;
-        if (noMotion() || typeof node.animate !== "function")
+        if (noMotion())
             return;
-        const to = cssHeight(node);
-        node.animate([
-            { height: from + "px", opacity: 0.35, overflow: "hidden" },
-            { height: to + "px", opacity: 1, overflow: "hidden" },
-        ], { duration: 220, easing: "ease-out" });
+        // Height is written as the box-sizing reads it.
+        const cs = getComputedStyle(node);
+        const edges = cs.boxSizing === "border-box"
+            ? 0
+            : [cs.paddingTop, cs.paddingBottom, cs.borderTopWidth, cs.borderBottomWidth].reduce((n, v) => n + (parseFloat(v) || 0), 0);
+        const to = cssHeight(node) - edges;
+        holdOwnStyle(node);
+        node.style.overflow = "hidden";
+        stepFold(node, [["height", Math.max(0, from - edges), Math.max(0, to)]], [0.35, 1, 0, 0, 0], 220, [0, 0, 0.58, 1], () => clearFold(node), true);
     }
     const staleLines = (e) => {
         if (!saidLines.size)
@@ -11173,9 +11178,11 @@ export function setup(ctx, overrides) {
         // Word swaps, Cut filler and Fresh names on their own, with no refine.
         // Shown while one of them is on. Fresh names never changes your own
         // message, so it does not count for the button for your messages.
-        const cutButton = (label, attr, mine, title) => {
+        const cutButton = (rest, attr, mine, title) => {
             const cutsStop = whyNoCuts(mine);
-            const b = button(label, false);
+            const b = button("", false);
+            b.setAttribute("data-arf-btn", attr);
+            b.appendChild(cutsWords(attr, mine, rest, () => cutsOn(mine)));
             b.setAttribute(attr, "1");
             b.disabled = !!cutsStop;
             b.style.opacity = b.disabled ? "0.5" : "1";
@@ -11185,7 +11192,7 @@ export function setup(ctx, overrides) {
             b.className += " arf-wide";
             return hangsOff(b, () => cutsOn(mine), mine ? "word swaps or Cut filler on mine" : "word swaps, Cut filler or Fresh names");
         };
-        replies.appendChild(cutButton("Swaps, filler and names on the latest reply", "data-arf-cuts", false, "Makes your word swaps, Cut filler and Fresh names on the latest reply with no refine."));
+        replies.appendChild(cutButton(" on the latest reply", "data-arf-cuts", false, "Runs what is on out of Word swaps, Cut filler and Fresh names on the latest reply with no refine."));
         // The same two for your own messages, in a group of their own under the
         // ones for replies, so each way of refining a reply has one for your
         // messages in the same place.
@@ -11207,7 +11214,7 @@ export function setup(ctx, overrides) {
             stopMine || "Goes through your messages in this chat oldest first, one model call each. It asks first.";
         mineAll.addEventListener("click", () => askSweep(true));
         mine.appendChild(mineAll);
-        mine.appendChild(cutButton("Swaps and filler on my latest message", "data-arf-cuts-mine", true, "Makes your word swaps and asks Cut filler about your latest message with no refine."));
+        mine.appendChild(cutButton(" on my latest message", "data-arf-cuts-mine", true, "Runs what is on out of Word swaps and Cut filler on your latest message with no refine."));
         // A selection can be in a reply or in one of your messages, so this one
         // sits with whichever group is there, after the two that are always there.
         (refinesReplies() ? replies : mine).appendChild(part);
@@ -11262,7 +11269,7 @@ export function setup(ctx, overrides) {
         const autoCuts = document.createElement("div");
         autoCuts.className = "arf-row arf-note";
         autoCuts.style.cssText = "display:inline-flex;align-self:flex-start;width:fit-content;max-width:100%;flex-wrap:nowrap";
-        const autoCutsWords = el("span", "", "Swaps, filler and names on every new reply automatically");
+        const autoCutsWords = cutsWords("swapAuto", false, " on every new reply automatically", () => cutsAtPaint);
         autoCutsWords.id = nextId() + "-name";
         autoCutsWords.style.minWidth = "0";
         const autoCutsBox = document.createElement("input");
@@ -20986,9 +20993,9 @@ export function setup(ctx, overrides) {
             if (refinesMine())
                 doing.push({ key: "allmine", label: "Refine all my messages in this chat" });
             if (cutsOn() && refinesReplies())
-                doing.push({ key: "cuts", label: "Swaps, filler and names on the latest reply" });
+                doing.push({ key: "cuts", label: cutsName() + " on the latest reply" });
             if (cutsOn(true) && refinesMine())
-                doing.push({ key: "cutsmine", label: "Swaps and filler on my latest message" });
+                doing.push({ key: "cutsmine", label: cutsName(true) + " on my latest message" });
         }
         const back = newestBack();
         if (back)
@@ -22600,6 +22607,48 @@ export function setup(ctx, overrides) {
     function cutsOn(mine = false) {
         const usable = Array.isArray(cfg.swaps) && cfg.swaps.some((r) => r && String(r.find == null ? "" : r.find).trim());
         return (!!cfg.swapOn && usable) || !!cfg.fillerOn || (!mine && !!cfg.namesOn);
+    }
+    // The three by name, only the ones that are on, for the box and the buttons
+    // that run them: "Word swaps", "Swaps and names" or "Swaps, filler and
+    // names". Empty while all are off. Fresh names never changes your own
+    // message, so it is left out for those.
+    function cutsName(mine = false) {
+        const on = [cfg.swapOn && "swaps", cfg.fillerOn && "filler", !mine && cfg.namesOn && "names"].filter(Boolean);
+        if (on.length === 1)
+            return { swaps: "Word swaps", filler: "Cut filler", names: "Fresh names" }[on[0]] || "";
+        const said = on.slice(0, -1).join(", ") + " and " + on[on.length - 1];
+        return on.length ? said[0].toUpperCase() + said.slice(1) : "";
+    }
+    // The words of that box or one of those buttons, in a span of their own.
+    // The panel is built again after a switch, so what each one said last is
+    // kept: one that was in sight is built with its old words, and the new ones
+    // fade in on the next frame. One that is closing keeps the words it has.
+    const cutsSaid = new Map();
+    function cutsWords(key, mine, rest, shows) {
+        const node = el("span", "", "");
+        const was = cutsSaid.get(key);
+        const name = cutsName(mine);
+        const words = name ? name + rest : was ? was.words : "";
+        const shown = shows();
+        cutsSaid.set(key, { words: words, shown: shown });
+        if (was && was.shown && shown && was.words !== words) {
+            node.textContent = was.words;
+            requestAnimationFrame(() => node.isConnected && swapWords(node, words));
+        }
+        else
+            node.textContent = words;
+        // A switch opens a button before the panel is built again, so reveal()
+        // gives a button about to open its words first.
+        node.setAttribute("data-arf-opts", "1");
+        node._arfFill = () => {
+            const one = cutsSaid.get(key);
+            if (!one || one.shown || !shows())
+                return;
+            one.words = cutsName(mine) + rest;
+            one.shown = true;
+            node.textContent = one.words;
+        };
+        return node;
     }
     // Why the swaps by hand cannot run now, or "" when they can. The prompt
     // does not matter to them, since they write nothing of a model's own.

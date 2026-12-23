@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.83.1';
+const VERSION = '1.84.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -817,6 +817,8 @@ const CHECKS_FOUND_MACRO = '{{checks_found}}';
 const REPLY_THINKING_MACRO = '{{reply_thinking}}';
 // What the reader typed for one refine started by hand, such as "shorter".
 const INSTRUCTION_MACRO = '{{instruction}}';
+// The note that tells the model to keep the stand-ins for hidden markup.
+const PROTECT_MACRO = '{{protect_notes}}';
 // The instruction as sent by the panel, trimmed. Anything that is not text
 // is no instruction.
 function instructionFrom(raw: any): string {
@@ -1537,6 +1539,9 @@ interface Shield {
   // Pieces past the cap, left in the text as they were. A rewrite has to keep
   // each of them word for word (leftLost).
   left?: string[];
+  // How many of the parts, from the first, are blocks that are hidden with
+  // Hide markup from the model off too.
+  blocks?: number;
 }
 
 // Whether a match is one the reader asked to keep visible. An exclude pattern
@@ -1563,7 +1568,8 @@ function shield(text: string): Shield {
   // specific than the general rules, and whichever matches first owns the
   // region, so specific before general is the order that does what was meant.
   const rules = protectOn ? others.concat(shieldAdd, [EMPTY_ELEMENT], GUARDED) : others;
-  for (const rule of rules) {
+  let blocks = 0;
+  rules.forEach((rule, at) => {
     out = out.replace(rule, (hit) => {
       // Never a token this function put there a moment ago.
       if (TOKEN_ONLY.test(hit)) return hit;
@@ -1580,8 +1586,35 @@ function shield(text: string): Shield {
       parts.push(hit);
       return TOKEN(parts.length);
     });
-  }
-  return { text: out, parts: parts, left: left };
+    if (at < others.length) blocks = parts.length;
+  });
+  return { text: out, parts: parts, left: left, blocks: blocks };
+}
+
+// Why a rewrite that lost some of what was hidden is not saved, and what to
+// change. blocks is how many of the lost pieces stay hidden with Hide markup
+// from the model off, where that switch does not help. told is false when the
+// model was never sent the note that asks it to keep the stand-ins.
+function whyDropped(dropped: number, blocks: number, told: boolean): string {
+  const markup = dropped - blocks;
+  const what = [
+    markup ? markup + (markup === 1 ? ' piece' : ' pieces') + ' of formatting, such as color tags' : '',
+    blocks ? blocks + (blocks === 1 ? ' hidden block' : ' hidden blocks') + ', such as a tracker' : '',
+  ].filter(Boolean);
+  const off = 'turn off Hide markup from the model at the top of the Guardrails tab';
+  return (
+    'the rewrite dropped ' +
+    what.join(', and ') +
+    (told
+      ? ''
+      : '. The model was not told to keep ' +
+        (dropped === 1 ? 'it' : 'them') +
+        ', since ' +
+        (protectNote === ''
+          ? 'What the model is told about the stand-ins is empty. Use the built-in text on the Guardrails tab'
+          : 'no block in the prompt has {{protect_notes}}. Add it to a block')) +
+    (!blocks ? (told ? '. To save rewrites like this anyway, ' + off : ', or ' + off + ' to save rewrites like this anyway') : '')
+  );
 }
 
 // How many of the pieces left in the text past the cap a rewrite no longer
@@ -7382,11 +7415,11 @@ async function refineRun(
     return {
       ok: false,
       notes: notes,
-      why:
-        'the rewrite dropped ' +
-        dropped +
-        (dropped === 1 ? ' piece' : ' pieces') +
-        ' of formatting it was told to keep',
+      why: whyDropped(
+        dropped,
+        protectOn ? back.lost.filter((n) => n <= (armed.blocks || 0)).length : dropped,
+        protectNote !== '' && chain.every((p) => promptWants(PROTECT_MACRO, isUser, p.blocks)),
+      ),
     };
   // The thinking goes back exactly as it was, in front of the rewrite, and the
   // markers that close the turn go back behind it. A selection puts the rewrite
