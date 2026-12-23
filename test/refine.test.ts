@@ -3796,7 +3796,8 @@ describe("protecting what is not prose", () => {
       return h.skipped().join(" ");
     };
     const code = "She said `hello there` and left.";
-    const tracker = "She said nothing at all and left.\n<tide:lamp>low</tide:lamp>\n<tide:rope>dry</tide:rope>";
+    // In the middle, since a tracker at either end is never sent.
+    const tracker = "She said nothing at all.\n<tide:lamp>low</tide:lamp>\n<tide:rope>dry</tide:rope>\nThen she left.";
 
     test("the switch, when the model was told to keep them", async () => {
       const said = await why(code);
@@ -3824,7 +3825,7 @@ describe("protecting what is not prose", () => {
     });
 
     test("both kinds are counted apart", async () => {
-      expect(await why(code + "\n<tide:lamp>low</tide:lamp>")).toContain("dropped 1 piece of formatting, such as color tags, and 1 hidden block, such as a tracker");
+      expect(await why(code + "\n<tide:lamp>low</tide:lamp>\nThe lamp went out.")).toContain("dropped 1 piece of formatting, such as color tags, and 1 hidden block, such as a tracker");
     });
   });
 
@@ -4457,7 +4458,7 @@ describe("when something else edits the reply mid-refine", () => {
   test("the refine is kept when another extension took its own block out", async () => {
     const withBlock = chat();
     withBlock[2].content = 'She stepped through and, suddenly, the cold just hit her.\n\n<ledger-mark id="7">gate log</ledger-mark>';
-    const h = host(withBlock, ["<refined>She stepped through and the cold hit her.\n\n[[AR1]]</refined>"], {
+    const h = host(withBlock, ["<refined>She stepped through and the cold hit her.</refined>"], {
       whileAsking: () => h.edit("m2", "She stepped through and, suddenly, the cold just hit her."),
     });
     await h.front({ type: "set_settings", settings: RULES });
@@ -4469,7 +4470,7 @@ describe("when something else edits the reply mid-refine", () => {
   test("and the reply is left alone when the writing changed as well", async () => {
     const withBlock = chat();
     withBlock[2].content = 'She stepped through and, suddenly, the cold just hit her.\n\n<ledger-mark id="7">gate log</ledger-mark>';
-    const h = host(withBlock, ["<refined>She stepped through and the cold hit her.\n\n[[AR1]]</refined>"], {
+    const h = host(withBlock, ["<refined>She stepped through and the cold hit her.</refined>"], {
       whileAsking: () => h.edit("m2", "Somebody else got here first."),
     });
     await h.front({ type: "set_settings", settings: RULES });
@@ -9904,15 +9905,11 @@ describe("another extension's block in a reply", () => {
     await wait(50);
     expect(turnOf(h)).not.toContain("spare lantern");
     expect(turnOf(h)).not.toContain("tide-note");
-    expect(tokensIn(h).length).toBe(1);
+    expect(tokensIn(h).length).toBe(0);
   });
 
   test("and comes back exactly as it was", async () => {
-    const seen = await armed([], {}, withBlock(body));
-    await seen.ended({ chatId: "c1", messageId: "m2" });
-    await wait(50);
-    const t = tokensIn(seen);
-    const h = await armed(["<refined>She stepped through and the cold hit her.\n" + t[0] + "</refined>"], {}, withBlock(body));
+    const h = await armed(["<refined>She stepped through and the cold hit her.</refined>"], {}, withBlock(body));
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
     expect(h.body("m2")).toBe("She stepped through and the cold hit her.\n" + BLOCK);
@@ -9946,12 +9943,51 @@ describe("another extension's block in a reply", () => {
     await wait(50);
     expect(turnOf(h0)).toContain("the cold just hit her");
     expect(turnOf(h0)).not.toContain("ferry clerk");
-    const t = tokensIn(h0);
-    const h = await armed(["<refined>She stepped through and the cold hit her.\n\n" + t.join("\n") + "</refined>"], {}, withBlock("She stepped through and, suddenly, the cold just hit her.\n\n" + tracker));
+    const h = await armed(["<refined>She stepped through and the cold hit her.</refined>"], {}, withBlock("She stepped through and, suddenly, the cold just hit her.\n\n" + tracker));
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
     expect(h.body("m2")).toContain(tracker);
     expect(h.body("m2")).toContain("She stepped through and the cold hit her.");
+  });
+
+  // The shape a preset gives its tracker: many blocks one after another, in a
+  // tag and comments of their own. A model leaves stand-ins like these out, so
+  // it is never given them, and the tracker goes back as it was.
+  const RUN =
+    "<!-- LEDGER -->\n<ledger_state>\n" +
+    ["hall", "attic", "yard", "well", "loft", "shed"].map((n) => "<ledger:" + n + ">\n  **" + n + "** | shut\n</ledger:" + n + ">").join("\n\n") +
+    "\n</ledger_state>\n<!-- /LEDGER -->";
+  const STORY = "She stepped through and, suddenly, the cold just hit her.";
+  const BETTER = "She stepped through and the cold hit her.";
+  for (const protectOn of [true, false]) {
+    for (const [where, was, now] of [
+      ["the end", STORY + "\n\n" + RUN, BETTER + "\n\n" + RUN],
+      ["the start", RUN + "\n\n" + STORY, RUN + "\n\n" + BETTER],
+    ]) {
+      test("a tracker of many blocks at " + where + " is not sent and stays as it was, with the protect switch " + (protectOn ? "on" : "off"), async () => {
+        const h = await armed(["<refined>" + BETTER + "</refined>"], { protectOn }, withBlock(was));
+        await h.ended({ chatId: "c1", messageId: "m2" });
+        await wait(50);
+        expect(h.skipped()).toEqual([]);
+        expect(h.body("m2")).toBe(now);
+        expect(turnOf(h)).toContain(STORY);
+        expect(tokensIn(h)).toEqual([]);
+        expect(turnOf(h)).not.toMatch(/ledger|attic/i);
+      });
+    }
+  }
+
+  test("the color tags of the last line stay in the story when a tracker follows them", async () => {
+    const was = '<font color="#4a90b8">"Mind the step,"</font> she just said.\n<font color="#4a90b8">"It is loose."</font>\n\n' + RUN;
+    const seen = await armed(["ok"], {}, withBlock(was));
+    await seen.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    const t = tokensIn(seen);
+    expect(t.length).toBe(4);
+    const h = await armed(["<refined>" + t[0] + '"Mind the step,"' + t[1] + " she said.\n" + t[2] + '"It is loose."' + t[3] + "</refined>"], {}, withBlock(was));
+    await h.ended({ chatId: "c1", messageId: "m2" });
+    await wait(50);
+    expect(h.body("m2")).toBe(was.replace("she just said", "she said"));
   });
 
   test("is hidden with the protect switch off too", async () => {
@@ -9966,7 +10002,7 @@ describe("another extension's block in a reply", () => {
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
     expect(turnOf(h)).not.toContain("tide-mark");
-    expect(tokensIn(h).length).toBe(1);
+    expect(tokensIn(h).length).toBe(0);
   });
 
   test("an empty element is hidden as one piece, so its two tags stay together", async () => {
@@ -9988,11 +10024,7 @@ describe("another extension's block in a reply", () => {
   // with the anchor in place of the block.
   const ANCHOR = '<span class="tide-anchor" data-tide="k4"></span>';
   test("the refine is kept when only that block changed while it was out", async () => {
-    const seen = await armed([], {}, withBlock(body));
-    await seen.ended({ chatId: "c1", messageId: "m2" });
-    await wait(50);
-    const t = tokensIn(seen);
-    const h = host(withBlock(body), ["<refined>She stepped through and the cold hit her.\n" + t[0] + "</refined>"], {
+    const h = host(withBlock(body), ["<refined>She stepped through and the cold hit her.</refined>"], {
       whileAsking: () => h.edit("m2", "She stepped through and, suddenly, the cold just hit her.\n" + ANCHOR),
     });
     await h.front({ type: "set_settings", settings: RULES });
@@ -10002,11 +10034,7 @@ describe("another extension's block in a reply", () => {
   });
 
   test("and still dropped when the words changed as well", async () => {
-    const seen = await armed([], {}, withBlock(body));
-    await seen.ended({ chatId: "c1", messageId: "m2" });
-    await wait(50);
-    const t = tokensIn(seen);
-    const h = host(withBlock(body), ["<refined>She stepped through and the cold hit her.\n" + t[0] + "</refined>"], {
+    const h = host(withBlock(body), ["<refined>She stepped through and the cold hit her.</refined>"], {
       whileAsking: () => h.edit("m2", "Somebody else got here first.\n" + ANCHOR),
     });
     await h.front({ type: "set_settings", settings: RULES });

@@ -1591,6 +1591,35 @@ function shield(text: string): Shield {
   return { text: out, parts: parts, left: left, blocks: blocks };
 }
 
+// A line with nothing on it but stand-ins, tags with no attributes and
+// comments, or an empty one. The lines of a tracker look like this once it is
+// hidden.
+const BARE_LINE = /^\s*(?:(?:\[\[AR\d+\]\]|<\/?[a-zA-Z][\w:-]*\s*>|<!--(?:(?!-->).)*-->)\s*)*$/;
+
+// The reply as the model is given it. Blocks that are always hidden, such as a
+// tracker, are not sent at all when they stand on lines of their own at the
+// start or the end: there is nothing in them to rewrite, and a model that
+// leaves their stand-ins out would have the whole rewrite turned down. start
+// and end go back around the rewrite as they were.
+function shieldReply(text: string): Shield & { start: string; end: string } {
+  const all = shield(text);
+  const lines = all.text.split('\n');
+  let from = 0;
+  let to = lines.length;
+  while (to > 0 && BARE_LINE.test(lines[to - 1])) to--;
+  while (from < to && BARE_LINE.test(lines[from])) from++;
+  const hasBlock = (part: string[]) =>
+    (part.join('\n').match(TOKEN_ANY) || []).some((t) => Number(t.replace(/\D/g, '')) <= (all.blocks || 0));
+  if (!to || !hasBlock(lines.slice(0, from))) from = 0;
+  if (!to || !hasBlock(lines.slice(to))) to = lines.length;
+  return {
+    ...all,
+    text: lines.slice(from, to).join('\n'),
+    start: lines.slice(0, from).map((l) => l + '\n').join(''),
+    end: lines.slice(to).map((l) => '\n' + l).join(''),
+  };
+}
+
 // Why a rewrite that lost some of what was hidden is not saved, and what to
 // change. blocks is how many of the lost pieces stay hidden with Hide markup
 // from the model off, where that switch does not help. told is false when the
@@ -6971,8 +7000,8 @@ async function refineRun(
   const target = pickAt ? split.body.slice(pickAt.start, pickAt.end) : split.body;
   // Markup is lifted out and stood in for, so the model cannot mangle what it
   // was never meant to touch.
-  const armed = shield(target);
-  if (armed.parts.length) scene = { ...scene, shieldNote: protectNote == null ? SHIELD_NOTE : protectNote };
+  const armed = shieldReply(target);
+  if (armed.text.search(TOKEN_ANY) >= 0) scene = { ...scene, shieldNote: protectNote == null ? SHIELD_NOTE : protectNote };
   // The reply the selection came out of, with the part being rewritten marked,
   // so a prompt can show the model what surrounds the fragment it was given.
   // Left unset on an ordinary refine, which keeps the block carrying it out of
@@ -7409,7 +7438,7 @@ async function refineRun(
       why: 'Auto Retry decided to ' + retryWord(chatId) + ' this reply while the rewrite was being written, so it was not saved',
     };
 
-  const back = unshield(verdict.text, armed.parts);
+  const back = unshield(armed.start + verdict.text + armed.end, armed.parts);
   const dropped = back.lost.length + leftLost(back.text, target, armed.left, armed.parts);
   if (dropped)
     return {
@@ -11975,8 +12004,8 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
         // macro that puts words in the prompt was the one the preview never
         // showed.
         const split = splitThinking(text);
-        const armed = shield(split.body);
-        if (armed.parts.length) scene = { ...scene, shieldNote: protectNote == null ? SHIELD_NOTE : protectNote };
+        const armed = shieldReply(split.body);
+        if (armed.text.search(TOKEN_ANY) >= 0) scene = { ...scene, shieldNote: protectNote == null ? SHIELD_NOTE : protectNote };
         // The instruction in the panel's box, as the next refine by hand
         // would send it.
         const typed = instructionFrom(payload.instruction);
