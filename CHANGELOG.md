@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.85.2
+
+_2026-12-24_
+
+### Fixed
+
+- **Fold all and Open all on the Prompt tab could freeze for a moment on a phone.** Every block was measured and moved, also the ones out of sight. Now only the blocks in sight move, and the others fold or open where they cannot be seen.
+- **Three settings could freeze for a moment too**: the switches for **Cut filler** and **Fresh names**, and **How many models**. Each shows or hides many rows, and the rows were measured one after another. They are now measured together, so they start to move sooner.
+
+---
+
 ## 1.85.1
 
 _2026-12-24_

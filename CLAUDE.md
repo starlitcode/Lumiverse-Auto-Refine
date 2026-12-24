@@ -201,6 +201,12 @@ Two skills are available. Load them before starting work.
   to hold a row in place, the rows above an opening part rise, and they jump
   when it lets go. The checks close a part near the end and open it again
   with the button focused, as a tap does.
+- A press never reads the page and writes to it once for each row of a list.
+  Each read after a write makes the browser lay the whole page out again, and
+  26 blocks held a phone still for a second. Read everything first, then
+  write. Rows that open or close together start through `together`, and
+  **Fold all** moves only the blocks in sight (`foldEvery`). The check "no
+  press lays the page out again and again" presses every control and counts.
 - A part opens over 300 ms and closes over 220 ms, both with the ease-out
   curve `[0, 0, 0.58, 1]`. A curve that moves a quarter of the way on the
   first frame reads as a jump, even when the rest is smooth. The last frame
