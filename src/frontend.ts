@@ -4772,6 +4772,23 @@ export function setup(ctx: Ctx, overrides?: any) {
       else dropLine(slot);
     }
   };
+  // Whether a press is under way. A tap leaves a text box after the finger has
+  // lifted and before its click, so the end is read from mouseup, which a tap
+  // sends too, and once the click after it has run.
+  let pressing = false;
+  const pressEnds = () => setTimeout(() => (pressing = false), 0);
+  const PRESS_MARKS: Array<[string, () => void]> = [
+    ["pointerdown", () => (pressing = true)],
+    ["mouseup", pressEnds],
+    ["pointercancel", pressEnds],
+  ];
+  if (typeof document !== "undefined")
+    for (const [type, f] of PRESS_MARKS) document.addEventListener(type, f, true);
+  disposers.push(() => {
+    for (const [type, f] of PRESS_MARKS) {
+      try { document.removeEventListener(type, f, true); } catch (_) {}
+    }
+  });
   // Runs fn once the press under way is over: after the click it makes, or
   // when it ends with none, as a touch that turns into a scroll does.
   function afterPress(fn: () => void) {
@@ -14519,6 +14536,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     // card says is brought up to date at once. The rebuild that catches up the
     // rest waits until the press that left the box is over: done as the finger
     // landed, it took the button away from under it, and the press was lost.
+    // Left with no press, as with the Tab key, it is done once the focus has
+    // moved on.
     let edited = false;
     const leftBox = () => {
       if (!edited) return;
@@ -14526,9 +14545,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       persist(true);
       refreshBlocks();
       const drawn = paints;
-      afterPress(() => {
+      const catchUp = () => {
         if (paints === drawn) paint();
-      });
+      };
+      if (pressing) afterPress(catchUp);
+      else setTimeout(catchUp, 0);
     };
     const holdsTurn = String(b.text || "").indexOf(TURN_MACRO) >= 0;
     // Reading one is why somebody picked it, so the fold stays live and every
@@ -14693,6 +14714,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const sel = document.createElement("select");
     sel.className = "arf-field";
     sel.setAttribute("aria-label", "Role for " + blockLabel(b));
+    // The Tab key comes here from the text box, and the rebuild after leaving
+    // that box puts the focus back by this name.
+    sel.setAttribute("data-arf-field", "blockrole:" + b.id);
     for (const o of ROLE_OPTIONS) {
       const op = document.createElement("option");
       op.value = o.value;
