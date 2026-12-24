@@ -3998,6 +3998,8 @@ export function setup(ctx, overrides) {
     // Parts the readability pass could not measure because they were off the
     // page, and the observer that sees them come back. See owedInk.
     const inkOwed = new Set();
+    // Closed parts of the panel, whose colors are read when they open.
+    const inkHidden = new WeakSet();
     let inkEye = null;
     const cfg = Object.assign({}, CONFIG);
     function loadSaved() {
@@ -8255,7 +8257,13 @@ export function setup(ctx, overrides) {
         // transitions above start running: a rebuild that should be invisible
         // instead fades. Held off until the rebuild has been on the screen for a
         // frame, after which the only changes left are ones somebody asked for.
-        ".arf-settling,.arf-settling *{transition:none!important}" +
+        //
+        // It names the parts that have a transition, not every element, and it is
+        // an attribute, not a class. It comes off while the tab's mark is moving.
+        // A rule for every element, or a class that a theme's [class*=...] rule
+        // can match, makes the browser work out the whole panel's styles again in
+        // that frame.
+        "[data-arf-settling] :is(button,input,select,textarea,.arf-tabs,.arf-eye-ball,.arf-eye-lid){transition:none!important}" +
         // The weight never changes with the state. A label that goes bold on select
         // is a label that gets wider, and the whole row shifts under the finger that
         // just tapped it.
@@ -9108,12 +9116,31 @@ export function setup(ctx, overrides) {
     // before that frame is painted, and the pass runs then.
     function owedInk(root) {
         inkOwed.add(root);
+        watchInk(root);
+    }
+    // True once the part is watched. A part that is not on screen has no size,
+    // and the observer calls when it gets one.
+    function watchInk(part) {
         try {
             if (!inkEye)
-                inkEye = new ResizeObserver(() => payInk());
-            inkEye.observe(root);
+                inkEye = new ResizeObserver((seen) => {
+                    payInk();
+                    for (const one of seen) {
+                        const shown = one.target;
+                        if (!inkHidden.has(shown) || shown.hidden || !shown.isConnected)
+                            continue;
+                        inkHidden.delete(shown);
+                        if (inkEye)
+                            inkEye.unobserve(shown);
+                        sweepReadable(shown);
+                    }
+                });
+            inkEye.observe(part);
+            return true;
         }
-        catch (_) { }
+        catch (_) {
+            return false;
+        }
     }
     function payInk() {
         for (const root of Array.from(inkOwed)) {
@@ -9149,7 +9176,20 @@ export function setup(ctx, overrides) {
         backdropSeen = new Map();
         try {
             const nodes = [root].concat(Array.prototype.slice.call(root.querySelectorAll("*")));
+            const edges = [];
+            let shut = null;
             for (const n of nodes) {
+                // A closed fold, or a row under a switch that is off, is measured when
+                // it opens, before that frame is painted. Most of a long tab is closed
+                // rows, and a closed row is slower to measure than one on the screen,
+                // so a phone froze for a moment each time such a tab was opened.
+                if (shut && shut.contains(n))
+                    continue;
+                if (n.hidden && n !== root && n.tagName === "DIV" && watchInk(n)) {
+                    inkHidden.add(n);
+                    shut = n;
+                    continue;
+                }
                 // A color the reader picked for cut or added words is shown as they
                 // picked it, even where it is hard to read. Only the theme's own
                 // color is repaired.
@@ -9186,6 +9226,7 @@ export function setup(ctx, overrides) {
                     // half-erased rather than as readable. Controls get the most readable
                     // ink there is.
                     const ink = isControl ? betterInk(back, want) : betterInk(back, want, fg);
+                    // Written at once, since text inside it can take its color from it.
                     n.style.color = ink.color;
                     // Marked so the next repaint re-measures it. Without the mark an
                     // element the sweep already fixed reads as healthy the second time
@@ -9207,16 +9248,17 @@ export function setup(ctx, overrides) {
                     const behind = backdropOf((n.parentElement || root).parentElement || root);
                     if (fill && fill.a > 0.05) {
                         const solid = blendColor(fill, behind);
-                        if (contrastRatio(solid, behind) < FILL_FLOOR) {
-                            n.style.borderColor = "var(--lumiverse-border-hover,rgba(147,112,219,.25))";
-                            try {
-                                if (n.getAttribute("data-arf-painted") == null)
-                                    n.setAttribute("data-arf-painted", "edge");
-                            }
-                            catch (_) { }
-                        }
+                        if (contrastRatio(solid, behind) < FILL_FLOOR)
+                            edges.push(n);
                     }
                 }
+            }
+            // Written after everything is read. A read after a write makes the
+            // browser work out styles again, and a long tab has over a hundred.
+            for (const n of edges) {
+                n.style.borderColor = "var(--lumiverse-border-hover,rgba(147,112,219,.25))";
+                if (n.getAttribute("data-arf-painted") == null)
+                    n.setAttribute("data-arf-painted", "edge");
             }
         }
         catch (_) { }
@@ -11001,6 +11043,9 @@ export function setup(ctx, overrides) {
             coming.hidden = false;
             unfold(coming, true);
         };
+        // On before the first color is read. Put on after, the read that follows
+        // works out the styles of the whole panel a second time.
+        root.setAttribute("data-arf-settling", "");
         setScheme(root);
         // Before the frame is painted. The tree is already in the page, so asking
         // for a computed color lays it out there and then and the repair lands on
@@ -11012,7 +11057,6 @@ export function setup(ctx, overrides) {
             watchStuck(stick);
             onAnyScroll();
         }
-        root.classList.add("arf-settling");
         sweepReadable(root);
         // Put back before the frame is painted, or the panel visibly jumps to the
         // top and back down.
@@ -11034,7 +11078,7 @@ export function setup(ctx, overrides) {
                 putBack(held, true);
                 reAnchor(root, held2, held);
                 requestAnimationFrame(() => {
-                    root.classList.remove("arf-settling");
+                    root.removeAttribute("data-arf-settling");
                     putBack(held, true);
                     reAnchor(root, held2, held);
                     // After the settle, because it turns transitions off and a row
@@ -11047,7 +11091,7 @@ export function setup(ctx, overrides) {
         }
         catch (_) {
             sweepReadable(root);
-            root.classList.remove("arf-settling");
+            root.removeAttribute("data-arf-settling");
             putBack(held);
             reAnchor(root, held2, held);
             if (from)

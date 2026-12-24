@@ -9807,6 +9807,69 @@ console.log("\nthe theme engine's own colors, light and dark");
   }
 }
 
+console.log("\nopening a long tab does no work twice");
+{
+  // Most of a long tab is closed folds and rows under switches that are off.
+  // Reading their colors, and working out the styles of the whole panel three
+  // times for one tap, froze a phone for a moment when Guardrails was opened.
+  const ENGINE = JSON.parse(readFileSync(join(root, "test", "lumiverse-themes.json"), "utf8"));
+  const LONG = ["Prompt", "Model", "Guardrails", "Setup"];
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    // Gray text on gray, so nearly every line needs its color repaired.
+    const faint = ENGINE.dark + "body{background:#777}#drawer{background:#777;--lumiverse-text:#808080;--lumiverse-text-muted:#7a7a7a;--lumiverse-text-dim:#7c7c7c}";
+    for (const [look, css] of [["dark", ENGINE.dark], ["light", ENGINE.light], ["faint", faint]]) {
+      const full = look === "faint" ? css : css + "body{background:var(--lumiverse-bg-deep)}#drawer{background:var(--lumiverse-bg)}";
+      await inTab(browser, { css: full, viewport, touch, saved: { enabled: true } }, async (page) => {
+        const cdp = await page.context().newCDPSession(page);
+        const n = label + ", " + look + ": ";
+        for (const name of LONG) {
+          await goTab(page, "Log");
+          await page.waitForTimeout(500);
+          // How many times the styles of most of the panel are worked out.
+          const events = [];
+          const take = (d) => events.push(...d.value);
+          cdp.on("Tracing.dataCollected", take);
+          await cdp.send("Tracing.start", { categories: "devtools.timeline", transferMode: "ReportEvents" });
+          const got = await page.evaluate(async (name) => {
+            const real = window.getComputedStyle;
+            let hid = 0;
+            window.getComputedStyle = (el, p) => {
+              if (el && el.closest && el.closest("#drawer div[hidden]")) hid++;
+              return real.call(window, el, p);
+            };
+            [...document.querySelectorAll("#drawer .arf-tab")].find((x) => x.textContent === name).click();
+            const all = document.querySelectorAll("#drawer *").length;
+            const shut = document.querySelectorAll("#drawer div[hidden] *").length;
+            // Everything with a fade is held still while the tab is drawn.
+            const loose = [...document.querySelectorAll("#drawer *")].filter((x) => real.call(window, x).transitionDuration.split(",").some((d) => parseFloat(d) > 0)).map((x) => x.className || x.tagName);
+            await new Promise((r) => setTimeout(r, 600));
+            window.getComputedStyle = real;
+            return { hid, all, shut, loose };
+          }, name);
+          const over = new Promise((r) => cdp.once("Tracing.tracingComplete", r));
+          await cdp.send("Tracing.end");
+          await over;
+          cdp.off("Tracing.dataCollected", take);
+          const most = events.filter((e) => e.name === "UpdateLayoutTree" && e.args && e.args.elementCount > (got.all - got.shut) * 0.8).length;
+          ok(n + name + ": no closed row is read", got.hid === 0 && got.shut > 20, JSON.stringify(got));
+          ok(n + name + ": the whole tab's styles are worked out once", most === 1, most + " times, of " + got.all + " elements");
+          ok(n + name + ": nothing fades while the tab is drawn", got.loose.length === 0, got.loose.slice(0, 5).join(", "));
+          // Every closed part opened at once, then read as the first frame
+          // with it is painted.
+          await page.evaluate(async () => {
+            document.querySelectorAll("#drawer div[hidden]").forEach((x) => { x.hidden = false; });
+            const frame = () => new Promise((r) => requestAnimationFrame(r));
+            await frame();
+            await frame();
+          });
+          const m = await worstText(page);
+          ok(n + name + ": what was closed is readable in the first frame it is open", m.ok, "worst " + m.worst.toFixed(2) + " on " + m.where);
+        }
+      });
+    }
+  }
+}
+
 console.log("\nthe readability repairs while the drawer is closed");
 {
   // On a phone, Lumiverse takes a closed drawer off the page, and the panel
