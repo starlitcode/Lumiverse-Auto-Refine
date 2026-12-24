@@ -8397,6 +8397,8 @@ export function setup(ctx, overrides) {
         // line, since a label broken over three reads as three buttons.
         ".arf-foldbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 6px}" +
         ".arf-foldcount{color:var(--lumiverse-text-muted,rgba(255,255,255,.65));font-size:12px;min-width:0}" +
+        // A box of its own, so it can slide.
+        ".arf-foldsaid{display:inline-block}" +
         ".arf-btn.arf-foldall{flex:none;white-space:nowrap}" +
         // Two choices side by side, where a menu would be heavier than the choice.
         // A row that only exists while the one above it is on. Indented and edged
@@ -14159,9 +14161,35 @@ export function setup(ctx, overrides) {
             btn.textContent = (anyOpen ? CARET_SHUT : CARET_OPEN) + " " + (anyOpen ? "Fold all" : "Open all");
             btn.setAttribute("aria-label", anyOpen ? "Fold every block" : "Open every block");
         }
-        if (count)
-            count.textContent =
-                list.length + (list.length === 1 ? " block" : " blocks") + (shut ? ", " + shut + " folded" : "");
+        if (count) {
+            count.firstElementChild.textContent = list.length + (list.length === 1 ? " block" : " blocks");
+            sayFolded(count.lastElementChild, shut ? ", " + shut + " folded" : "");
+        }
+    }
+    // How many are folded, beside the count. It fades and slides in when the
+    // first block folds, and out when the last one opens. A new number fades in
+    // where the old one stood.
+    function sayFolded(node, words) {
+        // What it says, or is on its way to. On its way out it still holds the
+        // old words.
+        const was = node.dataset.says || "";
+        if (was === words)
+            return;
+        node.dataset.says = words;
+        const now = node.textContent ? parseFloat(node.style.opacity || "1") : 0;
+        clearFold(node);
+        if (words)
+            node.textContent = words;
+        if (noMotion() || !node.isConnected) {
+            node.textContent = words;
+            return;
+        }
+        holdOwnStyle(node);
+        const from = words && was ? Math.min(now, 0.35) : now;
+        stepFold(node, [], [from, words ? 1 : 0, words && !was ? -4 : 0, words ? 0 : -4, 0], words ? 300 : 220, [0, 0, 0.58, 1], () => {
+            node.textContent = words;
+            clearFold(node);
+        });
     }
     // Folds or opens every block of the prompt. Only the blocks in sight move.
     // Measuring and moving all of them made the browser work out the whole page
@@ -14441,6 +14469,8 @@ export function setup(ctx, overrides) {
             view.setAttribute("data-arf-foldbar", "1");
             const count = el("span", "arf-foldcount");
             count.setAttribute("data-arf-foldcount", "1");
+            count.appendChild(el("span", ""));
+            count.appendChild(el("span", "arf-foldsaid"));
             view.appendChild(count);
             const foldAll = button("", false);
             foldAll.className += " arf-mini2 arf-foldall";

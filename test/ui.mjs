@@ -8242,6 +8242,9 @@ for (const size of [
       const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
       const block = document.querySelectorAll("#drawer .arf-block")[1];
       const body = block.querySelector("[data-arf-blockbody]");
+      // Brought in sight first: only a block that can be seen moves.
+      block.scrollIntoView({ block: "center" });
+      await wait(200);
       const full = body.getBoundingClientRect().height;
       document.querySelector("#drawer [data-arf-foldall]").click();
       await frame();
@@ -13738,6 +13741,55 @@ console.log("\nFold all and Open all on a long prompt");
         return rows.map((r) => !r.querySelector("[data-arf-blockbody]").hidden);
       });
       ok(label + ": scrolled down at once, the rest open, and one folded by hand stays shut", down.filter((x) => !x).length === 1 && !down[down.length - 2], JSON.stringify(down.filter((x) => !x).length));
+    });
+  }
+  // The count beside the button: how many are folded fades in and out.
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 800 }, false]]) {
+    await inTab(browser, { css, viewport, touch }, async (page) => {
+      await goTab(page, "Prompt");
+      const watch = (pick) =>
+        page.evaluate(async (pick) => {
+          const count = document.querySelector("#drawer [data-arf-foldcount]");
+          const said = count.lastElementChild;
+          const bar = count.parentElement;
+          const was = { left: count.getBoundingClientRect().left, high: bar.getBoundingClientRect().height };
+          const seen = [];
+          document.querySelector(pick).click();
+          const t0 = performance.now();
+          await new Promise((done) => {
+            const tick = () => {
+              seen.push({ words: said.textContent, at: said.textContent ? +getComputedStyle(said).opacity : 0 });
+              if (performance.now() - t0 < 900) requestAnimationFrame(tick);
+              else done();
+            };
+            tick();
+          });
+          let most = 0;
+          for (let i = 1; i < seen.length; i++) most = Math.max(most, Math.abs(seen[i].at - seen[i - 1].at));
+          return {
+            first: +seen[0].at.toFixed(2), part: seen.filter((x) => x.at > 0.02 && x.at < 0.98).length, most: +most.toFixed(2), end: seen[seen.length - 1],
+            words: count.textContent, held: said.style.opacity + said.style.transform,
+            moved: Math.abs(count.getBoundingClientRect().left - was.left) + Math.abs(bar.getBoundingClientRect().height - was.high),
+          };
+        }, pick);
+      const come = await watch("#drawer [data-arf-foldall]");
+      ok(label + ": the number folded fades in", come.first < 0.2 && come.part >= 4 && come.most < 0.45 && come.end.at === 1 && /^\d+ blocks, \d+ folded$/.test(come.words), JSON.stringify(come));
+      ok(label + ": and nothing beside it moves", come.moved < 0.5 && !come.held, JSON.stringify(come));
+      const go = await watch("#drawer [data-arf-foldall]");
+      ok(label + ": and fades out before it goes", go.first > 0.8 && go.part >= 4 && go.most < 0.45 && /^\d+ blocks$/.test(go.words) && !go.held, JSON.stringify(go));
+      const one = await watch("#drawer .arf-blockfold");
+      ok(label + ": one folded by its own caret fades in too", one.first < 0.2 && one.part >= 4 && /, 1 folded$/.test(one.words), JSON.stringify(one));
+      const quick = await page.evaluate(async () => {
+        const b = document.querySelector("#drawer [data-arf-foldall]");
+        for (let i = 0; i < 4; i++) {
+          b.click();
+          await new Promise((r) => setTimeout(r, 70));
+        }
+        await new Promise((r) => setTimeout(r, 900));
+        const rows = [...document.querySelectorAll("#drawer [data-arf-blockbody]")];
+        return { words: document.querySelector("#drawer [data-arf-foldcount]").textContent, shut: rows.filter((n) => n.hidden).length, blocks: rows.length };
+      });
+      ok(label + ": pressed quickly, it still says what is folded", quick.words === quick.blocks + " blocks" + (quick.shut ? ", " + quick.shut + " folded" : ""), JSON.stringify(quick));
     });
   }
   // Reduce motion: the same ends, in one step.
