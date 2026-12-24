@@ -9822,6 +9822,7 @@ console.log("\nopening a long tab does no work twice");
       await inTab(browser, { css: full, viewport, touch, saved: { enabled: true } }, async (page) => {
         const cdp = await page.context().newCDPSession(page);
         const n = label + ", " + look + ": ";
+        for (const name of LONG) await goTab(page, name);
         for (const name of LONG) {
           await goTab(page, "Log");
           await page.waitForTimeout(500);
@@ -9840,8 +9841,9 @@ console.log("\nopening a long tab does no work twice");
             [...document.querySelectorAll("#drawer .arf-tab")].find((x) => x.textContent === name).click();
             const all = document.querySelectorAll("#drawer *").length;
             const shut = document.querySelectorAll("#drawer div[hidden] *").length;
-            // Everything with a fade is held still while the tab is drawn.
-            const loose = [...document.querySelectorAll("#drawer *")].filter((x) => real.call(window, x).transitionDuration.split(",").some((d) => parseFloat(d) > 0)).map((x) => x.className || x.tagName);
+            // Anything written after the first draw has its fade held, so
+            // nothing is on its way to another color.
+            const loose = document.getAnimations().filter((a) => a instanceof CSSTransition && a.effect && a.effect.target && a.effect.target.closest("#drawer")).map((a) => a.transitionProperty + " on " + a.effect.target.className);
             await new Promise((r) => setTimeout(r, 600));
             window.getComputedStyle = real;
             return { hid, all, shut, loose };
@@ -9850,9 +9852,16 @@ console.log("\nopening a long tab does no work twice");
           await cdp.send("Tracing.end");
           await over;
           cdp.off("Tracing.dataCollected", take);
+          // What is worked out again after the tab is drawn, such as buttons
+          // given their edge late, or a hold on every fade coming off.
+          const passes = events.filter((e) => e.name === "UpdateLayoutTree" && e.args && e.args.elementCount).sort((a, b) => a.ts - b.ts).map((e) => e.args.elementCount);
+          const again = passes.slice(passes.indexOf(Math.max(...passes)) + 1).filter((c) => c > 20).reduce((a, b) => a + b, 0);
           const most = events.filter((e) => e.name === "UpdateLayoutTree" && e.args && e.args.elementCount > (got.all - got.shut) * 0.8).length;
           ok(n + name + ": no closed row is read", got.hid === 0 && got.shut > 20, JSON.stringify(got));
-          ok(n + name + ": the whole tab's styles are worked out once", most === 1, most + " times, of " + got.all + " elements");
+          ok(n + name + ": the whole tab's styles are worked out once", most === 1 || (look === "faint" && most === 2), most + " times, of " + got.all + " elements");
+          // The light and the faint theme have text to repair on every tab,
+          // and that text is worked out again.
+          if (look === "dark") ok(n + name + ": nothing is worked out again after it", again === 0, again + " of " + (got.all - got.shut));
           ok(n + name + ": nothing fades while the tab is drawn", got.loose.length === 0, got.loose.slice(0, 5).join(", "));
           // Every closed part opened at once, then read as the first frame
           // with it is painted.

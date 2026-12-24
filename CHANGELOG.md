@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.85.1
+
+_2026-12-24_
+
+### Fixed
+
+- **Fixed again: opening a long tab, such as Guardrails, could lag on a phone.** 1.85.0 made the first moment after a tap shorter. The browser still worked out every button a second time in the frames right after, while the mark on the open tab was moving. That second round of work is gone on the dark theme, and smaller on the others. Colors are the same as before.
+
+---
+
 ## 1.85.0
 
 _2026-12-24_
