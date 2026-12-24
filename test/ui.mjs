@@ -18927,8 +18927,9 @@ console.log("\nthe open tab's mark flows to the tab picked");
     }
     const t = read(out.turned);
     say(n + ": a second tap while it moves turns it round, with no jump", t.one && t.whole && (still || t.step < out.there.to[0] * 0.35), JSON.stringify(t));
-    // At a UI Scale other than 100%, an edge can land one pixel apart.
-    say(n + ": the moving mark looks the same as the tab's own, with the name over it", out.seen > 300 && out.differ <= (zoom === 1 ? out.seen * 0.02 : out.round), out.differ + " pixels differ, of " + out.seen + " in the mark");
+    // At a UI Scale other than 100%, an edge can land one pixel apart. That
+    // changes a line of pixels where it was, and part of one where it is.
+    say(n + ": the moving mark looks the same as the tab's own, with the name over it", out.seen > 300 && out.differ <= (zoom === 1 ? out.seen * 0.02 : out.round * 1.5), out.differ + " pixels differ, of " + out.seen + " in the mark");
   }
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 760 }, true], ["laptop", { width: 1280, height: 800 }, false]]) {
     for (const [zoom, still, busy, look] of [[1, false, false, ""], [1.25, false, false, ""], [0.85, false, false, ""], [1, false, true, ""], [1, true, false, ""], [1, false, false, "glass"], [1, false, false, "liquid glass"], [1, false, false, "a pattern"]]) {
