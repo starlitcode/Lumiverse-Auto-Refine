@@ -14,6 +14,10 @@ _2026-12-24_
 
 - **The highlight flows to the tab you pick.** When you tap a tab in the panel, the highlight stretches across to it, then gathers on it. Before, it jumped there at once. **Reduce motion** turns the movement off.
 
+### Fixed
+
+- **Opening a long tab could freeze a phone for a moment.** **Guardrails**, **Prompt** and **Setup** were the slowest. Each time a tab was opened, the panel checked the color of every line on it twice, closed folds and hidden rows too, and the browser worked out how the whole panel looks three times. A closed part is now checked when it opens, and the rest is done once. In a test that runs like a slow phone, **Guardrails** opens in about half the time.
+
 ---
 
 ## 1.84.1
