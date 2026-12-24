@@ -13,6 +13,10 @@ _2026-12-24_
 ### Fixed
 
 - **Fixed again: opening a long tab, such as Guardrails, could lag on a phone.** 1.85.0 made some of the work shorter and missed two parts of it. Every card on the tab was still built before the new tab showed, so the old one stayed on screen for a moment after a tap. A tap now shows the cards in sight first, and the ones below follow once the mark on the tab has arrived. The browser also worked out every button a second time while that mark was moving. That is gone on the dark theme and smaller on the others.
+- **Typing in a block of For your messages wrote over the prompt for replies.** The whole **For your messages** prompt was saved in its place. The two are now kept apart. If your prompt for replies turned into the one for your messages, load your preset again under **Presets**, or press **Back to the default**.
+- **A new block opened out of sight.** It goes above the block that holds the message, which can be far above **Add a block**, so nothing seemed to happen. The panel now scrolls to it.
+- **A button pressed while typing in a block needed a second press**, such as **Add a block**, **Delete** or the other prompt. One press is now enough.
+- **Delete and Expand called a renamed block by its old name.** They now use the new one.
 - **Toned dialogue was not refined.** Some presets put a color and a tone around a line, such as `<copper:low>"Stay here."</copper:low>`. Auto Refine took it for a tracker and hid it from the model. When the line was closed by the color alone, as `</copper>`, the rest of the reply was hidden too. Now the words are refined and the tags stay as they were.
 - **Update selected could take the model setup off a preset.** After the page was loaded again, the name box and **Model setup to load with it** were empty, though the preset was still picked. **Update selected** then saved the preset with no setup. Both boxes now hold what belongs to the preset picked.
 - **Back to the default kept the last preset's name and model setup.** Both boxes are now emptied.

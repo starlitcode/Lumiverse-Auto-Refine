@@ -4001,6 +4001,11 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Something the reader just added that the next paint draws for the first
   // time, found by this selector. That paint opens it with motion, alone.
   let arriving: string | null = null;
+  // What the reader added that can land out of sight, such as a block, which
+  // goes above the message and not beside its button. The panel is scrolled to
+  // it once it is drawn, and goToType puts the cursor in its text box.
+  let goTo: string | null = null;
+  let goToType = false;
   const disposers: Array<() => void> = [];
   // A key that goes down when it is pressed. On a phone, Chrome can draw
   // :active late for a short tap, or not at all, and a page busy as the
@@ -11145,10 +11150,24 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (coming && (noMotion() || coming.hidden)) coming = null;
       if (coming) coming.hidden = true;
     }
+    const target = goTo;
+    const type = goToType;
+    goTo = null;
+    goToType = false;
     const arrive = () => {
-      if (!coming || !coming.isConnected) return;
-      coming.hidden = false;
-      unfold(coming, true);
+      if (coming && coming.isConnected) {
+        coming.hidden = false;
+        unfold(coming, true);
+      }
+      if (!target) return;
+      try {
+        const at = root.querySelector(target) as HTMLElement | null;
+        if (!at) return;
+        // Its top does not move as it opens, so the scroll can start now.
+        at.scrollIntoView({ block: "center", behavior: noMotion() ? "auto" : "smooth" });
+        const box = type ? at.querySelector("textarea") : null;
+        if (box) box.focus({ preventScroll: true });
+      } catch (_) {}
     };
 
     edgeAhead(root);
@@ -14388,6 +14407,11 @@ export function setup(ctx: Ctx, overrides?: any) {
 
     const add = button("Add a block", false);
     if (onBuiltInPrompt()) lockForBuiltIn(add);
+    // What pressed it, so a finger does not bring up the phone's keyboard.
+    let addedWith = "";
+    add.addEventListener("pointerdown", (e: any) => {
+      addedWith = (e && e.pointerType) || "";
+    });
     add.addEventListener("click", () => {
       const next = blockList();
       const made: Block = {
@@ -14405,6 +14429,9 @@ export function setup(ctx: Ctx, overrides?: any) {
       const turnAt = next.findIndex((b) => String(b.text || "").indexOf(TURN_MACRO) >= 0);
       next.splice(turnAt < 0 ? next.length : turnAt, 0, made);
       arriving = '[data-arf-block="' + made.id + '"]';
+      goTo = arriving;
+      goToType = addedWith !== "touch" && addedWith !== "pen";
+      addedWith = "";
       setBlocks(next);
     });
     const reset = button("Back to the default", false);
@@ -14473,6 +14500,36 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   function buildBlockRow(list: Block[], i: number): HTMLElement {
     const b = list[i];
+    // Which prompt this block is in. Kept with the block, since the panel can
+    // be on the other prompt by the time a box of this one is left.
+    const side = editing;
+    // Changes this block in its own prompt, wherever it stands by now, and
+    // saves. Nothing is done when it is gone, as when a preset was loaded
+    // while the question before a delete was on screen.
+    const change = (fn: (next: Block[], at: number) => void, now = true): Block[] | null => {
+      const next = blockList(side);
+      const at = next[i] && next[i].id === b.id ? i : next.findIndex((x) => x.id === b.id);
+      if (at < 0) return null;
+      fn(next, at);
+      cfg[side] = next;
+      persist(now);
+      return next;
+    };
+    // After the name or the text has changed and its box is left. What the
+    // card says is brought up to date at once. The rebuild that catches up the
+    // rest waits until the press that left the box is over: done as the finger
+    // landed, it took the button away from under it, and the press was lost.
+    let edited = false;
+    const leftBox = () => {
+      if (!edited) return;
+      edited = false;
+      persist(true);
+      refreshBlocks();
+      const drawn = paints;
+      afterPress(() => {
+        if (paints === drawn) paint();
+      });
+    };
     const holdsTurn = String(b.text || "").indexOf(TURN_MACRO) >= 0;
     // Reading one is why somebody picked it, so the fold stays live and every
     // control that would change it does not.
@@ -14539,15 +14596,13 @@ export function setup(ctx: Ctx, overrides?: any) {
     box.checked = b.on;
     box.setAttribute("aria-label", "Send " + blockLabel(b));
     box.addEventListener("change", () => {
-      const next = blockList();
-      next[i].on = !!box.checked;
       // Saved without a rebuild. This tab holds the whole prompt, several
       // boxes of it, and tearing all of that down to gray one block out was
       // the heaviest thing any switch on the panel did, and the flicker that
       // came with it. The graying is done here and the rest by refreshBlocks,
       // which brings the card's count, its warning, the line naming the prompt
       // and the header up to date without touching a single box of prompt.
-      setBlocks(next, false);
+      change((next, at) => (next[at].on = !!box.checked));
       wrap.className = "arf-block" + (box.checked ? "" : " arf-hushed");
       refreshBlocks();
     });
@@ -14568,9 +14623,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     nameIn.setAttribute("aria-label", "Name for this block");
     nameIn.setAttribute("data-arf-field", "blockname:" + b.id);
     nameIn.addEventListener("change", () => {
-      const next = blockList();
-      next[i].name = nameIn.value;
-      setBlocks(next, false);
+      // On this copy too, which is what Delete and Expand name the block by.
+      b.name = nameIn.value;
+      change((next, at) => (next[at].name = nameIn.value));
+      edited = true;
+      leftBox();
     });
     if (!locked) left.appendChild(nameIn);
     top.appendChild(left);
@@ -14584,11 +14641,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       btn.style.opacity = btn.disabled ? "0.45" : "1";
       if (locked) lockForBuiltIn(btn);
       btn.addEventListener("click", () => {
-        const next = blockList();
-        const held = next[i];
-        next.splice(i, 1);
-        next.splice(to, 0, held);
-        setBlocks(next);
+        if (change((next, at) => next.splice(at + to - i, 0, next.splice(at, 1)[0]))) paint();
       });
       return btn;
     };
@@ -14620,23 +14673,14 @@ export function setup(ctx: Ctx, overrides?: any) {
       ta.style.opacity = "0.75";
       ta.title = "Part of " + currentPick() + ", which cannot be changed. Save it as your own first.";
     }
+    // Saved as it is typed, so nothing is left to save when the box is left.
     ta.addEventListener("input", () => {
-      const next = blockList();
-      next[i].text = ta.value;
-      cfg.blocks = next;
-      persist();
+      edited = true;
+      change((next, at) => (next[at].text = ta.value), false);
     });
-    ta.addEventListener("blur", () => {
-      const next = blockList();
-      next[i].text = ta.value;
-      // Rebuilt on the way out, not compared against the state before the edit:
-      // the input handler above has already written the new text into cfg, so
-      // by the time this runs there is nothing left to compare against. One
-      // edit can take {{message}} out of the whole prompt, which changes the
-      // warning on this card and grays out the refine button, and both have to
-      // be right the moment you leave the box.
-      setBlocks(next);
-    });
+    // One edit can take {{message}} out of the whole prompt, which changes the
+    // warning on this card and grays out the refine button.
+    ta.addEventListener("blur", leftBox);
     rest.appendChild(ta);
 
     // One line at every UI Scale. A narrow drawer shrinks the role picker
@@ -14657,9 +14701,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     }
     sel.value = b.role;
     sel.addEventListener("change", () => {
-      const next = blockList();
-      next[i].role = sel.value;
-      setBlocks(next, false);
+      change((next, at) => (next[at].role = sel.value));
     });
     // On a built-in prompt the role is plain text, the same as the name.
     if (locked) {
@@ -14702,8 +14744,6 @@ export function setup(ctx: Ctx, overrides?: any) {
         },
         "Press Delete again to remove this block.",
         () => {
-          const next = blockList();
-          next.splice(i, 1);
           // Let its space close rather than taking it away between two frames.
           //
           // A block removed makes the panel shorter by its own height, and a
@@ -14716,7 +14756,10 @@ export function setup(ctx: Ctx, overrides?: any) {
           //
           // So the height goes down over a few frames instead, and the pull
           // back comes with it a few pixels at a time.
-          foldAway(wrap, () => setBlocks(next));
+          foldAway(wrap, () => {
+            change((next, at) => next.splice(at, 1));
+            paint();
+          });
         },
       );
     });

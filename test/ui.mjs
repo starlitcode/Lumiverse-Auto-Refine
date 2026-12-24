@@ -13632,6 +13632,87 @@ console.log("\na built-in prompt shows names and roles as text, and its boxes do
   }
 }
 
+console.log("\nadding a block to a prompt");
+{
+  const css = "body{margin:0}#drawer{height:100vh;overflow-y:auto}";
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 800 }, false]]) {
+    await inTab(browser, { css, viewport, touch }, async (page) => {
+      await goTab(page, "Prompt");
+      // Real presses. A press made by script moves no focus, and leaving a
+      // box is half of what is checked here.
+      const press = async (find) => {
+        const at = async () => {
+          const r = await page.evaluateHandle(find).then((h) => h.asElement().boundingBox());
+          return { x: r.x + Math.min(40, r.width / 2), y: r.y + Math.min(18, r.height / 2) };
+        };
+        await page.evaluateHandle(find).then((h) => h.asElement().evaluate((n) => n.scrollIntoView({ block: "center" })));
+        await page.waitForTimeout(150);
+        const p = await at();
+        if (touch) await page.touchscreen.tap(p.x, p.y);
+        else await page.mouse.click(p.x, p.y);
+      };
+      const add = () => [...document.querySelectorAll("#drawer button")].find((b) => b.textContent.trim() === "Add a block");
+      const lastBox = () => [...document.querySelectorAll('#drawer [data-arf-block^="own-"] textarea')].pop();
+      const own = () =>
+        page.evaluate(() => {
+          const d = document.getElementById("drawer").getBoundingClientRect();
+          return [...document.querySelectorAll('#drawer [data-arf-block^="own-"]')].map((n) => {
+            const r = n.getBoundingClientRect();
+            return { inSight: r.top >= d.top && r.bottom <= d.bottom, cursor: n.contains(document.activeElement), text: n.querySelector("textarea").value };
+          });
+        });
+      const sent = () =>
+        page.evaluate(() => {
+          const s = window.__sent.filter((m) => m.type === "set_settings").pop().settings;
+          return { blocks: s.blocks || [], userBlocks: s.userBlocks || [] };
+        });
+
+      await press(add);
+      await page.waitForTimeout(900);
+      const one = await own();
+      ok(label + ": a new block is brought into sight", one.length === 1 && one[0].inSight, JSON.stringify(one));
+      ok(label + ": " + (touch ? "a tap does not put the cursor in it, so no keyboard comes up" : "the cursor is in it"), one.length === 1 && one[0].cursor === !touch, JSON.stringify(one));
+
+      await press(lastBox);
+      await page.keyboard.type("Keep the tide low.");
+      await press(add);
+      await page.waitForTimeout(900);
+      const two = await own();
+      ok(label + ": Add a block pressed while typing in another block adds one", two.length === 2, JSON.stringify(two));
+      ok(label + ": and what was typed is kept", (await sent()).blocks.some((b) => b.text === "Keep the tide low."), JSON.stringify(two));
+
+      // The two prompts are separate lists.
+      const before = JSON.stringify((await sent()).blocks);
+      await press(() => document.querySelector('#drawer [data-arf-editing="userBlocks"]'));
+      await page.waitForTimeout(400);
+      await press(add);
+      await page.waitForTimeout(900);
+      await press(lastBox);
+      await page.keyboard.type("Fix my typing.");
+      // Straight to the other prompt, with the cursor still in the box.
+      await press(() => document.querySelector('#drawer [data-arf-editing="blocks"]'));
+      await page.waitForTimeout(1000);
+      const after = await sent();
+      ok(label + ": typing in a block of For your messages is saved there", after.userBlocks.some((b) => b.text === "Fix my typing."), JSON.stringify(after.userBlocks.map((b) => b.name)));
+      ok(label + ": and leaves For replies as it was", JSON.stringify(after.blocks) === before, after.blocks.length + " blocks, first " + (after.blocks[0] || {}).name);
+      ok(label + ": and the switch between the two was pressed", (await page.getAttribute('#drawer [data-arf-editing="blocks"]', "aria-pressed")) === "true");
+
+      // Renamed, then deleted straight from the name box. The question names
+      // it as it is called now.
+      const nameBox = () => [...document.querySelectorAll('#drawer [data-arf-block^="own-"] [data-arf-field^="blockname:"]')].pop();
+      await press(nameBox);
+      await page.keyboard.press("Control+A");
+      await page.keyboard.type("Tide rule");
+      await page.evaluate(() => { window.__asked = []; });
+      await press(() => [...document.querySelectorAll('#drawer [data-arf-block^="own-"] .arf-danger')].pop());
+      await page.waitForTimeout(1000);
+      const left = await sent();
+      const asked = await page.evaluate(() => JSON.stringify(window.__confirmed || window.__confirms || window.__asked || []));
+      ok(label + ": a renamed block is deleted by one press, by its new name", !left.blocks.some((b) => b.name === "Tide rule") && left.blocks.length === after.blocks.length - 1, JSON.stringify({ n: left.blocks.length, asked }));
+    });
+  }
+}
+
 console.log("\na built-in prompt cannot be typed into");
 {
   // A built-in prompt cannot be written over, so editing its blocks would be
@@ -19391,10 +19472,14 @@ console.log("\nwith glass effects on, the tabs held at the top match the drawer"
           const bar = document.querySelector("#drawer [data-arf-stick]");
           const strip = bar.querySelector(".arf-tabs");
           const f = (el, pseudo) => { const cs = getComputedStyle(el, pseudo); return (cs.backdropFilter || "") + (cs.webkitBackdropFilter || ""); };
-          return { band: /blur/.test(f(bar, "::before")), under: /blur/.test(f(strip, "::before")), strip: /blur/.test(f(strip)), stick: /blur/.test(f(bar)) };
+          // The layers behind the strip start where the strip does, so the gap
+          // above it stays open.
+          const top = (p) => bar.getBoundingClientRect().top + (parseFloat(getComputedStyle(bar, p).top) || 0);
+          const s = strip.getBoundingClientRect().top;
+          return { more: /blur/.test(f(bar, "::before")) && /blur/.test(f(bar, "::after")), gap: Math.round(Math.min(top("::before"), top("::after")) - s), under: /blur/.test(f(strip, "::before")), strip: /blur/.test(f(strip)), stick: /blur/.test(f(bar)) };
         });
         ok(kind + ", " + label + ": the strip is held 8 pixels below the top", stuck === 8, String(stuck));
-        ok(kind + ", " + label + ": held, a layer under the tabs blurs what is under it, the strip itself does not, and nothing covers the gap above it", !blurs.band && blurs.under && !blurs.strip && !blurs.stick, JSON.stringify(blurs));
+        ok(kind + ", " + label + ": held, a layer under the tabs blurs what is under it, the strip itself does not, and nothing covers the gap above it", blurs.more && blurs.gap >= 0 && blurs.under && !blurs.strip && !blurs.stick, JSON.stringify(blurs));
         ok(kind + ", " + label + ": held, the strip is glass like the drawer, not a solid block", near(held.inner, rest.inner) && far(held.inner, SOLID), JSON.stringify({ rest: rest.inner, held: held.inner }));
       });
     }
