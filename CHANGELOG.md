@@ -13,6 +13,15 @@ _2026-12-24_
 ### Fixed
 
 - **Fixed again: opening a long tab, such as Guardrails, could lag on a phone.** 1.85.0 made some of the work shorter and missed two parts of it. Every card on the tab was still built before the new tab showed, so the old one stayed on screen for a moment after a tap. A tap now shows the cards in sight first, and the ones below follow once the mark on the tab has arrived. The browser also worked out every button a second time while that mark was moving. That is gone on the dark theme and smaller on the others.
+- **Toned dialogue was not refined.** Some presets put a color and a tone around a line, such as `<copper:low>"Stay here."</copper:low>`. Auto Refine took it for a tracker and hid it from the model. When the line was closed by the color alone, as `</copper>`, the rest of the reply was hidden too. Now the words are refined and the tags stay as they were.
+- **Update selected could take the model setup off a preset.** After the page was loaded again, the name box and **Model setup to load with it** were empty, though the preset was still picked. **Update selected** then saved the preset with no setup. Both boxes now hold what belongs to the preset picked.
+- **Back to the default kept the last preset's name and model setup.** Both boxes are now emptied.
+- **Words showed sharp through the tabs.** With Lumiverse's **Glass effects** or **Liquid glass** on, the rows that scroll under the tabs could be read through them. They are now blurred.
+- **A refine could be lost over a cue at the end of a reply.** Some extensions have the model end a reply with a tag that has nothing in it, to set the weather or a sound. A model that left it out had its rewrite turned down. A cue like that on a line of its own is no longer sent, and goes back as it was.
+- **A tracker with spaces in its tag names was sent to the model**, such as `<ledger: room>`. It is now hidden like any other.
+- **Blank Braille characters in place of spaces.** Some presets have the model write one for every space. In such a reply, no swap of more than one word matched, and no sentence was found. They are now read, and saved, as spaces. A picture drawn in Braille stays as it is.
+- **Quotation marks in other languages.** The German `„ “` and `» «` are read as a pair, so **Leave dialogue alone** keeps to the dialogue. A sentence in Hindi, Arabic, Urdu, Armenian, Burmese or Khmer ends at its own mark.
+- **More refusals are caught in other languages**: Spanish, Portuguese, French, German, Italian, Russian, Chinese, Japanese and Korean. A refusal in one of these could be saved over the reply.
 
 ---
 

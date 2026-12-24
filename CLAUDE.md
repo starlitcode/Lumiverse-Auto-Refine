@@ -160,6 +160,18 @@ Two skills are available. Load them before starting work.
     switch the other way, one at a time, on replies with a tracker. In
     1.81.0, hiding more from the model was only tested with **Hide markup
     from the model** on, and with it off every rewrite was thrown away.
+- `test/preset-shapes.test.ts` holds whole replies in the shapes presets and
+  other extensions have a model write, and finished and cut replies in 14
+  languages. The replies are the same in all three extensions. Every release
+  passes it. When a preset, a tracker or another extension comes up, look up
+  the exact text it asks the model for, in its own file or source, and add
+  its shape here with made-up names and words. Try it closed, left open, with
+  the closer or the opener missing, with spaces in the names, first, last and
+  in the middle, and next to toned dialogue.
+- A blank Braille character, U+2800, between words is a space: some presets
+  have the model write one for every space. German and Czech close a
+  quotation with the mark that opens one in English, and `evenMarks` turns
+  such a pair into the English one, in place, before quote marks are counted.
 - A new check has to be seen failing: break the rule it guards in `dist`, watch
   that check fail, then put `dist` back.
 - A part that opens or closes with its height is moved by `stepFold`, one
@@ -233,6 +245,9 @@ Two skills are available. Load them before starting work.
   found anywhere else is reported to the owner, not left in place.
 - `test/host-calls.test.ts` needs a `try {` within 60 lines above every
   `spindle.x.y(` call. Keep comments above the `try`, not between it and the call.
+- The name box and the model setup box of the Presets card are filled in one
+  place, `followPick`, whenever the preset picked changes, however it came to
+  be picked. Nothing else fills or empties them.
 - Deleting a preset loads a built-in prompt in its place (`leavePreset`), so
   the picker always names the prompt on screen. Auto Foley does the same with
   the Director's prompt. Blocks start open, and stay folded only once the
@@ -368,6 +383,11 @@ Two skills are available. Load them before starting work.
 
 ## Thinking formats
 
+- A tag name with a colon is not always a tracker. A preset can set the color
+  and tone of a line with one, `<copper:low>"..."</copper:low>`, closed by the
+  whole name or by the color alone. `othersIn` tells the two apart, and its
+  comment says how. It is the same code in Auto Refine and Auto Foley, so a
+  fix goes into both.
 - A block in one of the reader's **Extra thinking tag names** is kept out
   of the rewrite and the word swaps as one piece wherever it is in the
   reply, such as a tracker a preset has written at the end
@@ -653,6 +673,11 @@ Every change to the panel or the page has to work on a phone and on a laptop.
     while glass is on, and never on the strip or the sticky box itself. A sticky box with a backdrop-filter of its own
     can go missing on a phone. No z-index or isolation on the strip, or the
     blur sees only the strip. Without glass the strip stays solid.
+  - Held, the strip has two more blur layers under it, on the sticky box's
+    `::before` and `::after`. Lumiverse's drawer is see-through and has a
+    blur of its own, so one blurred layer is see-through too, and the sharp
+    rows can be read through it. A test page for this gives the drawer a
+    `backdrop-filter`, or it shows no fault.
   - With no pattern, the layer is under the tabs at rest too, blurring
     only, with no saturation, so the strip at rest looks as it did. A phone
     can be a moment late to see the strip held while it scrolls, and the

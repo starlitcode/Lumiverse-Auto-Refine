@@ -7589,6 +7589,7 @@ export function setup(ctx, overrides) {
     const STRIP_UNDER = "var(--lumiverse-bg-deep,rgb(10,8,18))";
     // How far below the drawer's top edge the strip is held, in pixels.
     const STRIP_GAP = 8;
+    const STRIP_ROUND = "var(--lumiverse-radius-md,10px)";
     const STRIP_FILL = "var(--lumiverse-fill-subtle,rgba(0,0,0,.1))";
     const STRIP_HELD = "background-color:" + STRIP_UNDER + ";" +
         "background-image:linear-gradient(" + STRIP_FILL + "," + STRIP_FILL + ");";
@@ -7621,11 +7622,18 @@ export function setup(ctx, overrides) {
         // At rest the layer only blurs, with no saturation, so the strip looks
         // as it did: the drawer's glass behind it is already blurred.
         const soft = blur.split(" saturate(")[0];
+        // The drawer is see-through, so a blurred copy of a row in it is too, and
+        // the sharp row showed under the tabs through it. Two more layers under
+        // the strip, each blurring what the one before let through, leave only
+        // the soft shape of the row. Only while the strip is held.
+        const more = (held) => on + held + "::before," + on + held +
+            "::after{content:'';position:absolute;inset:0;z-index:-1;border-radius:" + STRIP_ROUND + ";pointer-events:none;backdrop-filter:" + soft + ";-webkit-backdrop-filter:" + soft + ";}";
         const rest = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;backdrop-filter:' + soft + ";-webkit-backdrop-filter:" + soft + ";}";
         return (on + ".arf-stick.arf-stuck .arf-tabs{" + strip + "}" +
             on + ".arf[data-arf-pattern] .arf-stick.arf-stuck .arf-tabs{" + pat + "}" +
             on + ".arf-stick.arf-stuck .arf-tabs," + on + ".arf-stick.arf-stuck .arf-tab{position:relative}" +
             on + ".arf-stick.arf-stuck .arf-tabs" + under +
+            more(".arf-stick.arf-stuck") +
             // The layer is there before the strip is held too, with no pattern
             // behind it. A phone can be a moment late to see the strip held
             // while it scrolls, and the rows then showed sharp through the
@@ -7636,7 +7644,8 @@ export function setup(ctx, overrides) {
             "@container scroll-state(stuck: top){" + on + ".arf-stick .arf-tabs{" + strip + "}" +
             on + ".arf[data-arf-pattern] .arf-stick .arf-tabs{" + pat + "}" +
             on + ".arf-stick .arf-tabs," + on + ".arf-stick .arf-tab{position:relative}" +
-            on + ".arf-stick .arf-tabs" + under + "}");
+            on + ".arf-stick .arf-tabs" + under +
+            more(".arf-stick") + "}");
     }).join("");
     // The pop-ups Auto Refine draws over the page, each marked data-arf-glass:
     // the "?" description, the refine card, the selection bar, the bar Pick it
@@ -8230,7 +8239,7 @@ export function setup(ctx, overrides) {
         "color:var(--lumiverse-text,rgba(255,255,255,.9))}" +
         ".arf-tabs{display:flex;flex-wrap:nowrap;gap:3px;overflow:hidden;" +
         "overscroll-behavior-x:none;touch-action:pan-y;scrollbar-width:none;-ms-overflow-style:none;" +
-        "padding:3px;border-radius:var(--lumiverse-radius-md,10px);" +
+        "padding:3px;border-radius:" + STRIP_ROUND + ";" +
         "border:1px solid var(--lumiverse-border,rgba(147,112,219,.12));" +
         "background:var(--lumiverse-fill-subtle,rgba(0,0,0,.1))}" +
         ".arf-tabs::-webkit-scrollbar{display:none}" +
@@ -18896,6 +18905,25 @@ export function setup(ctx, overrides) {
     // choosing one in the list shows what that preset asks for rather than what
     // was left in the box from the last one looked at.
     let presetSetup = "";
+    // Which pick the two boxes were last filled for. Every way a preset comes to
+    // be picked passes through the card, so they are filled there and never hold
+    // what belongs to the one before: a pick, Back to the default, a delete, the
+    // other list, or the account's own pick arriving after the page has loaded.
+    // Left empty after a load, Update selected took the setup off the preset. A
+    // built-in prompt has no name to change and no setup, so both are empty.
+    let filledFor = null;
+    // The pick and the setup saved in it, so a preset that arrives later, or is
+    // changed on another device, fills them again.
+    const pickHeld = () => JSON.stringify([pickKey(), currentPick(), (chosenPreset() || {}).setup || ""]);
+    function followPick() {
+        if (filledFor === pickHeld())
+            return;
+        filledFor = pickHeld();
+        const pick = currentPick();
+        const one = chosenPreset();
+        presetName = pick && !isBuiltIn(pick) ? pick : "";
+        presetSetup = String((one && one.setup) || "");
+    }
     let presetSaid = null;
     // What the panel held before the last pick loaded a preset over it, so a pick
     // made to see what is in a preset can be taken back. One step, not a history:
@@ -19474,6 +19502,7 @@ export function setup(ctx, overrides) {
             pickPreset("");
             presetSaid = sayLine("preset", null);
         }
+        followPick();
         sel.value = currentPick();
         // Whether what is on screen still matches the preset the box names.
         //
@@ -19514,9 +19543,7 @@ export function setup(ctx, overrides) {
         sel.addEventListener("change", () => {
             const was = currentPick();
             pickPreset(sel.value);
-            presetName = sel.value;
             const now = allPresets().find((p) => p.name === sel.value);
-            presetSetup = String((now && now.setup) || "");
             presetSaid = sayLine("preset", null);
             // Picking loads it, so the prompt on screen is always the preset the
             // picker names, and Update selected cannot save one over another.
@@ -19638,9 +19665,6 @@ export function setup(ctx, overrides) {
             // The picker goes back with it. Leaving it on the preset that was just
             // undone is the same mismatch this whole change is here to stop.
             pickPreset(back.pick);
-            presetName = back.pick;
-            const was = allPresets().find((x) => x.name === back.pick);
-            presetSetup = String((was && was.setup) || "");
             presetUndo = null;
             presetSaid = sayLine("preset", "Put back what was here before.", true, () => (presetSaid = null));
             log("setup", "put back what the preset replaced", true);
@@ -19721,6 +19745,8 @@ export function setup(ctx, overrides) {
             carryFolds(p.name, name, false);
             repick(p.name, name);
             p.name = name;
+            // A setup picked and not saved yet stays in its box.
+            filledFor = pickHeld();
             savePresets();
             // A rename keeps what the preset holds. Changes made since it was loaded
             // stay on the panel and are not in it, which a rename alone could hide,
@@ -19751,8 +19777,6 @@ export function setup(ctx, overrides) {
                 savePresets();
                 leavePreset(p.name);
                 presetUndo = null;
-                presetName = "";
-                presetSetup = "";
                 presetSaid = sayLine("preset", "Deleted " + p.name + ".", true, () => (presetSaid = null));
                 paint();
             });
@@ -19869,8 +19893,6 @@ export function setup(ctx, overrides) {
             cfg.presetPick = "";
             cfg.presetPickYours = "";
             pickPreset("");
-            presetName = "";
-            presetSetup = "";
             savePresets();
         }
         if (partOn("resetParts", PART_SETUPS)) {
