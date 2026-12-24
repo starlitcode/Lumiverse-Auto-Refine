@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.85.1";
+const VERSION = "1.85.2";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -10840,6 +10840,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (typeof fill === "function") fill();
       }
       const rows = (tab.root as HTMLElement).querySelectorAll("[data-arf-row],[data-arf-hangs]");
+      const runs: Array<Generator<void, void, void>> = [];
       for (let i = 0; i < rows.length; i++) {
         const row: any = rows[i];
         const shows = row._arfShows as (() => boolean) | undefined;
@@ -10855,7 +10856,7 @@ export function setup(ctx: Ctx, overrides?: any) {
           const wasHidden = row.hidden;
           row.hidden = false;
           // A close still running turns round from where it is.
-          unfold(row, wasHidden, holdPaint());
+          runs.push(unfoldSteps(row, wasHidden, holdPaint()));
           continue;
         }
         // Closing rather than vanishing. A switch turned off takes its rows
@@ -10863,7 +10864,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         // frame; this walks that height down instead, the same movement a
         // deleted block makes.
         const free = holdPaint();
-        foldAway(
+        runs.push(foldSteps(
           row,
           () => {
             // Unless the switch went back on while it was closing, in which
@@ -10872,8 +10873,9 @@ export function setup(ctx: Ctx, overrides?: any) {
             free();
           },
           free,
-        );
+        ));
       }
+      together(runs);
     } catch (_) {}
   }
 
@@ -12808,6 +12810,22 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Otherwise the box is part way through closing, and turns round from the
   // height it has reached.
   function unfold(node: any, fromHidden: boolean, then?: () => void, whole = false) {
+    together([unfoldSteps(node, fromHidden, then, whole)]);
+  }
+
+  // Boxes that open or close at the same time are started together. Each one
+  // reads the page, writes to it and reads it again. One box after another,
+  // every read made the browser lay the whole page out again, and a switch
+  // with many rows held a phone still for half a second. The steps of
+  // unfoldSteps, foldSteps and moveSteps stop at each yield, so every box has
+  // read before any writes. Both kinds stop the same number of times, with a
+  // read always beside a read.
+  function together(runs: Array<Generator<void, void, void>>) {
+    let left = runs;
+    while (left.length) left = left.filter((run) => !run.next().done);
+  }
+
+  function* unfoldSteps(node: any, fromHidden: boolean, then?: () => void, whole = false): Generator<void, void, void> {
     // then runs once, when it has opened, or at once when it does not move.
     let told = false;
     const tell = () => {
@@ -12819,10 +12837,12 @@ export function setup(ctx: Ctx, overrides?: any) {
       if (!node || !node.style || typeof node.getBoundingClientRect !== "function") return tell();
       const fromH = fromHidden ? 0 : cssHeight(node);
       const fromO = fromHidden ? 0 : parseFloat(getComputedStyle(node).opacity) || 0;
+      yield;
       // A close still running is dropped, and its hand-over with it.
       node._arfFold = null;
       clearFold(node);
       if (noMotion()) return tell();
+      yield;
       const cs = getComputedStyle(node);
       const tall = cssHeight(node);
       if (!(tall > 0)) return tell();
@@ -12847,6 +12867,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         const how = owner ? getComputedStyle(owner) : null;
         if (how) gap = parseFloat(how.rowGap || how.gap || "0") || 0;
       } catch (_) {}
+      yield;
       holdOwnStyle(node);
       node.style.transition = "none";
       node.style.overflow = "hidden";
@@ -12881,7 +12902,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       const token = {};
       node._arfUnfold = token;
-      stepFold(node, moves, [fromO, 1, fromHidden ? -4 : 0, 0, 0.25], 300, [0, 0, 0.58, 1], () => {
+      yield* moveSteps(node, moves, [fromO, 1, fromHidden ? -4 : 0, 0, 0.25], 300, [0, 0, 0.58, 1], () => {
         tell();
         // A close started since then owns the styles now.
         if (node._arfUnfold !== token) return;
@@ -12971,6 +12992,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     return at(y1, y2, t);
   }
   function stepFold(node: any, moves: Array<[string, number, number]>, fade: number[], ms: number, curve: number[], done: () => void, whole = false) {
+    together([moveSteps(node, moves, fade, ms, curve, done, whole)]);
+  }
+  function* moveSteps(node: any, moves: Array<[string, number, number]>, fade: number[], ms: number, curve: number[], done: () => void, whole = false): Generator<void, void, void> {
     const token = {};
     node._arfStep = token;
     const [fromO, toO, fromY, toY, lead] = fade;
@@ -12979,6 +13003,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     // what is out of sight below is taken off first, as far as the box can
     // still scroll, so nothing in sight moves when it goes.
     const tall = moves.find((m) => m[0] === "height");
+    yield;
     let scroller: any = null;
     // An opening held to the room in sight, with the height it is going to
     // and where its box was scrolled to.
@@ -13045,6 +13070,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     };
     const mine = tall ? { node: node, from: tall[1], to: tall[2], token: token } : null;
     if (mine) moving.add(mine);
+    yield;
     let spent = 0;
     let last = 0;
     let frames = 0;
@@ -13079,6 +13105,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
     };
     put(0);
+    yield;
     if (tall && tall[2] < tall[1]) {
       try {
         if (!scroller) {
@@ -13168,8 +13195,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     let left = list.length;
     const gen = leaveGen;
     leaving++;
-    for (const n of list)
-      foldAway(n, () => {
+    together(list.map((n: any) =>
+      foldSteps(n, () => {
         left--;
         if (left > 0) return;
         if (done) done();
@@ -13177,7 +13204,8 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (gen !== leaveGen) return;
         leaving--;
         paintOwedSoon();
-      });
+      }),
+    ));
   }
   // The paint held back by a move, once the last move has ended. Two frames
   // later, so the move's last frame is drawn first. The rebuild can take a
@@ -13237,6 +13265,9 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   // cut runs instead of done when an open takes over before the close ends.
   function foldAway(node: any, done: () => void, cut?: () => void) {
+    together([foldSteps(node, done, cut)]);
+  }
+  function* foldSteps(node: any, done: () => void, cut?: () => void): Generator<void, void, void> {
     let ran = false;
     const token = {};
     node._arfFold = token;
@@ -13272,21 +13303,22 @@ export function setup(ctx: Ctx, overrides?: any) {
       } catch (_) {}
       // An open still running stops where it is, and this closes from there.
       node._arfUnfold = null;
-      const was = getComputedStyle(node).opacity;
-      holdOwnStyle(node);
-      node.style.transition = "none";
-      node.style.flexShrink = "0";
+      const cs = getComputedStyle(node);
+      const was = cs.opacity;
+      const sides = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"];
+      const how: Record<string, number> = {};
+      for (const k of sides.concat("marginTop", "marginBottom")) how[k] = parseFloat((cs as any)[k]) || 0;
       // Written as the box-sizing reads it. A content-box box counts its
       // padding and edge outside its height, so they come off first, or it
       // grew by them before it started to close.
-      const how = getComputedStyle(node);
-      const edges =
-        how.boxSizing === "border-box"
-          ? 0
-          : ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"].reduce(
-              (sum, k) => sum + (parseFloat((how as any)[k]) || 0),
-              0,
-            );
+      const edges = cs.boxSizing === "border-box" ? 0 : sides.reduce((sum, k) => sum + how[k], 0);
+      // Level with the three an opening box has by here.
+      yield;
+      yield;
+      yield;
+      holdOwnStyle(node);
+      node.style.transition = "none";
+      node.style.flexShrink = "0";
       node.style.height = Math.max(0, tall - edges) + "px";
       // The same minimum would hold a button at full size while its height
       // closed, and it would then go in one step at the end.
@@ -13316,11 +13348,11 @@ export function setup(ctx: Ctx, overrides?: any) {
       // went in one frame at the end of the travel.
       const moves: Array<[string, number, number]> = [
         ["height", Math.max(0, tall - edges), 0],
-        ["marginBottom", parseFloat(how.marginBottom) || 0, gap > 0 ? -gap : 0],
-        ["marginTop", parseFloat(how.marginTop) || 0, 0],
+        ["marginBottom", how.marginBottom, gap > 0 ? -gap : 0],
+        ["marginTop", how.marginTop, 0],
       ];
-      for (const k of ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"]) moves.push([k, parseFloat((how as any)[k]) || 0, 0]);
-      stepFold(node, moves, [parseFloat(was) || 0, 0, 0, -4, 0], 220, [0, 0, 0.58, 1], finish);
+      for (const k of sides) moves.push([k, how[k], 0]);
+      yield* moveSteps(node, moves, [parseFloat(was) || 0, 0, 0, -4, 0], 220, [0, 0, 0.58, 1], finish);
     } catch (_) {
       finish();
     }
@@ -14145,6 +14177,61 @@ export function setup(ctx: Ctx, overrides?: any) {
         list.length + (list.length === 1 ? " block" : " blocks") + (shut ? ", " + shut + " folded" : "");
   }
 
+  // Folds or opens every block of the prompt. Only the blocks in sight move.
+  // Measuring and moving all of them made the browser work out the whole page
+  // several times for each block, and a phone stood still for up to a second.
+  //
+  // Folding, a block below the edge is folded at once, so it rises into sight
+  // already shut. Opening, a block that the ones above it push past the edge
+  // stays shut until they have opened. The rest then open out of sight, one a
+  // frame.
+  let foldRun = 0;
+  function foldEvery(wrap: HTMLElement, shut: boolean) {
+    const run = ++foldRun;
+    const rows = Array.from(wrap.querySelectorAll("[data-arf-block]")).filter((n: any) => n._arfFoldTo) as any[];
+    if (!rows.length) return;
+    if (noMotion()) {
+      for (const row of rows) row._arfFoldTo(shut, "still");
+      return;
+    }
+    // Every place is read before anything is written.
+    const first = rows[0].getBoundingClientRect();
+    const zoom = zoomOf(rows[0], first) || 1;
+    const seen = seenRoom(rows[0]);
+    const edge = seen ? seen.room + SEEN_SPARE : Infinity;
+    const tops = rows.map((row) => (row.getBoundingClientRect().top - first.top) / zoom);
+    if (shut) {
+      rows.forEach((row, i) => tops[i] > edge && row._arfFoldTo(true, "still"));
+      rows.forEach((row, i) => tops[i] > edge || row._arfFoldTo(true));
+      return;
+    }
+    // What the blocks above it add to a block's place once they have opened.
+    let grown = 0;
+    const owed: any[] = [];
+    rows.forEach((row, i) => {
+      // One still on its way shut turns round where it stands.
+      const body = row.querySelector("[data-arf-blockbody]");
+      if (tops[i] + grown > edge && body && body.hidden) {
+        row._arfFoldTo(false, "later");
+        owed.push(row);
+        return;
+      }
+      row._arfFoldTo(false);
+      for (const m of moving) if (m.node === body && m.node._arfStep === m.token) grown += m.to - m.from;
+    });
+    const next = () => {
+      if (run !== foldRun || tornDown || !wrap.isConnected || !owed.length) return;
+      if (!wrap.querySelector("[data-arf-folding]")) {
+        const row = owed.shift();
+        // One the reader has scrolled to opens with movement.
+        const at = seenRoom(row);
+        row._arfFoldTo(null, at && at.room > 0 ? undefined : "still");
+      }
+      requestAnimationFrame(next);
+    };
+    requestAnimationFrame(next);
+  }
+
   // Which saved prompt this one is, if it is one of them. The four that come with it
   // with the extension are looked at first, so the one it starts on is named as
   // itself rather than as whatever you later saved on top of it.
@@ -14393,9 +14480,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         syncFoldAll(view);
         // Each block folds where it stands, as its own caret does. A rebuild
         // would put every block in its new place with no movement.
-        wrap.querySelectorAll("[data-arf-block]").forEach((node: any) => {
-          if (typeof node._arfFoldTo === "function") node._arfFoldTo(anyOpen);
-        });
+        foldEvery(wrap, anyOpen);
       });
       view.appendChild(foldAll);
       syncFoldAll(view);
@@ -14573,8 +14658,11 @@ export function setup(ctx: Ctx, overrides?: any) {
     fold2.setAttribute("aria-expanded", shut ? "false" : "true");
     fold2.setAttribute("aria-label", (shut ? "Open " : "Close ") + blockLabel(b));
     // Fold all calls this too, so every block folds and opens the same way,
-    // whether by its own caret or all at once.
-    const foldTo = (now: boolean) => {
+    // whether by its own caret or all at once. It can ask for no movement,
+    // "still", or for the words alone, "later", for a block it opens once it
+    // is out of sight. Null is as the reader has it by then.
+    const foldTo = (want: boolean | null, how?: "still" | "later") => {
+      const now = want === null ? isShut(b) : want;
       fold2.textContent = now ? CARET_SHUT : CARET_OPEN;
       fold2.setAttribute("aria-expanded", now ? "false" : "true");
       fold2.setAttribute("aria-label", (now ? "Open " : "Close ") + blockLabel(b));
@@ -14582,7 +14670,17 @@ export function setup(ctx: Ctx, overrides?: any) {
       // box of prompt on the tab and tearing it down to hide one block is the
       // heaviest thing a press here could ask for. Its space opens and closes
       // over a moment, and a press while it moves turns it round.
+      if (how === "later") return;
+      if (how) {
+        (rest as any)._arfFold = null;
+        (rest as any)._arfUnfold = null;
+        clearFold(rest);
+        rest.hidden = now;
+        return;
+      }
       if (!now) {
+        // Open already, with nothing to turn round.
+        if (!rest.hidden && !rest.hasAttribute("data-arf-folding")) return;
         const wasHidden = rest.hidden;
         rest.hidden = false;
         unfold(rest, wasHidden);

@@ -13632,6 +13632,195 @@ console.log("\na built-in prompt shows names and roles as text, and its boxes do
   }
 }
 
+console.log("\nFold all and Open all on a long prompt");
+{
+  // Only the blocks in sight are measured and moved. Done to every block, one
+  // press made the browser lay the page out dozens of times, and a phone
+  // stood still. The count of layouts is the same on any machine.
+  const css = "body{margin:0}#drawer{height:100vh;overflow-y:auto}";
+  for (const [label, viewport, touch, zoom] of [["phone", { width: 390, height: 800 }, true, 1], ["phone, zoom 1.25", { width: 390, height: 800 }, true, 1.25], ["laptop", { width: 1280, height: 800 }, false, 0.85]]) {
+    await inTab(browser, { css: css + "body{zoom:" + zoom + "}", viewport, touch }, async (page) => {
+      await goTab(page, "Prompt");
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Performance.enable");
+      const layouts = async () => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value;
+      const bar = () => page.evaluate(() => document.querySelector("#drawer [data-arf-foldall]").scrollIntoView({ block: "start" }));
+      const press = async () => {
+        await bar();
+        await page.waitForTimeout(400);
+        const from = await layouts();
+        const seen = page.evaluate(() => new Promise((done) => {
+          const d = document.getElementById("drawer");
+          const rows = [...document.querySelectorAll("#drawer [data-arf-block]")];
+          const at = () => rows.map((r) => r.getBoundingClientRect()).map((r) => [r.top, r.height]);
+          // The most a block in sight moves in one frame, against its whole way.
+          const frames = [];
+          document.querySelector("#drawer [data-arf-foldall]").click();
+          window.__now = true;
+          const t0 = performance.now();
+          const tick = () => {
+            frames.push({ t: performance.now(), at: at() });
+            if (performance.now() - t0 < 1500) return requestAnimationFrame(tick);
+            const low = d.getBoundingClientRect().bottom;
+            let most = 0;
+            for (let f = 1; f < frames.length; f++) {
+              const slow = Math.max(1, (frames[f].t - frames[f - 1].t) / 16.7);
+              for (let i = 1; i < rows.length; i++) {
+                const a = frames[f - 1].at[i][0], b = frames[f].at[i][0];
+                if (a > low && b > low) continue;
+                most = Math.max(most, Math.abs(Math.min(b, low) - Math.min(a, low)) / slow);
+              }
+            }
+            const last = frames[frames.length - 1].at;
+            done({ most: Math.round(most), room: Math.round(low), blocks: rows.length, open: rows.filter((r) => !r.querySelector("[data-arf-blockbody]").hidden).length, still: document.querySelectorAll("#drawer [data-arf-folding]").length, end: last[1][0] });
+          };
+          tick();
+        }));
+        const out = await seen;
+        out.layouts = (await layouts()) - from;
+        return out;
+      };
+      // The press alone, with no frame drawn after it.
+      const alone = async () => {
+        await bar();
+        await page.waitForTimeout(300);
+        const from = await layouts();
+        await page.evaluate(() => document.querySelector("#drawer [data-arf-foldall]").click());
+        const n = (await layouts()) - from;
+        await page.waitForTimeout(1500);
+        return n;
+      };
+      const shut = await press();
+      ok(label + ": Fold all ends with every block shut", shut.blocks > 15 && shut.open === 0 && shut.still === 0, JSON.stringify(shut));
+      ok(label + ": and what is in sight moves in small steps", shut.most > 0 && shut.most < shut.room * 0.25, JSON.stringify(shut));
+      const open = await press();
+      ok(label + ": Open all ends with every block open", open.open === open.blocks && open.still === 0, JSON.stringify(open));
+      ok(label + ": and what is in sight moves in small steps", open.most > 0 && open.most < open.room * 0.25, JSON.stringify(open));
+      const cost = [await alone(), await alone()];
+      ok(label + ": a press does not lay the page out again for each block", cost.every((n) => n <= 24), cost.join(" and ") + " layouts for " + open.blocks + " blocks");
+
+      // Pressed again while the first is still moving: the last press wins.
+      const twice = async (gap) => {
+        await bar();
+        await page.evaluate(async (gap) => {
+          const b = document.querySelector("#drawer [data-arf-foldall]");
+          b.click();
+          await new Promise((r) => setTimeout(r, gap));
+          b.click();
+        }, gap);
+        await page.waitForTimeout(1600);
+        return page.evaluate(() => {
+          const rows = [...document.querySelectorAll("#drawer [data-arf-block]")];
+          return {
+            open: rows.filter((r) => !r.querySelector("[data-arf-blockbody]").hidden).length,
+            said: rows.filter((r) => r.querySelector(".arf-blockfold").getAttribute("aria-expanded") === "true").length,
+            blocks: rows.length,
+            held: document.querySelectorAll("#drawer [data-arf-folding]").length + rows.filter((r) => r.querySelector("[data-arf-blockbody]").style.height).length,
+          };
+        });
+      };
+      const again = [await twice(80), await twice(330)];
+      ok(label + ": pressed twice, every block ends open, and none is left part way", again.every((r) => r.open === r.blocks && r.said === r.blocks && r.held === 0), JSON.stringify(again));
+      await alone();
+      const other = [await twice(80), await twice(330)];
+      ok(label + ": and the other way round, every block ends shut", other.every((r) => r.open === 0 && r.said === 0 && r.held === 0), JSON.stringify(other));
+
+      // Straight down the list after Open all: the blocks there open too.
+      await bar();
+      const down = await page.evaluate(async () => {
+        document.querySelector("#drawer [data-arf-foldall]").click();
+        await new Promise((r) => setTimeout(r, 120));
+        const rows = [...document.querySelectorAll("#drawer [data-arf-block]")];
+        rows[rows.length - 1].scrollIntoView({ block: "center" });
+        // One of them folded by hand while it waits stays folded.
+        rows[rows.length - 2].querySelector(".arf-blockfold").click();
+        await new Promise((r) => setTimeout(r, 3500));
+        return rows.map((r) => !r.querySelector("[data-arf-blockbody]").hidden);
+      });
+      ok(label + ": scrolled down at once, the rest open, and one folded by hand stays shut", down.filter((x) => !x).length === 1 && !down[down.length - 2], JSON.stringify(down.filter((x) => !x).length));
+    });
+  }
+  // Reduce motion: the same ends, in one step.
+  await inTab(browser, { css, viewport: { width: 390, height: 800 }, touch: true, saved: { reduceMotion: true } }, async (page) => {
+    await goTab(page, "Prompt");
+    const r = await page.evaluate(() => {
+      const open = () => [...document.querySelectorAll("#drawer [data-arf-blockbody]")].filter((n) => !n.hidden).length;
+      const b = document.querySelector("#drawer [data-arf-foldall]");
+      b.click();
+      const shut = open();
+      b.click();
+      return { shut, open: open(), blocks: document.querySelectorAll("#drawer [data-arf-block]").length };
+    });
+    ok("with Reduce motion on, both happen at once", r.shut === 0 && r.open === r.blocks, JSON.stringify(r));
+  });
+}
+
+console.log("\nno press lays the page out again and again");
+{
+  // Presses every control under root once and counts how often the press itself
+  // made the browser lay the page out. Code that reads the page and writes to it
+  // once for each row of a list does it dozens of times, and a phone stands
+  // still for up to a second. The count is the same on any machine. Rows of a
+  // list are pressed once, since they run the same code.
+  async function layoutsPerPress(page, root, skip, between) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Performance.enable");
+    const layouts = async () => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value;
+    const names = await page.evaluate(({ root, skip }) => {
+      window.__controls = () => [...document.querySelectorAll(root)].flatMap((r) => [...r.querySelectorAll("button, input[type=checkbox], select, summary, [role=button]")]).filter((n) => !n.disabled && n.getClientRects().length);
+      window.__nameOf = (n) => n.tagName + " " + ((n.getAttribute("data-arf-field") || n.getAttribute("aria-label") || n.textContent || n.title || "").trim().slice(0, 40)).replace(/\d+/g, "#");
+      return [...new Set(window.__controls().map(window.__nameOf))].filter((s) => !new RegExp(skip, "i").test(s));
+    }, { root, skip });
+    const heavy = [];
+    let pressed = 0;
+    for (const name of names) {
+      const there = await page.evaluate((name) => {
+        const n = window.__controls().find((x) => window.__nameOf(x) === name);
+        if (!n) return false;
+        n.scrollIntoView({ block: "center" });
+        window.__pick = n;
+        return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))));
+      }, name);
+      if (!there) continue;
+      const from = await layouts();
+      await page.evaluate(() => {
+        const n = window.__pick;
+        if (n.tagName === "SELECT") {
+          n.selectedIndex = (n.selectedIndex + 1) % n.options.length;
+          n.dispatchEvent(new Event("change", { bubbles: true }));
+        } else n.click();
+      });
+      const count = (await layouts()) - from;
+      pressed++;
+      if (count > 20) heavy.push(name + ": " + count);
+      // A heading that shut its part opens it again, so what is in it is pressed.
+      await page.evaluate(() => { const n = window.__pick; if (n.isConnected && n.getAttribute("aria-expanded") === "false") n.click(); });
+      await page.waitForTimeout(40);
+      if (between) await between();
+    }
+    return { pressed, heavy };
+  }
+  const swaps = [...Array(40)].map((_, i) => ({ find: "lantern" + i, put: "lamp" + i, same: true }));
+  const presets = [...Array(12)].map((_, i) => ({ name: "Mine " + i, at: i, settings: { blocks: [{ id: "t" + i, name: "Turn", on: true, role: "user", text: "Fix typos.\n{{message}}" }] } }));
+  for (const name of ["Setup", "Model", "Prompt", "Guardrails", "Log"]) {
+    await inTab(
+      browser,
+      { css: "body{margin:0}#drawer{height:100vh;overflow-y:auto}", viewport: { width: 390, height: 800 }, touch: true, presets, saved: { enabled: true, refineSide: "both", judgeMode: "two", swapOn: true, fillerOn: true, namesOn: true, swaps } },
+      async (page) => {
+        await goTab(page, name);
+        // Every section on the tab is opened, so what is in it is pressed too.
+        if (name !== "Prompt") await page.evaluate(() => document.querySelectorAll('#drawer .arf-fold[aria-expanded="false"]').forEach((b) => b.click()));
+        await page.waitForTimeout(600);
+        const r = await layoutsPerPress(page, "#drawer", "export|import|download|copy|staging|questions|github", async () => {
+          await page.keyboard.press("Escape");
+          await goTab(page, name);
+        });
+        ok(name + ": each press is worked out in a few steps", r.pressed > 5 && !r.heavy.length, r.pressed + " pressed. " + r.heavy.join("; "));
+      },
+    );
+  }
+}
+
 console.log("\nadding a block to a prompt");
 {
   const css = "body{margin:0}#drawer{height:100vh;overflow-y:auto}";
