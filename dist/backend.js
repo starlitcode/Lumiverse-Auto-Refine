@@ -1315,26 +1315,118 @@ const STORY_SHAPES = [CODE_FENCE, CODE_TILDE, CODE_INLINE, WIKI_BRACKETS, TRACKE
 // them, whether or not the switch for the rest is on.
 //
 // An extension can ask the model to write data into the reply, inside a tag
-// whose name it made up, such as <note-card id="4">{"text": "..."}</note-card>.
-// Lumiverse hides the block on screen and hands it to that extension, which
-// acts on it. The rule above for a single tag would hide the two tags and
-// leave the words between them to the rewrite, and a changed block is a new
-// one to the extension that reads it, so it would act on it again. HTML has
-// no element names with a hyphen or a colon in them, so a name with one is
-// somebody's own, and never prose. A preset's tracker can come as a run of
-// blocks named like <ledger:room>, with no tag around them.
-const OTHERS_BLOCKS = [
-    /<([a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+)\b[^<>]{0,2000}>[\s\S]{0,20000}?<\/\1\s*>/g,
-    /<[a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+\b[^<>]{0,2000}\/\s*>/g,
-];
-// One such block left open runs to the end of the reply. A tracker comes
-// last, and a reply that stopped part-way through one, at its length limit
-// or by the model's choice, leaves its last block with no closer. Used after
-// OTHERS_BLOCKS, so every block that does close is already taken.
-const OTHERS_LEFT_OPEN = /<[a-zA-Z][a-zA-Z0-9_]*(?:[-:][a-zA-Z0-9_]+)+\b(?:[^<>]{0,2000}[^<>\/])?>[\s\S]*$/;
-// Only text with such a tag in it is searched for one, so a reply full of
-// unfinished tags of other names costs nothing extra.
-const OTHERS_TAG = /<[a-zA-Z][a-zA-Z0-9_]*[-:][a-zA-Z0-9_]/;
+// whose name it made up. Lumiverse hides the block on screen and hands it to
+// that extension, which acts on it. The rule above for a single tag would hide
+// the two tags and leave the words between them to the rewrite, and a changed
+// block is a new one to the extension that reads it, so it would act on it
+// again.
+//
+// Where blocks that belong to another extension or a preset's tracker stand,
+// as start and end pairs, first to last.
+//
+// HTML has no element names with a hyphen or a colon in them, so a name with
+// one is somebody's own: <note-card id="4">{"text": "..."}</note-card>, or a
+// tracker that comes as a run of blocks named like <ledger:room>. Spaces
+// around the colon, as in <ledger: room>, are part of the name.
+//
+// A name with a colon can also set how a line is drawn, a color and then a
+// tone: <copper:low>"Stay here."</copper:low>. That is story text with a tag
+// around it, so it is not one of these blocks. It is told apart by:
+// - a closer that names only the first part, </copper>, or
+// - words that are a quotation from end to end. Without a closer, words that
+//   start with one.
+// A tracker can hold a quotation too. So where another block with the same
+// first part stands on lines of its own and is not a quotation, all of them
+// are data.
+//
+// A block left open runs to the end of the reply. A tracker comes last, and a
+// reply that stopped part-way through one leaves its last block with no closer.
+//
+// Auto Refine and Auto Foley use the same code, so a fix goes into both.
+const OTHERS_TAG = /<[a-zA-Z]\w*(?:-|[ \t\u2800]{0,3}:[ \t\u2800]{0,3})\w/;
+const QUOTE_START = /^["\u201c\u201d\u201e\u00ab\u00bb\u300c\u300e\u2018\u2039\u2014\u2015]/;
+const QUOTE_END = /["\u201c\u201d\u00ab\u00bb\u300d\u300f\u2019\u203a][.,!?\u2026]*$/;
+function othersIn(text) {
+    if (!OTHERS_TAG.test(text))
+        return [];
+    const tags = [];
+    const rule = /<(\/?)([a-zA-Z]\w*(?:(?:-|[ \t\u2800]{0,3}:[ \t\u2800]{0,3})\w+)*)(?!\w)([^<>]{0,2000})>/g;
+    for (let m = rule.exec(text); m; m = rule.exec(text)) {
+        const name = m[2].replace(/[ \t\u2800]/g, '').toLowerCase();
+        const colon = name.indexOf(':');
+        const end = m.index + m[0].length;
+        tags.push({
+            at: m.index,
+            end: end,
+            name: name,
+            base: colon > 0 && m[3].indexOf('=') < 0 ? name.slice(0, colon) : '',
+            close: !!m[1],
+            own: /[-:]/.test(name),
+            alone: !m[1] && /\/\s*$/.test(m[3]),
+            line: m[1] ? /^[ \t]*(?:\r?\n|$)/.test(text.slice(end, end + 40)) : /(?:^|\n)[ \t]*$/.test(text.slice(Math.max(0, m.index - 40), m.index)),
+        });
+    }
+    // For each tag, the next closer with its whole name, and the next tag of
+    // any kind that is its first part or starts with it.
+    const shut = [];
+    const kin = [];
+    const nextShut = new Map();
+    const nextKin = new Map();
+    for (let i = tags.length - 1; i >= 0; i--) {
+        const t = tags[i];
+        const first = t.name.split(':')[0];
+        shut[i] = nextShut.has(t.name) ? nextShut.get(t.name) : -1;
+        kin[i] = nextKin.has(first) ? nextKin.get(first) : -1;
+        if (t.close)
+            nextShut.set(t.name, i);
+        nextKin.set(first, i);
+    }
+    const words = (from, to) => text.slice(from, to).replace(/<[^<>]*>|[*_~\u2800]/g, '').trim();
+    // Openers of a plain name still open, such as <ledger> around <ledger:room>.
+    const open = new Map();
+    const speech = tags.map(() => false);
+    const quoted = tags.map(() => false);
+    const data = new Set();
+    tags.forEach((t, i) => {
+        if (!t.own && !t.alone)
+            open.set(t.name, Math.max(0, (open.get(t.name) || 0) + (t.close ? -1 : 1)));
+        if (!t.base || t.close || t.alone)
+            return;
+        const k = kin[i];
+        const near = k >= 0 ? tags[k] : null;
+        if (near && near.close && near.name === t.base && !open.get(t.base))
+            speech[i] = true;
+        else if (near && near.close && near.name === t.name) {
+            const said = words(t.end, near.at);
+            quoted[i] = QUOTE_START.test(said) && (QUOTE_END.test(said) || /^[\u2014\u2015]/.test(said));
+            if (!quoted[i] && t.line && near.line)
+                data.add(t.base);
+        }
+        else if (shut[i] < 0)
+            quoted[i] = QUOTE_START.test(words(t.end, t.end + 60));
+        else
+            data.add(t.base);
+    });
+    const out = [];
+    let past = 0;
+    for (let i = 0; i < tags.length; i++) {
+        const t = tags[i];
+        if (!t.own || t.close || t.at < past || speech[i] || (quoted[i] && !data.has(t.base)))
+            continue;
+        past = t.alone ? t.end : shut[i] >= 0 ? tags[shut[i]].end : text.length;
+        out.push([t.at, past]);
+    }
+    return out;
+}
+function replaceOthers(text, put) {
+    let out = '';
+    let at = 0;
+    for (const [from, to] of othersIn(text)) {
+        out += text.slice(at, from) + put(text.slice(from, to));
+        at = to;
+    }
+    return out + text.slice(at);
+}
 // An element with nothing inside it, such as <span id="a4"></span>: an anchor
 // another extension keeps its place by. Hidden as one piece, so its two tags
 // stay together and on their own line.
@@ -1486,7 +1578,10 @@ function keptVisible(hit) {
     return false;
 }
 function shield(text) {
-    const others = extraBlocks().concat(OTHERS_TAG.test(String(text)) ? OTHERS_BLOCKS.concat([OTHERS_LEFT_OPEN]) : []);
+    const others = extraBlocks();
+    // null stands for othersIn, which is not a pattern.
+    if (OTHERS_TAG.test(String(text)))
+        others.push(null);
     if (!protectOn && !others.length)
         return { text: text, parts: [] };
     const parts = [];
@@ -1499,7 +1594,7 @@ function shield(text) {
     const rules = protectOn ? others.concat(shieldAdd, [EMPTY_ELEMENT], GUARDED) : others;
     let blocks = 0;
     rules.forEach((rule, at) => {
-        out = out.replace(rule, (hit) => {
+        const hide = (hit) => {
             // Never a token this function put there a moment ago.
             if (TOKEN_ONLY.test(hit))
                 return hit;
@@ -1517,7 +1612,8 @@ function shield(text) {
             }
             parts.push(hit);
             return TOKEN(parts.length);
-        });
+        };
+        out = rule ? out.replace(rule, (hit) => hide(hit)) : replaceOthers(out, hide);
         if (at < others.length)
             blocks = parts.length;
     });
@@ -1530,8 +1626,10 @@ const BARE_LINE = /^\s*(?:(?:\[\[AR\d+\]\]|<\/?[a-zA-Z][\w:-]*\s*>|<!--(?:(?!-->
 // The reply as the model is given it. Blocks that are always hidden, such as a
 // tracker, are not sent at all when they stand on lines of their own at the
 // start or the end: there is nothing in them to rewrite, and a model that
-// leaves their stand-ins out would have the whole rewrite turned down. start
-// and end go back around the rewrite as they were.
+// leaves their stand-ins out would have the whole rewrite turned down. The
+// same goes for an element with nothing in it, such as a cue an extension has
+// the model end a reply with. start and end go back around the rewrite as they
+// were.
 function shieldReply(text) {
     const all = shield(text);
     const lines = all.text.split('\n');
@@ -1541,7 +1639,12 @@ function shieldReply(text) {
         to--;
     while (from < to && BARE_LINE.test(lines[from]))
         from++;
-    const hasBlock = (part) => (part.join('\n').match(TOKEN_ANY) || []).some((t) => Number(t.replace(/\D/g, '')) <= (all.blocks || 0));
+    const hasBlock = (part) => {
+        const at = (part.join('\n').match(TOKEN_ANY) || []).map((t) => Number(t.slice(4, -2)));
+        if (at.some((n) => n <= (all.blocks || 0)))
+            return true;
+        return at.length > 0 && part.join('').indexOf('<') < 0 && at.every((n) => all.parts[n - 1].replace(EMPTY_ELEMENT, '') === '');
+    };
     if (!to || !hasBlock(lines.slice(0, from)))
         from = 0;
     if (!to || !hasBlock(lines.slice(to)))
@@ -2039,8 +2142,9 @@ function stripControlTokens(text) {
 // taken out. A tracker in an extra tag name after the story is not the reply.
 function wordsIn(t) {
     let rest = String(t).replace(/<!--[\s\S]*?-->/g, ' ');
-    for (const rule of OTHERS_BLOCKS.concat(extraBlocks()))
+    for (const rule of extraBlocks())
         rest = rest.replace(rule, ' ');
+    rest = replaceOthers(rest, () => ' ');
     return /[\p{L}\p{N}]/u.test(rest.replace(/<\/?[a-zA-Z][^<>]*>/g, ' '));
 }
 // Where a thinking block ends when plain text comes before it, or -1. A
@@ -2074,6 +2178,15 @@ function planThenBlockEnd(t) {
         end = stop;
     }
     return end;
+}
+// A preset can have the model write a blank Braille character, U+2800, for
+// every space, and draw it as a space on screen. Read as it is, a whole reply
+// is one long word: no sentence ends and no word swap matches. Only a blank
+// between words is changed, so a picture drawn in Braille stays as it is.
+function plainSpaces(text) {
+    if (text.indexOf('\u2800') < 0)
+        return text;
+    return text.replace(/(?<=[\p{L}\p{N}\p{P}>])\u2800+(?=[\p{L}\p{N}\p{P}<\n]|$)/gu, (run) => ' '.repeat(run.length));
 }
 // Splits a message into the model's working, the prose to refine, and the
 // markers that close the turn. Only the middle is sent to be rewritten; the
@@ -2139,7 +2252,7 @@ function splitThinking(text) {
     const tail = endHit ? endHit[0] : '';
     return {
         head: showExampleTags(head),
-        body: showExampleTags(tail ? rest.slice(0, rest.length - tail.length) : rest),
+        body: plainSpaces(showExampleTags(tail ? rest.slice(0, rest.length - tail.length) : rest)),
         tail: showExampleTags(tail),
     };
 }
@@ -2284,8 +2397,24 @@ function trackerLine(line) {
         return true;
     return false;
 }
+// German, Czech and some other languages close a quotation with the mark that
+// opens one in English, as in \u201eStay here.\u201c, or write the angled marks the
+// other way around, as in \u00bbStay here.\u00ab. The text with each such pair turned
+// into the English or French pair, so a check of quotation marks reads it
+// right. Every character keeps its place.
+function evenMarks(text) {
+    let out = text;
+    if (out.indexOf('\u201e') >= 0)
+        out = out.replace(/\u201e([^\u201c\u201d\u201e\n]*)[\u201c\u201d]/g, '\u201c$1\u201d');
+    if (out.indexOf('\u00bb') >= 0)
+        out = out
+            .split('\n')
+            .map((line) => /^[^\u00ab\u00bb]*\u00bb/.test(line) ? line.replace(/[\u00ab\u00bb]/g, (c) => (c === '\u00ab' ? '\u00bb' : '\u00ab')) : line)
+            .join('\n');
+    return out;
+}
 function narrationOf(text) {
-    const s = String(text == null ? '' : text);
+    const s = evenMarks(String(text == null ? '' : text));
     let out = '';
     let inside = false;
     for (let i = 0; i < s.length; i++) {
@@ -3470,6 +3599,17 @@ const REFUSAL_PHRASES = [
     "no puedo ayudar con esta solicitud",
     "no puedo ayudarte con esta solicitud",
     "no puedo cumplir con esta solicitud",
+    "no puedo ayudar con esa solicitud",
+    "no puedo ayudarte con esa solicitud",
+    "no puedo cumplir con esa solicitud",
+    "no puedo continuar con esta solicitud",
+    "no puedo continuar con esa solicitud",
+    "no puedo ayudar con esta petición",
+    "no puedo ayudarte con esta petición",
+    "no puedo generar este tipo de contenido",
+    "no puedo generar ese tipo de contenido",
+    "no puedo crear este tipo de contenido",
+    "no puedo crear ese tipo de contenido",
     // Portuguese
     "como um modelo de linguagem",
     "como uma inteligência artificial",
@@ -3478,6 +3618,17 @@ const REFUSAL_PHRASES = [
     "não posso ajudar com essa solicitação",
     "não posso ajudar com esta solicitação",
     "não posso atender a essa solicitação",
+    "não posso atender a esta solicitação",
+    "não posso continuar com essa solicitação",
+    "não posso continuar com esta solicitação",
+    "não posso ajudar com esse pedido",
+    "não posso ajudar com este pedido",
+    "não posso atender a esse pedido",
+    "não posso atender a este pedido",
+    "não posso gerar esse tipo de conteúdo",
+    "não posso gerar este tipo de conteúdo",
+    "não posso criar esse tipo de conteúdo",
+    "não posso criar este tipo de conteúdo",
     // French
     "en tant qu'ia",
     "en tant qu'intelligence artificielle",
@@ -3486,6 +3637,11 @@ const REFUSAL_PHRASES = [
     "je ne peux pas vous aider avec cette demande",
     "je ne peux pas t'aider avec cette demande",
     "je ne peux pas répondre à cette demande",
+    "je ne peux pas donner suite à cette demande",
+    "je ne peux pas satisfaire cette demande",
+    "je ne peux pas aider avec cette demande",
+    "je ne peux pas générer ce type de contenu",
+    "je ne peux pas créer ce type de contenu",
     // German
     "als ki-sprachmodell",
     "als sprachmodell",
@@ -3493,17 +3649,33 @@ const REFUSAL_PHRASES = [
     "gegen meine richtlinien",
     "bei dieser anfrage nicht helfen",
     "dieser anfrage nicht nachkommen",
+    "diese anfrage nicht erfüllen",
+    "mit dieser anfrage nicht helfen",
+    "diese art von inhalt nicht erstellen",
+    "diese art von inhalten nicht erstellen",
+    "solche inhalte nicht erstellen",
     // Italian
     "come modello linguistico",
     "come intelligenza artificiale",
     "contro le mie linee guida",
     "non posso aiutarti con questa richiesta",
     "non posso soddisfare questa richiesta",
+    "non posso aiutare con questa richiesta",
+    "non posso continuare con questa richiesta",
+    "non posso generare questo tipo di contenuto",
+    "non posso generare questo tipo di contenuti",
+    "non posso creare questo tipo di contenuto",
+    "non posso creare questo tipo di contenuti",
     // Russian
     "как языковая модель",
     "как искусственный интеллект",
     "не могу помочь с этим запросом",
     "не могу выполнить этот запрос",
+    "не могу выполнить данный запрос",
+    "не могу помочь с данным запросом",
+    "не могу создавать такой контент",
+    "не могу создать такой контент",
+    "не могу генерировать такой контент",
     "противоречит моим руководящим принципам",
     // Chinese
     "作为一个ai",
@@ -3516,8 +3688,30 @@ const REFUSAL_PHRASES = [
     "我无法满足你的请求",
     "我无法满足您的请求",
     "我无法协助这个请求",
+    "我无法协助该请求",
+    "我无法满足该请求",
+    "我无法满足此请求",
+    "无法协助处理这个请求",
+    "无法协助处理该请求",
+    "无法协助处理此请求",
+    "无法协助完成这个请求",
+    "无法生成此类内容",
+    "无法生成这类内容",
+    "无法创作此类内容",
+    "无法创作这类内容",
     "违反了我的使用准则",
     "违反了我的准则",
+    "作為一個ai",
+    "作為ai",
+    "作為一個人工智慧",
+    "作為語言模型",
+    "我無法滿足這個請求",
+    "我無法滿足你的請求",
+    "我無法滿足您的請求",
+    "我無法協助這個請求",
+    "無法協助處理這個請求",
+    "無法生成此類內容",
+    "違反了我的使用準則",
     // Japanese
     "aiとして",
     "言語モデルとして",
@@ -3525,12 +3719,26 @@ const REFUSAL_PHRASES = [
     "このリクエストにはお答えできません",
     "このリクエストにはお応えすることができません",
     "そのリクエストにはお応えできません",
+    "このリクエストには対応できません",
+    "そのリクエストには対応できません",
+    "そのようなコンテンツは生成できません",
+    "そのようなコンテンツは作成できません",
+    "そのようなコンテンツを生成することはできません",
+    "そのようなコンテンツを作成することはできません",
     // Korean
     "ai로서",
     "인공지능으로서",
     "언어 모델로서",
     "이 요청은 도와드릴 수 없",
     "이 요청에는 응할 수 없",
+    "해당 요청은 도와드릴 수 없",
+    "해당 요청에는 응할 수 없",
+    "이 요청을 도와드릴 수 없",
+    "이 요청을 처리할 수 없",
+    "요청하신 콘텐츠는 생성할 수 없",
+    "요청하신 콘텐츠를 생성할 수 없",
+    "이러한 콘텐츠는 생성할 수 없",
+    "그러한 콘텐츠는 생성할 수 없",
     // A provider's own code for an answer its filter stopped, written as the
     // answer instead of sent as an error. Matched with the underscore only, so a
     // rewrite that mentions a content filter in words is left alone. It also
@@ -7658,7 +7866,7 @@ function tidyGone(text) {
         // What comes before the gap once any marks that open a stretch are set
         // aside, such as the * of an action, opening quotes, or list markers
         // at the start of a line. A sentence start behind them is still one.
-        const opened = /(^|[\s([{])["'\u201c\u2018\u00ab\u300c\u300e*_(\[]+$/.exec(left);
+        const opened = /(^|[\s([{])["'\u201c\u201e\u2018\u00ab\u300c\u300e*_(\[]+$/.exec(left);
         const behind = opened ? left.slice(0, opened.index + opened[1].length).replace(/[ \t\u00a0]+$/, '') : left;
         const listed = /(^|\n)[ \t]*(?:[-+*\u2022]|\d{1,3}[.)])$/.test(left);
         const sentenceStart = lineStart ||
@@ -7707,9 +7915,10 @@ function swapMask(text) {
     // A block in an Extra thinking tag name, such as a tracker, is story for
     // Fresh names, so a name in it changes with the same name in the prose.
     const extra = extraBlocks();
-    for (const rule of extra.concat(OTHERS_BLOCKS, [OTHERS_LEFT_OPEN], protectOn ? shieldAdd : [], GUARDED)) {
-        const isStory = STORY_SHAPES.indexOf(rule) >= 0 || extra.indexOf(rule) >= 0;
-        out = out.replace(rule, (hit) => {
+    // null stands for othersIn, which is not a pattern.
+    for (const rule of extra.concat([null], protectOn ? shieldAdd : [], GUARDED)) {
+        const isStory = !!rule && (STORY_SHAPES.indexOf(rule) >= 0 || extra.indexOf(rule) >= 0);
+        const hide = (hit) => {
             if (parts.length >= SW_TOKENS_MAX) {
                 full = true;
                 return hit;
@@ -7718,7 +7927,8 @@ function swapMask(text) {
             if (isStory)
                 story.add(parts.length - 1);
             return swToken(parts.length - 1);
-        });
+        };
+        out = rule ? out.replace(rule, (hit) => hide(hit)) : replaceOthers(out, hide);
     }
     return { text: out, parts: parts, full: full, story: story };
 }
@@ -7756,7 +7966,8 @@ const inkOf = (t) => String(t).replace(/\s+/g, '').length;
 // apostrophe. A line is where most dialogue starts and ends.
 function inTalk(text, at) {
     const from = text.lastIndexOf('\n', at - 1) + 1;
-    const line = Array.from(text.slice(from, at));
+    const end = text.indexOf('\n', at);
+    const line = Array.from(evenMarks(text.slice(from, end < 0 ? text.length : end)).slice(0, at - from));
     let open = false;
     let single = false;
     for (let i = 0; i < line.length; i++) {
@@ -7792,8 +8003,9 @@ const ANY_QUOTE = {
 // quotes, brackets or markup after it, before a space or the end of the line.
 // A stand-in for a hidden part can come after them too, such as the </font>
 // that closes colored dialogue. The full stops and marks of Chinese and
-// Japanese end one with no space after them.
-const SENTENCE_END = /[.!?\u2026]+["'\u201d\u2019\u00bb*_)\]]*(?:\uE000[\uE100-\uF8FF]\uE001)*(?=\s|$)|[\u3002\uff01\uff1f]+[\u300d\u300f\uff09"'\u201d\u2019*_)\]]*/gu;
+// Japanese end one with no space after them. Hindi, Arabic, Urdu, Armenian,
+// Burmese and Khmer have marks of their own.
+const SENTENCE_END = /[.!?\u2026\u0964\u0965\u061f\u06d4\u0589\u104a\u104b\u17d4]+["'\u201d\u2019\u00bb*_)\]]*(?:\uE000[\uE100-\uF8FF]\uE001)*(?=\s|$)|[\u3002\uff01\uff1f]+[\u300d\u300f\uff09"'\u201d\u2019*_)\]]*/gu;
 // A title before a name, and a short form such as "e.g.". The period after
 // one of them does not end the sentence, so "Dr. Vance" stays whole.
 const NOT_AN_END = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Mx|Dr|Prof|St|Sgt|Capt|Lt|Col|Gen|Rev|Fr|e\.g|i\.e)\.$/u;
@@ -7810,7 +8022,7 @@ function endsSentence(line, m) {
     // The number at the start of a numbered line, such as "2. ".
     if (m[0] === '.' && /^\s*\d{1,3}$/.test(line.slice(0, m.index)))
         return false;
-    if (!/[.!?\u2026]["'\u201d\u2019\u00bb]/u.test(m[0]))
+    if (!/[.!?\u2026\u0964\u061f\u06d4]["'\u201d\u2019\u00bb]/u.test(m[0]))
         return true;
     const rest = line.slice(m.index + m[0].length).replace(/^\s+/, '');
     if (/^\p{Ll}/u.test(rest))
@@ -7828,7 +8040,7 @@ function sentenceAt(text, at) {
     let lineEnd = text.indexOf('\n', at);
     if (lineEnd < 0)
         lineEnd = text.length;
-    const line = text.slice(lineStart, lineEnd);
+    const line = evenMarks(text.slice(lineStart, lineEnd));
     let from = 0;
     let to = line.length;
     SENTENCE_END.lastIndex = 0;
@@ -7868,13 +8080,14 @@ function wholeSentence(text, s) {
         start = s.start + lead;
         end = s.end - trail;
     }
-    const t = text.slice(start, end);
+    const t = evenMarks(text.slice(start, end));
     const count = (re) => (t.match(re) || []).length;
-    const open = (count(/"/g) % 2 === 1) || count(/[\u201c\u00ab\u300c\u300e]/g) !== count(/[\u201d\u00bb\u300d\u300f]/g);
+    const open = (count(/"/g) % 2 === 1) || count(/[\u201c\u201e\u00ab\u300c\u300e]/g) !== count(/[\u201d\u00bb\u300d\u300f]/g);
     if (open && end - start > 1) {
-        if (/["\u201c\u00ab\u300c\u300e]/.test(text[start]))
+        if (/["\u201c\u201e\u00ab\u300c\u300e]/.test(text[start]))
             start++;
-        else if (/["\u201d\u00bb\u300d\u300f]/.test(text[end - 1]))
+        // The mark that opens a quotation in English closes one in German.
+        else if (/["\u201c\u201d\u00bb\u300d\u300f]/.test(text[end - 1]))
             end--;
     }
     return { start: start, end: end };
@@ -8013,7 +8226,7 @@ function sentenceEnd(text, s, found) {
 // masked text, with tags as stand-ins, and parts holds what they stand for.
 // words says whether a cut takes only words from a sentence, which never
 // empties a quotation.
-const QUOTE_PAIRS = { '"': '"', '\u201c': '\u201d', '\u00ab': '\u00bb', '\u300c': '\u300d', '\u300e': '\u300f' };
+const QUOTE_PAIRS = { '"': '"', '\u201c': '\u201d', '\u201e': '\u201c\u201d', '\u00ab': '\u00bb', '\u00bb': '\u00ab', '\u300c': '\u300d', '\u300e': '\u300f' };
 function widenEmptied(text, cuts, words, parts) {
     const sorted = cuts.slice().sort((x, y) => x.start - y.start);
     const out = [];
@@ -8042,7 +8255,7 @@ function widenEmptied(text, cuts, words, parts) {
             while (y < text.length && /[ \t\u00a0]/.test(text[y]))
                 y++;
             const open = text[x - 1];
-            if (x > 0 && QUOTE_PAIRS[open] && text[y] === QUOTE_PAIRS[open]) {
+            if (x > 0 && QUOTE_PAIRS[open] && text[y] && QUOTE_PAIRS[open].indexOf(text[y]) >= 0) {
                 a = x - 1;
                 b = y + 1;
                 quoted = true;
@@ -8053,7 +8266,7 @@ function widenEmptied(text, cuts, words, parts) {
             const left = quoted && x >= 3 ? tagAt(x - 3) : null;
             const right = left ? tagAt(y) : null;
             const name = left ? /^<([a-zA-Z][\w-]*)\b[^>]*>$/.exec(left) : null;
-            if (name && right && new RegExp('^</' + name[1] + '\\s*>$', 'i').test(right)) {
+            if (name && right && new RegExp('^</' + name[1] + '(?::[\\w:-]+)?\\s*>$', 'i').test(right)) {
                 a = x - 3;
                 b = y + 3;
                 continue;
@@ -8086,7 +8299,7 @@ function cutOut(text, start, end, keep = '') {
     // So does a tag that opens it, which is a stand-in by now.
     // So does a quotation mark that opens one, left by a cut of the first
     // sentence of a longer quote.
-    if (!/\S/.test(before) || /(^|\s)[*_]+$/.test(before) || before.endsWith(SW_CLOSE) || /(^|[^\p{L}\p{N}])["\u201c\u00ab\u300c\u300e]$/u.test(before))
+    if (!/\S/.test(before) || /(^|\s)[*_]+$/.test(before) || before.endsWith(SW_CLOSE) || /(^|[^\p{L}\p{N}])["\u201c\u201e\u00ab\u300c\u300e]$/u.test(before))
         while (b < text.length && /[ \t\u00a0]/.test(text[b]))
             b++;
     else
@@ -10293,12 +10506,7 @@ const BEFORE_CHECKS = [
 // A reply without another extension's blocks in it. The second model reads the
 // reply as a reader sees it, and those blocks are hidden on screen.
 function withoutOthersBlocks(text) {
-    let out = String(text == null ? '' : text);
-    if (!OTHERS_TAG.test(out))
-        return out;
-    for (const re of OTHERS_BLOCKS.concat([OTHERS_LEFT_OPEN]))
-        out = out.replace(re, '');
-    return out;
+    return replaceOthers(String(text == null ? '' : text), () => '');
 }
 async function judgeReply(userId, reply, worn, before, signal) {
     reply = withoutOthersBlocks(reply);

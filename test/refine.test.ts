@@ -10038,17 +10038,28 @@ describe("another extension's block in a reply", () => {
   });
 
   test("an empty element is hidden as one piece, so its two tags stay together", async () => {
-    const h = await armed(["ok"], {}, withBlock('She stepped through and, suddenly, the cold just hit her.\n<span class="tide-anchor" data-tide="k4"></span>'));
+    const h = await armed(["ok"], {}, withBlock('She stepped through.\n<span class="tide-anchor" data-tide="k4"></span>\nAnd, suddenly, the cold just hit her.'));
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
     expect(tokensIn(h).length).toBe(1);
   });
 
   test("so is one with _ in its name", async () => {
-    const h = await armed(["ok"], {}, withBlock('She stepped through and, suddenly, the cold just hit her.\n<tide_pin data-tide="k4"></tide_pin>'));
+    const h = await armed(["ok"], {}, withBlock('She stepped through.\n<tide_pin data-tide="k4"></tide_pin>\nAnd, suddenly, the cold just hit her.'));
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(50);
     expect(tokensIn(h).length).toBe(1);
+  });
+
+  test("one on its own line at the end is not sent, and stays after a rewrite that knows nothing of it", async () => {
+    const cue = '<tide-cue scene="fog" light="dim"></tide-cue>';
+    for (const tag of [cue, cue.replace(/tide-cue/g, "tidecue")]) {
+      const h = await armed(["<refined>She stepped through and the cold hit her.</refined>"], {}, withBlock("She stepped through and, suddenly, the cold just hit her.\n\n" + tag));
+      await h.ended({ chatId: "c1", messageId: "m2" });
+      await wait(50);
+      expect(tokensIn(h).length).toBe(0);
+      expect(h.body("m2")).toBe("She stepped through and the cold hit her.\n\n" + tag);
+    }
   });
 
   // The extension turns its block into an anchor right after the reply ends,

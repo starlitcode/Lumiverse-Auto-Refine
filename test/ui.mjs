@@ -19401,6 +19401,96 @@ console.log("\nwith glass effects on, the tabs held at the top match the drawer"
   }
 }
 
+console.log("\nwith glass effects on, no words show sharp through the held tabs");
+{
+  // Lumiverse's drawer is see-through under glass and blurs the page itself, so
+  // a blurred copy of the row under the tabs is see-through too, and the sharp
+  // words showed through it. A row with words is put under the held strip, and
+  // the strip is drawn with the words there and with them hidden, and with no
+  // tabs on it. A step in brightness from one pixel to
+  // the next that the words add is a letter's edge drawn sharp.
+  const css =
+    ":root{--lumiverse-bg:rgb(70,46,104);--lcs-glass-bg:rgba(34,18,52,.6);--lcs-liquid-tint:rgba(34,18,52,.6)}" +
+    "body{background:radial-gradient(circle at 30% 40%,#499,#416 60%)}" +
+    "#drawer{height:600px;overflow-y:auto;background:rgba(34,18,52,.6);backdrop-filter:blur(12px)}";
+  for (const kind of ["data-glass", "data-liquid-glass"])
+    for (const [label, viewport, touch] of [["phone", { width: 390, height: 760 }, true], ["laptop", { width: 1280, height: 900 }, false]])
+      for (const panelPattern of ["", "hearts"])
+        await inTab(browser, { css, viewport, touch, saved: { enabled: true, panelPattern } }, async (page) => {
+          await page.evaluate((k) => { document.documentElement.setAttribute("data-glass", ""); document.documentElement.setAttribute(k, ""); }, kind);
+          await goTab(page, "Prompt");
+          await page.waitForTimeout(500);
+          const clip = await page.evaluate(async () => {
+            const d = document.getElementById("drawer");
+            const strip = d.querySelector(".arf-tabs");
+            const row = [...d.querySelectorAll(".arf-cardh")].find((h) => /Macros you can use/.test(h.textContent));
+            for (let i = 0; i < 3; i++) {
+              d.scrollTop += row.getBoundingClientRect().top - strip.getBoundingClientRect().top - 8;
+              await new Promise((r) => setTimeout(r, 120));
+            }
+            row.setAttribute("data-under", "");
+            const r = strip.getBoundingClientRect();
+            return { x: Math.ceil(r.left) + 4, y: Math.ceil(r.top) + 4, width: Math.floor(r.width) - 9, height: Math.floor(r.height) - 9 };
+          });
+          await page.addStyleTag({ content: "#drawer .arf-tab{visibility:hidden!important}" });
+          await page.waitForTimeout(300);
+          const shot = async () => decodePixels(await page.screenshot({ clip }));
+          const lum = (q) => q.r + q.g + q.b;
+          const withWords = await shot();
+          await page.addStyleTag({ content: "[data-under]{visibility:hidden!important}" });
+          await page.waitForTimeout(120);
+          const without = await shot();
+          let sharp = 0, moved = 0;
+          const wide = Math.round(clip.width);
+          for (let i = 1; i < withWords.length; i++) {
+            if (i % wide === 0) continue;
+            if (Math.abs(lum(withWords[i]) - lum(without[i])) > 3) moved++;
+            if (Math.abs(lum(withWords[i]) - lum(withWords[i - 1]) - (lum(without[i]) - lum(without[i - 1]))) > 18) sharp++;
+          }
+          ok(kind.slice(5) + ", " + label + (panelPattern ? ", with a pattern" : "") + ": the row is under the tabs, and none of its words are sharp", moved > 50 && sharp < 12, JSON.stringify({ moved, sharp }));
+        });
+}
+
+console.log("\nthe name and setup boxes follow the preset that is picked");
+{
+  const blocks = [{ id: "x", name: "Mine", text: "Tidy this passage. {{turn}}", role: "system", on: true }];
+  const presets = [{ name: "Harbor words", at: 1, settings: { blocks }, setup: "Small helper" }];
+  const setups = [{ name: "Small helper", at: 1, settings: {} }];
+  const look = (page) => page.evaluate(() => {
+    const v = (f) => { const e = document.querySelector('#drawer [data-arf-field="' + f + '"]'); return e ? e.value : null; };
+    return { pick: v("presetPick"), name: v("presetName"), setup: v("presetSetup") };
+  });
+  const press = (page, words) => page.evaluate((w) => { [...document.querySelectorAll("#drawer button")].find((b) => b.textContent.trim() === w).click(); }, words);
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 760 }, true], ["laptop", { width: 1280, height: 900 }, false]])
+    await inTab(browser, { viewport, touch, presets, setups, saved: { enabled: true, blocks, presetPick: "Harbor words" } }, async (page) => {
+      await goTab(page, "Prompt");
+      await settle(page);
+      const first = await look(page);
+      const choose = (name) => page.evaluate((n) => { const s = document.querySelector('#drawer [data-arf-field="presetPick"]'); s.value = n; s.dispatchEvent(new Event("change", { bubbles: true })); }, name);
+      ok(label + ": after a reload the boxes hold the name and setup of the preset picked", first.pick === "Harbor words" && first.name === "Harbor words" && first.setup === "Small helper", JSON.stringify(first));
+      await page.evaluate(() => document.querySelector('#drawer [data-arf-preset="update"]').click());
+      await settle(page);
+      const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("lv-auto-refine:presets:v1"))[0].setup);
+      ok(label + ": Update selected straight after a reload keeps the setup in the preset", kept === "Small helper", String(kept));
+      await choose("A judge");
+      await settle(page);
+      await choose("Harbor words");
+      await settle(page);
+      await press(page, "Back to the default");
+      await page.waitForTimeout(700);
+      const back = await look(page);
+      ok(label + ": Back to the default empties the name and the setup", back.pick === "A judge" && back.name === "" && back.setup === "", JSON.stringify(back));
+      await choose("Harbor words");
+      await settle(page);
+      const again = await look(page);
+      ok(label + ": picking the preset again fills both", again.name === "Harbor words" && again.setup === "Small helper", JSON.stringify(again));
+      await page.evaluate(() => { const n = document.querySelector('#drawer [data-arf-field="presetName"]'); n.value = "Pier words"; n.dispatchEvent(new Event("input", { bubbles: true })); const s = document.querySelector('#drawer [data-arf-field="presetSetup"]'); s.value = ""; s.dispatchEvent(new Event("change", { bubbles: true })); });
+      await settle(page);
+      const typed = await look(page);
+      ok(label + ": a name typed and a setup changed stay in the boxes", typed.name === "Pier words" && typed.setup === "", JSON.stringify(typed));
+    });
+}
+
 console.log("\nwith glass effects on, pop-ups follow Lumiverse's own");
 {
   // The pop-ups follow how Lumiverse draws its own. With Glass effects on, a
