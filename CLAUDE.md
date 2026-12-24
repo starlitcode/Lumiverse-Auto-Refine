@@ -204,6 +204,13 @@ Two skills are available. Load them before starting work.
   move replaces the row, and it jumps. Once the move ends, the rebuild
   waits two more frames (`paintOwedSoon`), so the closed rows are drawn
   before a slow phone spends a moment on the rebuild.
+- A tab pressed by mouse or finger builds the cards in sight and half a screen
+  more (`pastSight`), then adds the rest one a frame once the tab's mark has
+  arrived (`addLater`). Built whole, Guardrails kept a phone on the old tab
+  for a quarter of a second after the finger had left it. Every other rebuild,
+  such as a key press or a search, builds every card at once. The check "a
+  tapped tab shows the cards in sight first" guards this. Its drawer scrolls by
+  itself, as Lumiverse's does.
 - Opening a tab works out the whole panel's styles once, and reads the color
   of no closed part. `sweepReadable` leaves a closed fold or a hidden row to
   `watchInk`, which measures it when it opens, before that frame is painted.
