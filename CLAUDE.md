@@ -248,6 +248,14 @@ Two skills are available. Load them before starting work.
 - The name box and the model setup box of the Presets card are filled in one
   place, `followPick`, whenever the preset picked changes, however it came to
   be picked. Nothing else fills or empties them.
+- A block's boxes and buttons save through `change` in `buildBlockRow`, which
+  writes to the prompt the block is in and finds it by its id. Never write to
+  `cfg.blocks` there: the block can be in `userBlocks`. The check "adding a
+  block to a prompt" guards this.
+- Leaving a box never rebuilds the panel at once. A box is left as the finger
+  lands on a button, and a rebuild then takes the button away and the press is
+  lost. Rebuild through `afterPress`. A check for this uses real taps and
+  clicks, since `element.click()` moves no focus.
 - Deleting a preset loads a built-in prompt in its place (`leavePreset`), so
   the picker always names the prompt on screen. Auto Foley does the same with
   the Director's prompt. Blocks start open, and stay folded only once the
