@@ -254,11 +254,11 @@ Two skills are available. Load them before starting work.
   block to a prompt" guards this.
 - Leaving a box never rebuilds the panel at once. A box is left as the finger
   lands on a button, and a rebuild then takes the button away and the press is
-  lost. Rebuild through `afterPress` while
-  `pressing` is on. Left with no press, as with the Tab key, rebuild on the
-  next turn, and give the control the key goes to a `data-arf-field`, which
-  the rebuild puts the focus back by. A check for this uses real taps and
-  clicks, since `element.click()` moves no focus.
+  lost. Rebuild through `afterPress` while `pressing` is on. Left with no
+  press, as with the Tab key, rebuild on the next turn. The control the key
+  goes to needs a `data-arf-field`, since the rebuild puts the focus back by
+  it. A check for this uses real taps and clicks, since `element.click()`
+  moves no focus.
 - Deleting a preset loads a built-in prompt in its place (`leavePreset`), so
   the picker always names the prompt on screen. Auto Foley does the same with
   the Director's prompt. Blocks start open, and stay folded only once the
