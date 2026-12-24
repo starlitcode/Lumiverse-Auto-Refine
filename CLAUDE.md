@@ -207,13 +207,16 @@ Two skills are available. Load them before starting work.
 - Opening a tab works out the whole panel's styles once, and reads the color
   of no closed part. `sweepReadable` leaves a closed fold or a hidden row to
   `watchInk`, which measures it when it opens, before that frame is painted.
-  What it writes for button edges is written after everything is read. The
-  mark that holds fades still while the panel settles is an attribute,
-  `data-arf-settling`, and its rule names only the parts that have a fade: a
-  class, or a rule for every element, makes the browser work out the whole
-  panel again. A new part with a CSS transition goes in that rule. The check
-  "opening a long tab does no work twice" guards all of this. Measure a
-  slow tap with the CPU slowed 6 times before guessing at its cause.
+  What it writes is written after everything is read. Button edges are
+  remembered (`edged`) and put on before the first read, since an edge written
+  later makes the browser work out every button again. The mark that holds a
+  fade still, `data-arf-settling`, goes only on the parts written to and on
+  the tab strip, never on the whole panel, and its rule names only the parts
+  that have a fade. A new part with a CSS transition goes in that rule. The
+  check "opening a long tab does no work twice" guards all of this. Measure a
+  slow tap with the CPU slowed 6 times before guessing at its cause, and
+  measure the old build beside the new one, since the machine's own speed
+  changes from run to run.
 - Nothing a person writes has a character limit: prompts, blocks,
   instructions, word swaps, notes and checks are kept and sent whole.
 - A list a person fills, such as tag names, words, swaps or saved prompts,

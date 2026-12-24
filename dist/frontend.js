@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.85.0";
+const VERSION = "1.85.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -8258,12 +8258,13 @@ export function setup(ctx, overrides) {
         // instead fades. Held off until the rebuild has been on the screen for a
         // frame, after which the only changes left are ones somebody asked for.
         //
-        // It names the parts that have a transition, not every element, and it is
-        // an attribute, not a class. It comes off while the tab's mark is moving.
-        // A rule for every element, or a class that a theme's [class*=...] rule
-        // can match, makes the browser work out the whole panel's styles again in
-        // that frame.
-        "[data-arf-settling] :is(button,input,select,textarea,.arf-tabs,.arf-eye-ball,.arf-eye-lid){transition:none!important}" +
+        // It goes on the parts written to and on the tab strip, not on the whole
+        // panel. It names the parts that have a transition, not every element, and
+        // it is an attribute, not a class. It comes off while the tab's mark is
+        // moving. On the whole panel, or as a class that a theme's [class*=...]
+        // rule can match, it makes the browser work out every button again in that
+        // frame.
+        ":is(button,input,select,textarea)[data-arf-settling],[data-arf-settling] :is(button,input,select,textarea,.arf-tabs,.arf-eye-ball,.arf-eye-lid){transition:none!important}" +
         // The weight never changes with the state. A label that goes bold on select
         // is a label that gets wider, and the whole row shifts under the finger that
         // just tapped it.
@@ -9163,10 +9164,38 @@ export function setup(ctx, overrides) {
         inkEye = null;
         inkOwed.clear();
     });
+    // Which buttons were given an edge, by their class, their state and the two
+    // boxes around them. The panel is built again at every tab, and an edge written after the
+    // styles are worked out makes the browser work out every button again. So
+    // each new button has its edge before the first color is read. The sweep
+    // still measures it, and puts right one that this theme does not need.
+    const edged = new Set();
+    function edgeKey(n) {
+        const up = n.parentElement;
+        const over = up && up.parentElement;
+        const on = n.getAttribute("aria-selected") || n.getAttribute("aria-pressed") || n.disabled;
+        return [n.className, on, up && up.className, over && over.className].join("|");
+    }
+    function setEdge(n) {
+        n.style.borderColor = "var(--lumiverse-border-hover,rgba(147,112,219,.25))";
+        if (n.getAttribute("data-arf-painted") == null)
+            n.setAttribute("data-arf-painted", "edge");
+    }
     // Walk the panel and repair only what genuinely fails. Elements with no text
     // yet are included: a status line waiting for something to say has already
     // been given its color, and it will not change when the text arrives.
-    function sweepReadable(root) {
+    //
+    // still is for a panel just built. Each part written to has its own fade held
+    // while it is, so a repair does not fade in, and is added to still for the
+    // caller to let go. Held on the whole panel instead, one repair made the
+    // browser work out every button again when the hold came off.
+    function sweepReadable(root, still) {
+        const hold = (n) => {
+            if (!still || n.hasAttribute("data-arf-settling"))
+                return;
+            n.setAttribute("data-arf-settling", "");
+            still.push(n);
+        };
         if (root && root.isConnected === false) {
             owedInk(root);
             return;
@@ -9175,59 +9204,96 @@ export function setup(ctx, overrides) {
         // cache is warm by the time they ask.
         backdropSeen = new Map();
         try {
-            const nodes = [root].concat(Array.prototype.slice.call(root.querySelectorAll("*")));
+            let nodes = [root].concat(Array.prototype.slice.call(root.querySelectorAll("*")));
             const edges = [];
+            const bare = [];
             let shut = null;
-            for (const n of nodes) {
-                // A closed fold, or a row under a switch that is off, is measured when
-                // it opens, before that frame is painted. Most of a long tab is closed
-                // rows, and a closed row is slower to measure than one on the screen,
-                // so a phone froze for a moment each time such a tab was opened.
-                if (shut && shut.contains(n))
-                    continue;
-                if (n.hidden && n !== root && n.tagName === "DIV" && watchInk(n)) {
-                    inkHidden.add(n);
-                    shut = n;
-                    continue;
+            // Colors are written together, once every part is read. A read after a
+            // write makes the browser work out styles again, and a theme that needs
+            // many repairs froze a phone for a moment. Text inside a part to repaint
+            // can take its color from it, so that text is read after, on a pass of
+            // its own.
+            while (nodes.length) {
+                const inks = [];
+                const inside = [];
+                let wet = null;
+                for (const n of nodes) {
+                    // A closed fold, or a row under a switch that is off, is measured when
+                    // it opens, before that frame is painted. Most of a long tab is closed
+                    // rows, and a closed row is slower to measure than one on the screen,
+                    // so a phone froze for a moment each time such a tab was opened.
+                    if (shut && shut.contains(n))
+                        continue;
+                    if (n.hidden && n !== root && n.tagName === "DIV" && watchInk(n)) {
+                        inkHidden.add(n);
+                        shut = n;
+                        continue;
+                    }
+                    // A color the reader picked for cut or added words is shown as they
+                    // picked it, even where it is hard to read. Only the theme's own
+                    // color is repaired.
+                    if (pickedInk(n))
+                        continue;
+                    if (wet && wet.contains(n)) {
+                        inside.push(n);
+                        continue;
+                    }
+                    const tag = String(n.tagName || "").toLowerCase();
+                    const isControl = tag === "button" || tag === "input" || tag === "select" || tag === "textarea";
+                    const hasText = !isControl && n.firstChild && n.firstChild.nodeType === 3;
+                    const painted = n.getAttribute && n.getAttribute("data-arf-painted") != null;
+                    if (!isControl && !hasText && !painted)
+                        continue;
+                    const cs = getComputedStyle(n);
+                    const fg = parseColor(cs.color);
+                    if (!fg)
+                        continue;
+                    // From the element itself, not its parent. A filled button's label sits
+                    // on the button's own color, and measuring it against the card behind
+                    // instead is how white-on-lavender passed a contrast check and went out
+                    // as an unreadable button.
+                    const back = backdropOf(n, cs);
+                    const shown = blendColor(fg, back);
+                    // What this line has to reach depends on how big it is drawn, so it is
+                    // read off the line rather than being one number for the whole panel.
+                    const want = floorFor(cs);
+                    if (contrastRatio(shown, back) < want) {
+                        // Prose keeps as much of its own color as it can: the panel says
+                        // things at three volumes on purpose, and repainting a quiet aside to
+                        // full white would put it level with the heading above it.
+                        //
+                        // A control has no such hierarchy to keep. A button label is one
+                        // thing at one volume, so the smallest step that scrapes the floor is
+                        // the wrong answer there: on a theme with a light accent it left
+                        // "Refine the latest reply" as mid-gray on lavender, which reads as
+                        // half-erased rather than as readable. Controls get the most readable
+                        // ink there is.
+                        const ink = isControl ? betterInk(back, want) : betterInk(back, want, fg);
+                        inks.push([n, ink.color]);
+                        wet = n;
+                    }
+                    // A filled button whose fill is close to the surface behind it reads as
+                    // plain text, however legible the label is. It gets an edge instead of
+                    // having its label repainted, which would fix the wrong half.
+                    if (tag === "button") {
+                        const fill = surfaceOf(n, cs);
+                        const behind = backdropOf((n.parentElement || root).parentElement || root);
+                        const faint = !!fill && fill.a > 0.05 && contrastRatio(blendColor(fill, behind), behind) < FILL_FLOOR;
+                        const has = n.style.borderColor.includes("--lumiverse-border-hover");
+                        const key = edgeKey(n);
+                        if (faint)
+                            edged.add(key);
+                        else
+                            edged.delete(key);
+                        if (faint && !has)
+                            edges.push(n);
+                        else if (!faint && has)
+                            bare.push(n);
+                    }
                 }
-                // A color the reader picked for cut or added words is shown as they
-                // picked it, even where it is hard to read. Only the theme's own
-                // color is repaired.
-                if (pickedInk(n))
-                    continue;
-                const tag = String(n.tagName || "").toLowerCase();
-                const isControl = tag === "button" || tag === "input" || tag === "select" || tag === "textarea";
-                const hasText = !isControl && n.firstChild && n.firstChild.nodeType === 3;
-                const painted = n.getAttribute && n.getAttribute("data-arf-painted") != null;
-                if (!isControl && !hasText && !painted)
-                    continue;
-                const cs = getComputedStyle(n);
-                const fg = parseColor(cs.color);
-                if (!fg)
-                    continue;
-                // From the element itself, not its parent. A filled button's label sits
-                // on the button's own color, and measuring it against the card behind
-                // instead is how white-on-lavender passed a contrast check and went out
-                // as an unreadable button.
-                const back = backdropOf(n, cs);
-                const shown = blendColor(fg, back);
-                // What this line has to reach depends on how big it is drawn, so it is
-                // read off the line rather than being one number for the whole panel.
-                const want = floorFor(cs);
-                if (contrastRatio(shown, back) < want) {
-                    // Prose keeps as much of its own color as it can: the panel says
-                    // things at three volumes on purpose, and repainting a quiet aside to
-                    // full white would put it level with the heading above it.
-                    //
-                    // A control has no such hierarchy to keep. A button label is one
-                    // thing at one volume, so the smallest step that scrapes the floor is
-                    // the wrong answer there: on a theme with a light accent it left
-                    // "Refine the latest reply" as mid-gray on lavender, which reads as
-                    // half-erased rather than as readable. Controls get the most readable
-                    // ink there is.
-                    const ink = isControl ? betterInk(back, want) : betterInk(back, want, fg);
-                    // Written at once, since text inside it can take its color from it.
-                    n.style.color = ink.color;
+                for (const [n, color] of inks) {
+                    hold(n);
+                    n.style.color = color;
                     // Marked so the next repaint re-measures it. Without the mark an
                     // element the sweep already fixed reads as healthy the second time
                     // round, since what it is measuring is the repair. The two kinds of
@@ -9240,25 +9306,19 @@ export function setup(ctx, overrides) {
                     }
                     catch (_) { }
                 }
-                // A filled button whose fill is close to the surface behind it reads as
-                // plain text, however legible the label is. It gets an edge instead of
-                // having its label repainted, which would fix the wrong half.
-                if (tag === "button") {
-                    const fill = surfaceOf(n, cs);
-                    const behind = backdropOf((n.parentElement || root).parentElement || root);
-                    if (fill && fill.a > 0.05) {
-                        const solid = blendColor(fill, behind);
-                        if (contrastRatio(solid, behind) < FILL_FLOOR)
-                            edges.push(n);
-                    }
-                }
+                nodes = inside;
             }
             // Written after everything is read. A read after a write makes the
             // browser work out styles again, and a long tab has over a hundred.
             for (const n of edges) {
-                n.style.borderColor = "var(--lumiverse-border-hover,rgba(147,112,219,.25))";
-                if (n.getAttribute("data-arf-painted") == null)
-                    n.setAttribute("data-arf-painted", "edge");
+                hold(n);
+                setEdge(n);
+            }
+            for (const n of bare) {
+                hold(n);
+                n.style.borderColor = "";
+                if (n.getAttribute("data-arf-painted") === "edge")
+                    n.removeAttribute("data-arf-painted");
             }
         }
         catch (_) { }
@@ -11043,9 +11103,18 @@ export function setup(ctx, overrides) {
             coming.hidden = false;
             unfold(coming, true);
         };
-        // On before the first color is read. Put on after, the read that follows
-        // works out the styles of the whole panel a second time.
-        root.setAttribute("data-arf-settling", "");
+        // Everything the last panel needed goes on before the first color is read.
+        // Put on after, the browser works out those styles a second time.
+        for (const n of Array.from(root.querySelectorAll("button")))
+            if (edged.has(edgeKey(n)))
+                setEdge(n);
+        // The parts whose fades are held still until the panel has settled. The
+        // strip is always one: its shadow comes with the scroll, put back below.
+        const still = [];
+        if (stick) {
+            stick.setAttribute("data-arf-settling", "");
+            still.push(stick);
+        }
         setScheme(root);
         // Before the frame is painted. The tree is already in the page, so asking
         // for a computed color lays it out there and then and the repair lands on
@@ -11057,7 +11126,7 @@ export function setup(ctx, overrides) {
             watchStuck(stick);
             onAnyScroll();
         }
-        sweepReadable(root);
+        sweepReadable(root, still);
         // Put back before the frame is painted, or the panel visibly jumps to the
         // top and back down.
         putBack(held);
@@ -11068,17 +11137,17 @@ export function setup(ctx, overrides) {
         // so it is there at once.
         if (stick)
             markStuck();
-        // A second pass a frame later, for anything whose color only settles once
-        // the panel has been through a real layout. The scroll is set again there
-        // and once more after: a panel that grows taller between the frames clamps
-        // the earlier attempts to its old height.
+        // The scroll is set again a frame later and once more after: a panel that
+        // grows taller between the frames clamps the earlier attempts to its old
+        // height. The colors are not read again. The first read already had the
+        // real layout, and by now the tab's mark is moving over the tabs.
         try {
             requestAnimationFrame(() => {
-                sweepReadable(root);
                 putBack(held, true);
                 reAnchor(root, held2, held);
                 requestAnimationFrame(() => {
-                    root.removeAttribute("data-arf-settling");
+                    for (const n of still)
+                        n.removeAttribute("data-arf-settling");
                     putBack(held, true);
                     reAnchor(root, held2, held);
                     // After the settle, because it turns transitions off and a row
@@ -11090,8 +11159,8 @@ export function setup(ctx, overrides) {
             });
         }
         catch (_) {
-            sweepReadable(root);
-            root.removeAttribute("data-arf-settling");
+            for (const n of still)
+                n.removeAttribute("data-arf-settling");
             putBack(held);
             reAnchor(root, held2, held);
             if (from)
