@@ -12,7 +12,7 @@ _2026-12-24_
 
 ### Fixed
 
-- **Fixed again: opening a long tab, such as Guardrails, could lag on a phone.** 1.85.0 made the first moment after a tap shorter. The browser still worked out every button a second time in the frames right after, while the mark on the open tab was moving. That second round of work is gone on the dark theme, and smaller on the others. Colors are the same as before.
+- **Fixed again: opening a long tab, such as Guardrails, could lag on a phone.** 1.85.0 made some of the work shorter and missed two parts of it. Every card on the tab was still built before the new tab showed, so the old one stayed on screen for a moment after a tap. A tap now shows the cards in sight first, and the ones below follow once the mark on the tab has arrived. The browser also worked out every button a second time while that mark was moving. That is gone on the dark theme and smaller on the others.
 
 ---
 

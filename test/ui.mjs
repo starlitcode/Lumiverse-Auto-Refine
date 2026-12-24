@@ -9879,6 +9879,61 @@ console.log("\nopening a long tab does no work twice");
   }
 }
 
+console.log("\na tapped tab shows the cards in sight first");
+{
+  // Built whole, Guardrails kept a phone on the old tab for a quarter of a
+  // second after the finger had left it. The cards out of sight come once the
+  // tab's mark has arrived, and nothing in sight moves when they do.
+  const ENGINE = JSON.parse(readFileSync(join(root, "test", "lumiverse-themes.json"), "utf8"));
+  const box = "body{background:var(--lumiverse-bg-deep)}#drawer{background:var(--lumiverse-bg);height:640px;overflow-y:auto}";
+  for (const [label, viewport, touch, zoom, theme] of [["phone", { width: 390, height: 800 }, true, 1, "dark"], ["phone, light", { width: 390, height: 800 }, true, 1, "light"], ["phone, zoom 1.25", { width: 390, height: 800 }, true, 1.25, "dark"], ["phone, zoom 0.85", { width: 390, height: 800 }, true, 0.85, "dark"], ["laptop", { width: 1280, height: 900 }, false, 1, "dark"]]) {
+    await inTab(browser, { css: ENGINE[theme] + box + (zoom === 1 ? "" : "body{zoom:" + zoom + "}"), viewport, touch, saved: { enabled: true } }, async (page) => {
+      const heads = () => page.evaluate(() => [...document.querySelectorAll("#drawer .arf-body > *")].map((c) => (c.querySelector(".arf-cardh") || c).textContent.slice(0, 40)));
+      const press = async (name) => {
+        const one = page.locator("#drawer .arf-tab", { hasText: name });
+        await (touch ? one.tap() : one.click());
+      };
+      // Pressed by a key, every card is there at once.
+      await page.evaluate(() => { [...document.querySelectorAll("#drawer .arf-tab")].find((x) => x.textContent === "Guardrails").focus(); });
+      await page.keyboard.press("Enter");
+      const whole = await heads();
+      ok(label + ": a key builds every card at once", whole.length > 4 && !(await page.evaluate(() => !!document.querySelector("[data-arf-more]"))), whole.length + " cards");
+      for (const down of [0, 200, 900]) {
+        const n = label + ", scrolled " + down + ": ";
+        await page.evaluate(() => { [...document.querySelectorAll("#drawer .arf-tab")].find((x) => x.textContent === "Setup").click(); });
+        await page.waitForTimeout(600);
+        await page.evaluate((d) => { document.querySelector("#drawer").scrollTop = d; }, down);
+        await page.waitForTimeout(150);
+        await page.evaluate(() => {
+          window.__seen = [];
+          const d = document.querySelector("#drawer");
+          const step = () => {
+            const b = d.querySelector(".arf-body");
+            const first = b && b.firstElementChild;
+            if (first && /Protecting what/.test(first.textContent)) {
+              const at = d.getBoundingClientRect();
+              window.__seen.push({ cards: b.children.length, scroll: Math.round(d.scrollTop), top: Math.round(first.getBoundingClientRect().top), past: b.getBoundingClientRect().bottom >= at.bottom });
+            }
+            window.__run = requestAnimationFrame(step);
+          };
+          step();
+        });
+        await press("Guardrails");
+        await page.waitForFunction((n) => document.querySelectorAll("#drawer .arf-body > *").length === n && !document.querySelector("[data-arf-more]"), whole.length, { timeout: 5000 }).catch(() => {});
+        await page.waitForTimeout(100);
+        const seen = await page.evaluate(() => { cancelAnimationFrame(window.__run); return window.__seen; });
+        const late = await heads();
+        if (down < 900) ok(n + "the first frame holds only the cards near what is in sight", seen[0].cards < whole.length, seen[0].cards + " of " + whole.length);
+        ok(n + "the cards reach past what is in sight on every frame", seen.every((f) => f.past), JSON.stringify(seen.find((f) => !f.past)));
+        ok(n + "nothing in sight moves when the rest come", seen.every((f) => f.scroll === seen[0].scroll && Math.abs(f.top - seen[0].top) <= 1), JSON.stringify([seen[0], seen[seen.length - 1]]));
+        ok(n + "every card comes, in the same order", late.join("|") === whole.join("|"), late.join("|"));
+        const m = await worstText(page);
+        ok(n + "the cards that come later are readable", m.ok, "worst " + m.worst.toFixed(2) + " on " + m.where);
+      }
+    });
+  }
+}
+
 console.log("\nthe readability repairs while the drawer is closed");
 {
   // On a phone, Lumiverse takes a closed drawer off the page, and the panel

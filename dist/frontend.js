@@ -9181,6 +9181,13 @@ export function setup(ctx, overrides) {
         if (n.getAttribute("data-arf-painted") == null)
             n.setAttribute("data-arf-painted", "edge");
     }
+    // Everything the last panel needed goes on before the first color is read.
+    // Put on after, the browser works out those styles a second time.
+    function edgeAhead(part) {
+        for (const n of Array.from(part.querySelectorAll("button")))
+            if (edged.has(edgeKey(n)))
+                setEdge(n);
+    }
     // Walk the panel and repair only what genuinely fails. Elements with no text
     // yet are included: a status line waiting for something to say has already
     // been given its color, and it will not change when the text arrives.
@@ -10261,27 +10268,28 @@ export function setup(ctx, overrides) {
         }
     }
     // Every card on one tab. One list, used by the tab itself and by the search,
-    // so the two cannot end up showing different things.
+    // so the two cannot end up showing different things. Each is built when it is
+    // called, so a tab pressed can show the cards in sight first.
     function tabCards(id) {
         if (id === "prompt")
-            return [buildBlocksCard(), buildMacroCard(), buildPresetCard()];
+            return [buildBlocksCard, buildMacroCard, buildPresetCard];
         if (id === "context")
-            return [buildContextCard(), buildPreviewCard()];
+            return [buildContextCard, buildPreviewCard];
         if (id === "model")
-            return [buildConnectionCard(), buildSamplerCard(), buildSetupCard(), buildJudgeCard()];
+            return [buildConnectionCard, buildSamplerCard, buildSetupCard, buildJudgeCard];
         if (id === "limits")
-            return [buildProtectCard(), buildReadCard(), buildGuardCard(), buildSafetyCard(), buildSwapCard(), buildFillerCard(), buildNamesCard()];
+            return [buildProtectCard, buildReadCard, buildGuardCard, buildSafetyCard, buildSwapCard, buildFillerCard, buildNamesCard];
         if (id === "log") {
-            const jev = cfg.judgeMode === "two" ? [buildJevCard()] : [];
-            return [buildLiveCard(), buildNotesCard(), ...jev, buildActivityCard(), buildDebugCard()];
+            const jev = cfg.judgeMode === "two" ? [buildJevCard] : [];
+            return [buildLiveCard, buildNotesCard, ...jev, buildActivityCard, buildDebugCard];
         }
         return [
-            buildPermsCard(),
-            buildSideCard(),
-            buildChatCard(),
-            buildAlertCard(),
-            buildReachCard(),
-            buildTransferCard(),
+            buildPermsCard,
+            buildSideCard,
+            buildChatCard,
+            buildAlertCard,
+            buildReachCard,
+            buildTransferCard,
         ];
     }
     // The tab with this id comes up from 2 pixels down, as from a press, with
@@ -10473,7 +10481,9 @@ export function setup(ctx, overrides) {
                 cfg.tab = t.id;
                 persist(true);
                 // A tab pressed is shown at once, whatever is leaving.
+                tapped = !!e && e.detail > 0;
                 paintNow();
+                tapped = false;
                 if (from)
                     flowMark(from);
                 // The panel is drawn again, tabs and all, so the tab that was pressed
@@ -10908,6 +10918,56 @@ export function setup(ctx, overrides) {
     // opening held the rebuild back until it ended, and the new rows then
     // came in at full height in one step.
     let cutsAtPaint = false;
+    // A tab pressed by mouse or finger shows the cards in sight at once, and the
+    // ones below come after the tab's mark has arrived, one a frame. All built
+    // at once, a long tab such as Guardrails stayed on the old tab for a quarter
+    // of a second after the finger had left it. A rebuild from anything else, a
+    // key among them, builds every card at once.
+    let tapped = false;
+    let laterRun = 0;
+    let laterSoon = false;
+    function addCard(body, card) {
+        body.appendChild(card);
+        edgeAhead(card);
+    }
+    // Whether what is built reaches half a screen past what can be seen, with
+    // the scroll where it will be put back to.
+    function pastSight(body, scrolled) {
+        const box = scrollBoxOf(body);
+        if (!box || box.clientHeight <= 0)
+            return false;
+        const z = box.getBoundingClientRect().height / (box.offsetHeight || 1) || 1;
+        const tall = (body.getBoundingClientRect().bottom - box.getBoundingClientRect().top) / z + box.scrollTop;
+        return tall > scrolled + box.clientHeight * 1.5;
+    }
+    function addLater(body, owed) {
+        laterSoon = false;
+        body.setAttribute("data-arf-more", "");
+        const step = () => {
+            laterRun = 0;
+            if (!body.isConnected || tornDown)
+                return;
+            if (laterSoon || !markRun) {
+                const card = owed.shift()();
+                addCard(body, card);
+                sweepReadable(card);
+            }
+            if (owed.length)
+                laterRun = requestAnimationFrame(step);
+            else
+                body.removeAttribute("data-arf-more");
+        };
+        laterRun = requestAnimationFrame(step);
+    }
+    // A reader already on the way down does not wait for the mark.
+    const hurry = () => {
+        laterSoon = true;
+    };
+    for (const kind of ["touchmove", "wheel", "keydown"]) {
+        document.addEventListener(kind, hurry, { capture: true, passive: true });
+        disposers.push(() => document.removeEventListener(kind, hurry, { capture: true }));
+    }
+    disposers.push(() => cancelAnimationFrame(laterRun));
     // Whether it showed before a rebuild that changes it. It is built that way,
     // and reveal() opens or closes it on the next frame, so it moves rather
     // than appearing with the rebuild.
@@ -10920,6 +10980,7 @@ export function setup(ctx, overrides) {
             return;
         }
         paints++;
+        cancelAnimationFrame(laterRun);
         const from = was instanceof Map ? was : null;
         const cutsNow = !!(cfg.swapOn || cfg.fillerOn || cfg.namesOn);
         cutsWas = paints > 1 && cutsNow !== cutsAtPaint ? cutsAtPaint : null;
@@ -11051,13 +11112,18 @@ export function setup(ctx, overrides) {
                 drawMark();
         }
         const body = el("div", "arf-body");
+        // On the page from the start only for a tap, which measures the cards as
+        // they are added. Otherwise a card that reads the page while it is built
+        // makes the browser work out the ones before it on their own.
+        if (tapped)
+            root.appendChild(body);
         if (hunt.trim()) {
             // Searching looks everywhere. A setting you cannot remember the home of
             // is exactly the one you are searching for, so filtering only the tab you
             // happen to be standing on would answer the wrong question.
             let hits = 0;
             for (const t of TABS) {
-                const found = tabCards(t.id).filter((c) => matches(c));
+                const found = tabCards(t.id).map((make) => make()).filter((c) => matches(c));
                 if (!found.length)
                     continue;
                 hits += found.length;
@@ -11070,10 +11136,18 @@ export function setup(ctx, overrides) {
                 body.appendChild(note("Nothing matched. Try a shorter word."));
         }
         else {
-            for (const c of tabCards(tabNow()))
-                body.appendChild(c);
+            const owed = tabCards(tabNow());
+            const scrolled = Math.max(0, ...held.map((one) => one.at));
+            while (owed.length) {
+                addCard(body, owed.shift()());
+                if (tapped && owed.length && pastSight(body, scrolled))
+                    break;
+            }
+            if (owed.length)
+                addLater(body, owed);
         }
-        root.appendChild(body);
+        if (!tapped)
+            root.appendChild(body);
         // Each row as it was before the change, for reveal() to move it from once
         // the panel has settled. Before the scroll is put back, so the scroll is
         // measured against the panel the reader was looking at.
@@ -11103,11 +11177,7 @@ export function setup(ctx, overrides) {
             coming.hidden = false;
             unfold(coming, true);
         };
-        // Everything the last panel needed goes on before the first color is read.
-        // Put on after, the browser works out those styles a second time.
-        for (const n of Array.from(root.querySelectorAll("button")))
-            if (edged.has(edgeKey(n)))
-                setEdge(n);
+        edgeAhead(root);
         // The parts whose fades are held still until the panel has settled. The
         // strip is always one: its shadow comes with the scroll, put back below.
         const still = [];
