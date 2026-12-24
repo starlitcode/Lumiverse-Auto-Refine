@@ -17,6 +17,7 @@ _2026-12-24_
 - **A new block opened out of sight.** It goes above the block that holds the message, which can be far above **Add a block**, so nothing seemed to happen. The panel now scrolls to it.
 - **A button pressed while typing in a block needed a second press**, such as **Add a block**, **Delete** or the other prompt. One press is now enough.
 - **Delete and Expand called a renamed block by its old name.** They now use the new one.
+- **The Tab key lost its place after typing in a block.** It now goes on to **Sent as**, so a prompt can be edited with the keyboard alone.
 - **Toned dialogue was not refined.** Some presets put a color and a tone around a line, such as `<copper:low>"Stay here."</copper:low>`. Auto Refine took it for a tracker and hid it from the model. When the line was closed by the color alone, as `</copper>`, the rest of the reply was hidden too. Now the words are refined and the tags stay as they were.
 - **Update selected could take the model setup off a preset.** After the page was loaded again, the name box and **Model setup to load with it** were empty, though the preset was still picked. **Update selected** then saved the preset with no setup. Both boxes now hold what belongs to the preset picked.
 - **Back to the default kept the last preset's name and model setup.** Both boxes are now emptied.

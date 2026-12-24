@@ -13697,6 +13697,35 @@ console.log("\nadding a block to a prompt");
       ok(label + ": and leaves For replies as it was", JSON.stringify(after.blocks) === before, after.blocks.length + " blocks, first " + (after.blocks[0] || {}).name);
       ok(label + ": and the switch between the two was pressed", (await page.getAttribute('#drawer [data-arf-editing="blocks"]', "aria-pressed")) === "true");
 
+      // Left by the Tab key, with no press to wait for. The rest of the tab
+      // catches up at once, and the focus stays where the key took it. The
+      // Refine button is grayed while nothing is on to hold the message.
+      if (!touch) {
+        await press(lastBox);
+        await page.keyboard.type(" Twice.");
+        await page.evaluate(() => (window.__was = document.querySelector('#drawer [data-arf-block^="own-"]')));
+        const tabbed = page.evaluate(() => new Promise((done) => {
+          let from = 0;
+          document.addEventListener("keydown", () => (from = performance.now()), { capture: true, once: true });
+          const look = () => {
+            if (from && !window.__was.isConnected) return done(Math.round(performance.now() - from));
+            if (from && performance.now() - from > 3000) return done(-1);
+            requestAnimationFrame(look);
+          };
+          look();
+        }));
+        await page.waitForTimeout(50);
+        await page.keyboard.press("Tab");
+        const took = await tabbed;
+        const tabbedTo = await page.evaluate(() => ({
+          on: !!document.activeElement && !!document.activeElement.closest('[data-arf-block^="own-"]') && document.activeElement.tagName,
+        }));
+        // A line on its way out holds the rebuild until it has gone, about a
+        // quarter of a second. A wait for a press takes 800 milliseconds.
+        ok(label + ": left by the Tab key, the panel catches up with no wait for a press", took >= 0 && took < 600, took + " milliseconds");
+        ok(label + ": and the focus is on the next control", !!tabbedTo.on && tabbedTo.on !== "TEXTAREA", JSON.stringify(tabbedTo));
+      }
+
       // Renamed, then deleted straight from the name box. The question names
       // it as it is called now.
       const nameBox = () => [...document.querySelectorAll('#drawer [data-arf-block^="own-"] [data-arf-field^="blockname:"]')].pop();
