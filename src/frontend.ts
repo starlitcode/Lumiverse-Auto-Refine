@@ -23,7 +23,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.84.1";
+const VERSION = "1.85.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -7596,6 +7596,12 @@ export function setup(ctx: Ctx, overrides?: any) {
   const TAB_KEY =
     "inset 0 0 0 1px var(--lumiverse-primary-050,rgba(147,112,219,.5))," +
     "inset 0 -3px 0 var(--lumiverse-primary-text,rgba(186,135,255,.95))";
+  const TAB_FILL = "var(--lumiverse-primary-020,rgba(147,112,219,.2))";
+  // How long the open tab's mark takes to flow to another tab, and the curves
+  // of the side that goes first and the side that follows (see flowMark).
+  const TAB_FLOW_MS = 400;
+  const TAB_FLOW_LEAD = [0.35, 0.1, 0.3, 1];
+  const TAB_FLOW_TRAIL = [0.45, 0, 0.3, 1];
   const FOCUS_RING =
     "0 0 0 2px var(--lumiverse-primary-020,rgba(147,112,219,.2))," +
     "0 0 8px 0 var(--lumiverse-primary-020,rgba(147,112,219,.2))";
@@ -8348,15 +8354,15 @@ export function setup(ctx: Ctx, overrides?: any) {
     "padding:8px 4px;white-space:nowrap;border-radius:calc(var(--lumiverse-radius-md,10px) - 3px);" +
     "font:12.5px var(--lumiverse-font-family,system-ui);" +
     "color:var(--lumiverse-text-muted,rgba(255,255,255,.65));" +
-    "transition:color var(--lumiverse-transition-fast,150ms ease)," +
-    "background var(--lumiverse-transition-fast,150ms ease)," + KEY_UP + "}" +
+    // The fill has no fade: faded while the edge changed at once, two tabs
+    // were half marked for a moment, which reads as a flicker. The mark flows
+    // across as one piece instead (see flowMark). Only the hover color fades.
+    "transition:color var(--lumiverse-transition-fast,150ms ease)," + KEY_UP + "}" +
     // Pressed, a tab goes down like a button, and comes back up raised once
     // it is the open one.
     "@media (prefers-reduced-motion: no-preference){" +
-    PRESS + ".arf-tab:active{transform:translateY(2px);transition:color var(--lumiverse-transition-fast,150ms ease)," +
-    "background var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}" +
-    PRESS + ".arf-tab[data-arf-down]{transform:translateY(calc(var(--arf-press,1)*2px));transition:color var(--lumiverse-transition-fast,150ms ease)," +
-    "background var(--lumiverse-transition-fast,150ms ease)}}" +
+    PRESS + ".arf-tab:active{transform:translateY(2px);transition:color var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}" +
+    PRESS + ".arf-tab[data-arf-down]{transform:translateY(calc(var(--arf-press,1)*2px));transition:color var(--lumiverse-transition-fast,150ms ease)}}" +
     // The smallest phones leave the row a few pixels short of every label, so
     // the space either side of a label shrinks there instead of the label.
     // Written as .arf-tabs .arf-tab so it outranks the taller padding a touch
@@ -8369,15 +8375,25 @@ export function setup(ctx: Ctx, overrides?: any) {
     // Narrower still, such as a small phone at UI Scale 125%, the labels
     // themselves no longer fit, so their text is a little smaller there.
     "@container (max-width: 285px){.arf-tabs .arf-tab{font-size:11px}}" +
-    "@media (hover: hover){.arf-tab:hover{color:var(--lumiverse-text,rgba(255,255,255,.9));" +
-    "background:var(--lumiverse-primary-010,rgba(147,112,219,.1))}}" +
+    "@media (hover: hover){.arf-tab:not([aria-selected=true]):hover{color:var(--lumiverse-text,rgba(255,255,255,.9));" +
+    "background:var(--lumiverse-primary-010,rgba(147,112,219,.1));" +
+    "transition:color var(--lumiverse-transition-fast,150ms ease),background var(--lumiverse-transition-fast,150ms ease)," + KEY_UP + "}}" +
     // Filled, and the text at full strength. Two marks rather than one, because
     // a fill alone is lost on a theme that washes it out and color alone is
     // lost on one that flattens it.
     // The tab that is open is also raised, like a key: a thin edge in the
     // accent, and a thicker one along the bottom in the accent's text color.
     ".arf-tab[aria-selected=true]{color:var(--lumiverse-text,rgba(255,255,255,.95));" +
-    "background:var(--lumiverse-primary-020,rgba(147,112,219,.2));box-shadow:" + TAB_KEY + "}" +
+    "background:" + TAB_FILL + ";box-shadow:" + TAB_KEY + "}" +
+    // The mark on its way from one tab to another (see flowMark). On the row's
+    // ::after, since glass uses its ::before, with the names drawn over it.
+    ".arf-tabs[data-arf-flowing]{position:relative}" +
+    '.arf-tabs[data-arf-flowing]::after{content:"";position:absolute;pointer-events:none;' +
+    "left:var(--arf-mark-x);top:var(--arf-mark-y);width:var(--arf-mark-w);height:var(--arf-mark-h);" +
+    "border-radius:calc(var(--lumiverse-radius-md,10px) - 3px + var(--arf-mark-round,0px));" +
+    "background:" + TAB_FILL + ";box-shadow:" + TAB_KEY + "}" +
+    ".arf-tabs[data-arf-flowing] .arf-tab{position:relative;z-index:1;background:transparent!important}" +
+    ".arf-tabs[data-arf-flowing] .arf-tab:not(:focus-visible){box-shadow:none!important}" +
     ".arf-tab:focus-visible{outline:none;" +
     "box-shadow:inset 0 0 0 2px var(--lumiverse-primary,rgba(147,112,219,.9))}" +
     ".arf-tab[aria-selected=true]:focus-visible{" +
@@ -10259,6 +10275,93 @@ export function setup(ctx: Ctx, overrides?: any) {
     } catch (_) {}
   }
 
+  // The open tab's fill and edge flow from the tab left to the one picked, as
+  // one piece, the same in all three extensions. The side nearer the new tab
+  // goes first and the far side follows, so the mark stretches across and
+  // then gathers, a little thinner while it is stretched. Moved by the code
+  // one frame at a time, as stepFold moves a part, so a busy page only pauses
+  // it. While it moves the tabs draw no mark of their own, and at the end the
+  // new tab draws its own in the same place.
+  type Mark = { l: number; r: number; t: number; b: number };
+  let markNow: Mark | null = null;
+  let markStretch = 0;
+  let markRun = 0;
+  // The row on screen now. The panel is drawn again at every tab, row and all.
+  const tabRow = (): HTMLElement | null => (tabStripNow && tabStripNow.isConnected ? tabStripNow : null);
+  // Where the open tab is, in the row's own pixels.
+  function markAt(): Mark | null {
+    const strip = tabRow();
+    const b = strip ? (strip.querySelector('[aria-selected="true"]') as HTMLElement | null) : null;
+    if (!strip || !b) return null;
+    const box = strip.getBoundingClientRect();
+    const r = b.getBoundingClientRect();
+    if (!(box.width > 0) || !(r.width > 0)) return null;
+    const z = box.width / (strip.offsetWidth || 1) || 1;
+    // Where the tab rests, without the pixels a press holds it down by.
+    let down = 0;
+    try {
+      const how = getComputedStyle(b).transform;
+      if (how && how !== "none") down = new DOMMatrix(how).m42;
+    } catch (_) {}
+    const left = box.left / z + strip.clientLeft;
+    const t = r.top / z - box.top / z - strip.clientTop - down;
+    return { l: r.left / z - left, r: r.right / z - left, t: t, b: t + r.height / z };
+  }
+  function drawMark(): void {
+    const strip = tabRow();
+    const m = markNow;
+    if (!strip || !m) return;
+    const thin = Math.min(4, markStretch * 8);
+    const put = (k: string, v: number) => strip.style.setProperty("--arf-mark-" + k, v + "px");
+    put("x", m.l);
+    put("y", m.t + thin);
+    put("w", m.r - m.l);
+    put("h", m.b - m.t - thin * 2);
+    put("round", markStretch * 14);
+    strip.setAttribute("data-arf-flowing", "1");
+  }
+  function endMark(): void {
+    cancelAnimationFrame(markRun);
+    markRun = 0;
+    markNow = null;
+    const strip = tabRow();
+    if (!strip) return;
+    strip.removeAttribute("data-arf-flowing");
+    for (const k of ["x", "y", "w", "h", "round"]) strip.style.removeProperty("--arf-mark-" + k);
+  }
+  function flowMark(from: Mark): void {
+    cancelAnimationFrame(markRun);
+    const mix = (a: number, z: number, k: number) => a + (z - a) * k;
+    let spent = 0;
+    let last = 0;
+    const step = (now: number) => {
+      const to = noMotion() ? null : markAt();
+      if (last) spent += Math.min(FOLD_FRAME_MS, Math.max(0, now - last));
+      last = now;
+      const k = spent / TAB_FLOW_MS;
+      if (!to || k >= 1) return endMark();
+      const first = curveAt(TAB_FLOW_LEAD, Math.min(1, k / 0.75));
+      const after = curveAt(TAB_FLOW_TRAIL, Math.max(0, (k - 0.12) / 0.88));
+      const right = to.l > from.l;
+      // On another row it moves over whole. Stretched across both ways it
+      // would cover the tabs between.
+      const level = Math.abs(to.t - from.t) < 2;
+      markNow = {
+        l: mix(from.l, to.l, level && !right ? first : after),
+        r: mix(from.r, to.r, level && right ? first : after),
+        t: mix(from.t, to.t, after),
+        b: mix(from.b, to.b, after),
+      };
+      markStretch = level ? Math.max(0, first - after) : 0;
+      drawMark();
+      markRun = requestAnimationFrame(step);
+    };
+    markNow = from;
+    markStretch = 0;
+    drawMark();
+    markRun = requestAnimationFrame(step);
+  }
+
   function buildTabs(): HTMLElement {
     const strip = el("div", "arf-tabs");
     strip.setAttribute("role", "tablist");
@@ -10271,10 +10374,12 @@ export function setup(ctx: Ctx, overrides?: any) {
       b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", t.id === here ? "true" : "false");
       b.addEventListener("click", (e: any) => {
+        const from = cfg.tab !== t.id && !noMotion() ? markNow || markAt() : null;
         cfg.tab = t.id;
         persist(true);
         // A tab pressed is shown at once, whatever is leaving.
         paintNow();
+        if (from) flowMark(from);
         // The panel is drawn again, tabs and all, so the tab that was pressed
         // is gone before it can come back up. The new one comes up in its
         // place, with the same spring as a button let go. Only after a press
@@ -10828,6 +10933,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       // In as many rows as the names need before the scroll is put back. Fitted
       // a frame later, a second row would move everything under it.
       fitTabsNow();
+      // Drawn again while the mark is on its way: the new row carries it on.
+      if (markRun) drawMark();
     }
 
     const body = el("div", "arf-body");

@@ -18782,6 +18782,173 @@ console.log("\na rebuild under a pressed key leaves the panel still");
   }
 }
 
+// ---- the open tab's mark flows to the tab picked ----
+// Read on every frame of a real tap. One mark is drawn at a time, fill and edge
+// together. It leaves the old tab, stretches across, and gathers on the new one
+// with no jump, on a busy page too. The last frame of the move looks the same
+// as the tab at rest, with glass and with a pattern as well.
+console.log("\nthe open tab's mark flows to the tab picked");
+{
+  // Taps one tab, then another, and reads the open tab's mark on every frame:
+  // the fill and edge a tab draws, or the mark on its way between two.
+  async function readFlow(page, { sel, attr, touch, busy, first, last, mid, near }) {
+    await page.evaluate(({ sel, busy }) => {
+      const ink = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return 1; const p = m[1].split(/[ ,/]+/); return p.length > 3 ? Number(p[3]) : 1; };
+      window.__marks = [];
+      const step = () => {
+        const tabs = [...document.querySelectorAll(sel)];
+        const strip = tabs[0].parentElement;
+        const box = strip.getBoundingClientRect();
+        const z = box.width / strip.offsetWidth;
+        const left = box.left + strip.clientLeft * z;
+        const found = [];
+        let whole = true;
+        for (const x of tabs) {
+          const cs = getComputedStyle(x);
+          const edge = cs.boxShadow !== "none";
+          const fill = ink(cs.backgroundColor) > 0;
+          // A mouse over a tab that is not open gives it a faint fill, no edge.
+          if (fill !== edge && !(fill && x.matches(":hover"))) whole = false;
+          const r = x.getBoundingClientRect();
+          if (edge) found.push([(r.left - left) / z, (r.right - left) / z]);
+        }
+        const own = getComputedStyle(strip, "::after");
+        if (own.content !== "none" && own.position === "absolute") {
+          if (!(ink(own.backgroundColor) > 0) || own.boxShadow === "none") whole = false;
+          found.push([parseFloat(own.left), parseFloat(own.left) + parseFloat(own.width)]);
+        }
+        window.__marks.push({ n: found.length, whole, l: found[0] ? found[0][0] : 0, r: found[0] ? found[0][1] : 0 });
+        if (busy) { const s = performance.now(); while (performance.now() - s < 45) {} }
+        window.__probe = requestAnimationFrame(step);
+      };
+      window.__probe = requestAnimationFrame(step);
+    }, { sel, busy });
+    const press = async (i) => {
+      const at = await page.evaluate(([sel, i]) => {
+        const r = document.querySelectorAll(sel)[i].getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      }, [sel, i]);
+      if (touch) await page.touchscreen.tap(at.x, at.y);
+      else await page.mouse.click(at.x, at.y);
+    };
+    const long = busy ? 2200 : 1100;
+    const run = async (i) => {
+      await page.evaluate(() => { window.__marks.length = 0; });
+      await page.waitForTimeout(busy ? 150 : 60);
+      await press(i);
+      await page.waitForTimeout(long);
+      return page.evaluate(([sel, i]) => {
+        const b = document.querySelectorAll(sel)[i];
+        const strip = b.parentElement;
+        const box = strip.getBoundingClientRect();
+        const z = box.width / strip.offsetWidth;
+        const r = b.getBoundingClientRect();
+        const left = box.left + strip.clientLeft * z;
+        return { marks: window.__marks.slice(), to: [(r.left - left) / z, (r.right - left) / z], rows: strip.getAttribute("data-rows") };
+      }, [sel, i]);
+    };
+    const there = await run(last);
+    const back = await run(first);
+    // Two taps close together: the mark turns round from where it is.
+    await page.evaluate(() => { window.__marks.length = 0; });
+    await press(mid);
+    await page.waitForTimeout(120);
+    await press(near);
+    await page.waitForTimeout(long);
+    const turned = await page.evaluate(() => { cancelAnimationFrame(window.__probe); return window.__marks.slice(); });
+    // The mark held still over the open tab, against the tab's own.
+    if (!touch) await page.mouse.move(2, 2);
+    await page.waitForTimeout(350);
+    const clip = await page.evaluate((sel) => {
+      const r = document.querySelector(sel).parentElement.getBoundingClientRect();
+      return { x: Math.floor(r.left), y: Math.floor(r.top), width: Math.ceil(r.width) + 1, height: Math.ceil(r.height) + 1 };
+    }, sel);
+    const shot = async () => (await page.screenshot({ clip })).toString("base64");
+    const own = await shot();
+    await page.evaluate(([sel, attr]) => {
+      const b = [...document.querySelectorAll(sel)].find((x) => x.getAttribute("aria-selected") === "true");
+      const strip = b.parentElement;
+      const s = strip.getBoundingClientRect();
+      const z = s.width / strip.offsetWidth;
+      const r = b.getBoundingClientRect();
+      for (const [k, v] of [["x", (r.left - s.left) / z - strip.clientLeft], ["y", (r.top - s.top) / z - strip.clientTop], ["w", r.width / z], ["h", r.height / z]]) strip.style.setProperty("--" + attr + "-mark-" + k, v + "px");
+      strip.setAttribute("data-" + attr + "-flowing", "1");
+    }, [sel, attr]);
+    const drawn = await shot();
+    // With no mark at all, so the check is known to see one.
+    await page.evaluate(([sel, attr]) => { document.querySelector(sel).parentElement.style.setProperty("--" + attr + "-mark-w", "0px"); }, [sel, attr]);
+    const bare = await shot();
+    const [differ, seen] = await page.evaluate(async (shots) => {
+      const px = async (d) => {
+        const i = new Image();
+        i.src = "data:image/png;base64," + d;
+        await i.decode();
+        const c = document.createElement("canvas");
+        c.width = i.width;
+        c.height = i.height;
+        const g = c.getContext("2d");
+        g.drawImage(i, 0, 0);
+        return g.getImageData(0, 0, c.width, c.height).data;
+      };
+      const count = (x, y) => {
+        let n = 0;
+        for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 24) n++;
+        return n;
+      };
+      const [x, y, z] = [await px(shots[0]), await px(shots[1]), await px(shots[2])];
+      return [count(x, y), count(x, z)];
+    }, [own, drawn, bare]);
+    const round = await page.evaluate((sel) => {
+      const r = [...document.querySelectorAll(sel)].find((x) => x.getAttribute("aria-selected") === "true").getBoundingClientRect();
+      return 2 * (r.width + r.height);
+    }, sel);
+    return { there, back, turned, differ, seen, round };
+  }
+  function sayFlow(say, n, out, still, zoom) {
+    const read = (marks) => {
+      let step = 0;
+      for (let i = 1; i < marks.length; i++) step = Math.max(step, Math.abs(marks[i].l - marks[i - 1].l), Math.abs(marks[i].r - marks[i - 1].r));
+      return { one: marks.every((m) => m.n === 1), whole: marks.every((m) => m.whole), step, wide: Math.max(...marks.map((m) => m.r - m.l)), moved: marks.filter((m, i) => i && Math.abs(m.l - marks[i - 1].l) + Math.abs(m.r - marks[i - 1].r) > 0.5).length };
+    };
+    for (const [way, run] of [["to the last tab", out.there], ["back to the first", out.back]]) {
+      const got = read(run.marks);
+      const first = run.marks[0], end = run.marks[run.marks.length - 1];
+      const travel = Math.abs(end.l - first.l);
+      const tab = Math.max(first.r - first.l, end.r - end.l);
+      const said = JSON.stringify({ ...got, travel, first, end, to: run.to });
+      say(n + ", " + way + ": one mark at a time, its fill and edge together", got.one && got.whole, said);
+      say(n + ", " + way + ": it ends on the tab picked", Math.abs(end.l - run.to[0]) < 0.6 && Math.abs(end.r - run.to[1]) < 0.6, said);
+      if (still) say(n + ", " + way + ": it is there at once", got.moved === 1, said);
+      else {
+        say(n + ", " + way + ": it moves over many frames, with no jump", got.moved >= 8 && got.step < travel * 0.35, said);
+        // From one row of tabs to another it moves over whole.
+        if (run.rows === "1") say(n + ", " + way + ": it stretches on the way", got.wide > tab * 1.3, said);
+      }
+    }
+    const t = read(out.turned);
+    say(n + ": a second tap while it moves turns it round, with no jump", t.one && t.whole && (still || t.step < out.there.to[0] * 0.35), JSON.stringify(t));
+    // At a UI Scale other than 100%, an edge can land one pixel apart.
+    say(n + ": the moving mark looks the same as the tab's own, with the name over it", out.seen > 300 && out.differ <= (zoom === 1 ? out.seen * 0.02 : out.round), out.differ + " pixels differ, of " + out.seen + " in the mark");
+  }
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 760 }, true], ["laptop", { width: 1280, height: 800 }, false]]) {
+    for (const [zoom, still, busy, look] of [[1, false, false, ""], [1.25, false, false, ""], [0.85, false, false, ""], [1, false, true, ""], [1, true, false, ""], [1, false, false, "glass"], [1, false, false, "liquid glass"], [1, false, false, "a pattern"]]) {
+      const n = label + ", zoom " + zoom + (still ? ", Reduce motion" : "") + (busy ? ", busy page" : "") + (look ? ", " + look : "");
+      await inTab(browser, { css: "body{zoom:" + zoom + "}", viewport, touch, saved: { enabled: true, reduceMotion: still, panelPattern: look === "a pattern" ? "dots" : "" } }, async (page) => {
+        if (/glass/.test(look)) await page.evaluate((liquid) => {
+          document.documentElement.setAttribute("data-glass", "");
+          if (liquid) document.documentElement.setAttribute("data-liquid-glass", "");
+        }, look === "liquid glass");
+        await page.waitForTimeout(500);
+        const many = await page.evaluate(() => document.querySelectorAll("#drawer .arf-tab").length);
+        await page.evaluate(() => document.querySelector("#drawer .arf-tab").click());
+        await page.waitForTimeout(700);
+        const out = await readFlow(page, { sel: "#drawer .arf-tab", attr: "arf", touch, busy, first: 0, last: many - 1, mid: 2, near: 1 });
+        sayFlow(ok, n, out, still, zoom);
+      });
+    }
+  }
+}
+
 console.log("\na press is drawn on a busy page");
 {
   for (const gap of [60, 120, 200]) {
