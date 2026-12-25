@@ -1709,7 +1709,7 @@ console.log("\npresets");
       name.dispatchEvent(new Event("input", { bubbles: true }));
       document.querySelector('#drawer [data-arf-preset="new"]').click();
     });
-    await settle(page);
+    await leftAll(page);
     const saved = await page.evaluate(() =>
       Array.from(document.querySelectorAll('#drawer [data-arf-field="presetPick"] option')).map(
         (o) => o.textContent,
@@ -1724,17 +1724,17 @@ console.log("\npresets");
       ta.dispatchEvent(new Event("input", { bubbles: true }));
       ta.dispatchEvent(new Event("blur", { bubbles: true }));
     });
-    await settle(page);
+    await leftAll(page);
     await page.evaluate(() => {
       const sel = document.querySelector('#drawer [data-arf-field="presetPick"]');
       sel.value = "Tight prose";
       sel.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await settle(page);
+    await leftAll(page);
     await page.evaluate(() => {
       document.querySelector('#drawer [data-arf-preset="load"]').click();
     });
-    await settle(page);
+    await leftAll(page);
     const back = await page.evaluate(
       () => document.querySelector('#drawer [data-arf-field^="blocktext:"]').value,
     );
@@ -1762,11 +1762,11 @@ console.log("\npresets");
     await page.evaluate(() => {
       document.querySelector('#drawer [data-arf-preset="delete"]').click();
     });
-    await settle(page);
+    await leftAll(page);
     await page.evaluate(() => {
       document.querySelector('#drawer [data-arf-preset="delete"]').click();
     });
-    await settle(page);
+    await leftAll(page);
     const gone = await page.evaluate(() => JSON.parse(localStorage.getItem("lv-auto-refine:presets:v1")).length);
     ok("and deleting one removes it", gone === 0);
   });
@@ -2209,22 +2209,22 @@ console.log("\nrenaming a preset");
     const said = () => page.evaluate(() => document.getElementById("drawer").textContent || "");
 
     await saveAs("First");
-    await settle(page);
+    await leftAll(page);
     await saveAs("Second");
-    await settle(page);
+    await leftAll(page);
     ok("two presets to rename between", (await names()).join() === "First,Second", await names());
 
     await renameTo("First");
-    await settle(page);
+    await leftAll(page);
     ok("renaming onto another preset's name is refused", /already a preset called that/i.test(await said()));
     ok("and both keep their names", (await names()).join() === "First,Second", await names());
 
     await renameTo("Second");
-    await settle(page);
+    await leftAll(page);
     ok("renaming to its own name is refused", /already its name/i.test(await said()));
 
     await renameTo("Third");
-    await settle(page);
+    await leftAll(page);
     ok("a new name goes through", (await names()).join() === "First,Third", await names());
     ok("with nothing changed, it just says Renamed", /Renamed\./.test(await said()) && !/Only the name changed/.test(await said()));
 
@@ -2235,13 +2235,13 @@ console.log("\nrenaming a preset");
       page.evaluate(() => (JSON.parse(localStorage.getItem("lv-auto-refine:presets:v1") || "[]").find((p) => p.name === "Third") || {}).at);
     const at = await savedAt();
     await press("update");
-    await settle(page);
+    await leftAll(page);
     ok("updating with nothing changed says it already holds these settings", /Third already holds these settings/i.test(await said()));
     ok("and saves nothing", (await savedAt()) === at, [at, await savedAt()]);
     await press("load");
-    await settle(page);
+    await leftAll(page);
     await press("undo");
-    await settle(page);
+    await leftAll(page);
     ok("putting back a load that changed nothing says so", /already what was here before/i.test(await said()));
 
     // A rename keeps what the preset holds. Changes made since it was loaded
@@ -2254,9 +2254,9 @@ console.log("\nrenaming a preset");
       ta.dispatchEvent(new Event("input", { bubbles: true }));
       ta.blur();
     });
-    await settle(page);
+    await leftAll(page);
     await renameTo("Fourth");
-    await settle(page);
+    await leftAll(page);
     ok("renamed with changes on the panel, it says they are not saved in it", /Only the name changed, so your changes are not saved in it yet/.test(await said()));
     const kept = await page.evaluate(() => {
       const p = JSON.parse(localStorage.getItem("lv-auto-refine:presets:v1") || "[]").find((x) => x.name === "Fourth");
@@ -6404,10 +6404,21 @@ console.log("\nthe notice for a Lumiverse on main");
         window.__lvModal = true;
         // The window's own fade, read every frame from when it opens.
         window.__fade = [];
+        // The page is held busy as the window comes up, as a phone is while
+        // it draws the window for the first time.
+        const seen = new MutationObserver(() => {
+          if (!document.querySelector("[data-lv-staging-guide]")) return;
+          seen.disconnect();
+          setTimeout(() => {
+            const t = performance.now();
+            while (performance.now() - t < 350);
+          }, 40);
+        });
+        seen.observe(document.body, { childList: true, subtree: true, attributes: true });
         const look = () => {
           const h = document.querySelector("[data-lv-staging-guide]");
           if (h) window.__fade.push(Number(getComputedStyle(h.parentElement.parentElement).opacity));
-          if (window.__fade.length < 30) requestAnimationFrame(look);
+          if (window.__fade.length < 40) requestAnimationFrame(look);
         };
         look();
       });
@@ -6415,7 +6426,7 @@ console.log("\nthe notice for a Lumiverse on main");
       await answer(page, "main");
       await page.waitForTimeout(900);
       const into = await page.evaluate(() => window.__fade);
-      ok(label + ": the window fades in over several frames", into[0] < 0.3 && into[into.length - 1] === 1 && new Set(into).size > 4, JSON.stringify(into.slice(0, 14)));
+      ok(label + ": the window fades in a little every frame, even on a busy page", into[0] < 0.3 && into[into.length - 1] === 1 && Math.max(...into.slice(1).map((x, i) => x - into[i])) < 0.35, JSON.stringify(into.slice(0, 14)));
       for (const dev of touch ? ["phone", "computer"] : ["computer", "phone"]) {
         const flow = await page.evaluate((dev) => new Promise((done) => {
           const sr = document.querySelector("[data-lv-staging-guide]").shadowRoot;
@@ -12533,7 +12544,7 @@ console.log("\na block's footer");
         const sel = b.querySelector("select");
         if (!del || !sel) continue;
         const pill = [...b.querySelectorAll(".arf-pill")].find((p) =>
-          /holds the turn/.test(p.textContent || ""),
+          /holds the turn/.test(p.textContent || "") && !p.closest("[hidden]"),
         );
         const d = del.getBoundingClientRect();
         const s = sel.getBoundingClientRect();
@@ -17114,10 +17125,10 @@ console.log("\npicking a preset loads it, so a save cannot land on the wrong one
 
     await setBlock("<my_rule>ALPHA</my_rule>");
     await saveAs("Alpha");
-    await settle(page);
+    await leftAll(page);
     await setBlock("<my_rule>BETA</my_rule>");
     await saveAs("Beta");
-    await settle(page);
+    await leftAll(page);
 
     // Loads are forced with the button through this part, so the same check
     // runs against a build where picking does not load and still gets each
@@ -17129,13 +17140,13 @@ console.log("\npicking a preset loads it, so a save cannot land on the wrong one
           sel.value = n;
           sel.dispatchEvent(new Event("change", { bubbles: true }));
         }, name)
-        .then(() => settle(page))
+        .then(() => leftAll(page))
         .then(() =>
           page.evaluate(() =>
             document.querySelector('#drawer [data-arf-preset="load"]').click(),
           ),
         )
-        .then(() => settle(page));
+        .then(() => leftAll(page));
 
     // Standing on Alpha's rules.
     await forceLoad("Alpha");
@@ -17143,14 +17154,14 @@ console.log("\npicking a preset loads it, so a save cannot land on the wrong one
 
     // The move that must not change a preset: Alpha on screen, pick Beta, save.
     await pick("Beta");
-    await settle(page);
+    await leftAll(page);
     const afterPick = await blockText();
     ok("picking the other one loads that one instead", afterPick === "<my_rule>BETA</my_rule>", afterPick);
 
     await page.evaluate(() =>
       document.querySelector('#drawer [data-arf-preset="update"]').click(),
     );
-    await settle(page);
+    await leftAll(page);
     await forceLoad("Alpha");
     await forceLoad("Beta");
     const betaNow = await blockText();
@@ -17162,9 +17173,9 @@ console.log("\npicking a preset loads it, so a save cannot land on the wrong one
 
     // Put it back, for a pick made to see what was in there.
     await setBlock("<my_rule>UNSAVED</my_rule>");
-    await settle(page);
+    await leftAll(page);
     await pick("Alpha");
-    await settle(page);
+    await leftAll(page);
     ok("a pick over unsaved work loads the preset", (await blockText()) === "<my_rule>ALPHA</my_rule>");
     const undoThere = await page.evaluate(
       () => !!document.querySelector('#drawer [data-arf-preset="undo"]'),
@@ -17174,7 +17185,7 @@ console.log("\npicking a preset loads it, so a save cannot land on the wrong one
       await page.evaluate(() =>
         document.querySelector('#drawer [data-arf-preset="undo"]').click(),
       );
-      await settle(page);
+      await leftAll(page);
     }
     const restored = await blockText();
     ok("which brings the unsaved work back", restored === "<my_rule>UNSAVED</my_rule>", restored);
