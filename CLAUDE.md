@@ -61,7 +61,11 @@ Two skills are available. Load them before starting work.
   stays plain boxes. Its colors come from the theme, so it is light in a
   light theme and dark in a dark one. The sparkle tab hangs off the drawer,
   as in Lumiverse, so it stays in sight once the drawer is open. The pointer
-  is aimed by measuring its target. It warns and never stops the extension.
+  is aimed by measuring its target, dips as it presses, and what it presses
+  goes down with it. On a step that only reads, it presses nothing. The mark
+  between **On a phone** and **On a computer** flows. Its words take the
+  page's own font and Lumiverse's font size setting. It fades in and out with
+  `easeModal`. It warns and never stops the extension.
   The branch comes from the backend (`lumiverse_branch`,
   `spindle.version.getBranch`). Lumiverse Desktop and the Android app with
   its own server are not told, since they cannot switch. Its read mark,
@@ -258,7 +262,14 @@ Two skills are available. Load them before starting work.
   writes to the prompt the block is in and finds it by its id. Never write to
   `cfg.blocks` there: the block can be in `userBlocks`. The check "adding a
   block to a prompt" guards this.
-- Leaving a box never rebuilds the panel at once. A box is left as the finger
+- Leaving a block's box never rebuilds the Prompt tab, which holds the whole
+  prompt and froze a phone for half a second. `leftBox` brings up to date in
+  place what the edit changes: `refreshBlocks`, the labels with the block's
+  name, how tall the box is, and `reveal`, which also puts a note's words in
+  as they are now. A part of the tab that depends on the prompt's text goes
+  through one of these. The check "leaving a block's box does not rebuild the
+  tab" compares the tab after each edit with one drawn from nothing.
+- Leaving any other box never rebuilds the panel at once. A box is left as the finger
   lands on a button, and a rebuild then takes the button away and the press is
   lost. Rebuild through `afterPress` while `pressing` is on. Left with no
   press, as with the Tab key, rebuild on the next turn. The control the key

@@ -6286,6 +6286,40 @@ console.log("\nthe notice for a Lumiverse on main");
       ok(mode + " theme: its words read on it (" + got.low + ":1)", got.low >= 4.5, JSON.stringify(got));
     });
   }
+  // The words take the page's own font, from the theme or from custom CSS,
+  // and grow with Lumiverse's font size setting.
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 844 }, true], ["laptop", { width: 1280, height: 860 }, false]]) {
+    await inTab(browser, { css: ":root{--lumiverse-font-scale:1.4}body{font-family:'DejaVu Serif',serif}", viewport, touch }, async (page) => {
+      await page.evaluate(() => (window.__lvModal = true));
+      await settingsIn(page, {});
+      await answer(page, "main");
+      await page.waitForTimeout(900);
+      const got = await page.evaluate(() => {
+        const box = document.querySelector("[data-lv-staging-guide]");
+        const sr = box.shadowRoot;
+        const of = (s) => { const c = getComputedStyle(sr.querySelector(s)); return c.fontFamily.replace(/"/g, "").split(",")[0] + " " + c.fontSize; };
+        const past = [...sr.querySelectorAll("*")].filter((e) => !e.closest(".film") && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 1).map((e) => e.className || e.tagName);
+        return { words: [...new Set([".warn", ".steps li", '[data-go="ok"]', "[data-dev]"].map(of))], past };
+      });
+      ok(label + ": the window's words take the page's font and size", got.words.join() === "DejaVu Serif 19.6px", JSON.stringify(got));
+      ok(label + ": and nothing in it runs off the side", !got.past.length, JSON.stringify(got));
+      // A page that is busy as the tabs scroll holds them up. The pointer
+      // still ends on the Operator tab.
+      await page.evaluate(() => {
+        document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector('li[data-i="3"]').click();
+        const t = performance.now();
+        while (performance.now() - t < 450);
+      });
+      await page.waitForTimeout(2300);
+      const aim = await page.evaluate(() => {
+        const sr = document.querySelector("[data-lv-staging-guide]").shadowRoot;
+        const t = sr.querySelector(".op").getBoundingClientRect();
+        const x = sr.querySelector(".film").getBoundingClientRect().left + parseFloat(sr.querySelector(".dot").style.left);
+        return { x: Math.round(x), from: Math.round(t.left), to: Math.round(t.right) };
+      });
+      ok(label + ": on a busy page the pointer still lands on Operator", aim.x >= aim.from && aim.x <= aim.to, JSON.stringify(aim));
+    });
+  }
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 844 }, true], ["laptop", { width: 1280, height: 860 }, false]]) {
     await inTab(browser, { viewport, touch }, async (page) => {
       await page.evaluate(() => (window.__lvModal = true));
@@ -6294,7 +6328,7 @@ console.log("\nthe notice for a Lumiverse on main");
       await page.waitForTimeout(900);
       const got = await pane(page);
       ok(label + ": on main, the window opens, named for the extension", !!got && got.owner === "Auto Refine" && /built and tested on Lumiverse's staging version/.test(got.warn), JSON.stringify(got));
-      ok(label + ": it shows the steps for this device", !!got && got.steps === 6 && got.dev === (touch ? "On a phone" : "On a computer"), JSON.stringify(got));
+      ok(label + ": it shows the steps for this device", !!got && got.steps === 7 && got.dev === (touch ? "On a phone" : "On a computer"), JSON.stringify(got));
       ok(label + ": the first step is lit", !!got && /sparkle tab/.test(got.now), JSON.stringify(got));
       await page.waitForTimeout(3100);
       const later = await pane(page);
@@ -6359,6 +6393,108 @@ console.log("\nthe notice for a Lumiverse on main");
         return { gone: !document.querySelector("[data-lv-staging-guide]"), seen: !!(last && last.settings && last.settings.stagingSeen) };
       });
       ok(label + ": Got it closes it and saves the mark to the account", saved.gone && saved.seen, JSON.stringify(saved));
+    });
+  }
+  // Every step on both drawn screens, at both sizes: the pointer ends on what
+  // it presses, whole inside the screen, neither tiny nor covering it, and
+  // the words under the drawing name the step.
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 844 }, true], ["laptop", { width: 1280, height: 860 }, false]]) {
+    await inTab(browser, { viewport, touch }, async (page) => {
+      await page.evaluate(() => {
+        window.__lvModal = true;
+        // The window's own fade, read every frame from when it opens.
+        window.__fade = [];
+        const look = () => {
+          const h = document.querySelector("[data-lv-staging-guide]");
+          if (h) window.__fade.push(Number(getComputedStyle(h.parentElement.parentElement).opacity));
+          if (window.__fade.length < 30) requestAnimationFrame(look);
+        };
+        look();
+      });
+      await settingsIn(page, {});
+      await answer(page, "main");
+      await page.waitForTimeout(900);
+      const into = await page.evaluate(() => window.__fade);
+      ok(label + ": the window fades in over several frames", into[0] < 0.3 && into[into.length - 1] === 1 && new Set(into).size > 4, JSON.stringify(into.slice(0, 14)));
+      for (const dev of touch ? ["phone", "computer"] : ["computer", "phone"]) {
+        const flow = await page.evaluate((dev) => new Promise((done) => {
+          const sr = document.querySelector("[data-lv-staging-guide]").shadowRoot;
+          const b = sr.querySelector('[data-dev="' + dev + '"]');
+          const was = b.getAttribute("aria-pressed") === "true";
+          const seg = sr.querySelector(".seg");
+          b.click();
+          const seen = [];
+          const look = () => {
+            if (!seg.hasAttribute("data-flow")) return done({ was, seen, to: [b.offsetLeft, b.offsetWidth] });
+            const i = seg.querySelector("i");
+            seen.push([i.offsetLeft, i.offsetWidth]);
+            requestAnimationFrame(look);
+          };
+          look();
+        }), dev);
+        if (!flow.was) {
+          const wide = Math.max(...flow.seen.map((x) => x[1]));
+          const step = Math.max(...flow.seen.slice(1).map((x, i) => Math.abs(x[0] - flow.seen[i][0])));
+          ok(label + ", " + dev + " steps: the mark flows across, longer on the way", flow.seen.length > 8 && wide > flow.to[1] * 1.2 && step < flow.to[1] * 0.6, JSON.stringify({ frames: flow.seen.length, wide, step }));
+        }
+        const got = [];
+        for (let n = 1; n <= 7; n++) {
+          await page.evaluate((n) => document.querySelector("[data-lv-staging-guide]").shadowRoot.querySelector('li[data-i="' + n + '"]').click(), n);
+          got.push(await page.evaluate((n) => new Promise((done) => {
+            const sr = document.querySelector("[data-lv-staging-guide]").shadowRoot;
+            const film = sr.querySelector(".film");
+            const dot = sr.querySelector(".dot");
+            const to = [null, ".edge", ".gear", ".op", ".row", ".rows .sw", ".ask .sw"][n];
+            const f = film.getBoundingClientRect();
+            const out = { n, cap: sr.querySelector(".cap").textContent, on: !to, whole: true, dip: 1, down: 0 };
+            const t0 = performance.now();
+            const look = () => {
+              const t = to && sr.querySelector(to);
+              if (t && !out.at && dot.classList.contains("tap")) {
+                const r = t.getBoundingClientRect();
+                const x = f.left + parseFloat(dot.style.left);
+                const y = f.top + parseFloat(dot.style.top);
+                out.at = true;
+                out.on = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+              }
+              if (t && dot.classList.contains("tap")) {
+                out.dip = Math.min(out.dip, Number(getComputedStyle(dot).scale) || 1);
+                const m = getComputedStyle(t).translate.split(" ");
+                out.down = Math.max(out.down, parseFloat(m[1]) || 0);
+              }
+              if (performance.now() - t0 < 2000) return requestAnimationFrame(look);
+              if (n === 4) out.on = !dot.classList.contains("tap");
+              const left = parseFloat(dot.style.left) - (film.classList.contains("phone") ? dot.offsetWidth / 2 : 0);
+              out.whole = left >= -1 && left + dot.offsetWidth <= film.clientWidth + 1;
+              out.size = dot.offsetWidth;
+              if (n === 5) out.asks = getComputedStyle(sr.querySelector(".ask")).opacity === "1";
+              if (n === 6) out.asks = getComputedStyle(sr.querySelector(".ask")).opacity === "0" && getComputedStyle(sr.querySelector(".restart")).opacity === "1";
+              if (n === 7) out.asks = getComputedStyle(sr.querySelector(".vs")).display !== "none";
+              done(out);
+            };
+            look();
+          }), n));
+        }
+        const say = label + ", " + dev + " steps: ";
+        ok(say + "the pointer ends on what each step presses, and only reads on step 4", got.every((x) => x.on), JSON.stringify(got.filter((x) => !x.on)));
+        ok(say + "it is whole inside the drawing, from 9 to 14 pixels wide", got.every((x) => x.whole && x.size >= 9 && x.size <= 14), JSON.stringify(got.map((x) => x.size)));
+        ok(say + "it dips as it presses, and what it presses goes down with it", got.every((x) => x.n === 4 || x.n === 7 || (x.dip < 0.9 && x.down > 0.8)), JSON.stringify(got.map((x) => [x.dip, x.down])));
+        ok(say + "Lumiverse's question comes up, then the restart, then staging", got.every((x) => x.asks !== false), JSON.stringify(got.map((x) => x.asks)));
+        ok(say + "the words under it name the step", got.every((x) => x.cap.startsWith(x.n + " of 7: ")), JSON.stringify(got.map((x) => x.cap)));
+      }
+      const away = await page.evaluate(() => new Promise((done) => {
+        const h = document.querySelector("[data-lv-staging-guide]");
+        const frame = h.parentElement.parentElement;
+        const seen = [];
+        h.shadowRoot.querySelector('[data-go="ok"]').click();
+        const look = () => {
+          if (!frame.isConnected) return done(seen);
+          seen.push(Number(getComputedStyle(frame).opacity));
+          requestAnimationFrame(look);
+        };
+        look();
+      }));
+      ok(label + ": Got it fades the window out before it goes", new Set(away).size > 4 && Math.min(...away) < 0.4, JSON.stringify(away));
     });
   }
   // Staging says nothing.
@@ -13944,12 +14080,13 @@ console.log("\nadding a block to a prompt");
       if (!touch) {
         await press(lastBox);
         await page.keyboard.type(" Twice.");
-        await page.evaluate(() => (window.__was = document.querySelector('#drawer [data-arf-block^="own-"]')));
+        await page.evaluate(() => [...document.querySelectorAll('#drawer [data-arf-block^="own-"] textarea')].pop().setAttribute("rows", "9"));
         const tabbed = page.evaluate(() => new Promise((done) => {
           let from = 0;
           document.addEventListener("keydown", () => (from = performance.now()), { capture: true, once: true });
           const look = () => {
-            if (from && !window.__was.isConnected) return done(Math.round(performance.now() - from));
+            const box = [...document.querySelectorAll('#drawer [data-arf-block^="own-"] textarea')].pop();
+            if (from && box.rows === 3) return done(Math.round(performance.now() - from));
             if (from && performance.now() - from > 3000) return done(-1);
             requestAnimationFrame(look);
           };
@@ -13961,8 +14098,7 @@ console.log("\nadding a block to a prompt");
         const tabbedTo = await page.evaluate(() => ({
           on: !!document.activeElement && !!document.activeElement.closest('[data-arf-block^="own-"]') && document.activeElement.tagName,
         }));
-        // A line on its way out holds the rebuild until it has gone, about a
-        // quarter of a second. A wait for a press takes 800 milliseconds.
+        // A wait for a press takes 800 milliseconds.
         ok(label + ": left by the Tab key, the panel catches up with no wait for a press", took >= 0 && took < 600, took + " milliseconds");
         ok(label + ": and the focus is on the next control", !!tabbedTo.on && tabbedTo.on !== "TEXTAREA", JSON.stringify(tabbedTo));
       }
@@ -13980,6 +14116,97 @@ console.log("\nadding a block to a prompt");
       const asked = await page.evaluate(() => JSON.stringify(window.__confirmed || window.__confirms || window.__asked || []));
       ok(label + ": a renamed block is deleted by one press, by its new name", !left.blocks.some((b) => b.name === "Tide rule") && left.blocks.length === after.blocks.length - 1, JSON.stringify({ n: left.blocks.length, asked }));
     });
+  }
+}
+
+console.log("\nthe line at the top follows the block with {{message}}");
+for (const side of ["mine", "replies"]) {
+  await inTab(browser, { saved: { enabled: true, refineSide: side } }, async (page) => {
+    await goTab(page, "Prompt");
+    const missing = () => page.evaluate(() => /The prompt is missing/.test(document.querySelector("[data-arf-header]").innerText));
+    const flip = async () => {
+      await page.evaluate(() => [...document.querySelectorAll('#drawer [data-arf-field^="blocktext:"]')].find((b) => b.value.includes("{{message}}")).closest("[data-arf-block]").querySelector(".arf-box").click());
+      await page.waitForTimeout(500);
+      return missing();
+    };
+    const got = [await missing(), await flip(), await flip()];
+    ok(side + ": it says the message is missing only while the block is off", got.join() === "false,true,false", got.join());
+  });
+}
+
+console.log("\nleaving a block's box does not rebuild the tab");
+{
+  // The Prompt tab holds the whole prompt. Rebuilt each time a box was left,
+  // it held a phone still for half a second, and the edge of the box tapped
+  // next came on all at once. Everything the edit changes is brought up to
+  // date in place, and has to read the same as a tab drawn from nothing.
+  const css = "body{margin:0}#drawer{height:100vh;overflow-y:auto}";
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 800 }, true], ["laptop", { width: 1280, height: 800 }, false]]) {
+    for (const side of ["blocks", "userBlocks"]) {
+      const n = label + ", " + (side === "blocks" ? "For replies" : "For your messages") + ": ";
+      await inTab(browser, { css, viewport, touch, saved: { enabled: true, refineSide: side === "blocks" ? "both" : "mine" } }, async (page) => {
+        await goTab(page, "Prompt");
+        if (side === "userBlocks") await page.evaluate(() => { const b = document.querySelector('#drawer [data-arf-editing="userBlocks"]'); if (b.getAttribute("aria-pressed") !== "true") b.click(); });
+        await page.waitForTimeout(400);
+        // What the tab says, with every label, box and grayed control.
+        const reads = () => page.evaluate(() => {
+          const out = [];
+          const walk = (e) => {
+            if (e.hidden || e.closest("[data-arf-tabs]")) return;
+            const own = [...e.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join("");
+            const bits = [e.tagName, own, e.getAttribute("aria-label"), e.getAttribute("data-arf-expand"), e.disabled ? "off" : "", e.title, "value" in e && e.tagName !== "LI" ? String(e.value) : "", e.rows || ""];
+            out.push(bits.join("|"));
+            for (const c of e.children) walk(c);
+          };
+          walk(document.getElementById("drawer"));
+          return out;
+        });
+        const spot = async (key) => {
+          const h = await page.$('#drawer [data-arf-field="' + key + '"]');
+          const r = await h.boundingBox();
+          return r && [r.x + r.width / 2, r.y + Math.min(16, r.height / 2)];
+        };
+        const press = async (key) => { const at = await spot(key); if (touch) await page.touchscreen.tap(at[0], at[1]); else await page.mouse.click(at[0], at[1]); };
+        const middle = (key) => page.evaluate((k) => document.querySelector('#drawer [data-arf-field="' + k + '"]').scrollIntoView({ block: "center" }), key).then(() => page.waitForTimeout(200));
+        const turn = await page.evaluate(() => [...document.querySelectorAll('#drawer [data-arf-field^="blocktext:"]')].filter((b) => b.value.includes("{{message}}")).map((b) => b.getAttribute("data-arf-field").slice(10))[0]);
+        const first = await page.evaluate(() => document.querySelector('#drawer [data-arf-field^="blocktext:"]').getAttribute("data-arf-field").slice(10));
+        const was = await page.evaluate((id) => document.querySelector('#drawer [data-arf-field="blocktext:' + id + '"]').value, turn);
+        for (const [what, id, box, next, text] of [
+          ["a new name", first, "blockname:", "blocktext:", "Harbor notes"],
+          ["more lines", first, "blocktext:", "blockname:", "One.\nTwo.\nThree.\nFour.\nFive.\nSix."],
+          ["{{message}} taken out", turn, "blocktext:", "blockname:", "Nothing to read here."],
+          ["{{message}} put back", turn, "blocktext:", "blockname:", was],
+        ]) {
+          await middle(box + id);
+          await press(box + id);
+          await page.waitForTimeout(300);
+          await page.evaluate(([k, v]) => { const b = document.querySelector('#drawer [data-arf-field="' + k + '"]'); b.value = v.slice(0, -1); b.setSelectionRange(b.value.length, b.value.length); }, [box + id, text]);
+          await page.keyboard.type(text.slice(-1));
+          await page.waitForTimeout(100);
+          await middle(next + id);
+          await page.evaluate((k) => {
+            const b = document.querySelector('#drawer [data-arf-field="' + k + '"]');
+            window.__next = b;
+            window.__edge = [];
+            const look = () => { if (window.__edge === null) return; window.__edge.push(getComputedStyle(b).borderTopColor); requestAnimationFrame(look); };
+            requestAnimationFrame(look);
+          }, next + id);
+          await press(next + id);
+          await page.waitForTimeout(900);
+          const got = await page.evaluate(() => { const e = window.__edge; window.__edge = null; return { same: window.__next.isConnected, on: document.activeElement === window.__next, steps: [...new Set(e)].length }; });
+          ok(n + what + ": the box tapped next stays, and has the focus", got.same && got.on, JSON.stringify(got));
+          ok(n + what + ": its edge fades in", got.steps > 3, got.steps + " colors");
+          const here = await reads();
+          await page.evaluate(() => document.activeElement.blur());
+          await goTab(page, "Log");
+          await goTab(page, "Prompt");
+          await page.waitForTimeout(500);
+          const drawn = await reads();
+          const off = here.map((x, i) => [x, drawn[i]]).filter(([x, y]) => x !== y).slice(0, 2);
+          ok(n + what + ": the tab reads the same as one drawn from nothing", here.length === drawn.length && !off.length, here.length + " and " + drawn.length + " " + JSON.stringify(off).slice(0, 400));
+        }
+      });
+    }
   }
 }
 
