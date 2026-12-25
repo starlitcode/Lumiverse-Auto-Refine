@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.85.2";
+const VERSION = "1.86.0";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -4781,7 +4781,8 @@ export function setup(ctx, overrides) {
             "Tap the gear at the right end of the drawer's top row. Settings opens.",
             "Swipe the row of Settings tabs to the left, to near the end, then tap <b>Operator</b>.",
             "Check that <b>Branch</b> says <b>main</b> and <b>Runner IPC</b> says <b>Connected</b>.",
-            "Under <b>Server Controls</b>, tap <b>Switch to staging</b>, then confirm. Save your work first: the server restarts for everyone.",
+            "Under <b>Server Controls</b>, tap <b>Switch to staging</b>. A window called <b>Switch Branch</b> opens.",
+            "Save your work first, since the server restarts for everyone. Then tap <b>Switch to staging</b> in that window.",
             "Once Lumiverse is back, <b>Branch</b> says <b>staging</b>.",
         ],
         computer: [
@@ -4789,13 +4790,20 @@ export function setup(ctx, overrides) {
             "Click the gear at the bottom of the drawer's side bar. Settings opens.",
             "In the list of Settings tabs on the left, scroll down to near the end and click <b>Operator</b>.",
             "Check that <b>Branch</b> says <b>main</b> and <b>Runner IPC</b> says <b>Connected</b>.",
-            "Under <b>Server Controls</b>, click <b>Switch to staging</b>, then confirm. Save your work first: the server restarts for everyone.",
+            "Under <b>Server Controls</b>, click <b>Switch to staging</b>. A window called <b>Switch Branch</b> opens.",
+            "Save your work first, since the server restarts for everyone. Then click <b>Switch to staging</b> in that window.",
             "Once Lumiverse is back, <b>Branch</b> says <b>staging</b>.",
         ],
     };
+    // The same steps in a few words, for the line under the drawing. On a phone
+    // the list is below the screen while the drawing plays.
+    const STAGING_SHORT = ["Open the drawer", "Open Settings", "Open Operator", "Check the branch", "Switch to staging", "Confirm it", "Done"];
     // How long each step is shown while it plays, in milliseconds.
     const STAGING_STEP_MS = 2800;
-    const STAGING_CSS = ":host{display:block;color:var(--lumiverse-text,#ebebf5);font:14px/1.55 var(--lumiverse-font-family,system-ui)}" +
+    const STAGING_CSS = 
+    // The font is the page's own, so one set by a theme or by custom CSS is
+    // used here too, and the text follows Lumiverse's font size setting.
+    ":host{display:block;color:var(--lumiverse-text,#ebebf5);font-size:calc(14px * var(--lumiverse-font-scale,1));line-height:1.55}" +
         "*{box-sizing:border-box}" +
         "p{margin:0 0 10px}" +
         ".others{margin:0 0 10px;color:var(--lumiverse-text-muted,rgba(235,235,245,.7));overflow-wrap:anywhere}" +
@@ -4803,14 +4811,18 @@ export function setup(ctx, overrides) {
         ".others b+b::before{content:', ';font-weight:400}" +
         ".warn{padding:10px 12px;border-radius:var(--lumiverse-radius,8px);border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.1)}" +
         ".muted{color:var(--lumiverse-text-muted,rgba(235,235,245,.7))}" +
-        ".seg{display:flex;gap:4px;margin:0 0 10px;padding:3px;border-radius:999px;background:var(--lumiverse-fill-subtle,rgba(255,255,255,.06));width:max-content;max-width:100%}" +
-        ".seg button{min-height:30px;padding:4px 14px;border-radius:999px;border:0;background:transparent;box-shadow:none;font-weight:500;color:var(--lumiverse-text-muted,rgba(235,235,245,.7))}" +
+        ".seg{position:relative;display:flex;gap:4px;margin:0 0 10px;padding:3px;border-radius:999px;background:var(--lumiverse-fill-subtle,rgba(255,255,255,.06));width:max-content;max-width:100%}" +
+        ".seg button{position:relative;min-height:30px;padding:4px 14px;border-radius:999px;border:0;background:transparent;box-shadow:none;font-weight:500;color:var(--lumiverse-text-muted,rgba(235,235,245,.7))}" +
         ".seg button[aria-pressed=true]{background:var(--lumiverse-primary-020,rgba(147,112,219,.2));color:var(--lumiverse-text,#ebebf5)}" +
+        // The mark while it flows from one to the other. The buttons draw none of
+        // their own until it is there.
+        ".seg i{position:absolute;display:none;border-radius:999px;background:var(--lumiverse-primary-020,rgba(147,112,219,.2))}" +
+        ".seg[data-flow] i{display:block}.seg[data-flow] button{background:none}" +
         // The drawn screen, laid out as Lumiverse is: the drawer opens from its
         // tab at the edge, its gear opens Settings as a window of its own, with
         // its tabs down the left on a computer and along the top on a phone, and
         // Operator near the end of them. Everything in it is a box, moved by the
-        // step the screen is on: on1 to on6 says the step, and at1 to at6 every
+        // step the screen is on: on1 to on7 says the step, and at1 to at7 every
         // step reached.
         // It takes the theme's own colors, so in a light or a dark theme it
         // looks like the reader's own Lumiverse. Every color in it comes from
@@ -4828,7 +4840,7 @@ export function setup(ctx, overrides) {
         // phone the open drawer leaves the tab's width of the screen free.
         ".drawer{position:absolute;top:0;right:0;bottom:0;width:36%;display:flex;background:var(--d-panel);border-left:1px solid var(--d-line);transform:translateX(calc(100% + 1px))}" +
         ".phone .drawer{width:94%;flex-direction:column}" +
-        ".edge{position:absolute;right:100%;top:44%;width:8.4%;height:12%;border-radius:6px 0 0 6px;background:var(--lumiverse-primary,#9b87f3);opacity:.85}" +
+        ".edge{position:absolute;right:100%;top:44%;width:13%;height:12%;border-radius:6px 0 0 6px;background:var(--lumiverse-primary,#9b87f3);opacity:.85}" +
         ".phone .edge{width:8.5%;height:9%}" +
         ".edge{display:flex;align-items:center;justify-content:center}.edge svg{width:78%;fill:#fff}" +
         ".rail{width:16%;display:flex;flex-direction:column;align-items:center;gap:5%;padding:8% 0;background:color-mix(in srgb,var(--d-ink) 5%,var(--d-bg))}" +
@@ -4862,15 +4874,25 @@ export function setup(ctx, overrides) {
         // branch once it says staging.
         ".restart svg,.row .vs svg{width:1.3em;height:1.3em;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;flex:none}" +
         ".row .vs svg{vertical-align:-.3em;margin-right:3px}" +
-        ".dot{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:rgba(255,255,255,.9);box-shadow:0 0 0 3px rgba(0,0,0,.35);left:70%;top:70%;opacity:0;pointer-events:none;z-index:2}" +
-        // The arrow's tip is its top corner, so it is turned around that point
-        // and placed with it on the target.
-        ".computer .dot{width:0;height:0;margin:0 0 0 -7px;border-radius:0;background:none;box-shadow:none;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:16px solid var(--d-ink);transform-origin:50% 0;transform:rotate(-30deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}" +
+        // Lumiverse asks before it switches, in a window of its own.
+        ".ask{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.4);opacity:0}" +
+        ".ask>div{display:flex;flex-direction:column;gap:5px;max-width:88%;padding:8px 10px;border-radius:7px;background:linear-gradient(var(--d-win),var(--d-win)),var(--d-bg);border:1px solid var(--d-line);box-shadow:0 8px 24px rgba(0,0,0,.35);transform:translateY(4px)}" +
+        ".ask .btns{justify-content:flex-end;margin-top:2px}" +
+        // The finger, on a phone. Sized by the drawn screen, so it stays small
+        // beside the buttons, and see-through, so their words read under it.
+        ".dot{position:absolute;width:clamp(11px,6.5%,14px);aspect-ratio:1;translate:-50% -50%;border-radius:50%;background:rgba(255,255,255,.6);box-shadow:0 0 0 2px rgba(0,0,0,.45);left:70%;top:70%;opacity:0;pointer-events:none;z-index:2}" +
+        // The mouse pointer, on a computer. Its tip is its top left corner, and
+        // that is what is placed on the target.
+        ".computer .dot{width:clamp(9px,2.6%,12px);aspect-ratio:12/19;translate:none;border-radius:0;background:none;box-shadow:none;transform-origin:0 0;filter:drop-shadow(0 0 1px var(--d-win)) drop-shadow(0 1px 2px rgba(0,0,0,.5))}" +
+        ".computer .dot::before{content:'';position:absolute;inset:0;background:var(--d-ink);clip-path:polygon(0 0,0 89%,33% 69%,55% 100%,75% 95%,54% 65%,100% 65%)}" +
         ".dot.tap::after{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;box-sizing:border-box;border-radius:50%;border:2px solid color-mix(in srgb,var(--d-ink) 85%,transparent);animation:lvsg-tap .6s ease-out both}" +
-        ".computer .dot.tap::after{left:0;top:0;margin:-13px 0 0 -13px}" +
-        // Near the right edge the arrow leans the other way, so its body stays
-        // on the screen.
-        ".computer .dot.flip{transform:rotate(30deg)}" +
+        ".computer .dot.tap::after{left:0;top:0}" +
+        // A press: the pointer dips and springs back, and what it presses goes
+        // down and up with it.
+        ".dot.tap{animation:lvsg-press .38s ease-out}" +
+        ".hit{animation:lvsg-down .38s ease-out}" +
+        "@keyframes lvsg-press{35%{scale:.72}72%{scale:1.08}}" +
+        "@keyframes lvsg-down{35%{translate:0 2px}72%{translate:0 -1px}}" +
         "@keyframes lvsg-tap{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(1.3)}}" +
         // Where things are at each step. What a tap does comes once the pointer
         // has reached it.
@@ -4883,17 +4905,21 @@ export function setup(ctx, overrides) {
         ".film.phone.at3 .tabtrack .op{box-shadow:inset 0 -2px 0 var(--lumiverse-primary,#9b87f3);border-radius:4px 4px 0 0;color:var(--d-ink)}" +
         ".film.on4 .row{box-shadow:0 0 0 2px var(--d-warn)}" +
         ".film.on4 .row.ipc{box-shadow:0 0 0 2px var(--d-ok)}" +
-        ".film.on5 .btns .sw{box-shadow:0 0 0 2px var(--d-ink)}" +
-        ".film.at5 .restart{opacity:1;transform:translate(-50%,0)}" +
-        ".film.at6 .restart{opacity:0}" +
-        ".film.at6 .row em.val{color:var(--d-ok)}" +
+        ".film.on5 .rows .sw,.film.on6 .ask .sw{box-shadow:0 0 0 2px var(--d-ink)}" +
+        ".film.at5 .ask{opacity:1}.film.at5 .ask>div{transform:none}" +
+        ".film.at6 .ask{opacity:0}" +
+        ".film.at6 .restart{opacity:1;transform:translate(-50%,0)}" +
+        ".film.at7 .restart{opacity:0}" +
+        ".film.at7 .row em.val{color:var(--d-ok)}" +
         // On step 3 the tabs scroll first, then Operator is tapped.
-        ".film.on1 .drawer,.film.on2 .win,.film.on5 .restart{transition-delay:.95s}" +
+        ".film.on1 .drawer,.film.on2 .win,.film.on5 .ask,.film.on5 .ask>div,.film.on6 .ask{transition-delay:.95s}" +
+        ".film.on6 .restart{transition-delay:1.25s}" +
         ".film.on3 .rows,.film.on3 .tabtrack .op{transition-delay:1.55s}" +
-        ".row .vs,.film.at6 .row .vm{display:none}" +
-        ".film.at6 .row .vs{display:inline}" +
+        ".row .vs,.film.at7 .row .vm{display:none}" +
+        ".film.at7 .row .vs{display:inline}" +
         ".film .dot{opacity:1}" +
-        ".film.on6 .dot{opacity:0}" +
+        ".film.on7 .dot{opacity:0}" +
+        ".cap{margin:0 0 8px;text-align:center;font-weight:600;min-height:1.55em}" +
         ".steps{margin:0 0 10px;padding-left:22px}" +
         ".steps li{margin:0 0 6px;padding:2px 4px 2px 2px;border-radius:6px;cursor:pointer;color:var(--lumiverse-text-muted,rgba(235,235,245,.7));transition:background-color .3s ease,color .3s ease}" +
         ".steps li.now{color:var(--lumiverse-text,#ebebf5);background:var(--lumiverse-primary-010,rgba(147,112,219,.12))}" +
@@ -4902,7 +4928,7 @@ export function setup(ctx, overrides) {
         "a{color:var(--lumiverse-primary,#9b87f3);text-underline-offset:3px;padding:8px 2px}" +
         "button{appearance:none;min-height:36px;padding:8px 18px;border-radius:var(--lumiverse-radius,8px);cursor:pointer;" +
         "border:1px solid var(--lumiverse-border,rgba(255,255,255,.16));background:var(--lumiverse-fill-subtle,rgba(255,255,255,.06));" +
-        "color:var(--lumiverse-text,#ebebf5);font:500 14px var(--lumiverse-font-family,system-ui);" +
+        "color:var(--lumiverse-text,#ebebf5);font:inherit;font-weight:500;line-height:normal;" +
         "box-shadow:inset 0 -2px 0 color-mix(in srgb,currentColor 30%,transparent)}" +
         "button.main{font-weight:600;border-color:var(--lumiverse-primary-050,rgba(147,112,219,.5));background:var(--lumiverse-primary-020,rgba(147,112,219,.2))}" +
         "button:disabled{opacity:.45;cursor:default}" +
@@ -4971,19 +4997,22 @@ export function setup(ctx, overrides) {
             if (!root || typeof root.attachShadow !== "function")
                 return;
             root.setAttribute("data-lv-staging-guide", o.name);
-            const pane = root.attachShadow({ mode: "open" });
+            // Clonable, so the copy that fades out when Lumiverse closes the window
+            // has its words in it.
+            const pane = root.attachShadow({ mode: "open", clonable: true });
             pane.innerHTML =
                 "<style>" + STAGING_CSS + "</style>" +
                     '<p class="others" aria-live="polite" hidden>Also built for staging: </p>' +
                     '<p class="warn" role="alert"></p>' +
                     "<p>You can keep using it on main. To switch, the server owner does this:</p>" +
-                    '<div class="seg" role="group" aria-label="Steps for"><button type="button" data-dev="phone">On a phone</button><button type="button" data-dev="computer">On a computer</button></div>' +
+                    '<div class="seg" role="group" aria-label="Steps for"><i></i><button type="button" data-dev="phone">On a phone</button><button type="button" data-dev="computer">On a computer</button></div>' +
                     '<div class="film" aria-hidden="true"><div class="chat"><i></i><i></i><i></i><i></i></div>' +
                     '<div class="drawer"><div class="edge"><svg viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></div><div class="rail"><b></b><b></b><b></b><span class="gear"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M20.03 9.54 L22.72 9.53 L22.72 14.47 L20.03 14.46 L19.42 15.94 L21.33 17.83 L17.83 21.33 L15.94 19.42 L14.46 20.03 L14.47 22.72 L9.53 22.72 L9.54 20.03 L8.06 19.42 L6.17 21.33 L2.67 17.83 L4.58 15.94 L3.97 14.46 L1.28 14.47 L1.28 9.53 L3.97 9.54 L4.58 8.06 L2.67 6.17 L6.17 2.67 L8.06 4.58 L9.54 3.97 L9.53 1.28 L14.47 1.28 L14.46 3.97 L15.94 4.58 L17.83 2.67 L21.33 6.17 L19.42 8.06ZM15.4 12A3.4 3.4 0 1 0 8.6 12A3.4 3.4 0 1 0 15.4 12Z"/></svg></span></div><div class="dlines"><i></i><i></i><i></i></div></div>' +
                     '<div class="win"><div class="side"><div class="tabtrack"><span>Account</span><span>Display</span><span>Chat</span><span>Extensions</span><span>Guided Gen</span><span>Quick Replies</span><span>Web Search</span><span>Embeddings</span><span>Memory Cortex</span><span>Notifications</span><span>Voice</span><span>MCP Servers</span><span>Advanced</span><span>Data</span><span>Diagnostics</span><span class="op">Operator</span></div></div>' +
                     '<div class="pane"><div class="rows"><div class="row"><span>Branch</span><em class="val"><span class="vm">main</span><span class="vs"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>staging</span></em></div><div class="row ipc"><span>Runner IPC</span><em>Connected</em></div>' +
                     '<div class="sct">Server Controls</div><div class="btns"><span>Check for Updates</span><span class="sw">Switch to staging</span><span>Restart Server</span></div></div></div></div>' +
-                    '<div class="restart"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5"/></svg>The server restarts...</div><div class="dot"></div></div>' +
+                    '<div class="ask"><div><b>Switch Branch</b><span>Switch to the "staging" branch?</span><div class="btns"><span>Cancel</span><span class="sw">Switch to staging</span></div></div></div><div class="restart"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5"/></svg>The server restarts...</div><div class="dot"></div></div>' +
+                    '<p class="cap" aria-hidden="true"></p>' +
                     '<div class="ctl"><button type="button" data-go="back">Back</button><button type="button" data-go="play">Play</button><button type="button" data-go="next">Next</button></div>' +
                     '<ol class="steps"></ol>' +
                     '<p class="muted">Only the server owner can switch. If someone else runs your Lumiverse, send them these steps. This window shows once.</p>' +
@@ -5008,6 +5037,7 @@ export function setup(ctx, overrides) {
             const film = pane.querySelector(".film");
             const list = pane.querySelector(".steps");
             const dot = pane.querySelector(".dot");
+            const cap = pane.querySelector(".cap");
             const back = pane.querySelector('[data-go="back"]');
             const next = pane.querySelector('[data-go="next"]');
             const play = pane.querySelector('[data-go="play"]');
@@ -5020,7 +5050,7 @@ export function setup(ctx, overrides) {
             let step = 0;
             let playing = false;
             // What the pointer goes to on each step.
-            const AIM = { 1: ".edge", 2: ".gear", 3: ".op", 4: ".row", 5: ".sw" };
+            const AIM = { 1: ".edge", 2: ".gear", 3: ".op", 4: ".row", 5: ".rows .sw", 6: ".ask .sw" };
             const aim = () => {
                 const t = film.querySelector(AIM[step] || "");
                 if (!t)
@@ -5032,10 +5062,9 @@ export function setup(ctx, overrides) {
                 const z = fr.width / (film.offsetWidth || fr.width) || 1;
                 const w = film.offsetWidth || fr.width / z;
                 const x = (r.left + r.width / 2 - fr.left) / z;
-                // The arrow leans away from a target near the right edge, and the
-                // round finger stays whole inside the screen.
-                dot.classList.toggle("flip", w - x < 24);
-                dot.style.left = (dev === "phone" ? Math.min(Math.max(x, 11), w - 11) : x) + "px";
+                // The pointer stays whole inside the screen. The finger is placed by
+                // its middle, and the mouse pointer by its left side.
+                dot.style.left = (dev === "phone" ? Math.min(Math.max(x, 9), w - 9) : Math.min(x, w - dot.offsetWidth - 1)) + "px";
                 dot.style.top = (r.top + r.height / 2 - fr.top) / z + "px";
             };
             // The step and device the drawing last showed.
@@ -5053,6 +5082,12 @@ export function setup(ctx, overrides) {
                         film.classList.add("at" + i);
                     void film.offsetWidth;
                 }
+                const say = step ? step + " of " + steps.length + ": " + STAGING_SHORT[step - 1] : "";
+                if (cap.textContent !== say) {
+                    cap.textContent = say;
+                    if (!o.still() && cap.animate)
+                        cap.animate([{ opacity: 0 }, { opacity: 1 }], 250);
+                }
                 drawn = step;
                 drawnDev = dev;
                 film.className = "film " + dev;
@@ -5061,7 +5096,8 @@ export function setup(ctx, overrides) {
                 if (step)
                     film.classList.add("on" + step);
                 dot.classList.remove("tap");
-                if (step && step < 6) {
+                film.querySelectorAll(".hit").forEach((n) => n.classList.remove("hit"));
+                if (AIM[step]) {
                     // Aimed once what it goes to has stopped moving: on step 3, once the
                     // tabs have scrolled. Then the tap ring, once it has arrived.
                     const at = step;
@@ -5070,10 +5106,19 @@ export function setup(ctx, overrides) {
                         if (!done && film.classList.contains("on" + at))
                             aim();
                     }, late);
-                    if (!o.still())
+                    // Step 4 is only read, so nothing is pressed.
+                    if (!o.still() && at !== 4)
                         setTimeout(() => {
-                            if (!done && film.classList.contains("on" + at))
-                                dot.classList.add("tap");
+                            if (done || !film.classList.contains("on" + at))
+                                return;
+                            // On a page that was busy the tabs stop later than the timer
+                            // allows for, so step 3 is aimed again.
+                            if (at === 3)
+                                aim();
+                            dot.classList.add("tap");
+                            const to = film.querySelector(AIM[at]);
+                            if (to)
+                                to.classList.add("hit");
                         }, late + 750);
                 }
                 // The list is drawn again, so a step that had the keyboard keeps it.
@@ -5088,6 +5133,40 @@ export function setup(ctx, overrides) {
                 next.disabled = step >= steps.length;
                 play.textContent = playing ? "Pause" : step >= steps.length ? "Play again" : "Play";
                 pane.querySelectorAll("[data-dev]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dev === dev)));
+            };
+            // The mark on the device picked flows to the other one, as the open
+            // tab's mark does on the panels: the side nearest goes first and the far
+            // side follows. Moved by the frame, so a busy page only slows it.
+            const seg = pane.querySelector(".seg");
+            const mark = seg.querySelector("i");
+            let flowing = 0;
+            let markAt = null;
+            const flowTo = (a, b) => {
+                cancelAnimationFrame(flowing);
+                if (o.still() || !b.offsetWidth)
+                    return;
+                const from = markAt || [a.offsetLeft, a.offsetLeft + a.offsetWidth];
+                const to = [b.offsetLeft, b.offsetLeft + b.offsetWidth];
+                const right = to[0] > from[0];
+                let spent = 0;
+                let last = 0;
+                const move = (now) => {
+                    spent += last ? Math.min(now - last, 34) : 0;
+                    last = now;
+                    const k = Math.min(1, spent / 420);
+                    const near = 1 - Math.pow(1 - k, 3);
+                    const far = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(2 - 2 * k, 3) / 2;
+                    markAt = [from[0] + (to[0] - from[0]) * (right ? far : near), from[1] + (to[1] - from[1]) * (right ? near : far)];
+                    if (k >= 1 || done) {
+                        markAt = null;
+                        seg.removeAttribute("data-flow");
+                        return;
+                    }
+                    mark.style.cssText = "top:" + b.offsetTop + "px;height:" + b.offsetHeight + "px;left:" + markAt[0] + "px;width:" + (markAt[1] - markAt[0]) + "px";
+                    seg.setAttribute("data-flow", "");
+                    flowing = requestAnimationFrame(move);
+                };
+                move(performance.now());
             };
             const stopPlay = () => {
                 playing = false;
@@ -5148,16 +5227,13 @@ export function setup(ctx, overrides) {
                 if (want === dev)
                     return;
                 stopPlay();
+                flowTo(seg.querySelector('[data-dev="' + dev + '"]'), b);
                 dev = want;
                 step = 1;
                 draw();
             }));
-            pane.querySelector('[data-go="ok"]').addEventListener("click", () => {
-                try {
-                    modal.dismiss();
-                }
-                catch (_) { }
-            });
+            const shut = o.ease(modal);
+            pane.querySelector('[data-go="ok"]').addEventListener("click", shut);
             // It plays on its own once, from an empty screen, so the first step is
             // seen happening. With Reduce motion on, it waits on step 1 for Next.
             if (o.still()) {
@@ -5178,6 +5254,7 @@ export function setup(ctx, overrides) {
             window.addEventListener("resize", again);
             const closed = () => {
                 stopPlay();
+                cancelAnimationFrame(flowing);
                 window.removeEventListener("resize", again);
             };
             try {
@@ -5250,8 +5327,12 @@ export function setup(ctx, overrides) {
         const MS = 180;
         let frame = null;
         let shade = null;
+        // Where the window's words were scrolled to, for the copy.
+        let scrolled = 0;
         try {
             const body = modal.root.parentElement;
+            if (body)
+                body.addEventListener("scroll", () => (scrolled = body.scrollTop), { passive: true });
             frame = body ? body.parentElement : null;
             shade = frame ? frame.parentElement : null;
             // Only Lumiverse's own shade, laid over the whole page, is moved.
@@ -5300,12 +5381,15 @@ export function setup(ctx, overrides) {
                 return;
             try {
                 const copy = shade.cloneNode(true);
-                for (const n of Array.from(copy.querySelectorAll("[data-spindle-modal],[data-spindle-extension-root]")))
-                    ["data-spindle-modal", "data-spindle-extension-root"].forEach((a) => n.removeAttribute(a));
+                for (const n of Array.from(copy.querySelectorAll("[data-spindle-modal],[data-spindle-extension-root],[data-lv-staging-guide]")))
+                    ["data-spindle-modal", "data-spindle-extension-root", "data-lv-staging-guide"].forEach((a) => n.removeAttribute(a));
                 copy.setAttribute("aria-hidden", "true");
                 copy.setAttribute("inert", "");
                 copy.style.pointerEvents = "none";
                 document.body.appendChild(copy);
+                const words = copy.firstElementChild && copy.firstElementChild.lastElementChild;
+                if (words)
+                    words.scrollTop = scrolled;
                 modalGhosts.add(copy);
                 const gone = () => {
                     modalGhosts.delete(copy);
@@ -10817,7 +10901,16 @@ export function setup(ctx, overrides) {
         const text = on ? words() : saidLast.get(name) || "";
         if (on)
             saidLast.set(name, text);
-        return hangsOff(make(text), shows, "note:" + name);
+        const node = hangsOff(make(text), shows, "note:" + name);
+        // Its words as they are now, for reveal() to put in with no rebuild.
+        node._arfSay = () => {
+            const now = words();
+            saidLast.set(name, now);
+            const at = node.querySelector(".arf-grow") || node;
+            if (at.textContent !== now)
+                at.textContent = now;
+        };
+        return node;
     }
     // A part outside the panel's rows, such as in the instruction box, that
     // comes and goes. It opens and closes the way a row under a switch does.
@@ -10868,6 +10961,8 @@ export function setup(ctx, overrides) {
                 if (typeof shows !== "function")
                     continue;
                 const away = !shows();
+                if (!away && row._arfSay)
+                    row._arfSay();
                 // What the row is on its way to, rather than what it is. A row halfway
                 // through closing is still shown, and asking again whether it is shown
                 // would start it closing a second time.
@@ -11398,7 +11493,7 @@ export function setup(ctx, overrides) {
     // for. Looking through tabs for the master switch is slower than a single
     // list would have been.
     function buildHeader() {
-        headerHeldTurn = holdsTurn(blockList("blocks"));
+        headerHeldTurn = turnsHeld();
         const wrap = card();
         // Findable, so it can be swapped on its own by something that has no reason
         // to rebuild the rest of the panel.
@@ -14321,7 +14416,8 @@ export function setup(ctx, overrides) {
     //                               off is a prompt no preset matches
     // What the header was last built believing. Compared rather than assumed, so
     // the header is left alone unless a block switch has actually changed it.
-    let headerHeldTurn = true;
+    let headerHeldTurn = "";
+    const turnsHeld = () => JSON.stringify([!noTurn(), !noTurnMine()]);
     function refreshBlocks() {
         if (!tab || !tab.root)
             return;
@@ -14355,11 +14451,8 @@ export function setup(ctx, overrides) {
             // can change one thing up there, whether a refine can happen at all, and
             // swapping the header for every toggle takes the master switch down
             // mid-slide and restarts the live dot's pulse.
-            const turn = holdsTurn(list);
-            if (turn !== headerHeldTurn) {
-                headerHeldTurn = turn;
+            if (turnsHeld() !== headerHeldTurn)
                 swapHeader();
-            }
             paintFloat();
         }
         catch (_) { }
@@ -14619,12 +14712,23 @@ export function setup(ctx, overrides) {
             persist(now);
             return next;
         };
+        // Every label that holds the block's name, so a new name is in all of them.
+        const named = [];
+        const label = (node, words, attr = "aria-label") => {
+            const put = () => node.setAttribute(attr, words());
+            named.push(put);
+            put();
+        };
         // After the name or the text has changed and its box is left. What the
-        // card says is brought up to date at once. The rebuild that catches up the
-        // rest waits until the press that left the box is over: done as the finger
-        // landed, it took the button away from under it, and the press was lost.
-        // Left with no press, as with the Tab key, it is done once the focus has
-        // moved on.
+        // card says is brought up to date at once. The rest, which can open a
+        // warning or change how tall the box is, waits until the press that left
+        // the box is over: done as the finger landed, it moved the button away
+        // from under it, and the press was lost. Left with no press, as with the
+        // Tab key, it is done once the focus has moved on.
+        //
+        // Never a rebuild. This tab holds the whole prompt, and rebuilding it held
+        // a phone still for half a second, with the edge of the next box appearing
+        // all at once. A search is the exception, since what it lists can change.
         let edited = false;
         const leftBox = () => {
             if (!edited)
@@ -14634,15 +14738,26 @@ export function setup(ctx, overrides) {
             refreshBlocks();
             const drawn = paints;
             const catchUp = () => {
-                if (paints === drawn)
-                    paint();
+                if (paints !== drawn)
+                    return;
+                if (hunt.trim())
+                    return paint();
+                for (const put of named)
+                    put();
+                // The box the reader is in now stays where it is on screen.
+                const root = tab && tab.root;
+                const at = root && anchorNow(root);
+                ta.rows = rowsFor(ta.value);
+                if (root)
+                    reAnchor(root, at, scrollers(root));
+                reveal();
             };
             if (pressing)
                 afterPress(catchUp);
             else
                 setTimeout(catchUp, 0);
         };
-        const holdsTurn = String(b.text || "").indexOf(TURN_MACRO) >= 0;
+        const rowsFor = (text) => Math.min(12, Math.max(3, text.split("\n").length + 1));
         // Reading one is why somebody picked it, so the fold stays live and every
         // control that would change it does not.
         const locked = onBuiltInPrompt();
@@ -14659,7 +14774,7 @@ export function setup(ctx, overrides) {
         fold2.className = "arf-x arf-blockfold";
         fold2.textContent = shut ? CARET_SHUT : CARET_OPEN;
         fold2.setAttribute("aria-expanded", shut ? "false" : "true");
-        fold2.setAttribute("aria-label", (shut ? "Open " : "Close ") + blockLabel(b));
+        label(fold2, () => (isShut(b) ? "Open " : "Close ") + blockLabel(b));
         // Fold all calls this too, so every block folds and opens the same way,
         // whether by its own caret or all at once. It can ask for no movement,
         // "still", or for the words alone, "later", for a block it opens once it
@@ -14719,7 +14834,7 @@ export function setup(ctx, overrides) {
         // two part company.
         box.className = "arf-box";
         box.checked = b.on;
-        box.setAttribute("aria-label", "Send " + blockLabel(b));
+        label(box, () => "Send " + blockLabel(b));
         box.addEventListener("change", () => {
             // Saved without a rebuild. This tab holds the whole prompt, several
             // boxes of it, and tearing all of that down to gray one block out was
@@ -14757,10 +14872,10 @@ export function setup(ctx, overrides) {
             left.appendChild(nameIn);
         top.appendChild(left);
         const moves = el("div", "arf-row");
-        const move = (to, label, sign) => {
+        const move = (to, says, sign) => {
             const btn = button(sign, false);
             btn.className += " arf-mini";
-            btn.setAttribute("aria-label", label + " " + blockLabel(b));
+            label(btn, () => says + " " + blockLabel(b));
             btn.disabled = to < 0 || to >= list.length || locked;
             btn.style.opacity = btn.disabled ? "0.45" : "1";
             if (locked)
@@ -14782,11 +14897,11 @@ export function setup(ctx, overrides) {
         rest.hidden = shut;
         wrap.appendChild(rest);
         const ta = document.createElement("textarea");
-        ta.rows = Math.min(12, Math.max(3, String(b.text || "").split("\n").length + 1));
         ta.className = "arf-field arf-mono";
         ta.value = b.text || "";
+        ta.rows = rowsFor(ta.value);
         ta.placeholder = "What do you want this block to tell the model?";
-        ta.setAttribute("aria-label", "Text for " + blockLabel(b));
+        label(ta, () => "Text for " + blockLabel(b));
         ta.setAttribute("data-arf-field", "blocktext:" + b.id);
         // Readable rather than disabled, so the text can still be selected and
         // copied out of a prompt somebody wants to borrow a line from.
@@ -14815,7 +14930,7 @@ export function setup(ctx, overrides) {
         foot.appendChild(sentAs);
         const sel = document.createElement("select");
         sel.className = "arf-field";
-        sel.setAttribute("aria-label", "Role for " + blockLabel(b));
+        label(sel, () => "Role for " + blockLabel(b));
         // The Tab key comes here from the text box, and the rebuild after leaving
         // that box puts the focus back by this name.
         sel.setAttribute("data-arf-field", "blockrole:" + b.id);
@@ -14850,14 +14965,14 @@ export function setup(ctx, overrides) {
         big.style.flex = "none";
         big.innerHTML = EXPAND_ICON;
         big.title = "Expand";
-        big.setAttribute("aria-label", "Open " + blockLabel(b) + " at full size");
-        big.setAttribute("data-arf-expand", blockLabel(b));
+        label(big, () => "Open " + blockLabel(b) + " at full size");
+        label(big, () => blockLabel(b), "data-arf-expand");
         big.addEventListener("click", () => expandBox(blockLabel(b), ta));
         foot.appendChild(big);
         const drop = button("Delete", false);
         drop.className += " arf-danger";
         drop.style.flex = "none";
-        drop.setAttribute("aria-label", "Delete " + blockLabel(b));
+        label(drop, () => "Delete " + blockLabel(b));
         if (locked)
             lockForBuiltIn(drop);
         drop.addEventListener("click", () => {
@@ -14891,11 +15006,9 @@ export function setup(ctx, overrides) {
         // Under the row rather than in it. This says something about the block, not
         // something to press, and standing it between the picker and Delete put a
         // label in the way of the two controls it has nothing to do with.
-        if (holdsTurn) {
-            const mark = el("div", "arf-row");
-            mark.appendChild(el("span", "arf-pill", "holds the turn"));
-            rest.appendChild(mark);
-        }
+        const mark = el("div", "arf-row");
+        mark.appendChild(el("span", "arf-pill", "holds the turn"));
+        rest.appendChild(hangsOff(mark, () => ta.value.indexOf(TURN_MACRO) >= 0, "block turn"));
         return wrap;
     }
     // What a block can say, and who answers it. On screen rather than in a
@@ -24959,6 +25072,7 @@ export function setup(ctx, overrides) {
             persist();
         },
         still: () => noMotion(),
+        ease: easeModal,
         link: "https://github.com/starlitcode/Lumiverse-Auto-Refine/blob/stable/README.md#install",
     }));
     log("setup", "ready v" + VERSION);
