@@ -227,6 +227,11 @@ Two skills are available. Load them before starting work.
   move replaces the row, and it jumps. Once the move ends, the rebuild
   waits two more frames (`paintOwedSoon`), so the closed rows are drawn
   before a slow phone spends a moment on the rebuild.
+- What a press takes off the panel is hidden the moment its fold ends
+  (`leaveThen`), since the fold hands back its own size and the rebuild comes
+  two frames later. A part that takes its place, such as the first line of a
+  cleared Log, opens through `opensIn`. The check "what a press takes off the
+  panel does not come back for a frame" guards both.
 - A tab pressed by mouse or finger builds the cards in sight and half a screen
   more (`pastSight`), then adds the rest one a frame once the tab's mark has
   arrived (`addLater`). Built whole, Guardrails kept a phone on the old tab

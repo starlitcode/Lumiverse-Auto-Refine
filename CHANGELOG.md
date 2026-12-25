@@ -26,6 +26,7 @@ _2026-12-25_
 
 - **The Prompt tab froze for a moment when you left a box.** After you typed in a block and tapped another box, the whole tab was drawn again. On a phone it could stand still for up to half a second, and the edge of the next box came on all at once. Now only what changed is brought up to date, and the edge fades in.
 - **"The prompt is missing {{message}}" could stay after the block was back on.** With only your own messages refined, switching the block with {{message}} off and on again left the line at the top of the panel. It now goes away.
+- **Clear the log flashed.** The lines faded out, and then all of them showed again for a moment before the Log was empty. They now stay gone, and the line that says the Log was cleared opens smoothly. The same flash is gone from **Take it** and **Keep mine**, and from the other lines and cards you clear or dismiss.
 - **"Left on this try" could show on the first try.** The status line said it whenever a second or more passed before the model was asked, such as while the second model read the reply. It now says it only when the model is asked again.
 - **The staging window can point beside the Operator tab.** On a page that was busy as the drawn tabs scrolled, the pointer stopped a little to the side of **Operator**. It now lands on it.
 - **The staging window uses your font and text size.** It takes the page's own font, also one set with custom CSS, and follows Lumiverse's font size setting.
