@@ -19,10 +19,10 @@ Auto Refine asks it through one of your **Decision connections** in Lumiverse. L
 
 ### An example
 
-Your number in **Refine when a check reaches** is 30%. Two replies come in.
+Your number in **Refine when a check reaches** is 50%. Two replies come in.
 
-- **Reply A:** "Pell set the kettle on the stove and counted the cups. Four. Someone was missing." The second model gives every check a low score, such as 4% or 9%. None reaches 30%, so the reply is left as it is, and no refine is paid for.
-- **Reply B:** "Pell's heart hammered. It wasn't fear, it was something worse. She reached for the door, then pulled back." The second model scores the stock phrase check at 88% and the "it wasn't X, it was Y" check at 92%. Both reach 30%, so the reply is refined.
+- **Reply A:** "Pell set the kettle on the stove and counted the cups. Four. Someone was missing." The second model gives every check a low score, such as 4% or 9%. None reaches 50%, so the reply is left as it is, and no refine is paid for.
+- **Reply B:** "Pell's heart hammered. It wasn't fear, it was something worse. She reached for the door, then pulled back." The second model scores the stock phrase check at 88% and the "it wasn't X, it was Y" check at 92%. Both reach 50%, so the reply is refined.
 
 ## Setting it up
 
@@ -93,7 +93,7 @@ Write each check so that:
 
 To test a check, find a reply that has the problem and refine it with **Let it check refines you start yourself** on. The decision card on the Log tab shows the score for each check. If a reply you know has the problem scores low, add an example shaped like it.
 
-**Refine when a check reaches** is your number. A reply is refined when any check reaches it. Lower refines more replies, higher refines fewer. It is 30 percent by default.
+**Refine when a check reaches** is your number. A reply is refined when any check reaches it. Lower refines more replies, higher refines fewer. It is 50 percent by default.
 
 ### Where the defaults come from
 
@@ -232,7 +232,7 @@ The second model gives each check a chance, not a certain answer. It is a small 
 
 - It can score a check low on a reply that has the problem. The reply is not refined.
 - It can score a check high on a reply that is fine. The reply is refined when it did not need it.
-- A score close to your number is the least certain. With 30, a reply at 27% was nearly refined, and one at 33% was nearly not refined.
+- A score close to your number is the least certain. With 50, a reply at 47% was nearly refined, and one at 53% was nearly not refined.
 
 When a reply is not refined, the decision card on the Log tab says the second model can be wrong, and how to refine that reply anyway.
 

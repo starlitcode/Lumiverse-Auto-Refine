@@ -1016,7 +1016,7 @@ const CONFIG = {
     // One statement a line. The second model gives the chance each is true of `reply`.
     judgeChecks: JUDGE_CHECKS,
     // A check at or above this percentage is a reply worth refining.
-    judgeOver: 30,
+    judgeOver: 50,
     // With worn phrases on, the second model is also asked whether the reply uses one.
     judgeWorn: true,
     // The reply before this one goes to the second model too, and it is asked
@@ -2449,6 +2449,14 @@ const MOVED_DEFAULTS = [
         label: "Cut when it is at least this sure (%)",
         why: "the default is now 70 instead of 90. In a test with jev-latest, filler scored from 65% to 92%, so at 90 almost nothing was cut.",
         needs: { key: "fillerOn", is: true },
+    },
+    {
+        key: "judgeOver",
+        // 1.85.2 started at 30.
+        was: 30,
+        label: "Refine when a check reaches",
+        why: "the default is now 50 instead of 30. In a test, 30 also refined many replies with nothing wrong in them.",
+        needs: { key: "judgeMode", is: "two" },
     },
     {
         key: "fillerCheck",

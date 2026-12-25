@@ -10296,7 +10296,7 @@ let judgeMode = 'one';
 // connection in Lumiverse.
 let judgeConnection = '';
 let judgeChecks = [];
-let judgeOver = 30;
+let judgeOver = 50;
 let judgeWorn = true;
 // Whether the reply before the one being read goes to the second model too, as
 // `previous_reply`, with the checks in judgeBeforeChecks. A check in the main
@@ -10920,7 +10920,7 @@ function applyRules(s) {
         .slice(0, JEV_CHECKS_MAX);
     {
         const n = Number(s.judgeOver);
-        judgeOver = Number.isFinite(n) && s.judgeOver !== '' && s.judgeOver != null ? Math.min(99, Math.max(1, n)) : 30;
+        judgeOver = Number.isFinite(n) && s.judgeOver !== '' && s.judgeOver != null ? Math.min(99, Math.max(1, n)) : 50;
     }
     judgeWorn = s.judgeWorn !== false;
     judgeBefore = s.judgeBefore === true;

@@ -18,6 +18,7 @@ _2026-12-25_
 ### Changed
 
 - **The staging window moves more smoothly.** It fades in and out. The drawn finger or mouse pointer dips as it presses, and what it presses goes down with it. The mark flows between **On a phone** and **On a computer**. The finger is smaller and see-through, and the pointer looks like a real one.
+- **With two models, a reply is refined when a check reaches 50, not 30.** The new default leaves more good replies alone, so fewer refines are paid for. If you were on 30, the panel tells you once and lets you take the new number or keep yours. Another number of yours stays as it is.
 - **Long times on the status line are in minutes.** A refine shows "2m 05s, 57m 55s left" in place of "125s, 3475s left". Waits before the next try show the same way.
 - **Pop-ups in Lumiverse's own window fade more clearly.** They fade in over 0.3 seconds and slide a little further, and a phone that is slow to draw the window no longer skips the fade.
 
