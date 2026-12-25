@@ -10509,6 +10509,31 @@ console.log("\neach of the three by hand on its own");
         ok(label + ": " + words + " asks for that one alone", one.n === 1 && one.only === one.key.replace("-mine", "") && one.mine === mine, JSON.stringify(one));
         ok(label + ": " + words + " says why when nothing changed", /a made-up reason/.test(one.said), JSON.stringify(one));
       }
+      // The floating button's menu has the same five, each once, in one group
+      // with the entries that run all that are on.
+      const menu = await page.evaluate(async () => {
+        const got = [];
+        const open = async (pick) => {
+          window.__menuPick = pick;
+          window.__sent.length = 0;
+          document.querySelector("#float .arf-float").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+          await new Promise((r) => setTimeout(r, 150));
+          const sent = window.__sent.filter((m) => m && m.type === "swap_now");
+          if (sent[0]) window.__fromBackend({ type: "swap_result", requestId: sent[0].requestId, chatId: "c1", messageId: "m2", ok: true, only: sent[0].only });
+          await new Promise((r) => setTimeout(r, 100));
+          return sent;
+        };
+        await open(null);
+        const items = window.__menu.items;
+        for (const i of items.filter((i) => /^alone/.test(i.key))) {
+          const sent = await open(i.key);
+          got.push(i.label + " " + sent.length + " " + sent[0].only + " " + sent[0].mine);
+        }
+        const keys = items.map((i) => (i.type === "divider" ? "|" : i.key)).join(" ");
+        return { got, keys, labels: items.filter((i) => i.label).map((i) => i.label) };
+      });
+      ok(label + ": the floating button's menu runs each of them alone", menu.got.join(", ") === "Word swaps on the latest reply 1 swaps false, Cut filler on the latest reply 1 filler false, Fresh names on the latest reply 1 names false, Word swaps on my latest message 1 swaps true, Cut filler on my latest message 1 filler true", menu.got.join(", "));
+      ok(label + ": in a group of their own, with no entry listed twice", menu.keys.indexOf("| cuts alone-swaps alone-filler alone-names cutsmine alonemine-swaps alonemine-filler |") > 0 && new Set(menu.labels).size === menu.labels.length, menu.keys);
       // Switched off and on again: what is under the button moves, and never in one step.
       for (const dir of ["off", "on"]) {
         const tops = await page.evaluate(async () => {
@@ -10533,6 +10558,16 @@ console.log("\neach of the three by hand on its own");
       await page.waitForTimeout(700);
       const seen = await page.evaluate(() => [...document.querySelectorAll('#drawer [data-arf-btn^="alone-"]')].filter((b) => !b.closest("[hidden]")).map((b) => b.textContent));
       ok(label + ": with only your messages refined and no swap filled in, only Cut filler on your message shows", seen.join("|") === "Cut filler on my latest message", seen.join("|"));
+      const labels = await page.evaluate(async () => {
+        history.pushState({}, "", "/chat/c1");
+        for (const f of window.__handlers.CHAT_CHANGED || []) f({ chatId: "c1" });
+        await new Promise((r) => setTimeout(r, 300));
+        window.__menuPick = null;
+        document.querySelector("#float .arf-float").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 150));
+        return window.__menu.items.map((i) => i.label).filter((l) => /Cut filler|Word swaps|Fresh names/.test(l));
+      });
+      ok(label + ": and the menu lists it once", labels.length === 1, labels.join("|"));
     });
   }
 }

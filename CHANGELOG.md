@@ -12,7 +12,7 @@ _2026-12-25_
 
 ### Added
 
-- **Word swaps, Cut filler and Fresh names each have their own button.** On the Guardrails tab, right under each switch, a button runs that one alone on the latest reply. Word swaps and Cut filler have one for your latest message too. The other two are left out, even while they are on. The button above the tabs still runs all that are on.
+- **Word swaps, Cut filler and Fresh names each have their own button.** On the Guardrails tab, right under each switch, a button runs that one alone on the latest reply. Word swaps and Cut filler have one for your latest message too. The other two are left out, even while they are on. The same are in the floating button's menu. The button above the tabs still runs all that are on.
 - **The staging window shows Lumiverse's own question.** Lumiverse asks before it switches, in a window called **Switch Branch**. That is now a step of its own, in the list and in the drawing.
 - **The step in a few words under the drawing.** A line such as "3 of 7: Open Operator" says what is happening, so on a phone you can follow it with the list out of sight.
 
