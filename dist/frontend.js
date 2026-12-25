@@ -6649,6 +6649,9 @@ export function setup(ctx, overrides) {
     // after the provider turned the call away, has the full wait again. The
     // countdown and the give-up timer are measured from here for that reason.
     let callFrom = 0;
+    // How many calls this run has made. From the second on, the status line says
+    // the time left is for this try.
+    let calls = 0;
     // The wait for the call running now, in seconds, from the backend. A pass on
     // a model setup of its own has that setup's wait. Null uses the Model tab's.
     let callWait = null;
@@ -6899,11 +6902,12 @@ export function setup(ctx, overrides) {
         if (!cap)
             return "Refining" + clockPart;
         // The clock is the whole refine. What is left is this call's, so on a
-        // second try the two do not add up to the wait, and the line says so.
+        // second try the two do not add up to the wait, and the line says so. The
+        // first call can start a few seconds into the refine, after the second
+        // model has read the reply, and is not another try.
         const from = callFrom || runStartedAt;
         const left = Math.max(0, cap - (from ? (Date.now() - from) / 1000 : 0));
-        const later = !!runStartedAt && from - runStartedAt > 1000;
-        return "Refining" + clockPart + (secs > 8 ? ", " + keep(left.toFixed(0) + "s left" + (later ? " on this try" : "")) : "");
+        return "Refining" + clockPart + (secs > 8 ? ", " + keep(left.toFixed(0) + "s left" + (calls > 1 ? " on this try" : "")) : "");
     }
     // The last line of defense. Everything else can fail politely; this catches
     // the case where nothing comes back at all, which is what a crashed backend
@@ -7143,6 +7147,7 @@ export function setup(ctx, overrides) {
         if (on && !busy) {
             runStartedAt = Date.now();
             callFrom = runStartedAt;
+            calls = 0;
             callWait = null;
             waitWhySaid = "";
             awayInRun = typeof document !== "undefined" && document.visibilityState === "hidden";
@@ -23952,6 +23957,7 @@ export function setup(ctx, overrides) {
                         // for it.
                         if (msg.stage === "asking" || msg.stage === "thinking") {
                             callFrom = Date.now();
+                            calls++;
                             callWait = Number.isFinite(Number(msg.waitSecs)) && msg.waitSecs !== null && msg.waitSecs !== "" ? Number(msg.waitSecs) : null;
                             armDeadman(0, true);
                             if (sweep)
