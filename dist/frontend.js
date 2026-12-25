@@ -52,6 +52,25 @@ function sameSettings(a, b) {
     };
     return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 }
+// A wait or a clock, said the way a person would, the same as in Auto Retry:
+// "48s", "59m 12s", "1h 00m 00s". Larger units appear only once they have
+// something to say. The smaller units keep their leading zero once a larger one
+// is showing, so the line does not change width as it counts.
+function sayTime(ms) {
+    const n = Number(ms);
+    if (!Number.isFinite(n))
+        return "0s";
+    const total = Math.max(0, Math.ceil(n / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad = (n) => (n < 10 ? "0" + n : String(n));
+    if (h)
+        return h + "h " + pad(m) + "m " + pad(s) + "s";
+    if (m)
+        return m + "m " + pad(s) + "s";
+    return s + "s";
+}
 function blockText(raw) {
     return String(raw == null ? "" : raw).split("{{jev_found}}").join("{{checks_found}}");
 }
@@ -6854,7 +6873,7 @@ export function setup(ctx, overrides) {
     }
     function stageWordsOf() {
         const secs = runStartedAt ? (Date.now() - runStartedAt) / 1000 : 0;
-        const clockPart = secs >= 1 ? ", " + secs.toFixed(0) + "s" : "";
+        const clockPart = secs >= 1 ? ", " + keep(sayTime(Math.round(secs) * 1000)) : "";
         // Several at once do not stream, so the count is what says something is
         // happening, with the clock beside it.
         if (manyAtOnce && (stage === "thinking" || stage === "asking"))
@@ -6885,8 +6904,8 @@ export function setup(ctx, overrides) {
         if (stage === "waiting") {
             const left = Math.max(0, Math.ceil((waitUntil - Date.now()) / 1000));
             if (waitGap)
-                return keep("Starting in " + left + "s.") + "\nWaiting for the gap between refines.";
-            return (keep("Trying again in " + left + "s" + (waitAt ? " (" + waitAt + " of " + waitOf + ")" : "") + ".") +
+                return keep("Starting in " + sayTime(left * 1000) + ".") + "\nWaiting for the gap between refines.";
+            return (keep("Trying again in " + sayTime(left * 1000) + (waitAt ? " (" + waitAt + " of " + waitOf + ")" : "") + ".") +
                 "\nThe provider was busy.");
         }
         // Which try this is, because a refine that takes three times as
@@ -6907,7 +6926,7 @@ export function setup(ctx, overrides) {
         // model has read the reply, and is not another try.
         const from = callFrom || runStartedAt;
         const left = Math.max(0, cap - (from ? (Date.now() - from) / 1000 : 0));
-        return "Refining" + clockPart + (secs > 8 ? ", " + keep(left.toFixed(0) + "s left" + (calls > 1 ? " on this try" : "")) : "");
+        return "Refining" + clockPart + (secs > 8 ? ", " + keep(sayTime(Math.round(left) * 1000) + " left" + (calls > 1 ? " on this try" : "")) : "");
     }
     // The last line of defense. Everything else can fail politely; this catches
     // the case where nothing comes back at all, which is what a crashed backend

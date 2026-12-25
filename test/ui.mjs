@@ -2306,7 +2306,7 @@ console.log("\na reply the automatic pass was never going to take");
 // model has read the reply. "On this try" is only for a call after the first.
 console.log("\nthe time left says it is for this try only from the second call on");
 {
-  const errors = await inTab(browser, { saved: { enabled: true, refineOn: false, timeoutSecs: 1000 } }, async (page) => {
+  const errors = await inTab(browser, { viewport: { width: 360, height: 780 }, touch: true, saved: { enabled: true, refineOn: false, timeoutSecs: 1000 } }, async (page) => {
     await page.evaluate(() => {
       const real = Date.now.bind(Date);
       window.__skew = 0;
@@ -2316,20 +2316,38 @@ console.log("\nthe time left says it is for this try only from the second call o
     const later = async (ms) => {
       await page.evaluate((n) => (window.__skew += n), ms);
       await page.waitForTimeout(1300);
-      return page.evaluate(() => (document.getElementById("drawer").textContent.replace(/\u00a0/g, " ").match(/Refining, \d+s, \d+s left(?: on this try)?/) || [""])[0]);
+      return page.evaluate(() => (document.getElementById("drawer").textContent.replace(/\u00a0/g, " ").match(/Refining, (?:\d+m )?\d+s, (?:\d+m )?\d+s left(?: on this try)?/) || [""])[0]);
     };
     await send({ stage: "judging" });
     await page.evaluate(() => (window.__skew += 3000));
     await send({ stage: "asking", waitSecs: 3000 });
     const first = await later(40000);
-    const left = Number((first.match(/, (\d+)s left/) || [])[1]);
+    // "49m 17s left" is 2957 seconds.
+    const secsLeft = (line) => {
+      const m = line.match(/, (?:(\d+)m )?(\d+)s left/);
+      return m ? Number(m[1] || 0) * 60 + Number(m[2]) : -1;
+    };
+    const left = secsLeft(first);
+    ok("a wait past a minute is shown in minutes and seconds", /, 49m \d\ds left/.test(first), first);
     ok("the first call shows the time left, counted from the wait it was given", left >= 2955 && left <= 2960, first);
     ok("and does not say it is for this try", !!first && !/on this try/.test(first), first);
     await send({ stage: "retrying", attempt: 2, of: 3 });
     await send({ stage: "asking", waitSecs: 3000 });
     const second = await later(20000);
-    const again = Number((second.match(/, (\d+)s left/) || [])[1]);
+    const again = secsLeft(second);
     ok("the second call has the whole wait again, and says it is for this try", again >= 2975 && again <= 2980 && /on this try$/.test(second), second);
+    ok("and so is the clock beside it, once the refine is past a minute", /^Refining, 1m \d\ds, /.test(second), second);
+    // The longest line there is: past ten minutes, with an hour to wait.
+    await send({ stage: "asking", waitSecs: 3600 });
+    const third = await later(700000);
+    const wide = await page.evaluate(() => {
+      const box = [...document.querySelectorAll("#drawer *")].filter((n) => !n.children.length && /Refining, /.test(n.textContent)).pop();
+      const r = document.createRange();
+      r.selectNodeContents(box);
+      const edge = document.getElementById("drawer").getBoundingClientRect().right;
+      return Math.round(edge - Math.max(...[...r.getClientRects()].map((x) => x.right)));
+    });
+    ok("the longest one fits a narrow phone", /^Refining, 1[23]m \d\ds, 48m \d\ds left on this try$/.test(third) && wide > 0, third + ", " + wide + " pixels spare");
   });
   ok("no errors", errors.length === 0, errors.join("\n         "));
 }
@@ -7102,7 +7120,7 @@ console.log("\nthe time left is for the call that is running");
         window.__fromBackend({ type: "active_chat", requestId: id, chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
       });
       await settle(page);
-      const line = () => page.evaluate(() => (document.querySelector("#drawer").innerText.match(/Refining, \d+s(, \d+s\sleft(\son\sthis\stry)?)?/) || [""])[0]);
+      const line = () => page.evaluate(() => (document.querySelector("#drawer").innerText.match(/Refining, (?:\d+m\s)?\d+s(, (?:\d+m\s)?\d+s\sleft(\son\sthis\stry)?)?/) || [""])[0]);
       const ahead = (secs) =>
         page.evaluate((secs) => {
           window.__ahead = (window.__ahead || 0) + secs * 1000;
@@ -7122,14 +7140,14 @@ console.log("\nthe time left is for the call that is running");
       await ahead(60);
       await page.waitForTimeout(500);
       const first = await line();
-      ok(label + ": on the first call the time left is the wait less the clock", /^Refining, 6[01]s, (40|39)s\sleft$/.test(first), first);
+      ok(label + ": on the first call the time left is the wait less the clock", /^Refining, 1m\s0[01]s, (40|39)s\sleft$/.test(first), first);
       await page.evaluate(() => window.__fromBackend({ type: "refine_progress", stage: "waiting", waitMs: 20000, attempt: 1, of: 2 }));
       await ahead(20);
       await page.evaluate(() => window.__fromBackend({ type: "refine_progress", stage: "asking" }));
       await ahead(30);
       await page.waitForTimeout(500);
       const second = await line();
-      ok(label + ": on the next call the whole wait starts again", /^Refining, 11[01]s, (70|69)s\sleft\son\sthis\stry$/.test(second), second);
+      ok(label + ": on the next call the whole wait starts again", /^Refining, 1m\s5[01]s, 1m\s(10|09)s\sleft\son\sthis\stry$/.test(second), second);
       await ahead(50);
       await page.waitForTimeout(600);
       const still = await page.evaluate(() => ({
@@ -7163,7 +7181,7 @@ console.log("\na pass on its own model setup has that setup's wait");
         window.__fromBackend({ type: "active_chat", requestId: id, chatId: "c1", character: "Wren", hasCharacter: true, resolved: true });
       });
       await settle(page);
-      const line = () => page.evaluate(() => (document.querySelector("#drawer").innerText.match(/Refining, \d+s(, \d+s\sleft(\son\sthis\stry)?)?/) || [""])[0]);
+      const line = () => page.evaluate(() => (document.querySelector("#drawer").innerText.match(/Refining, (?:\d+m\s)?\d+s(, (?:\d+m\s)?\d+s\sleft(\son\sthis\stry)?)?/) || [""])[0]);
       const ahead = (secs) =>
         page.evaluate((secs) => {
           window.__ahead = (window.__ahead || 0) + secs * 1000;
@@ -7183,7 +7201,7 @@ console.log("\na pass on its own model setup has that setup's wait");
       await ahead(60);
       await page.waitForTimeout(500);
       const first = await line();
-      ok(label + ": the time left counts down from the pass's own wait", /^Refining, 6[01]s, (240|239)s\sleft$/.test(first), first);
+      ok(label + ": the time left counts down from the pass's own wait", /^Refining, 1m\s0[01]s, (4m\s00|3m\s59)s\sleft$/.test(first), first);
       await ahead(100);
       await page.waitForTimeout(600);
       const still = await page.evaluate(() => ({
