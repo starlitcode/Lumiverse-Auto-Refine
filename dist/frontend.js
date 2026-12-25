@@ -13352,6 +13352,9 @@ export function setup(ctx, overrides) {
         const gen = leaveGen;
         leaving++;
         together(list.map((n) => foldSteps(n, () => {
+            // Out of sight until the panel is drawn again. The fold hands back the
+            // node's own size here, and the drawing comes two frames later.
+            n.hidden = true;
             left--;
             if (left > 0)
                 return;
@@ -13363,6 +13366,24 @@ export function setup(ctx, overrides) {
             leaving--;
             paintOwedSoon();
         })));
+    }
+    // The part that takes the place of what a press cleared, such as the first
+    // line of an empty Log. It opens as the panel is drawn again, so the rows
+    // under it do not move down in one step.
+    let comesIn = "";
+    function opensIn(node, part) {
+        if (comesIn !== part)
+            return node;
+        comesIn = "";
+        if (node.hidden || noMotion())
+            return node;
+        node.hidden = true;
+        requestAnimationFrame(() => {
+            node.hidden = false;
+            if (node.isConnected)
+                unfold(node, true);
+        });
+        return node;
     }
     // The paint held back by a move, once the last move has ended. Two frames
     // later, so the move's last frame is drawn first. The rebuild can take a
@@ -16862,6 +16883,7 @@ export function setup(ctx, overrides) {
             tally.undone = 0;
             lastRun = null;
             log("setup", "cleared the log", true);
+            comesIn = "log";
             paint();
         });
         top.appendChild(copyLog);
@@ -16879,7 +16901,8 @@ export function setup(ctx, overrides) {
             row.setAttribute("data-arf-logline", a.kind || "other");
             row.appendChild(el("span", "arf-when", new Date(a.at).toTimeString().slice(0, 8)));
             row.appendChild(el("span", "arf-said arf-grow" + (a.good ? "" : " arf-dim"), a.text));
-            wrap.appendChild(hangsOff(row, () => showsLine(a), "log line " + a.at + " " + i));
+            hangsOff(row, () => showsLine(a), "log line " + a.at + " " + i);
+            wrap.appendChild(i ? row : opensIn(row, "log"));
         });
         // What to show. Lines of a hidden kind are still kept, and a problem report
         // still carries them.

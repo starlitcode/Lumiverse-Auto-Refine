@@ -14654,6 +14654,45 @@ console.log("\nwhen the prompt stops matching the preset named in the box");
   });
 }
 
+console.log("\nwhat a press takes off the panel does not come back for a frame");
+{
+  // The fold hands a row back its own size as it ends, and the panel is drawn
+  // again two frames later. Between the two, every line of the Log showed at
+  // full size again. Read on every frame: what is under the row only comes up
+  // as it closes, and then goes down smoothly as the new line opens.
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 780 }, true], ["laptop", { width: 1280, height: 860 }, false]]) {
+    for (const [what, count] of [["Clear the log", 3], ["Clear the log", 30], ["Take it", 0], ["Keep mine", 0]]) {
+      const log = what === "Clear the log";
+      await inTab(browser, { css: "#drawer{height:760px;overflow-y:auto}", viewport, touch, saved: log ? { enabled: true } : { enabled: true, judgeMode: "two", judgeOver: 30 } }, async (page) => {
+        await goTab(page, log ? "Log" : "Model");
+        await page.evaluate((count) => {
+          for (let i = 0; i < count; i++) window.__fromBackend({ type: "refine_progress", stage: "asking", waitSecs: 300, waitWhy: "made-up line " + i + (i % 3 ? "" : ", long enough to take a second row on a phone screen, and then a little more") });
+          if (count) window.__fromBackend({ type: "refine_stood_down", chatId: "c1", messageId: "m9", why: "a made-up reason" });
+        }, count);
+        await page.waitForTimeout(1200);
+        const tops = await page.evaluate(async (what) => {
+          const btn = [...document.querySelectorAll("#drawer button")].find((n) => n.textContent.trim() === what);
+          btn.scrollIntoView({ block: "center" });
+          await new Promise((r) => setTimeout(r, 300));
+          const under = () => (what !== "Clear the log" ? document.querySelector("#drawer .arf-tabs") : [...document.querySelectorAll("#drawer button")].find((n) => /Show in the Log/.test(n.textContent))).getBoundingClientRect().top;
+          const out = [under()];
+          btn.click();
+          while (out.length < 55) {
+            await new Promise((r) => requestAnimationFrame(r));
+            out.push(under());
+          }
+          return out.map((x) => Math.round(x));
+        }, what);
+        const low = Math.min(...tops);
+        const last = tops[tops.length - 1];
+        const at = tops.indexOf(low);
+        const jump = Math.max(...tops.slice(at + 1).map((x, i) => x - tops[at + i]));
+        ok(label + ", " + what + (count ? ", " + count + " lines" : "") + ": what is under it never goes back down in one step", tops[0] - low > 20 && jump <= 6 && Math.max(...tops.slice(at)) <= last + 1, "jump " + jump + ": " + tops.join(" "));
+      });
+    }
+  }
+}
+
 console.log("\nwhen a default moves under somebody who was on it");
 {
   // The line only reaches a reader still holding the old value, because that is
