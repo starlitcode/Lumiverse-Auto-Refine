@@ -238,6 +238,10 @@ The reply is refined, the same as with one model. The Log says why it could not 
 
 They run on each new reply only while **Swaps, filler and names on every new reply automatically** is on. It is above the tabs, and off by default. Off, they run when you refine a reply, on the rewrite, or when you press **Swaps, filler and names on the latest reply**. Both names list only the ones that are on. See [Above the tabs](settings.md#above-the-tabs).
 
+**Can I run only word swaps, or only Cut filler, on a reply?**
+
+Yes. On the Guardrails tab, each one has its own button right under its switch, such as **Word swaps on the latest reply**. It runs that one and leaves the others out, even while they are on. See [By hand](swaps.md#by-hand).
+
 **Do word swaps cost anything?**
 
 No. A swap is made on your server with no model call. See [Word swaps](swaps.md#in-short).

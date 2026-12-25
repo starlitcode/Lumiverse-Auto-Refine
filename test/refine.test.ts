@@ -11471,6 +11471,77 @@ describe("Fresh names", () => {
     expect(got.why).toMatch(/^Fresh names could not ask the Decision model, so no new name was given: /);
   });
 
+  // Each card has a button that runs its own one of the three. The others stay
+  // out of it while they are on, and are not asked about either.
+  test("by hand, one of the three on its own leaves the other two out, and each can be put back", async () => {
+    const reply = "Elara set the lamp down on the long table. Her breath caught. A jolt woke the gate at the end of the yard.";
+    const settings = { refineOn: false, namesOn: true, namesBy: "free", fillerOn: true, swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }] };
+    const filler = (_u: string, init: any) => {
+      const asked = JSON.parse(init.body).questions;
+      const answers = Object.fromEntries(Object.keys(asked).map((k) => [k, { type: "noul", noul: String(asked[k].instructions).includes("breath caught") ? 0.96 : 0.1 }]));
+      return { status: 200, body: JSON.stringify({ answers: answers, model: "test-model" }) };
+    };
+    const by = async (h: any, id: string, only: any) => {
+      await h.front({ type: "swap_now", requestId: id, chatId: "c1", only: only });
+      await wait(80);
+      return h.sent.find((m: any) => m.type === "swap_result" && m.requestId === id);
+    };
+    const h = await armed([], settings, namesChat(reply), { jev: filler });
+    const one = await by(h, "s1", "swaps");
+    expect(one.ok).toBe(true);
+    expect(one.only).toBe("swaps");
+    expect(h.body("m2")).toBe(reply.replace("jolt", "shiver"));
+    expect(h.jevCalls.length).toBe(0);
+    const again = await by(h, "s2", "swaps");
+    expect(again.why).toBe("there was nothing to swap");
+    const two = await by(h, "s3", "names");
+    expect(two.ok).toBe(true);
+    expect(h.body("m2")).not.toContain("Elara");
+    expect(h.body("m2")).toContain(" set the lamp down on the long table. Her breath caught. A shiver woke the gate at the end of the yard.");
+    expect(h.jevCalls.length).toBe(0);
+    await h.front({ type: "undo_refine", requestId: "u", chatId: "c1", messageId: "m2" });
+    await wait(40);
+    expect(h.body("m2")).toBe(reply);
+    // Cut filler asks, and neither the swap nor the name is changed.
+    await by(h, "s4", "filler");
+    expect(h.jevCalls.length).toBe(1);
+    expect(h.body("m2")).toBe("Elara set the lamp down on the long table. A jolt woke the gate at the end of the yard.");
+  });
+
+  test("by hand, filler the limit left in says so, and not that there was none", async () => {
+    const filler = (_u: string, init: any) => {
+      const asked = JSON.parse(init.body).questions;
+      return { status: 200, body: JSON.stringify({ answers: Object.fromEntries(Object.keys(asked).map((k) => [k, { type: "noul", noul: 0.96 }])), model: "test-model" }) };
+    };
+    const h = await armed([], { refineOn: false, fillerOn: true, fillerCutMax: 5 }, namesChat("Her breath caught. A long moment passed."), { jev: filler });
+    for (const only of ["filler", undefined]) {
+      await h.front({ type: "swap_now", requestId: "s-" + only, chatId: "c1", only: only });
+      await wait(80);
+      const got = h.sent.find((m: any) => m.type === "swap_result" && m.requestId === "s-" + only);
+      expect(got.why).toBe("Cut filler left 2 sentences in, so that no more than 5% of the reply is taken out");
+    }
+  });
+
+  test("by hand, one that is switched off says so and changes nothing while another is on", async () => {
+    const h = await armed([], { refineOn: false, namesOn: false, fillerOn: false, swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }] }, namesChat("Elara felt a jolt."));
+    for (const [id, only, why] of [["s1", "filler", "Cut filler is switched off"], ["s2", "names", "Fresh names is switched off"]]) {
+      await h.front({ type: "swap_now", requestId: id, chatId: "c1", only: only });
+      await wait(40);
+      expect(h.sent.find((m: any) => m.type === "swap_result" && m.requestId === id).why).toBe(why);
+    }
+    expect(h.body("m2")).toBe("Elara felt a jolt.");
+  });
+
+  test("Fresh names on its own leaves a name one of your word swaps covers", async () => {
+    const h = await armed([], { refineOn: false, namesOn: true, namesBy: "free", swapOn: true, swaps: [{ find: "Elara", put: "Bridie", same: true }] }, namesChat("Elara waved."));
+    await h.front({ type: "swap_now", requestId: "s1", chatId: "c1", only: "names" });
+    await wait(60);
+    expect(h.body("m2")).toBe("Elara waved.");
+    await h.front({ type: "swap_now", requestId: "s2", chatId: "c1", only: "swaps" });
+    await wait(60);
+    expect(h.body("m2")).toBe("Bridie waved.");
+  });
+
   test("a refine of part of a reply changes no name, so one name never gets two", async () => {
     const msgs = namesChat("Elara smiled at the clerk. Elara walked to the door.");
     const h = await armed(["<REFINED>Elara walked to the door, slow.</REFINED>"], { namesOn: true, namesBy: "model" }, msgs, { jev: decide({ Elara: "woman" }, { Elara: "french" }) });

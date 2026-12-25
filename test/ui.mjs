@@ -10465,6 +10465,78 @@ console.log("\nswaps by hand");
   });
 }
 
+console.log("\neach of the three by hand on its own");
+{
+  // Word swaps, Cut filler and Fresh names each have a button in their own
+  // card, which asks for that one alone. It comes and goes with its switch and
+  // with What to refine, and moves over several frames as it does.
+  const saved = { widgetOn: true, enabled: true, refineSide: "both", swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }], fillerOn: true, namesOn: true };
+  for (const [label, viewport, touch] of [["phone", { width: 360, height: 800 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    await inTab(browser, { viewport, touch, saved }, async (page) => {
+      await page.evaluate(() => {
+        history.pushState({}, "", "/chat/c1");
+        for (const f of window.__handlers.CHAT_CHANGED || []) f({ chatId: "c1" });
+      });
+      await goTab(page, "Guardrails");
+      await page.waitForTimeout(700);
+      const out = await page.evaluate(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const got = [];
+        for (const key of ["swaps", "swaps-mine", "filler", "filler-mine", "names", "names-mine"]) {
+          const find = () => document.querySelector('#drawer [data-arf-btn="alone-' + key + '"]');
+          const b = find();
+          if (!b) { got.push({ key, there: false }); continue; }
+          b.scrollIntoView({ block: "center" });
+          await wait(60);
+          const r = b.getBoundingClientRect();
+          const box = b.closest(".arf-card").getBoundingClientRect();
+          window.__sent.length = 0;
+          b.click();
+          await wait(80);
+          const sent = window.__sent.filter((m) => m && m.type === "swap_now");
+          window.__toasts = [];
+          window.__fromBackend({ type: "swap_result", requestId: sent[0] && sent[0].requestId, chatId: "c1", messageId: "m2", ok: false, same: true, only: sent[0] && sent[0].only, why: "a made-up reason" });
+          await wait(120);
+          got.push({ key, there: true, shown: !b.hidden && r.height > 0, words: b.textContent, h: r.height, fits: r.left >= box.left - 0.5 && r.right <= box.right + 0.5, n: sent.length, only: sent[0] && sent[0].only, mine: sent[0] && sent[0].mine, said: (window.__toasts || []).join(" ") });
+        }
+        return got;
+      });
+      const want = { swaps: ["Word swaps on the latest reply", false], "swaps-mine": ["Word swaps on my latest message", true], filler: ["Cut filler on the latest reply", false], "filler-mine": ["Cut filler on my latest message", true], names: ["Fresh names on the latest reply", false] };
+      for (const one of out) {
+        if (one.key === "names-mine") { ok(label + ": Fresh names has none for your own message", !one.there, JSON.stringify(one)); continue; }
+        const [words, mine] = want[one.key];
+        ok(label + ": " + words + " shows, fits its card and is at least 32 pixels high", one.shown && one.words === words && one.fits && one.h >= 32, JSON.stringify(one));
+        ok(label + ": " + words + " asks for that one alone", one.n === 1 && one.only === one.key.replace("-mine", "") && one.mine === mine, JSON.stringify(one));
+        ok(label + ": " + words + " says why when nothing changed", /a made-up reason/.test(one.said), JSON.stringify(one));
+      }
+      // Switched off and on again: what is under the button moves, and never in one step.
+      for (const dir of ["off", "on"]) {
+        const tops = await page.evaluate(async () => {
+          // Looked up each time, since the panel is built again part-way.
+          const row = () => document.querySelector('#drawer [data-arf-alone="names"]');
+          const sw = () => document.querySelector('#drawer [data-arf-field="namesOn"]');
+          sw().scrollIntoView({ block: "center" });
+          await new Promise((r) => setTimeout(r, 200));
+          const tall = () => Math.round(row().getBoundingClientRect().height);
+          const seen = [tall()];
+          sw().click();
+          while (seen.length < 45) { await new Promise((r) => requestAnimationFrame(r)); seen.push(tall()); }
+          return seen;
+        });
+        const most = Math.max(...tops.slice(1).map((x, i) => Math.abs(x - tops[i])));
+        const full = Math.max(...tops);
+        ok(label + ": switched " + dir + ", the buttons open and close over several frames", most <= full / 3 && (dir === "off" ? tops[0] > 30 && tops[44] === 0 : tops[0] === 0 && tops[44] > 30), tops.join(" "));
+      }
+    });
+    await inTab(browser, { viewport, touch, saved: { ...saved, refineSide: "mine", swaps: [{ find: "", put: "shiver", same: true }] } }, async (page) => {
+      await goTab(page, "Guardrails");
+      await page.waitForTimeout(700);
+      const seen = await page.evaluate(() => [...document.querySelectorAll('#drawer [data-arf-btn^="alone-"]')].filter((b) => !b.closest("[hidden]")).map((b) => b.textContent));
+      ok(label + ": with only your messages refined and no swap filled in, only Cut filler on your message shows", seen.join("|") === "Cut filler on my latest message", seen.join("|"));
+    });
+  }
+}
+
 console.log("\nopening a fold");
 {
   // The rows inside are already worked out, so opening one shows them without
