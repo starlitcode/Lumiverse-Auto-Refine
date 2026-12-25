@@ -235,11 +235,12 @@ Word swaps and [Cut filler](filler.md) can be made on a message with no refine.
 
 - On the Auto Refine tab, press **Swaps, filler and names on the latest reply**, or **Swaps and filler on my latest message**.
 - Each name lists only the ones that are on, such as **Word swaps on the latest reply**.
-- Or hold the floating button, or right click it, and pick the same from its menu.
+- To run only one of the three while the others are on, open the **Guardrails** tab. Word swaps, Cut filler and Fresh names each have their own button there, right under their switch, such as **Cut filler on the latest reply**. The other two leave the message alone.
+- Or hold the floating button, or right click it, and pick the one that runs all that are on from its menu.
 - The button for the latest reply shows while Word swaps, Cut filler or [Fresh names](names.md) is on. The one for your message shows while Word swaps or Cut filler is on, since Fresh names never changes your own message. **What to refine**, on the Setup tab, says which of the two show.
 - No model is asked for a rewrite. Only Cut filler asks its Decision connection about each sentence.
 - **Ask before swapping**, **Ask before cutting** and **Ask before giving new names** still ask first.
-- One **Put it back** undoes them, the same as after a new reply.
+- One **Put it back** undoes them, the same as after a new reply. If you ran them one after another, it goes back to the message before the first one.
 - If there is nothing to swap or cut, a notice says so.
 
 ## What it leaves alone

@@ -214,7 +214,7 @@ Fresh names runs at the same time as the [word swaps](swaps.md), after [Cut fill
 
 - **A new reply**, whether or not the automatic refine is on.
 - **A refine.** The new names go into the rewrite in the same write.
-- **By hand**, with **Swaps, filler and names on the latest reply**. See [By hand](swaps.md#by-hand).
+- **By hand**, with **Swaps, filler and names on the latest reply**. To run only Fresh names, press **Fresh names on the latest reply** on its card. See [By hand](swaps.md#by-hand).
 - Never on your own messages. A name you write is yours.
 - Not on the greeting, unless **Refine the greeting** is on.
 - Not with Auto Refine off, or switched off in the chat.

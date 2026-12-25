@@ -16205,6 +16205,7 @@ export function setup(ctx, overrides) {
             type: "bool",
             hint: "Off by default. On, a reply's sentences go to your Decision connection in one call, which costs one Decision call per reply.",
         }));
+        wrap.appendChild(cutAlone("filler"));
         // Its connection first, with what is wrong with it under it. Built
         // either way and hidden while nothing is wrong, like the one on the
         // Model tab.
@@ -16240,6 +16241,7 @@ export function setup(ctx, overrides) {
             type: "bool",
             hint: "Off by default. What it costs depends on How it works out each name.",
         }));
+        wrap.appendChild(cutAlone("names"));
         wrap.appendChild(fieldRow(NAMES_ASK));
         wrap.appendChild(fieldRow(NAMES_BY));
         wrap.appendChild(fieldRow(NAMES_CONNECTION));
@@ -16277,6 +16279,7 @@ export function setup(ctx, overrides) {
             type: "bool",
             hint: "Off by default. On, each refine gets the swaps below, and so does each new reply while the box above the tabs is on.",
         }));
+        wrap.appendChild(cutAlone("swaps"));
         wrap.appendChild(fieldRow({
             key: "swapAsk",
             label: "Ask before swapping",
@@ -23345,13 +23348,11 @@ export function setup(ctx, overrides) {
     function refineMineNow() {
         refineOne(null, true);
     }
-    // Word swaps, Cut filler or Fresh names, any of which can run on a message
-    // by hand.
-    // A swap counts only with a word to find in it, as the backend reads them.
-    // With mine set, for your own messages, which Fresh names never changes.
-    function cutsOn(mine = false) {
+    const CUT_NAMES = { swaps: "Word swaps", filler: "Cut filler", names: "Fresh names" };
+    function cutsOn(mine = false, only) {
         const usable = Array.isArray(cfg.swaps) && cfg.swaps.some((r) => r && String(r.find == null ? "" : r.find).trim());
-        return (!!cfg.swapOn && usable) || !!cfg.fillerOn || (!mine && !!cfg.namesOn);
+        const on = { swaps: !!cfg.swapOn && usable, filler: !!cfg.fillerOn, names: !mine && !!cfg.namesOn };
+        return only ? on[only] : on.swaps || on.filler || on.names;
     }
     // The three by name, only the ones that are on, for the box and the buttons
     // that run them: "Word swaps", "Swaps and names" or "Swaps, filler and
@@ -23360,7 +23361,7 @@ export function setup(ctx, overrides) {
     function cutsName(mine = false) {
         const on = [cfg.swapOn && "swaps", cfg.fillerOn && "filler", !mine && cfg.namesOn && "names"].filter(Boolean);
         if (on.length === 1)
-            return { swaps: "Word swaps", filler: "Cut filler", names: "Fresh names" }[on[0]] || "";
+            return CUT_NAMES[on[0]];
         const said = on.slice(0, -1).join(", ") + " and " + on[on.length - 1];
         return on.length ? said[0].toUpperCase() + said.slice(1) : "";
     }
@@ -23397,7 +23398,7 @@ export function setup(ctx, overrides) {
     }
     // Why the swaps by hand cannot run now, or "" when they can. The prompt
     // does not matter to them, since they write nothing of a model's own.
-    function whyNoCuts(mine = false) {
+    function whyNoCuts(mine = false, only) {
         if (!cfg.enabled)
             return "Auto Refine is switched off.";
         if (outsideAnyChat())
@@ -23406,27 +23407,49 @@ export function setup(ctx, overrides) {
             return "Waiting to be told which chat you are in.";
         if (chatIsOff(lastChatId))
             return "Auto Refine is switched off in this chat.";
+        if (only && !cutsOn(mine, only))
+            return CUT_NAMES[only] + " cannot run here now.";
         if (!cutsOn(mine))
             return mine ? "Word swaps and Cut filler are both switched off." : "Word swaps, Cut filler and Fresh names are all switched off.";
         return "";
     }
     // Word swaps, Cut filler and Fresh names on one message, with no refine. No id means
     // the latest reply, or with mine set your latest message, which the backend
-    // finds.
-    function swapOne(messageId, mine = false) {
+    // finds. With only set, that one of the three runs and the others do not.
+    function swapOne(messageId, mine = false, only) {
         if (busy) {
             toast("A refine is already running. Stop it first, or wait for it to finish.", true, "warning");
             return;
         }
-        const why = whyNoCuts(mine);
+        const why = whyNoCuts(mine, only);
         if (why) {
             toast(why, true, "warning");
-            log("left", "no word swaps or Cut filler: " + why.toLowerCase().replace(/\.$/, ""));
+            log("left", (only ? CUT_NAMES[only] + " did not run" : "no word swaps or Cut filler") + ": " + why.toLowerCase().replace(/\.$/, ""));
             return;
         }
         markBusy(true);
         paint();
-        send({ type: "swap_now", requestId: newId(), chatId: lastChatId, messageId: messageId, mine: mine });
+        send({ type: "swap_now", requestId: newId(), chatId: lastChatId, messageId: messageId, mine: mine, only: only });
+    }
+    // The buttons in a card on the Guardrails tab that run that card's one of
+    // the three by hand, for the latest reply and for your latest message. Each
+    // shows on the same terms as the one above the tabs that runs all of them.
+    function cutAlone(only) {
+        const row = el("div", "arf-row");
+        row.setAttribute("data-arf-alone", only);
+        for (const mine of only === "names" ? [false] : [false, true]) {
+            const b = button(CUT_NAMES[only] + (mine ? " on my latest message" : " on the latest reply"), false);
+            b.setAttribute("data-arf-btn", "alone-" + only + (mine ? "-mine" : ""));
+            const stop = whyNoCuts(mine, only);
+            b.disabled = !!stop;
+            b.style.opacity = b.disabled ? "0.5" : "1";
+            b.style.cursor = b.disabled ? "not-allowed" : "pointer";
+            b.title = stop || "Runs " + CUT_NAMES[only] + " and nothing else, with no refine.";
+            b.addEventListener("click", () => swapOne(null, mine, only));
+            b.className += " arf-wide";
+            row.appendChild(hangsOff(b, mine ? refinesMine : refinesReplies, CUT_NAMES[only] + (mine ? " alone on mine" : " alone")));
+        }
+        return hangsOff(row, () => cutsOn(false, only) && (only !== "names" || refinesReplies()), CUT_NAMES[only] + " by hand");
     }
     // Both, because neither covers the other. A drag ends with pointerup and never
     // fires selectionchange on some builds; selecting with shift and the arrow keys
@@ -24505,13 +24528,14 @@ export function setup(ctx, overrides) {
                         markBusy(false);
                         // A write that went through shows in the chat, and a cut by Cut
                         // filler brings up its card, so only the other endings are said.
+                        const one = CUT_NAMES[msg.only] || "";
                         if (msg.ok)
-                            log("refine", "made word swaps and Cut filler on request", true);
+                            log("refine", one ? one + " ran on request" : "made word swaps and Cut filler on request", true);
                         else if (msg.waiting)
-                            log("refine", "word swaps and Cut filler are waiting for your yes");
+                            log("refine", one ? one + ": waiting for your yes" : "word swaps and Cut filler are waiting for your yes");
                         else {
                             const why = String(msg.why || "no reason given");
-                            log(msg.same ? "left" : "problem", "word swaps and Cut filler by hand: " + why);
+                            log(msg.same ? "left" : "problem", (one || "word swaps and Cut filler") + " by hand: " + why);
                             toast((msg.same ? "Left as it was: " : "Nothing changed: ") + why, true, msg.same ? "info" : "warning");
                         }
                         paint();

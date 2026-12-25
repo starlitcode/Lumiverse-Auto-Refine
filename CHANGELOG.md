@@ -12,6 +12,7 @@ _2026-12-25_
 
 ### Added
 
+- **Word swaps, Cut filler and Fresh names each have their own button.** On the Guardrails tab, right under each switch, a button runs that one alone on the latest reply. Word swaps and Cut filler have one for your latest message too. The other two are left out, even while they are on. The button above the tabs still runs all that are on.
 - **The staging window shows Lumiverse's own question.** Lumiverse asks before it switches, in a window called **Switch Branch**. That is now a step of its own, in the list and in the drawing.
 - **The step in a few words under the drawing.** A line such as "3 of 7: Open Operator" says what is happening, so on a phone you can follow it with the list out of sight.
 
@@ -26,6 +27,7 @@ _2026-12-25_
 
 - **The Prompt tab froze for a moment when you left a box.** After you typed in a block and tapped another box, the whole tab was drawn again. On a phone it could stand still for up to half a second, and the edge of the next box came on all at once. Now only what changed is brought up to date, and the edge fades in.
 - **"The prompt is missing {{message}}" could stay after the block was back on.** With only your own messages refined, switching the block with {{message}} off and on again left the line at the top of the panel. It now goes away.
+- **"There was nothing to swap or cut" was not always true.** It also showed when cuts were found and your limit on how much of a reply may go kept them in. The notice now says how many were left in, and why.
 - **Clear the log flashed.** The lines faded out, and then all of them showed again for a moment before the Log was empty. They now stay gone, and the line that says the Log was cleared opens smoothly. The same flash is gone from **Take it** and **Keep mine**, and from the other lines and cards you clear or dismiss.
 - **"Left on this try" could show on the first try.** The status line said it whenever a second or more passed before the model was asked, such as while the second model read the reply. It now says it only when the model is asked again.
 - **The staging window can point beside the Operator tab.** On a page that was busy as the drawn tabs scrolled, the pointer stopped a little to the side of **Operator**. It now lands on it.

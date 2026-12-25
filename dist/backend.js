@@ -8612,12 +8612,15 @@ function fillerEndOf(text, s) {
         return null;
     return end;
 }
+// What a run of one of the three by hand says when it changed nothing.
+const NOTHING_FOR = { swaps: 'there was nothing to swap', filler: 'there was no filler to cut', names: 'there was no name to change' };
 // The reasons Cut filler could not ask that each account was already warned of.
 const fillerTold = new Map();
 // Word swaps, Cut filler or Fresh names, any of which runs on a new reply
 // with no refine.
-function cutsWanted() {
-    return (swapOn && swapList.length > 0) || fillerOn || namesOn;
+function cutsWanted(only) {
+    const on = { swaps: swapOn && swapList.length > 0, filler: fillerOn, names: namesOn };
+    return only ? on[only] : on.swaps || on.filler || on.names;
 }
 // Every sentence of a text, in order, each on its own line, without the
 // spaces at either end.
@@ -8814,8 +8817,9 @@ async function fillerCut(text, userId) {
         return parts.join(' and ');
     };
     if (!taken.length) {
-        say('info', 'Cut filler left ' + keptIn(false) + ' in, so that no more than ' + fillerCutMax + '% of the reply is taken out');
-        return none;
+        const why = 'Cut filler left ' + keptIn(false) + ' in, so that no more than ' + fillerCutMax + '% of the reply is taken out';
+        say('info', why);
+        return { ...none, held: why };
     }
     taken.sort((x, y) => x.start - y.start);
     // A cut that takes an emptied quotation with it says the least sure of
@@ -9426,6 +9430,7 @@ function kindWords(kind) {
         place: 'a place',
     }[kind] || 'a name';
 }
+const CUT_NAMES = { swaps: 'Word swaps', filler: 'Cut filler', names: 'Fresh names' };
 // The swaps that give new characters and places fresh names in one reply.
 // A stock name already in the chat, the card, the persona name or the lore
 // is left alone, since the story has already used it. So is one the reader
@@ -9822,20 +9827,23 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
     let cuts = 0;
     let cutSaid = [];
     let failed;
-    if (fillerOn && whole) {
+    // What the limit on a cut left in, said by a run by hand that changed nothing.
+    let held;
+    if (fillerOn && whole && (!at.only || at.only === 'filler')) {
         const f = await fillerCut(text, userId);
         text = f.text;
         cuts = f.cuts;
         cutSaid = f.said;
         failed = f.failed;
+        held = f.held;
     }
-    const own = swapOn && swapList.length ? await swapsForChat(swapList, chatId, userId, at) : [];
+    const own = swapOn && swapList.length && at.only !== 'filler' ? await swapsForChat(swapList, chatId, userId, at) : [];
     // Fresh names, on a whole reply only: a name the reader writes is theirs,
     // and a part of a reply would give one name two new names, one inside the
     // part and one outside it.
-    const wantNames = namesOn && !at.mine && whole;
+    const wantNames = namesOn && !at.mine && whole && (!at.only || at.only === 'names');
     if (!own.length && !wantNames)
-        return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, names: 0, failed: failed };
+        return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, names: 0, failed: failed, held: held };
     const all = await readSwapPicks(userId);
     const chat = String(chatId);
     let rules = own;
@@ -9853,9 +9861,11 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
         Object.assign(made, named.made);
         if (named.failed && !failed)
             failed = named.failed;
-        rules = named.rules.concat(own);
+        // With only Fresh names asked for, your own swaps are read above so their
+        // words are left alone, and not made.
+        rules = at.only === 'names' ? named.rules : named.rules.concat(own);
         if (!rules.length)
-            return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, names: 0, failed: failed };
+            return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, names: 0, failed: failed, held: held };
     }
     const pick = (rule, found) => {
         if (!rule.puts.length)
@@ -9891,6 +9901,7 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
             ' left as ' + (done.held === 1 ? 'it was' : 'they were') +
             ', so that no more than ' + swapCutMax + '% of the reply is taken out';
         say('info', why);
+        held = held ? held + '. ' + why : why;
         if (done.swapped.length && done.swapped.length < 40)
             done.swapped.push(why);
     }
@@ -9907,7 +9918,7 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
     const swapped = cutSaid.slice(0, words ? 39 : 40).concat(done.swapped).slice(0, 40);
     // The new names among the swaps, which Ask before giving new names holds.
     const names = done.swapped.filter((x) => x.indexOf('. Fresh names: ') >= 0).length;
-    return { text: done.text, swapped: swapped, picks: made, cuts: cuts, words: words, names: names, failed: failed };
+    return { text: done.text, swapped: swapped, picks: made, cuts: cuts, words: words, names: names, failed: failed, held: held };
 }
 // New picks kept for a chat and saved to the account.
 function keepPicks(chatId, userId, made, all) {
@@ -9949,9 +9960,16 @@ const heldWrites = new Map();
 // refine wrote, or for any message when asked for by hand. Only the body:
 // the thinking at either end is left as it is. Each reason nothing was
 // written is said, for the by-hand button.
-async function swapMessage(chatId, messageId, userId) {
-    if (!cutsWanted())
-        return { ok: false, why: 'word swaps, Cut filler and Fresh names are all switched off' };
+async function swapMessage(chatId, messageId, userId, only) {
+    if (!cutsWanted(only))
+        return {
+            ok: false,
+            why: !only
+                ? 'word swaps, Cut filler and Fresh names are all switched off'
+                : only === 'swaps' && swapOn
+                    ? 'you have no word swaps yet'
+                    : CUT_NAMES[only] + (only === 'swaps' ? ' are' : ' is') + ' switched off',
+        };
     if (!masterOn)
         return { ok: false, why: 'Auto Refine is switched off' };
     if (chatsOff.has(String(chatId)))
@@ -9983,12 +10001,12 @@ async function swapMessage(chatId, messageId, userId) {
     if (!split.body.trim())
         return { ok: false, why: 'the message has no text', same: true };
     const hold = swapAsk || fillerAsk || namesAsk;
-    const sw = await swapIn(split.body, chatId, userId, hold, true, { messageId: m.id, mine: m.role === 'user', speakerId: speakerIdOf(m) });
+    const sw = await swapIn(split.body, chatId, userId, hold, true, { messageId: m.id, mine: m.role === 'user', speakerId: speakerIdOf(m), only: only });
     // A Cut filler or Fresh names call that failed is said in the result each
     // time, for a run by hand. The warning sent for a new reply is given only once.
     const nothing = sw.failed && !sw.swapped.length
         ? { ok: false, why: sw.failed }
-        : { ok: false, why: 'there was nothing to swap or cut', same: true };
+        : { ok: false, why: sw.held || (only ? NOTHING_FOR[only] : 'there was nothing to swap or cut'), same: true };
     if (!sw.swapped.length)
         return nothing;
     const next = split.head + sw.text + split.tail;
@@ -11818,6 +11836,8 @@ async function onPanel(payload, userId) {
         if (payload.type === 'swap_now') {
             replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
             const mine = payload.mine === true;
+            // One of the three on its own, or whatever is on.
+            const only = Object.prototype.hasOwnProperty.call(CUT_NAMES, String(payload.only)) ? payload.only : undefined;
             const id = payload.messageId == null || payload.messageId === ''
                 ? await latestReplyId(payload.chatId, mine ? 'user' : 'assistant')
                 : payload.messageId;
@@ -11826,7 +11846,7 @@ async function onPanel(payload, userId) {
                 done = { ok: false, why: mine ? 'you have no message in this chat yet' : 'this chat has no reply yet' };
             else
                 try {
-                    done = await swapMessage(payload.chatId, id, userId);
+                    done = await swapMessage(payload.chatId, id, userId, only);
                 }
                 catch (e) {
                     done = { ok: false, why: 'something went wrong: ' + ((e && e.message) || String(e)) };
@@ -11841,6 +11861,7 @@ async function onPanel(payload, userId) {
                 why: done.why,
                 same: !!done.same,
                 waiting: done.why === WHY_WAITING_YES,
+                only: only,
             });
             return;
         }
