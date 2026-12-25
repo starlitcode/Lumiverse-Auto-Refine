@@ -2301,6 +2301,39 @@ console.log("\na reply the automatic pass was never going to take");
   ok("no errors", errors.length === 0, errors.join("\n         "));
 }
 
+// ---- the time left on the status line ----
+// The first call can start a few seconds into the refine, after the second
+// model has read the reply. "On this try" is only for a call after the first.
+console.log("\nthe time left says it is for this try only from the second call on");
+{
+  const errors = await inTab(browser, { saved: { enabled: true, refineOn: false, timeoutSecs: 1000 } }, async (page) => {
+    await page.evaluate(() => {
+      const real = Date.now.bind(Date);
+      window.__skew = 0;
+      Date.now = () => real() + window.__skew;
+    });
+    const send = (msg) => page.evaluate((m) => window.__fromBackend(Object.assign({ type: "refine_progress" }, m)), msg);
+    const later = async (ms) => {
+      await page.evaluate((n) => (window.__skew += n), ms);
+      await page.waitForTimeout(1300);
+      return page.evaluate(() => (document.getElementById("drawer").textContent.replace(/\u00a0/g, " ").match(/Refining, \d+s, \d+s left(?: on this try)?/) || [""])[0]);
+    };
+    await send({ stage: "judging" });
+    await page.evaluate(() => (window.__skew += 3000));
+    await send({ stage: "asking", waitSecs: 3000 });
+    const first = await later(40000);
+    const left = Number((first.match(/, (\d+)s left/) || [])[1]);
+    ok("the first call shows the time left, counted from the wait it was given", left >= 2955 && left <= 2960, first);
+    ok("and does not say it is for this try", !!first && !/on this try/.test(first), first);
+    await send({ stage: "retrying", attempt: 2, of: 3 });
+    await send({ stage: "asking", waitSecs: 3000 });
+    const second = await later(20000);
+    const again = Number((second.match(/, (\d+)s left/) || [])[1]);
+    ok("the second call has the whole wait again, and says it is for this try", again >= 2975 && again <= 2980 && /on this try$/.test(second), second);
+  });
+  ok("no errors", errors.length === 0, errors.join("\n         "));
+}
+
 // With the pass on, the same answer is the one the spinner is waiting for.
 {
   const errors = await inTab(browser, { saved: { enabled: true, refineOn: true } }, async (page) => {
