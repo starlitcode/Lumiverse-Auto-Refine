@@ -349,9 +349,11 @@ Two skills are available. Load them before starting work.
   Log and on the card: no connection, none default, the one picked gone, no
   key, the permission refused, a Lumiverse too old. Each one refines the reply
   as with one model.
-- There is one line, `judgeOver`, 30 by default. The default comes from the
-  owner's testing during the beta. `docs/two-models.md` never claims it is
-  measured or correct.
+- There is one line, `judgeOver`, 50 by default. The default comes from the
+  owner's testing, and from a test on made-up replies, clean and with one
+  problem each, with jev 1.14 and 1.16: 30 refined most clean replies on
+  1.14, and 50 lost almost no problem on either. `docs/two-models.md` never
+  claims it is measured or correct. Test again before moving it.
 - The model is named in the panel and the Log by the connection's model id,
   with the maker taken off, such as `jev-latest`.
 

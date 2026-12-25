@@ -14801,8 +14801,8 @@ console.log("\nwhen a default moves under somebody who was on it");
     });
   });
 
-  // The line is 30 by default.
-  ok("judgeOver is 30 by default", STOCK_DEFAULTS.judgeOver === 30, String(STOCK_DEFAULTS.judgeOver));
+  // The line is 50 by default.
+  ok("judgeOver is 50 by default", STOCK_DEFAULTS.judgeOver === 50, String(STOCK_DEFAULTS.judgeOver));
 
   // The real row for the swipe list, which moved after 1.53.2. Somebody with
   // the swipe switch on and the old list is told, and Take it puts in the new
@@ -18868,9 +18868,9 @@ await inTab(browser, { saved: { judgeMode: "two", judgeConnection: "dc-9", judge
   ok("the report was found", text.length > 200, text.slice(0, 200));
   ok("its time is the reader's own, with the zone", /time: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(UTC[+-]\d+(:\d\d)?\)/.test(text), text.slice(0, 200));
   ok("it names the Decision connection's provider and model, and the line",
-    /Decision connection: one picked, provider "typesafe", model "jev-1\.14\.0"/.test(text) && /refine when a check reaches: 40% \(judgeOver, default 30\)/.test(text), text);
+    /Decision connection: one picked, provider "typesafe", model "jev-1\.14\.0"/.test(text) && /refine when a check reaches: 40% \(judgeOver, default 50\)/.test(text), text);
   ok("but never the connection's name", !/Lantern checks/.test(text), text);
-  ok("a changed setting is listed with its default", /judgeOver: 40 \(default: 30\)/.test(text), text);
+  ok("a changed setting is listed with its default", /judgeOver: 40 \(default: 50\)/.test(text), text);
   ok("a setting whose default is empty says so in a word",
     /connectionId: "conn-lantern" \(default: empty\)/.test(text) && !/default: ""/.test(text), text);
   ok("an address shows only as set", /soundUrl: set/.test(text) && !/192\.0\.2\.7/.test(text), text);

@@ -1201,12 +1201,12 @@ describe("two models: the second model reads the reply first", () => {
     expect(h.asked.length).toBe(0);
   });
 
-  test("the line is 30 by default", async () => {
-    const over = await two({}, { jev: says([31]) });
+  test("the line is 50 by default", async () => {
+    const over = await two({}, { jev: says([51]) });
     await over.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
     await wait(50);
     expect(over.asked.length).toBe(1);
-    const under = await two({}, { jev: says([29]) });
+    const under = await two({}, { jev: says([49]) });
     await under.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
     await wait(50);
     expect(under.asked.length).toBe(0);
@@ -1407,7 +1407,7 @@ test("{{checks_found}} lists the checks that reached the line, strongest first",
     const text = sentText(h);
     expect(text).toContain("<found>");
     expect(text).toContain("Treat each one as a lead to check.");
-    expect(text).toContain("line of 30%");
+    expect(text).toContain("line of 50%");
     const first = text.indexOf("- reply uses stock phrases. (90%)");
     const second = text.indexOf("- reply repeats itself. (60%)");
     expect(first).toBeGreaterThan(-1);
