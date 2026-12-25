@@ -375,8 +375,8 @@ Two skills are available. Load them before starting work.
 - Each of the three also has a button of its own in its card on the
   Guardrails tab (`cutAlone`), for the latest reply and for your latest
   message. It sends `only`, and the backend then runs that one alone. The
-  floating button's menu keeps only the entry that runs all that are on, so
-  the menu stays short.
+  floating button's menu has the same entries, in a group under **Put the
+  last refine back**, while more than one of the three is on.
 - A cut that would leave a quotation with nothing in it takes the
   quotation marks and the tags that wrap only it (`widenEmptied`).
 - Cut filler asks the Decision connection in `judgeConnection`, the same one

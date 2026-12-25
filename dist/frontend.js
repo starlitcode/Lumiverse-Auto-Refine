@@ -21740,10 +21740,6 @@ export function setup(ctx, overrides) {
                 doing.push({ key: "mine", label: "Refine my latest message" });
             if (refinesMine())
                 doing.push({ key: "allmine", label: "Refine all my messages in this chat" });
-            if (cutsOn() && refinesReplies())
-                doing.push({ key: "cuts", label: cutsName() + " on the latest reply" });
-            if (cutsOn(true) && refinesMine())
-                doing.push({ key: "cutsmine", label: cutsName(true) + " on my latest message" });
         }
         const back = newestBack();
         if (back)
@@ -21768,6 +21764,23 @@ export function setup(ctx, overrides) {
         if (cfg.inputRefine && refinesMine() && !outsideAnyChat())
             doing.push({ key: "draft", label: "Refine what I am typing" });
         groups.push(doing);
+        // Word swaps, Cut filler and Fresh names, all that are on and then each
+        // one alone, in a group of their own under the refines, so the way to put
+        // a refine back stays near the top of a long menu. With only one of them
+        // on, the first entry is that one, so it is not listed a second time.
+        const cuts = [];
+        if (!busy)
+            for (const mine of [false, true]) {
+                if (!cutsOn(mine) || !(mine ? refinesMine() : refinesReplies()))
+                    continue;
+                const where = mine ? " on my latest message" : " on the latest reply";
+                const on = Object.keys(CUT_NAMES).filter((k) => cutsOn(mine, k));
+                cuts.push({ key: mine ? "cutsmine" : "cuts", label: (on.length > 1 ? cutsName(mine) : CUT_NAMES[on[0]]) + where });
+                if (on.length > 1)
+                    for (const k of on)
+                        cuts.push({ key: (mine ? "alonemine-" : "alone-") + k, label: CUT_NAMES[k] + where });
+            }
+        groups.push(cuts);
         // The switch for the chat on screen, as on the Setup tab.
         if (lastChatId != null && !outsideAnyChat())
             groups.push([{ key: "chat", label: chatIsOff(lastChatId) ? "Turn on in this chat" : "Turn off in this chat" }]);
@@ -21809,6 +21822,8 @@ export function setup(ctx, overrides) {
             swapOne(null);
         else if (picked === "cutsmine")
             swapOne(null, true);
+        else if (/^alone(mine)?-/.test(picked))
+            swapOne(null, picked.indexOf("alonemine-") === 0, picked.split("-")[1]);
         else if (picked === "undo") {
             const back = newestBack();
             if (back && back.kind === "draft")
