@@ -29,7 +29,7 @@ declare function clearTimeout(handle: any): void;
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.86.0';
+const VERSION = '1.87.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
@@ -9174,17 +9174,24 @@ function capitalWords(text: string): Set<string> {
   return out;
 }
 
+// Titles in Spanish, Portuguese, French, German, Italian, Dutch and Polish.
+// Several of these languages write a title in small letters, so these count
+// either way. Polish pan is left out, since it is an everyday English word.
+const WOMAN_ABROAD = ['señora', 'señorita', 'sra', 'srta', 'doña', 'senhora', 'dona', 'mademoiselle', 'mme', 'mlle', 'frau', 'fräulein', 'signora', 'signorina', 'mevrouw', 'pani'];
+const MAN_ABROAD = ['señor', 'sr', 'senhor', 'monsieur', 'herr', 'signor', 'meneer'];
+const TITLES_ABROAD = new Set(WOMAN_ABROAD.concat(MAN_ABROAD, 'madame'));
 // Words written before a name that are not part of it. Some also say
 // whether the person is a woman or a man.
 const NAME_TITLES = new Set([
+  ...TITLES_ABROAD,
   'mr', 'mrs', 'ms', 'miss', 'mx', 'dr', 'doctor', 'sir', 'lady', 'lord', 'dame', 'madam', 'madame', 'master', 'mistress',
   'captain', 'capt', 'commander', 'general', 'colonel', 'major', 'lieutenant', 'sergeant', 'officer', 'detective',
   'inspector', 'professor', 'prof', 'father', 'mother', 'sister', 'brother', 'aunt', 'uncle', 'king', 'queen', 'prince',
   'princess', 'duke', 'duchess', 'count', 'countess', 'baron', 'baroness', 'emperor', 'empress', 'saint', 'st', 'grandma',
   'grandpa', 'chief', 'elder', 'mayor', 'judge', 'nurse', 'agent', 'old', 'young', 'little',
 ]);
-const TITLE_WOMAN = new Set(['mrs', 'ms', 'miss', 'lady', 'dame', 'madam', 'madame', 'mistress', 'mother', 'sister', 'aunt', 'queen', 'princess', 'duchess', 'countess', 'baroness', 'empress', 'grandma']);
-const TITLE_MAN = new Set(['mr', 'sir', 'lord', 'master', 'father', 'brother', 'uncle', 'king', 'prince', 'duke', 'count', 'baron', 'emperor', 'grandpa']);
+const TITLE_WOMAN = new Set([...WOMAN_ABROAD, 'mrs', 'ms', 'miss', 'lady', 'dame', 'madam', 'madame', 'mistress', 'mother', 'sister', 'aunt', 'queen', 'princess', 'duchess', 'countess', 'baroness', 'empress', 'grandma']);
+const TITLE_MAN = new Set([...MAN_ABROAD, 'mr', 'sir', 'lord', 'master', 'father', 'brother', 'uncle', 'king', 'prince', 'duke', 'count', 'baron', 'emperor', 'grandpa']);
 
 // The word with a capital letter straight before a name, with a space and
 // at most a period between, and whether that word starts a sentence.
@@ -9223,9 +9230,11 @@ function nameDoubt(text: string, story: string, name: string, start: number, end
 function titleSex(text: string, starts: number[]): string {
   let sex = '';
   for (const at of starts) {
-    const b = wordBefore(text, at);
+    const b = /([\p{L}\p{M}]+)\.? $/u.exec(text.slice(Math.max(0, at - 40), at));
     if (!b) continue;
-    const w = b.word.toLowerCase();
+    const w = b[1].toLowerCase();
+    // An English title has a capital letter before a name.
+    if (w === b[1] && !TITLES_ABROAD.has(w)) continue;
     const got = TITLE_WOMAN.has(w) ? 'woman' : TITLE_MAN.has(w) ? 'man' : '';
     if (!got) continue;
     if (sex && sex !== got) return '';

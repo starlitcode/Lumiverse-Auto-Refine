@@ -6,6 +6,14 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.87.0
+
+_2026-12-25_
+
+### Added
+
+- **Fresh names understands titles in seven more languages.** Titles in Spanish, Portuguese, French, German, Italian, Dutch and Polish, such as "Señora", "Herr" or "monsieur", now say whether a family name is a woman's or a man's. Before, only English titles did.
+
 ## 1.86.0
 
 _2026-12-25_

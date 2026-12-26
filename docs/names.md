@@ -52,7 +52,7 @@ For each reply it checks:
 ### How Auto Refine works out the kind
 
 - The kind is the word in brackets on the name's line in **Stock names**: `woman`, `man`, `person`, `family` or `place`.
-- A title before the name can say more. "Lady Voss" makes a family name a woman's. "Sir" makes it a man's. A first name marked `person` takes the title's gender too.
+- A title before the name can say more. "Lady Voss" makes a family name a woman's. "Sir" makes it a man's. A first name marked `person` takes the title's gender too. Titles in Spanish, Portuguese, French, German, Italian, Dutch and Polish count as well, such as "Señora", "Herr" or "monsieur".
 - Two names side by side take the kind of the first name.
 
 It is unsure of the kind when:

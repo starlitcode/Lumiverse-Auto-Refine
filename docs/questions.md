@@ -196,7 +196,7 @@ No. **Keep the reply's names** is on to start. If the model changes one name, th
 
 **Does Auto Refine cost money to install or use?**
 
-No. Auto Refine is free to install and use, and it never charges you. A call to a model can cost money. Each refine is one call to your own provider, which bills you for it like a chat reply. A local model costs nothing per call. See [What costs money](costs.md#in-short).
+No. Auto Refine is free to install and use, and it never charges you. A call to a model can cost money. Each refine is one call to your own provider, which bills you for it like a chat reply. It can also be free: some online providers have free models, and a model on your own computer costs nothing per call. See [What costs money](costs.md#in-short).
 
 **How much does one refine cost?**
 
