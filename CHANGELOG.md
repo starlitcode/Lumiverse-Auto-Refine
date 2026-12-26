@@ -14,6 +14,13 @@ _2026-12-25_
 
 - **Fresh names understands titles in seven more languages.** Titles in Spanish, Portuguese, French, German, Italian, Dutch and Polish, such as "Señora", "Herr" or "monsieur", now say whether a family name is a woman's or a man's. Before, only English titles did.
 
+### Fixed
+
+- **A hidden comment was sent to the model as story when a reply stopped inside it.** Some presets end a reply with notes in a comment, `<!-- like this -->`. When the reply was cut off before the end of one, the notes were refined with the story. **Hide markup from the model** now hides them, the same as a finished comment.
+- **A tracker with a plain tag name was sent to be rewritten when a reply stopped inside it.** Its name was under **Extra thinking tag names**, and it was only hidden when it had its closing tag. It is now hidden to the end of the reply and put back as it was.
+- **A refine could be thrown away over a tracker's closing tag.** When a model left out the opening tag, the closing tag alone was sent as a stand-in, and a rewrite that dropped it was not saved. The tag now stays out of what is sent.
+- **Thinking written after the story was sent with it.** A `<think>` block at the end of a reply is now kept out of the rewrite, as one at the start is.
+
 ## 1.86.0
 
 _2026-12-25_

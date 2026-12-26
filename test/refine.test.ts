@@ -11172,25 +11172,25 @@ describe("Cut filler", () => {
 describe("a title before a name", () => {
   const box: any = vm.createContext({ spindle: new Proxy({}, { get: () => new Proxy(() => {}, { get: () => () => {} }) }), console, setTimeout, clearTimeout });
   vm.runInContext(SRC, box);
-  const says = (text: string, name = "Voss") => box.titleSex(text, [text.indexOf(name)]);
-  const doubt = (text: string, name = "Voss") => box.nameDoubt(text, "", name, text.indexOf(name), text.indexOf(name) + name.length, new Set());
+  const says = (text: string, name = "Tessmer") => box.titleSex(text, [text.indexOf(name)]);
+  const doubt = (text: string, name = "Tessmer") => box.nameDoubt(text, "", name, text.indexOf(name), text.indexOf(name) + name.length, new Set());
 
   test("says a woman or a man, in English and seven more languages", () => {
-    for (const t of ["They asked Lady Voss.", "They asked Mrs. Voss.", "Abrió la señora Voss.", "Entró Doña Voss.", "A senhora Voss sorriu.", "Le regard de madame Voss.", "Mlle Voss sourit.", "Dann kam Frau Voss.", "La signora Voss rise.", "Toen kwam mevrouw Voss.", "Weszła pani Voss."]) expect([t, says(t)]).toEqual([t, "woman"]);
-    for (const t of ["They asked Sir Voss.", "Abrió el señor Voss.", "Entró el Sr. Voss.", "O senhor Voss sorriu.", "Le regard de monsieur Voss.", "Dann kam Herr Voss.", "Il signor Voss rise.", "Toen kwam meneer Voss."]) expect([t, says(t)]).toEqual([t, "man"]);
+    for (const t of ["They asked Lady Tessmer.", "They asked Mrs. Tessmer.", "Abrió la señora Tessmer.", "Entró Doña Tessmer.", "A senhora Tessmer sorriu.", "Le regard de madame Tessmer.", "Mlle Tessmer sourit.", "Dann kam Frau Tessmer.", "La signora Tessmer rise.", "Toen kwam mevrouw Tessmer.", "Weszła pani Tessmer."]) expect([t, says(t)]).toEqual([t, "woman"]);
+    for (const t of ["They asked Sir Tessmer.", "Abrió el señor Tessmer.", "Entró el Sr. Tessmer.", "O senhor Tessmer sorriu.", "Le regard de monsieur Tessmer.", "Dann kam Herr Tessmer.", "Il signor Tessmer rise.", "Toen kwam meneer Tessmer."]) expect([t, says(t)]).toEqual([t, "man"]);
   });
 
   test("an everyday word before a name is not a title", () => {
-    for (const t of ["She lifted the pan Voss had left.", "It was his father Voss feared.", "Then Voss left.", "Voss left.", "Herr Voss und Frau Voss."]) {
-      const starts = [...t.matchAll(/Voss/g)].map((m) => m.index!);
+    for (const t of ["She lifted the pan Tessmer had left.", "It was his father Tessmer feared.", "Then Tessmer left.", "Tessmer left.", "Herr Tessmer und Frau Tessmer."]) {
+      const starts = [...t.matchAll(/Tessmer/g)].map((m) => m.index!);
       expect([t, box.titleSex(t, starts)]).toEqual([t, ""]);
     }
   });
 
   test("is not taken for part of a longer name", () => {
-    expect(doubt("Dann kam Frau Voss herein.")).toBe(false);
-    expect(doubt("They asked Lady Voss.")).toBe(false);
-    expect(doubt("They sailed to Port Voss.")).toBe(true);
+    expect(doubt("Dann kam Frau Tessmer herein.")).toBe(false);
+    expect(doubt("They asked Lady Tessmer.")).toBe(false);
+    expect(doubt("They sailed to Port Tessmer.")).toBe(true);
   });
 });
 
