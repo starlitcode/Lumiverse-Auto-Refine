@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.87.1
+
+_2026-12-26_
+
+### Fixed
+
+- **A new name from Fresh names was labeled Word swaps.** The labels under **Reply refined** say what changed the text. Fresh names had none of its own, so a new name showed as a word swap, even with word swaps off. It now has a **Fresh names** label. The question before a save, the notification and the Log say it too.
+- **Only the last part was named when you ran two one after the other.** Running Word swaps and then Cut filler with their own buttons showed only **Cut filler**, though **Put it back** takes back both. Both are now named.
+- **Word swaps after Take it out said the prompt had run.** The card said **Reply refined** with a **Prompt** label. It now says **Taken out of a reply**, with **Take it out** and **Word swaps**.
+
 ## 1.87.0
 
 _2026-12-26_

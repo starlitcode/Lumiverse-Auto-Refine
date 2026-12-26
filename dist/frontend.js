@@ -15,7 +15,7 @@
  * None of the refining happens on this side. This collects what the reader
  * wants, hands it to the backend, and shows what came back.
  */
-const VERSION = "1.87.0";
+const VERSION = "1.87.1";
 // The page event Auto Retry raises when it adds a reroll itself. Both
 // extensions spell it the same way.
 const REROLL_EVENT = "auto-retry:reroll-added";
@@ -11867,7 +11867,7 @@ export function setup(ctx, overrides) {
         if (!one || (one.kind !== "refine" && one.kind !== "snip" && one.kind !== "swap"))
             return undefined;
         const count = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Math.floor(Number(n)) : 0);
-        return { kind: one.kind, mine: one.mine === true, words: count(one.words), cuts: count(one.cuts) };
+        return { kind: one.kind, mine: one.mine === true, words: count(one.words), cuts: count(one.cuts), names: count(one.names) };
     }
     // The labels on a card, one for each part that changed the text, named as
     // the panel names them.
@@ -11883,6 +11883,8 @@ export function setup(ctx, overrides) {
             out.push("Word swaps");
         if (w.cuts)
             out.push("Cut filler");
+        if (w.names)
+            out.push("Fresh names");
         return out;
     }
     // The card's title: what happened, and to whose message.
@@ -11893,22 +11895,44 @@ export function setup(ctx, overrides) {
         if (w.kind === "snip")
             return "Taken out of " + whose;
         if (w.kind === "swap")
-            return w.cuts ? "Filler cut from " + whose : "Words swapped in " + whose;
+            return w.cuts ? "Filler cut from " + whose : w.names && !w.words ? "New names in " + whose : "Words swapped in " + whose;
         return w.mine ? "Your message refined" : "Reply refined";
     }
     // The notification says the title, then the other parts that ran, since it
     // has no labels.
     function wroteSays(w) {
         const more = [];
-        if (w && w.kind === "refine") {
-            if (w.words)
+        if (w && (w.kind === "refine" || w.kind === "swap")) {
+            const alone = w.kind === "swap";
+            if (w.words && !(alone && !w.cuts))
                 more.push("word swaps");
-            if (w.cuts)
+            if (w.cuts && !alone)
                 more.push("Cut filler");
+            if (w.names && !(alone && !w.cuts && !w.words))
+                more.push("Fresh names");
         }
-        else if (w && w.kind === "swap" && w.cuts && w.words)
-            more.push("word swaps");
-        return wroteTitle(w) + (more.length ? " with " + more.join(" and ") : "") + ".";
+        return wroteTitle(w) + (more.length ? " with " + listed(more) : "") + ".";
+    }
+    // "a", "a and b", or "a, b and c".
+    const listed = (all) => all.length < 2 ? all.join("") : all.slice(0, -1).join(", ") + " and " + all[all.length - 1];
+    // What a run with no refine did, for the Log.
+    function wroteLog(w, whose) {
+        const did = [];
+        if (w.cuts)
+            did.push("cut filler with the Decision model");
+        if (w.words)
+            did.push("swapped words");
+        if (w.names)
+            did.push("gave new names");
+        if (did.length > 1)
+            return listed(did) + " in " + whose;
+        // Cut filler asks the Decision model, and Fresh names can, which its own
+        // lines say. Only word swaps never call a model.
+        if (w.cuts)
+            return "cut filler from " + whose + " with the Decision model";
+        if (w.names)
+            return "gave new names in " + whose;
+        return "swapped words in " + whose + ", with no model call";
     }
     // Every refine in this chat that can still be put back, newest first. It used
     // to show one, which meant a second refine took away the way back from the
@@ -11932,14 +11956,17 @@ export function setup(ctx, overrides) {
         const cuts = Number(one.cuts) > 0 ? Number(one.cuts) : 0;
         return Math.max(0, (Array.isArray(one.swapped) ? one.swapped.length : 0) - cuts);
     };
-    const pendingHasSwaps = (one) => !!one && (swapCount(one) > 0 || Number(one.cuts) > 0);
-    // Word swaps, filler cuts, or both, named for the question.
+    const pendingHasSwaps = (one) => !!one && (swapCount(one) > 0 || Number(one.cuts) > 0 || Number(one.names) > 0);
+    // Word swaps, filler cuts and new names, whichever it holds, for the question.
     const swapWhat = (one) => {
-        const cuts = one && Number(one.cuts) > 0 ? Number(one.cuts) : 0;
-        const words = swapCount(one);
-        if (!cuts)
-            return "word swaps";
-        return words ? "word swaps and filler cuts" : "filler cuts";
+        const has = [];
+        if (swapCount(one) > 0)
+            has.push("word swaps");
+        if (one && Number(one.cuts) > 0)
+            has.push("filler cuts");
+        if (one && Number(one.names) > 0)
+            has.push("new names");
+        return listed(has) || "word swaps";
     };
     // The question's labels, the same as the card's once it is saved.
     const pendingParts = (one) => wroteParts({
@@ -11947,6 +11974,7 @@ export function setup(ctx, overrides) {
         mine: !!one.mine,
         words: swapCount(one),
         cuts: Number(one.cuts) || 0,
+        names: Number(one.names) || 0,
     });
     // The thinking held back at the front of the rewrite, which the box to edit
     // in leaves out and puts back on Accept it.
@@ -24228,7 +24256,11 @@ export function setup(ctx, overrides) {
                             mine: false,
                             words: 0,
                             cuts: filled,
+                            names: 0,
                         };
+                        // This write alone. The card also holds an earlier write that
+                        // Put it back takes back with it.
+                        const did = readWrote(msg.did) || what;
                         const whose = what.mine ? "your message" : "a reply";
                         if (!wasSnip) {
                             announced = { key: String(msg.chatId) + ":" + String(msg.messageId), at: Date.now() };
@@ -24271,27 +24303,19 @@ export function setup(ctx, overrides) {
                             // so they are not brought up on a card. Put it back and what
                             // changed are on the tab. Cut filler can take out whole
                             // sentences, so a write with a filler cut in it has the card.
-                            if (!wasSwap || what.cuts > 0)
+                            if (!wasSwap || did.cuts > 0)
                                 showPop(undoable.get(k));
                         }
                         // The badge is the point of the tab being closable: something
                         // happened to your writing and you can see that without opening it.
                         setBadge(String(undoHere().length || 1));
                         if (wasSwap) {
-                            // Cut filler asks the Decision model, so the line only says no
-                            // model was called when there are no filler cuts in it.
-                            const cuts = what.cuts;
-                            const words = what.words;
-                            log("refine", (cuts
-                                ? words
-                                    ? "cut filler with the Decision model and swapped words in " + whose + ": "
-                                    : "cut filler from " + whose + " with the Decision model: "
-                                : "swapped words in " + whose + ", with no model call: ") + (swapSaid || "nothing"), true);
+                            log("refine", wroteLog(did, whose) + ": " + (swapSaid || "nothing"), true);
                             // Cut filler can take out whole sentences, so it is said the
                             // same way a refine is. Word swaps alone come with every reply
                             // and are not.
-                            if (cuts && !sweep)
-                                toast(wroteSays(what));
+                            if (did.cuts && !sweep)
+                                toast(wroteSays(did));
                         }
                         else if (wasSnip) {
                             const gone = String(msg.before || "").length - String(msg.after || "").length;
@@ -24773,10 +24797,11 @@ export function setup(ctx, overrides) {
                             swapped: Array.isArray(msg.swapped) ? msg.swapped.map((x) => String(x)) : [],
                             cuts: Number(msg.cuts) > 0 ? Number(msg.cuts) : 0,
                             words: swapCount(msg),
+                            names: Number(msg.names) > 0 ? Number(msg.names) : 0,
                             mine: msg.mine === true,
                         };
                         setBadge("1");
-                        log("answer", msg.kind === "swap" ? "word swaps are waiting for you" : "a refine is waiting for you", true);
+                        log("answer", msg.kind === "swap" ? swapWhat(msg) + " are waiting for you" : "a refine is waiting for you", true);
                         ping();
                         // A new question is shown at once, whatever is leaving.
                         paintNow();
@@ -25087,6 +25112,7 @@ export function setup(ctx, overrides) {
                 mine: msg.mine === true,
                 words: swapCount(msg),
                 cuts: Number(msg.cuts) || 0,
+                names: Number(msg.names) || 0,
             }),
             before: String(msg.before || ""),
             after: String(msg.after || ""),

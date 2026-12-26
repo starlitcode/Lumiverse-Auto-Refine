@@ -31,7 +31,8 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 
 - **Show the before and after on screen** puts a card on the page with the before, the after, and a button to put it back. It is on by default. The card also has **Put back one change at a time**, the same as the tab.
   - The card's title says what happened and to whose message, such as **Reply refined**, **Your message refined** or **Filler cut from a reply**.
-  - Under the title, a label names each part that changed the text: **Prompt**, **Word swaps**, **Cut filler**, or **Take it out**.
+  - Under the title, a label names each part that changed the text: **Prompt**, **Word swaps**, **Cut filler**, **Fresh names** or **Take it out**. A part that ran and changed nothing has no label.
+  - When you run one part after another, such as Word swaps and then Fresh names, the card names both. **Put it back** takes back both.
   - The same title and labels show on the tab, in the list of refines you can put back.
   - Word swaps on their own bring no card, since they come with most replies. They are in the tab's list.
 - **Read them side by side** or **Read them together** switches every before-and-after on screen between two columns and one text with the changes colored. The next card opens the way you left it. On a narrow screen, the columns stack.

@@ -10930,7 +10930,7 @@ describe("Cut filler", () => {
     expect(h.sent.filter((x: any) => x.type === "confirm_refine").length).toBe(0);
     expect(h.body("m2")).toBe("Bram lit the stove in the cold kitchen. The kettle ticked as it warmed on the iron ring. A long moment passed.");
     const said = h.sent.find((x: any) => x.type === "refined");
-    expect(said.what).toEqual({ kind: "swap", mine: false, words: 0, cuts: 1 });
+    expect(said.what).toEqual({ kind: "swap", mine: false, words: 0, cuts: 1, names: 0 });
   });
 
   // With Leave dialogue alone off, a sentence with dialogue is asked about,
@@ -11531,6 +11531,82 @@ describe("Fresh names", () => {
     await by(h, "s4", "filler");
     expect(h.jevCalls.length).toBe(1);
     expect(h.body("m2")).toBe("Elara set the lamp down on the long table. A jolt woke the gate at the end of the yard.");
+  });
+
+  // The card has a label for each part that changed the text, worked out from
+  // these counts. Every mix of the three is run on its own and with a refine.
+  test("the card is told which of the three made each change, and which did not", async () => {
+    const reply = "Elara set the lamp down on the long table. Her breath caught. A jolt woke the gate at the end of the yard.";
+    const filler = (_u: string, init: any) => {
+      const asked = JSON.parse(init.body).questions;
+      const answers = Object.fromEntries(Object.keys(asked).map((k) => [k, { type: "noul", noul: String(asked[k].instructions).includes("breath caught") ? 0.96 : 0.1 }]));
+      return { status: 200, body: JSON.stringify({ answers: answers, model: "test-model" }) };
+    };
+    for (const refineOn of [false, true])
+      for (let mix = 0; mix < 8; mix++) {
+        const [swapOn, fillerOn, namesOn] = [!!(mix & 1), !!(mix & 2), !!(mix & 4)];
+        if (!refineOn && !mix) continue;
+        const asked = refineOn ? ["<REFINED>" + reply.replace("set the lamp down", "put the lamp") + "</REFINED>"] : [];
+        const h = await armed(asked, { refineOn, swapOn, fillerOn, namesOn, namesBy: "free", swaps: [{ find: "jolt", put: "shiver", same: true }] }, namesChat(reply), { jev: filler });
+        await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
+        await wait(80);
+        const told = h.sent.filter((x: any) => x.type === "refined").pop();
+        const say = JSON.stringify({ refineOn, swapOn, fillerOn, namesOn });
+        expect(say + JSON.stringify(told && told.what)).toBe(
+          say + JSON.stringify({ kind: refineOn ? "refine" : "swap", mine: false, words: swapOn ? 1 : 0, cuts: fillerOn ? 1 : 0, names: namesOn ? 1 : 0 }),
+        );
+      }
+  });
+
+  test("two of the three run one after the other are both named, as one press puts both back", async () => {
+    const reply = "Elara set the lamp down. A jolt woke the gate at the end of the yard.";
+    const h = await armed([], { refineOn: false, namesOn: true, namesBy: "free", swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }] }, namesChat(reply));
+    for (const only of ["swaps", "names"]) {
+      await h.front({ type: "swap_now", requestId: "s-" + only, chatId: "c1", only: only });
+      await wait(60);
+    }
+    const [first, second] = h.sent.filter((x: any) => x.type === "refined");
+    expect(first.what).toEqual({ kind: "swap", mine: false, words: 1, cuts: 0, names: 0 });
+    expect(second.before).toBe(reply);
+    expect(second.what).toEqual({ kind: "swap", mine: false, words: 1, cuts: 0, names: 1 });
+    // The Log is told of the second run alone.
+    expect(second.did).toEqual({ kind: "swap", mine: false, words: 0, cuts: 0, names: 1 });
+    // The list after a reload says the same.
+    await h.front({ type: "list_undoable", requestId: "l" });
+    await wait(40);
+    expect(h.sent.find((x: any) => x.type === "undoable_list" && x.requestId === "l").list[0].what).toEqual(second.what);
+  });
+
+  test("swaps after Take it out do not say the prompt ran", async () => {
+    const h = await armed([], { refineOn: false, swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }] }, namesChat("The bell rang twice. A jolt woke the gate at the end of the yard."));
+    await h.front({ type: "snip_selection", requestId: "n", chatId: "c1", messageId: "m2", picked: "The bell rang twice.", ahead: "" });
+    await wait(60);
+    await h.front({ type: "swap_now", requestId: "s", chatId: "c1", only: "swaps" });
+    await wait(60);
+    const told = h.sent.filter((x: any) => x.type === "refined").pop();
+    expect(told.after).toBe("A shiver woke the gate at the end of the yard.");
+    expect(told.before).toBe("The bell rang twice. A jolt woke the gate at the end of the yard.");
+    expect(told.what).toEqual({ kind: "snip", mine: false, words: 1, cuts: 0, names: 0 });
+  });
+
+  test("a new name past the 40 lines the list holds is still named", async () => {
+    const h = await armed([], { refineOn: false, namesOn: true, namesBy: "free", swapOn: true, swaps: [{ find: "lantern", put: "lamp", same: true }] }, namesChat("Elara counted. " + "One lantern swung. ".repeat(45)));
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
+    await wait(80);
+    const told = h.sent.find((x: any) => x.type === "refined");
+    expect(told.swapped.length).toBe(40);
+    expect(told.what).toEqual({ kind: "swap", mine: false, words: 45, cuts: 0, names: 1 });
+  });
+
+  test("a yes keeps the counts the question had", async () => {
+    const h = await armed([], { refineOn: false, namesOn: true, namesAsk: true, namesBy: "free" }, namesChat("Elara set the lamp down."));
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
+    await wait(80);
+    const asked = h.sent.find((x: any) => x.type === "confirm_refine");
+    expect([asked.words, asked.cuts, asked.names]).toEqual([0, 0, 1]);
+    await h.front({ type: "apply_refine", requestId: "y", chatId: "c1", messageId: "m2", before: asked.before, after: asked.after });
+    await wait(60);
+    expect(h.sent.find((x: any) => x.type === "refined").what).toEqual({ kind: "swap", mine: false, words: 0, cuts: 0, names: 1 });
   });
 
   test("by hand, filler the limit left in says so, and not that there was none", async () => {
