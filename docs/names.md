@@ -219,7 +219,7 @@ Fresh names runs at the same time as the [word swaps](swaps.md), after [Cut fill
 - Not on the greeting, unless **Refine the greeting** is on.
 - Not with Auto Refine off, or switched off in the chat.
 
-A new name is made as a word swap, so the before and after card and the Log count it as one. **Put it back** undoes it with the rest of the write.
+The before and after has a **Fresh names** label when a name was changed, and the Log lists each new name. **Put it back** undoes it with the rest of the write.
 
 ## When a name is left alone
 

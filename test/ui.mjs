@@ -9677,6 +9677,12 @@ console.log("\nthe card says what changed the text, and whose message it was");
       title: "Filler cut from your message", parts: "Word swaps,Cut filler", toast: "Filler cut from your message with word swaps." },
     { name: "a snip", kind: "snip", what: { kind: "snip", mine: false, words: 0, cuts: 0 },
       title: "Taken out of a reply", parts: "Take it out", toast: "" },
+    { name: "a refine with all three", what: { kind: "refine", mine: false, words: 2, cuts: 1, names: 1 },
+      title: "Reply refined", parts: "Prompt,Word swaps,Cut filler,Fresh names", toast: "Reply refined with word swaps, Cut filler and Fresh names." },
+    { name: "a refine with a new name", what: { kind: "refine", mine: false, words: 0, cuts: 0, names: 1 },
+      title: "Reply refined", parts: "Prompt,Fresh names", toast: "Reply refined with Fresh names." },
+    { name: "Cut filler and a new name", kind: "swap", what: { kind: "swap", mine: false, words: 0, cuts: 1, names: 1 },
+      title: "Filler cut from a reply", parts: "Cut filler,Fresh names", toast: "Filler cut from a reply with Fresh names." },
   ];
   for (const size of [
     { label: "phone", viewport: { width: 380, height: 760 }, touch: true },
@@ -9718,6 +9724,41 @@ console.log("\nthe card says what changed the text, and whose message it was");
       });
     }
   }
+  // A run on its own after an earlier one: the tab's list names both, since
+  // one press puts both back, and the Log names the run that just happened.
+  await inTab(browser, { saved: { toast: true } }, async (page) => {
+    await page.evaluate(() => {
+      window.__fromBackend({
+        type: "refined", chatId: "c1", messageId: "m2", canUndo: true, kind: "swap",
+        before: "Elara grinned at him.", after: "Hana smiled at him.",
+        swapped: ['"Elara" for "Hana". Fresh names: the first name of a woman, new in this chat, from Japanese names'],
+        what: { kind: "swap", mine: false, words: 1, cuts: 0, names: 1 },
+        did: { kind: "swap", mine: false, words: 0, cuts: 0, names: 1 },
+      });
+    });
+    await settle(page);
+    const parts = await page.evaluate(() => {
+      const n = document.querySelector("[data-arf-last] [data-arf-parts]");
+      return n ? n.getAttribute("data-arf-parts") : "";
+    });
+    ok("a new name after a word swap: the tab's list names both", parts === "Word swaps,Fresh names", parts);
+    await goTab(page, "Log");
+    const said = await page.evaluate(() => document.querySelector("#drawer").textContent);
+    ok("and the Log names Fresh names alone, and does not say no model was called", /gave new names in a reply: "Elara"/.test(said) && !/swapped words in a reply/.test(said), said.slice(0, 300));
+  });
+  // The question before a save names what it holds.
+  await inTab(browser, {}, async (page) => {
+    await page.evaluate(() => window.__fromBackend({
+      type: "confirm_refine", chatId: "c1", messageId: "m2", kind: "swap", before: "Elara waved.", after: "Hana waved.",
+      swapped: ['"Elara" for "Hana". Fresh names: the first name of a woman, new in this chat, from Japanese names'], words: 0, cuts: 0, names: 1, mine: false,
+    }));
+    await settle(page);
+    const got = await page.evaluate(() => {
+      const n = document.querySelector("[data-arf-pending-kind]");
+      return { text: n ? n.textContent : "", parts: n && n.querySelector("[data-arf-parts]") ? n.querySelector("[data-arf-parts]").getAttribute("data-arf-parts") : "" };
+    });
+    ok("a question about new names says new names, with the Fresh names label", /These new names are made/.test(got.text) && got.parts === "Fresh names", JSON.stringify(got).slice(0, 300));
+  });
   // Word swaps alone come with every reply, so they bring no card and no
   // notification. The tab's list still has them.
   await inTab(browser, { saved: { toast: true } }, async (page) => {
