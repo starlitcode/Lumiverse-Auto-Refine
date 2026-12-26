@@ -39,6 +39,7 @@ const REPLIES: Array<[string, string, string[], string[]]> = [
   ["a cue at the end with no closer", `${STORY}\n\n<stagecue scene="fog" light="dim">`, ["emptied out"], []],
   ["a cue that starts a paragraph", `<stagecue sound="gate"></stagecue>${A}\n\n${Z}`, ["pushed the lamp", "emptied out"], []],
   ["a cue and choices", `${STORY}\n<stagecue scene="fog"></stagecue>\n<stage-choice>Open the hatch</stage-choice>\n<stage-choice>Stay by the lamp</stage-choice>`, ["emptied out"], ["Open the hatch", "Stay by the lamp"]],
+  ["a comment left open at the end", `${STORY}\n\n<!-- lamp oil: low\nmood: "wary"`, ["emptied out"], ["lamp oil", "wary"]],
   ["words with an effect", `${A} "<span data-look="shake">Stay here,</span>" he said. ${Z}`, ["Stay here", "emptied out"], []],
 ];
 
@@ -73,6 +74,31 @@ describe("what a preset has the model write", () => {
       const got = box.shieldReply(reply);
       expect(box.unshield(got.start + got.text + got.end, got.parts).text).toBe(reply);
     });
+  test("a comment left open in front of the story hides none of it", () => {
+    expect(sent("<!-- lamp oil: low\n\n" + STORY)).toContain("emptied out");
+  });
+  // At the end of a reply, a tracker in one of the reader's Extra thinking tag
+  // names that the reply stopped inside, or that lost its opening tag, and
+  // working written after the story.
+  for (const [name, end] of [
+    ["a listed tracker left open", "<tide_state>\nlamp oil: low\nmood: wary"],
+    ["a listed tracker left open, with tags inside", "<tide_state>\n<oil>low lamp oil</oil>\n<mood>wa"],
+    ["a listed tracker's closing tag alone", "</tide_state>"],
+    ["working after the story", "<think>\nlamp oil is low, so next he goes out\n</think>"],
+    ["working after the story, left open", "<think>\nlamp oil is low, so"],
+  ]) for (const gap of ["\n", "\n\n"]) for (const on of [true, false])
+    test(`${name}, after ${gap.length} line break(s), Hide markup ${on ? "on" : "off"}: only the story is sent, and it goes back`, () => {
+      box.setThinkTags("tide_state"); vm.runInContext("protectOn = " + on, box);
+      const reply = STORY + gap + end, cut = box.splitThinking(reply), got = box.shieldReply(cut.body);
+      expect(got.text).toBe(STORY);
+      expect(cut.head + box.unshield(got.start + got.text + got.end, got.parts).text + cut.tail).toBe(reply);
+      box.setThinkTags(""); vm.runInContext("protectOn = true", box);
+    });
+  test("what a character thinks, in a thought tag at the end, is refined with Hide markup off", () => {
+    vm.runInContext("protectOn = false", box);
+    expect(sent(STORY + "\n\n<thought>He should have locked the hatch.</thought>")).toContain("locked the hatch");
+    vm.runInContext("protectOn = true", box);
+  });
   test("a cue on its own line at the end is not sent, and goes back", () => {
     const got = box.shieldReply(`${STORY}\n\n<stagecue scene="fog"></stagecue>`);
     expect(got.text).toBe(STORY);

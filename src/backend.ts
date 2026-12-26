@@ -1360,6 +1360,11 @@ const WIKI_BRACKETS = /\[\[[^\]\n]{1,120}\]\]/g;
 const TRACKER_BRACKET = /【[^】\n]{0,200}】/g;
 const SPOILER_BAR = /\|\|[^|\n]{1,200}\|\|/g;
 const TABLE_ROW = /^[ \t]*\|.*\|[ \t]*$/gm;
+// A comment that was never closed, at the end of a reply that stopped inside
+// it. It counts only with something before it, so one at the start never hides
+// the story after it.
+const OPEN_COMMENT = /<!--(?<=\S\s*<!--)(?:(?!-->)[\s\S])*$/g;
+
 const GUARDED: RegExp[] = [
   new RegExp(COLOR_MARK_SOURCE, 'gi'),    // color markup, before the entity rule below takes &lt; apart
   CODE_FENCE,                             // fenced code
@@ -1373,6 +1378,7 @@ const GUARDED: RegExp[] = [
   /!\[[^\]]*\]\([^)]*\)/g,                 // an image
   /\[[^\]]*\]\([^)\s]+\)/g,                 // a link, target and all
   /<!--[\s\S]*?-->/g,                     // a comment
+  OPEN_COMMENT,                           // one left open at the end
   WIKI_BRACKETS,                          // wiki-style brackets
   TRACKER_BRACKET,                        // the bracket a lot of trackers use
   SPOILER_BAR,                            // a spoiler bar
@@ -1904,9 +1910,23 @@ function setThinkTags(raw: any): void {
 // tags of its own inside. Its values are not prose, and a rewrite of one
 // changes what the tracker says. Hidden as one piece, so a long tracker
 // takes one stand-in and not one for each of its tags.
+//
+// Three more are hidden at the end of a reply, after the story: a block with no
+// closing tag, since the reply stopped inside it; a closing tag on its own,
+// whose opening tag the model left out; and the model's working written after
+// the story. thought and thoughts are left out of that last one, since presets
+// use them for what a character thinks.
+const LATE_WORKING = THINK_TAGS.filter((n) => n.indexOf('thought') !== 0);
 function extraBlocks(): RegExp[] {
-  if (!extraThinkTags.length) return [];
-  return [new RegExp('<(' + extraThinkTags.join('|') + ')(?:\\s[^<>]{0,2000})?>[\\s\\S]*?<\\/\\1\\s*>', 'gi')];
+  const late = (protectThinking ? LATE_WORKING : []).concat(extraThinkTags).join('|');
+  const out: RegExp[] = [];
+  if (extraThinkTags.length) {
+    const names = extraThinkTags.join('|');
+    out.push(new RegExp('<(' + names + ')(?:\\s[^<>]{0,2000})?>[\\s\\S]*?<\\/\\1\\s*>', 'gi'));
+    out.push(new RegExp('<\\/(?:' + names + ')\\s*>\\s*$', 'i'));
+  }
+  if (late) out.push(new RegExp('<(?<=\\S\\s*\\n[ \\t]*<)(' + late + ')(?:\\s[^<>]{0,2000})?>(?:(?![\\s\\S]*<\\/\\1\\s*>)[\\s\\S]*|(?:(?!<\\/\\1\\s*>)[\\s\\S])*<\\/\\1\\s*>\\s*)$', 'i'));
+  return out;
 }
 
 // Every shape a model wraps its working in, as source strings so one list can
