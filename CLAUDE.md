@@ -149,8 +149,8 @@ Two skills are available. Load them before starting work.
     is gone is left out of the new text too.
 - A file for the reader to save uses the page's own download, with a type
   that matches its name, as Lumiverse saves its own exports.
-  `ctx.files.download` is not used: Lumiverse's Android app saves those files
-  as their id with `.bin`.
+  `ctx.files.download` is not used: a Lumiverse Android app from before
+  December 13, 2026 saves those files as their id with `.bin`.
 - An update never breaks something that worked in the last one. Before a
   change to shared code is committed:
   - Work out who relies on the old behavior, and which switches lead to it.
@@ -381,6 +381,13 @@ Two skills are available. Load them before starting work.
   message. It sends `only`, and the backend then runs that one alone. The
   floating button's menu has the same entries, in a group under **Put the
   last refine back**, while more than one of the three is on.
+- The labels on a refine's card (`wroteParts`) name each part that changed
+  the text: **Prompt**, **Word swaps**, **Cut filler**, **Fresh names** and
+  **Take it out**. They come from counts kept as each part works (`Counts`),
+  never from reading the lines made for the Log. A new part that changes text
+  gets a count and a label of its own. When **Put it back** takes back two
+  runs at once, the card names the parts of both, and the Log names only the
+  run that just happened.
 - A cut that would leave a quotation with nothing in it takes the
   quotation marks and the tags that wrap only it (`widenEmptied`).
 - Cut filler asks the Decision connection in `judgeConnection`, the same one
@@ -881,6 +888,11 @@ Replies to the owner are plain, and never contradict themselves.
   - credit the pull request as the changelog rules say;
   - leave closing it, and any reply to it, to the owner unless asked.
 
+- A pull request the owner makes to someone else's project, Lumiverse
+  included, is written the way that project's creator writes. Read their
+  contribution rules, use their template as it is, and copy the form of their
+  own commit subjects, code and comments. The rules in this file about
+  comments and wording do not apply there. Leave out "generated with" lines.
 - Never reveal anything personal the owner shares: email addresses,
   locations, IP addresses, chat conversations, persona names or character
   names. Not in code, tests, docs, the changelog, commit messages, pull
