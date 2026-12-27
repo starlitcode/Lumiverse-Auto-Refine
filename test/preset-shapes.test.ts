@@ -118,6 +118,65 @@ describe("what a preset has the model write", () => {
   });
 });
 
+const AIM = "<mill:aim>\n<want>dry flour</want>\n<thoughts>The miller owes me.</thoughts>\n<step>one sack moved</step>\n</mill:aim>";
+const HALVES = ["<beacon", "<beacon ki", "<beacon kind=", '<beacon kind="lo', '<beacon kind="low" to', "<b", "</", "</bea", "<beacon-row", "<ledger:", "<!-"];
+
+describe("a tracker with a block named like thinking in it, and a tag cut in half", () => {
+  const LISTED = "<tide_state>\n<oil>low</oil>\n<thoughts>The miller owes me.</thoughts>\n<step>one sack moved</step>\n</tide_state>";
+  for (const [name, block, list] of [["another extension's", AIM, ""], ["one in the reader's list", LISTED, "tide_state"], ["left open", AIM.replace("\n</mill:aim>", ""), ""]])
+    test(name + ": the story is sent, the tracker is not, and all of it goes back", () => {
+      box.setThinkTags(list);
+      const reply = STORY + "\n\n" + block;
+      const cut = box.splitThinking(reply);
+      const got = box.shieldReply(cut.body);
+      expect(got.text).toBe(STORY);
+      expect(cut.head + box.unshield(got.start + got.text + got.end, got.parts).text + cut.tail).toBe(reply);
+      box.setThinkTags("");
+    });
+  test("thinking that names a tracker's tag is still thinking", () => {
+    for (const lead of ["<think>\nEnd with\n<mill:aim>\nand its fields.\n</think>\n\n", "The plan: two lines.\n\n<think>\nEnd with\n<mill:aim>\n</think>\n\n"]) {
+      const cut = box.splitThinking(lead + STORY + "\n\n" + AIM);
+      expect(cut.head).toBe(lead);
+      expect(cut.body).toContain(STORY);
+    }
+  });
+  for (const half of HALVES)
+    test("half a tag is hidden: " + half, () => {
+      const reply = STORY + "\n" + half;
+      const got = box.shieldReply(reply);
+      expect(got.text).not.toContain("<");
+      expect(box.unshield(got.start + got.text + got.end, got.parts).text).toBe(reply);
+    });
+  test("a long or awkward reply is read quickly", () => {
+    box.setThinkTags("tide_state");
+    const long = [
+      STORY + "\n\n<tide_state>\n" + "<oil>low</oil>\n".repeat(4000),
+      STORY + ("\n\n" + AIM).repeat(400),
+      STORY + "\n" + "<beacon ".repeat(6000),
+      STORY + '\n<beacon ' + 'kind="low" '.repeat(6000),
+      STORY + '\n<beacon ' + "a ".repeat(6000),
+      STORY + "\n" + "<thoughts>\n<mill:aim>\n".repeat(1500),
+    ];
+    for (const t of long) {
+      const from = performance.now();
+      const cut = box.splitThinking(t);
+      box.shieldReply(cut.body);
+      expect(performance.now() - from).toBeLessThan(1500);
+    }
+    box.setThinkTags("");
+  });
+  test("words after a < that is not a tag are sent", () => {
+    for (const t of ["The count was x <y", "He wrote I <3 you", "if x<y then stop"]) expect(box.shieldReply(t).text).toBe(t);
+  });
+});
+
+describe("a status line with a bold label", () => {
+  for (const line of ["**HP:** 40/60", "**Oil Left**: 3.5", "- **Fondness:** +7%"])
+    test("not sent: " + line, () => expect(box.shieldReply(STORY + "\n\n" + line).text).not.toMatch(/HP|Oil|Fond/));
+  for (const line of ["**Mara:** There are 3 of them.", "**Mara:** 3 of them left."])
+    test("still sent: " + line, () => expect(box.shieldReply(STORY + "\n\n" + line).text).toContain("of them"));
+});
+
 describe("other languages", () => {
   for (const [name, reply] of LANGUAGES)
     test(name + ": plain prose is sent as it is, and every sentence is found", () => {

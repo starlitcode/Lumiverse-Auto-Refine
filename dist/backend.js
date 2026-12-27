@@ -1257,6 +1257,9 @@ const TRACKER_SHAPES = [
     new RegExp("^[ \\t]*(?:[-*\u2022][ \\t]*)?[*_`]{0,2}\\p{Extended_Pictographic}?[ \\t]*[*_]{0,2}(?:[\\p{L}'\u2019]{1,20} )?(?:[\\p{L}'\u2019]{1,20} )?(?:" + TRACKER_LABELS + ")[*_]{0,2}[ \\t]*:.*$", "gimu"),
     // A short label and a colon, then a value with a number in it, such as "HP: 20/40".
     /^[ \t]*[-*\u2022`]?[ \t]*[\p{L}][\p{L} ]{0,24}:[ \t]*[^"\u201c\u201d\u00ab\u00bb\n]*\d[^"\u201c\u201d\u00ab\u00bb\n]*$/gmu,
+    // The same with its label in bold, such as "**HP:** 20/40". The value starts
+    // with the number and is no sentence.
+    /^[ \t]*(?:[-*\u2022][ \t]*)?[*_]{2,3}[\p{L}][\p{L} ]{0,24}(?::[*_]{2,3}|[*_]{2,3}:)[ \t]*[+-]?\d(?:[^"\u201c\u201d\u00ab\u00bb\n.!?]|\.\d)*$/gmu,
     // A line that starts with an emoji, such as a location or mood marker.
     /^[ \t]*\p{Extended_Pictographic}.*$/gmu,
     // Short fields split by a pipe, such as "Day 3 | Evening".
@@ -1299,6 +1302,12 @@ const OPEN_COMMENT = /<!--(?<=\S\s*<!--)(?:(?!-->)[\s\S])*$/g;
 // closing ``` of a finished block is not taken for an opening one. The same
 // rule as Auto Foley's closeOpenFence.
 const OPEN_FENCE = /```(?=(?:(?!```)[\s\S])*$)(?=(?:json[c5]?|ya?ml|xml|html?|toml|ini|csv|css|js|ts)[ \t]*\r?\n|[\w+-]*[ \t]*(?=\r?\n)(?:(?!\n[ \t]*\r?\n)[\s\S])*$)(?<=\S[ \t]*\r?\n\s*```)(?<=^(?:(?:(?!```)[\s\S])*```(?:(?!```)[\s\S])*```)*(?:(?!```)[\s\S])*```)[\s\S]*$/g;
+// A tag the reply stopped in the middle of writing, such as <beacon kind="lo,
+// at the very end. With no > it is not a tag to any other rule here, and its
+// letters would be sent as words. A lone letter counts only at the start of a
+// line or in a closing tag, so "x <y" stays. The same rule as Auto Foley's
+// withoutHalfTag.
+const HALF_TAG = /<(?:\/(?:[a-zA-Z][\w:-]*\s*)?|!-?|(?:[a-zA-Z][\w-]+(?:[ \t]?:[ \t]?[\w-]*)?|(?<=\n<)[a-zA-Z])(?:\s+(?:[\w:-]+\s*=\s*(?:"[^"<>]*"|'[^'<>]*')\s*)*(?:[\w:-]+\s*(?:=\s*(?:"[^"<>]*|'[^'<>]*)?)?|\/)?)?)$/g;
 const GUARDED = [
     new RegExp(COLOR_MARK_SOURCE, 'gi'), // color markup, before the entity rule below takes &lt; apart
     CODE_FENCE, // fenced code
@@ -1323,6 +1332,7 @@ const GUARDED = [
     /\bhttps?:\/\/[^\s<>"')\]]+/g, // a bare URL
     ...TRACKER_SHAPES,
     /<\/?[a-zA-Z][^<>]*>/g, // every other tag, checked below
+    HALF_TAG, // one the reply stopped inside
 ];
 const STORY_SHAPES = [CODE_FENCE, CODE_TILDE, OPEN_FENCE, CODE_INLINE, WIKI_BRACKETS, TRACKER_BRACKET, SPOILER_BAR, TABLE_ROW, ...TRACKER_SHAPES];
 // Blocks that belong to another extension, hidden whole with what is inside
@@ -2216,11 +2226,49 @@ function plainSpaces(text) {
         return text;
     return text.replace(/(?<=[\p{L}\p{N}\p{P}>])\u2800+(?=[\p{L}\p{N}\p{P}<\n]|$)/gu, (run) => ' '.repeat(run.length));
 }
+// A tracker can hold a block of its own named like thinking, such as what a
+// character thinks, <mill:aim>...<thoughts>...</thoughts>...</mill:aim>. It is
+// part of the tracker. Read as the model's working, it would hold the whole
+// story back as a plan written in front of it. So inside a block that another
+// extension or the reader's list names, and that starts a line after some
+// story, the tags of each finished thinking block are hidden. A block that
+// only opens or only closes in there is left as it is.
+function hideInnerThoughts(src) {
+    const alt = thinkNames().join('|');
+    if (!alt || !new RegExp('<(?:' + alt + ')[\\s>]', 'i').test(src))
+        return src;
+    const starts = (at) => /\n[ \t]*$/.test(src.slice(Math.max(0, at - 40), at)) && !!src.slice(0, at).trim();
+    const inside = othersIn(src).filter((r) => starts(r[0]));
+    for (const rule of extraBlocks()) {
+        // With g, or a rule that has none would match the same place forever.
+        const one = new RegExp(rule.source, rule.flags.replace('g', '') + 'g');
+        for (let m = one.exec(src); m; m = one.exec(src)) {
+            if (!m[0])
+                one.lastIndex++;
+            else if (starts(m.index))
+                inside.push([m.index, m.index + m[0].length]);
+        }
+    }
+    if (!inside.length)
+        return src;
+    const out = src.split('');
+    const pair = new RegExp('<(' + alt + ')(?:\\s[^<>]*)?>[\\s\\S]*?<\\/\\1\\s*>', 'gi');
+    for (const [from, to] of inside) {
+        const part = src.slice(from + 1, to);
+        pair.lastIndex = 0;
+        for (let m = pair.exec(part); m; m = pair.exec(part)) {
+            const at = from + 1 + m.index;
+            out[at] = HIDDEN_LT;
+            out[at + m[0].lastIndexOf('<')] = HIDDEN_LT;
+        }
+    }
+    return out.join('');
+}
 // Splits a message into the model's working, the prose to refine, and the
 // markers that close the turn. Only the middle is sent to be rewritten; the
 // other two are put back exactly as they were.
 function splitThinking(text) {
-    const src = hideExampleTags(String(text), thinkNames());
+    const src = hideInnerThoughts(hideExampleTags(String(text), thinkNames()));
     let head = '';
     // The wrapper is matched against the whole message, before anything is taken
     // off the end. Harmony closes a block on the same token that ends a turn, so

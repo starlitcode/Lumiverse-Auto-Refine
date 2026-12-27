@@ -692,6 +692,7 @@ Tracker lines are hidden too. They are printed to the same shape in every reply,
 
 - a line that opens with a tracker label and a colon, such as `Mood: Tense`, `**Location:** the mill` or `Wren's Mood: wary`
 - a short label and a colon, then a value with a number in it, such as `HP: 20/40`
+- the same with a bold label, when the value starts with the number, such as `**HP:** 20/40`
 - a line that starts with an emoji, such as `📍 The east dock`
 - short fields split by a pipe, such as `Day 3 | Evening`
 - data split by pipes that starts with one word with no spaces, such as `@set|room.light|dim`

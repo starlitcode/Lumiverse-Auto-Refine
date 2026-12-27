@@ -525,6 +525,9 @@ const TRACKER_SHAPES = [
     new RegExp("^[ \\t]*(?:[-*\u2022][ \\t]*)?[*_`]{0,2}\\p{Extended_Pictographic}?[ \\t]*[*_]{0,2}(?:[\\p{L}'\u2019]{1,20} )?(?:[\\p{L}'\u2019]{1,20} )?(?:" + TRACKER_LABELS + ")[*_]{0,2}[ \\t]*:.*$", "gimu"),
     // A short label and a colon, then a value with a number in it, such as "HP: 20/40".
     /^[ \t]*[-*\u2022`]?[ \t]*[\p{L}][\p{L} ]{0,24}:[ \t]*[^"\u201c\u201d\u00ab\u00bb\n]*\d[^"\u201c\u201d\u00ab\u00bb\n]*$/gmu,
+    // The same with its label in bold, such as "**HP:** 20/40". The value starts
+    // with the number and is no sentence.
+    /^[ \t]*(?:[-*\u2022][ \t]*)?[*_]{2,3}[\p{L}][\p{L} ]{0,24}(?::[*_]{2,3}|[*_]{2,3}:)[ \t]*[+-]?\d(?:[^"\u201c\u201d\u00ab\u00bb\n.!?]|\.\d)*$/gmu,
     // A line that starts with an emoji, such as a location or mood marker.
     /^[ \t]*\p{Extended_Pictographic}.*$/gmu,
     // Short fields split by a pipe, such as "Day 3 | Evening".
