@@ -177,6 +177,9 @@ Two skills are available. Load them before starting work.
   presets, when the owner has passed any on, through all three: whole, cut at
   several places, with either tag missing, first, last and in the middle. The
   presets' own words never go in the repository.
+- A code block left open at the end of a reply is hidden to the end
+  (`OPEN_FENCE`), as a finished one is. It is the same rule as Auto Foley's
+  `closeOpenFence`.
 - A blank Braille character, U+2800, between words is a space: some presets
   have the model write one for every space. German and Czech close a
   quotation with the mark that opens one in English, and `evenMarks` turns

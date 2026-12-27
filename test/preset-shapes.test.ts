@@ -40,6 +40,10 @@ const REPLIES: Array<[string, string, string[], string[]]> = [
   ["a cue that starts a paragraph", `<stagecue sound="gate"></stagecue>${A}\n\n${Z}`, ["pushed the lamp", "emptied out"], []],
   ["a cue and choices", `${STORY}\n<stagecue scene="fog"></stagecue>\n<stage-choice>Open the hatch</stage-choice>\n<stage-choice>Stay by the lamp</stage-choice>`, ["emptied out"], ["Open the hatch", "Stay by the lamp"]],
   ["a comment left open at the end", `${STORY}\n\n<!-- lamp oil: low\nmood: "wary"`, ["emptied out"], ["lamp oil", "wary"]],
+  ["a tracker written as JSON, left open", `${STORY}\n\n\`\`\`json\n{"oil": "lamp oil",\n\n "mood": "wary"`, ["emptied out"], ["lamp oil", "wary"]],
+  ["a tracker in a code block with no name, left open", `${STORY}\n\n\`\`\`\noil: lamp oil\nmood: wary`, ["emptied out"], ["lamp oil", "wary"]],
+  ["a finished code block, then the last of the story", `${A}\n\`\`\`json\n{"oil": "lamp oil"}\n\`\`\`\n${Z}`, ["pushed the lamp", "emptied out"], ["lamp oil"]],
+  ["the closing mark of a code block alone, then story", `${A}\n\`\`\`\n\n${Z}`, ["pushed the lamp", "emptied out"], []],
   ["words with an effect", `${A} "<span data-look="shake">Stay here,</span>" he said. ${Z}`, ["Stay here", "emptied out"], []],
 ];
 

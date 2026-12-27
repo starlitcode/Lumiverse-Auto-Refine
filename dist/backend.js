@@ -25,7 +25,7 @@
 // with while this side comes back on the new build. A problem report naming
 // only the panel's version would be speaking for a file it cannot see, so the
 // panel asks for this one and prints both.
-const VERSION = '1.87.1';
+const VERSION = '1.87.2';
 // ---- what the reader set ----
 // Mirrors the panel. Everything here arrives over the bridge; nothing is read
 // from storage on this side, because the read that would do it runs before any
@@ -1291,10 +1291,19 @@ const TABLE_ROW = /^[ \t]*\|.*\|[ \t]*$/gm;
 // it. It counts only with something before it, so one at the start never hides
 // the story after it.
 const OPEN_COMMENT = /<!--(?<=\S\s*<!--)(?:(?!-->)[\s\S])*$/g;
+// A code block that was never closed, at the end of a reply that stopped inside
+// it, such as a tracker written as JSON. It counts only on a line of its own
+// with something before it. With an empty line in it the words after that line
+// may be story, so it counts then only when its opening line names a kind of
+// data. The last part looks back for an even number of ``` before it, so the
+// closing ``` of a finished block is not taken for an opening one. The same
+// rule as Auto Foley's closeOpenFence.
+const OPEN_FENCE = /```(?=(?:(?!```)[\s\S])*$)(?=(?:json[c5]?|ya?ml|xml|html?|toml|ini|csv|css|js|ts)[ \t]*\r?\n|[\w+-]*[ \t]*(?=\r?\n)(?:(?!\n[ \t]*\r?\n)[\s\S])*$)(?<=\S[ \t]*\r?\n\s*```)(?<=^(?:(?:(?!```)[\s\S])*```(?:(?!```)[\s\S])*```)*(?:(?!```)[\s\S])*```)[\s\S]*$/g;
 const GUARDED = [
     new RegExp(COLOR_MARK_SOURCE, 'gi'), // color markup, before the entity rule below takes &lt; apart
     CODE_FENCE, // fenced code
     CODE_TILDE, // the other fence some cards use
+    OPEN_FENCE, // a code block left open at the end
     // Braces are on purpose left alone. A macro in a reply is already safe,
     // because ours are filled in after the host's pass, so it reaches the model
     // as the characters somebody typed. Hiding it as well would take a visible
@@ -1315,7 +1324,7 @@ const GUARDED = [
     ...TRACKER_SHAPES,
     /<\/?[a-zA-Z][^<>]*>/g, // every other tag, checked below
 ];
-const STORY_SHAPES = [CODE_FENCE, CODE_TILDE, CODE_INLINE, WIKI_BRACKETS, TRACKER_BRACKET, SPOILER_BAR, TABLE_ROW, ...TRACKER_SHAPES];
+const STORY_SHAPES = [CODE_FENCE, CODE_TILDE, OPEN_FENCE, CODE_INLINE, WIKI_BRACKETS, TRACKER_BRACKET, SPOILER_BAR, TABLE_ROW, ...TRACKER_SHAPES];
 // Blocks that belong to another extension, hidden whole with what is inside
 // them, whether or not the switch for the rest is on.
 //

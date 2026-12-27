@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.87.2
+
+_2026-12-27_
+
+### Fixed
+
+- **A tracker in a code block that the reply stopped inside was sent to the model.** A tracker written as JSON between ` ``` ` marks, with the closing marks missing, was rewritten with the story. Now it is hidden to the end of the reply and goes back as it was, the same as a finished one.
+
+---
+
 ## 1.87.1
 
 _2026-12-26_
