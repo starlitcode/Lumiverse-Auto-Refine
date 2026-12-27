@@ -177,6 +177,9 @@ Two skills are available. Load them before starting work.
   presets, when the owner has passed any on, through all three: whole, cut at
   several places, with either tag missing, first, last and in the middle. The
   presets' own words never go in the repository.
+  Run what other extensions ask the model for too, such as scene cues,
+  choices and styled words, and the usual status panels. Read the format in
+  the extension's own source first.
 - A code block left open at the end of a reply is hidden to the end
   (`OPEN_FENCE`), as a finished one is. It is the same rule as Auto Foley's
   `closeOpenFence`.
@@ -465,6 +468,12 @@ Two skills are available. Load them before starting work.
   the start or the end of a reply they are not sent at all, not even as
   stand-ins, and go back as they were (`shieldReply`), since a model leaves
   the stand-ins of a long tracker out.
+- A tracker can hold a block named like thinking, such as `<thoughts>`.
+  `hideInnerThoughts` hides those tags before the reply is split, or the
+  story above the tracker is taken for a plan and never refined. A block
+  that only opens or only closes in the tracker is left as it is.
+- A tag the reply stopped inside, such as `<beacon kind="lo`, is hidden
+  (`HALF_TAG`). It is the same rule as Auto Foley's `withoutHalfTag`.
 - Both extensions recognize the same thinking formats. A new one goes into both,
   with a test for it closed and a test for it opened with no closer, and a row
   in both docs tables (`docs/detection.md` in Auto Retry, `docs/prompt.md` in
