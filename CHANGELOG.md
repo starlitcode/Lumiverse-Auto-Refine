@@ -16,6 +16,7 @@ _2026-12-27_
 - **A story was left alone when its tracker held a thoughts block.** A tracker can have a part named like thinking inside it, such as `<thoughts>`. The story above it was taken for a plan and never refined, and pieces of the tracker were sent to the model. Now the story is refined and the tracker is not touched.
 - **A status line with a bold label was sent to the model**, such as `**HP:** 20/40`. Now it is hidden, as the same line with no bold is.
 - **Half a tag at the end of a cut reply was sent as words**, such as `<beacon kind="lo`. Now it is hidden and goes back as it was.
+- **Escape did not close the window that says how to switch Lumiverse to staging.** Now it does, the same as **Got it**. A reply being written is not stopped by that press.
 
 ---
 

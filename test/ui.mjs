@@ -6446,6 +6446,33 @@ console.log("\nthe notice for a Lumiverse on main");
       ok(label + ": Got it closes it and saves the mark to the account", saved.gone && saved.seen, JSON.stringify(saved));
     });
   }
+  // Lumiverse leaves Escape to the extension. It closes this window, and the
+  // key goes no further, so it does not also stop a reply. With another
+  // window over this one, the key is left alone.
+  await inTab(browser, {}, async (page) => {
+    await page.evaluate(() => (window.__lvModal = true));
+    await settingsIn(page, {});
+    await answer(page, "main");
+    await page.waitForTimeout(900);
+    const got = await page.evaluate(async () => {
+      window.__heard = 0;
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") window.__heard++; });
+      const over = document.createElement("div");
+      over.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#000";
+      document.body.appendChild(over);
+      const press = () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      press();
+      await new Promise((r) => setTimeout(r, 700));
+      const under = { open: !!document.querySelector("[data-lv-staging-guide]"), heard: window.__heard };
+      over.remove();
+      press();
+      await new Promise((r) => setTimeout(r, 1200));
+      const last = window.__sent.filter((m) => m.type === "set_settings").pop();
+      return { under, gone: !document.querySelector("[data-lv-staging-guide]"), heard: window.__heard, seen: !!(last && last.settings && last.settings.stagingSeen) };
+    });
+    ok("Escape is left to a window over it", got.under.open && got.under.heard === 1, JSON.stringify(got));
+    ok("Escape closes it, saves the mark and goes no further", got.gone && got.seen && got.heard === 1, JSON.stringify(got));
+  });
   // Every step on both drawn screens, at both sizes: the pointer ends on what
   // it presses, whole inside the screen, neither tiny nor covering it, and
   // the words under the drawing name the step.
