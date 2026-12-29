@@ -8,7 +8,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.87.2";
+const VERSION = "1.87.3";
 // Page event Auto Retry raises when it adds a reroll. Spelled the same in both.
 const REROLL_EVENT = "auto-retry:reroll-added";
 // Page events Auto Retry raises when it sets or calls off a retry. Spelled the
@@ -18961,13 +18961,14 @@ export function setup(ctx: Ctx, overrides?: any) {
   const MSG_FOOT = '[data-spindle-mount="message_footer"]';
   const MSG_SLOT = MSG_ACTIONS + "," + MSG_FOOT;
 
-  // The message's button row, found by component name in bubble mode and from a
-  // button in it otherwise.
+  // The message's button row, found by component name in bubble mode and from its
+  // Edit button otherwise. The label is translated; the pencil icon's class is not.
   function actionBar(msg: Element): Element | null {
     try {
       const pill = msg.querySelector('[data-component="BubbleActions"]');
       if (pill) return pill;
-      const edit = msg.querySelector('button[title="Edit"]');
+      const icon = msg.querySelector("button > svg.lucide-pencil");
+      const edit = msg.querySelector('button[title="Edit"]') || (icon && !icon.closest(OTHER_UI) ? icon.parentElement : null);
       if (edit && edit.parentElement) return edit.parentElement;
     } catch (_) {}
     return null;

@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.87.3
+
+_2026-12-29_
+
+### Fixed
+
+- **The refine button sat under a message, not in its row of buttons, when Lumiverse was not in English.** This was in the display mode without bubbles. Now it is in the row in every language.
+- **Some refusals in Traditional Chinese were not caught.** The built-in list had fewer phrases for it than for Simplified Chinese. Now it has the same ones.
+
+---
+
 ## 1.87.2
 
 _2026-12-27_

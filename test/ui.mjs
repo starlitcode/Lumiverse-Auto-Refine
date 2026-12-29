@@ -15999,6 +15999,21 @@ console.log("\nthe buttons in Lumiverse's own slots");
       out.box === out.theirBox, JSON.stringify({ ours: out.box, theirs: out.theirBox }));
   });
 
+  // The same row with Lumiverse in German: no label is in English, and the edit
+  // button's icon has the class its icon library writes.
+  await inTab(browser, { saved: { enabled: true, messageButton: true } }, async (page) => {
+    await draw(page, MESSAGES_MINIMAL
+      .replaceAll('title="Edit" aria-label="Edit"><svg ', 'title="Bearbeiten" aria-label="Bearbeiten"><svg class="lucide lucide-pencil" ')
+      .replaceAll('"Copy"', '"Kopieren"').replaceAll('"Delete"', '"Löschen"'));
+    const out = await page.evaluate(() => ({
+      english: document.querySelectorAll('#wrap [title="Edit"]').length,
+      count: document.querySelectorAll('._actions_zwpor_1 > [data-arf-slot="message"]').length,
+      rows: document.querySelectorAll(".arf-slot-row").length,
+    }));
+    ok("the row is found when Lumiverse is not in English",
+      out.english === 0 && out.count === 2 && out.rows === 0, JSON.stringify(out));
+  });
+
   // Changing display mode mid-chat. The host tears its row out and draws a
   // different one, and the buttons have to follow it rather than stay in the
   // row that went away or sit in both at once.

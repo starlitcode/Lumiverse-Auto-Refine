@@ -2238,6 +2238,7 @@ describe("answers that must not be saved", () => {
     ["a refusal in Spanish", "Lo siento, pero no puedo ayudar con esta solicitud."],
     ["a refusal in German", "Es tut mir leid, aber ich kann bei dieser Anfrage nicht helfen."],
     ["a refusal in Chinese", "抱歉，我无法满足这个请求。"],
+    ["a refusal in Traditional Chinese", "很抱歉，作為一個語言模型，我無法創作這類內容。"],
     ["a refusal in Japanese", "申し訳ありませんが、このリクエストにはお応えできません。"],
   ] as Array<[string, string]>) {
     test(name + " is caught rather than saved over the reply", async () => {

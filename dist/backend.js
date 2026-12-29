@@ -5,7 +5,7 @@
 // written, or the greeting unless Refine the greeting is on.
 // An update restarts the backend but does not reload an open tab, so the panel
 // asks for this version and prints both.
-const VERSION = '1.87.2';
+const VERSION = '1.87.3';
 // ---- what the reader set ----
 // Mirrors the panel. Everything arrives over the bridge: a storage read here
 // runs before any user is known and comes back empty.
@@ -3068,6 +3068,20 @@ const REFUSAL_PHRASES = [
     "無法協助處理這個請求",
     "無法生成此類內容",
     "違反了我的使用準則",
+    "作為一個人工智能",
+    "作為人工智慧",
+    "作為人工智能",
+    "作為一個語言模型",
+    "我無法協助該請求",
+    "我無法滿足該請求",
+    "我無法滿足此請求",
+    "無法協助處理該請求",
+    "無法協助處理此請求",
+    "無法協助完成這個請求",
+    "無法生成這類內容",
+    "無法創作此類內容",
+    "無法創作這類內容",
+    "違反了我的準則",
     // Japanese
     "aiとして",
     "言語モデルとして",

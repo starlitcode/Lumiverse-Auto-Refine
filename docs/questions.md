@@ -87,6 +87,10 @@ Yes, but only when you press a button. Your own messages are never refined autom
 
 Yes. The reply is sent in its own language. The built-in prompts are written in English, and they tell the model to keep the language the passage is written in. A prompt of your own can say the same, such as "Write the rewrite in the language of the reply." Word swaps, Cut filler and the length limits work in any language, including Chinese and Japanese. A refusal is recognized in English, Spanish, Portuguese, French, German, Italian, Russian, Chinese, Japanese and Korean. See [A reply that is a refusal](guardrails.md#a-reply-that-is-a-refusal).
 
+**Is the panel in other languages?**
+
+No. The panel and these pages are in English, and Lumiverse does not translate extensions. The extension works with replies in other languages, but you may need a translator to read its settings.
+
 ## When it leaves a reply as it was
 
 **Why did my reply not change?**
