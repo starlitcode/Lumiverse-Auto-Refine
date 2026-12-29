@@ -157,6 +157,10 @@ Yes. Turn on **Ask before saving a refine** on the Guardrails tab. Each rewrite 
 
 ## What a refine does not change
 
+**Does Auto Refine censor or block anything I write about?**
+
+No. The code has no list of blocked subjects, and it does not judge your story. **Refuse a rewrite that sanitized the reply** does the opposite: it throws away a rewrite that took out your strong words. The built-in prompts hold one paragraph about age in sex scenes, and the docs quote it in full. See [The one thing they do not edit](prompt.md#the-one-thing-they-do-not-edit).
+
 **Will a refine change my tags, code or colors?**
 
 No. **Hide markup from the model** is on to start. Each piece of markup is swapped for a stand-in, such as `[[AR1]]`, before the refine, and put back after. If a stand-in does not come back, the rewrite is thrown away. See [Protecting what is not prose](prompt.md#protecting-what-is-not-prose).
