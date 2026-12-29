@@ -1,23 +1,6 @@
-// Panel checks that need a real browser.
-//
-// The tab is styled entirely from the host's --lumiverse-* variables, which
-// means it is drawn by a theme this repository has never seen. Nothing about
-// that can be checked by reading a diff: whether a label is readable on somebody
-// else's palette is a measurement, and so is whether the panel fits a phone.
-// These drive the built dist/frontend.js in headless Chromium against a stub of
-// the host and measure what was actually painted.
-//
-//   bun run test:ui
-//
-// Playwright is not a dependency of this project and should not become one: it
-// pulls a few hundred megabytes of browsers, and the install path here is
-// "Lumiverse clones the repo". If it is not present this skips and exits
-// cleanly. To run it:
-//
-//   bun add -d playwright && bunx playwright install chromium
-//
-// Everything that can be checked without a browser is in `bun test`, which
-// needs nothing extra.
+// Panel checks in headless Chromium against a stub host. Skipped without
+// Playwright:
+// bun add -d playwright && bunx playwright install chromium
 
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { inflateSync } from "node:zlib";
@@ -51,13 +34,9 @@ if (!existsSync(bundle)) {
 }
 const SOURCE = readFileSync(bundle, "utf8") + "\nwindow.__setup = setup;\nwindow.__moved = __testing.MOVED_DEFAULTS;\n";
 
-// Lumiverse's stock theme. A reader's theme overrides these, which is the whole
-// reason the readability sweep exists, so the checks below run against this and
-// against palettes built to break it.
-// Lumiverse's own page-wide rules, from its reset.css and global.css. Every
-// part of the extension sits under these in Lumiverse, so every check does
-// too. A rule here can outrank one of the extension's: its slider rules beat a
-// selector of one class, and phones get a 16px floor on every text box.
+// Lumiverse's stock theme and page-wide reset.css and global.css rules, which
+// every check runs under. They can outrank the extension's: slider rules beat a
+// one-class selector, and phones get a 16px floor on text boxes.
 const HOST_CSS = `
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 img,picture,video,canvas,svg{display:block;max-width:100%;-webkit-user-select:none;user-select:none}
@@ -110,14 +89,8 @@ function ok(name, pass, detail) {
   }
 }
 
-// A step that comes out of nowhere once a movement is slowing down: more
-// than 2px, and more than three times each of the two frames before it.
-// Something that came in one step came as the card was built again, after its
-// movement had ended. Read from the first frame where the movement starts to
-// slow, since a movement starting is meant to speed up, and in plain
-// distances, since a slow frame on the test machine covers twice the ground
-// at most, not three times. `tops` is how far something has moved, one entry
-// a frame.
+// A sudden step while a movement is slowing: over 2px and over three times each
+// of the two frames before. Read from where it first slows.
 function lateJump(tops) {
   const d = tops.map((t, i) => Math.abs(t - (i ? tops[i - 1] : 0)));
   let peak = d.length;
@@ -170,14 +143,8 @@ const closed = async (page) => {
   await settle(page);
 };
 
-// Boots the extension in a page with the tab mounted, and hands the callback the
-// page plus whatever the stub host recorded.
-// The chat input as Lumiverse actually renders it, kept beside this file and
-// copied from a running install rather than written here. A shape invented to
-// match the selector being checked can only ever agree with itself: this one
-// carries the action bar, the attachment input, the mirror div, the send button
-// and the spindle mounts, so anything the real markup would trip over trips over
-// this first.
+// Uses a copy of the chat input as Lumiverse renders it, so real markup such as
+// the action bar, mirror div and spindle mounts is tested.
 const COMPOSER_HTML = readFileSync(join(root, "test", "input-area.html"), "utf8")
   .replace(/^<!--[\s\S]*?-->\s*/, "")
   .trim();
@@ -238,13 +205,8 @@ async function inTab(browser, { css = "", viewport, touch = false, saved = null,
       host.innerHTML = html;
       const area = host.firstElementChild;
       document.body.appendChild(area);
-      // Inside the one just added, not the first on the page: a check that makes
-      // a second input area was writing its text into the first and then asking
-      // why the extension read an empty box.
-      //
-      // By name, not by tag: the real markup has a mirror div beside it and an
-      // attachment input above it, and "the first textarea in there" would be a
-      // guess that happens to be right today.
+      // In the area just added, not the first on the page, and picked by name
+      // because a mirror div and an attachment input sit beside it.
       const box = area.querySelector('textarea[name="chat-message"]');
       // The real box is sized by the app's own stylesheet, which is not here, so
       // it is given a size: the extension will not take a box with no box.
@@ -471,16 +433,8 @@ async function repaired(page) {
   );
 }
 
-// Every repair, measured against what the line looked like before it. A panel
-// that repaints healthy colors is overriding a theme it should be inheriting,
-// and this is how that shows: the inline color is lifted off, the line is
-// measured as the theme drew it, and anything that was already above its own
-// floor should never have been touched.
-//
-// This replaced a check that the stock theme is repaired zero times. That was
-// true only while the floor was the large-text one applied to everything; the
-// stock theme does put a 12px button label at 4.33, and repairing it is the
-// sweep doing its job, not overreaching.
+// The panel must not repaint text the theme already draws above its floor: each
+// repaired line is measured again with the inline color removed.
 async function overreached(page) {
   return page.evaluate(() => {
     const parse = (s) => {
@@ -530,16 +484,9 @@ async function overreached(page) {
   });
 }
 
-// The measured contrast of every visible text node against what is behind it.
-// The mark on the floating button, measured against what is actually behind it.
-//
-// worstText walks text nodes, and the button has none: its mark is an SVG drawn
-// in currentColor. So the one part of this extension that sits over somebody
-// else's chat, in their theme, has never been measured at all. A color change
-// could have taken it to nothing and every check would have stayed green.
-//
-// Held to 3, which is what the standard asks of a graphic rather than the 4.5
-// it asks of body text.
+// The floating button's mark is SVG in currentColor, which worstText's text
+// walk misses. Held to 3, the standard for graphics rather than 4.5 for body
+// text.
 async function markContrast(page, sel) {
   return page.evaluate((q) => {
     const parse = (str) => {
@@ -677,12 +624,8 @@ async function worstText(page) {
 }
 
 
-// Where Chromium actually is.
-//
-// Left to itself Playwright looks under its own download directory for a build
-// named the way it would have downloaded it, and an image that carries a browser
-// under any other name sends it to a path that does not exist. So the
-// environment's own copy is looked for first, and CHROMIUM_PATH still wins.
+// Looks for the environment's own Chromium first, since Playwright only finds
+// builds named as it downloads them. CHROMIUM_PATH still wins.
 function findChromium() {
   if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH;
@@ -965,12 +908,8 @@ console.log("\ncolor on somebody else's theme");
     );
   });
 
-  // A theme whose accent is light, which is where a filled button goes wrong.
-  //
-  // The accent at full strength with a hardcoded white label is white on
-  // lavender here. The contrast sweep would rescue it, but a rescue can be seen
-  // happening, so the check is not that it ends up readable: it is that nothing
-  // had to touch it.
+  // A light accent with a white label must be readable without the contrast
+  // sweep touching it.
   const paleAccent =
     ":root{--lumiverse-primary:#e8d0ff;--lumiverse-primary-hover:#f0e0ff;" +
     "--lumiverse-primary-text:#e0c4ff;--lumiverse-primary-020:rgba(232,208,255,.2);" +
@@ -1029,13 +968,8 @@ console.log("\ncolor on somebody else's theme");
     );
   });
 
-  // The theme swapped underneath a panel that is already drawn, which is what
-  // happens when somebody moves their phone from dark to light. What the sweep
-  // wrote is only right for the theme it measured, and nothing repaints on a
-  // theme change, so every repair it made is still sitting on the elements
-  // afterward: text repainted white to survive a dark card, still white once
-  // that card is white. Measured before this was watched for, the worst line on
-  // the panel came out at 1.06, which is invisible.
+  // A theme change under a drawn panel repaints nothing, so the sweep's colors
+  // for the old theme must be redone.
   await inTab(browser, {}, async (page) => {
     const before = await worstText(page);
     ok(
@@ -1064,13 +998,8 @@ console.log("\ncolor on somebody else's theme");
     );
   });
 
-  // A description open at the moment the theme changes. It hangs off the page
-  // rather than off the panel, so the walk that re-measures the panel does not
-  // reach it, and it would sit there in the colors of the theme that has gone.
-  // Opened on a theme that has made its own text invisible, so the sweep really
-  // does write a color onto it, and then swapped to light underneath. Starting
-  // on a theme that needs no repair proves nothing: there would be nothing left
-  // behind to be wrong.
+  // An open description hangs off the page, outside the panel walk, so a theme
+  // change must reach it too. Starts on a theme that needs repair.
   await inTab(browser, { css: cruel, viewport: { width: 420, height: 900 }, touch: true }, async (page) => {
     await goTab(page, "Guardrails");
     await page.evaluate(() => {
@@ -1956,9 +1885,8 @@ console.log("\na preset brings its token limits with it");
 }
 
 // ---- loading a preset changes only the list you are on ----
-// A preset of your own holds both prompts as they were when it was saved.
-// Picking it on For replies must leave the prompt for your own messages as it
-// is now, or an old one comes back every time the preset is picked.
+// A saved preset holds both prompts; picking it on For replies must not change
+// the prompt for your own messages.
 console.log("\na preset loads into the list you are on");
 {
   const block = (id, text) => ({ id: id, on: true, role: "system", name: id, text: text });
@@ -2031,13 +1959,8 @@ console.log("\na preset loads into the list you are on");
 }
 
 // ---- renaming a preset ----
-// Two presets under one name cannot be told apart in the picker, and a rename
-// to the name it already has is not a rename. Both are refused out loud.
-// On a phone Lumiverse makes the drawer the screen's width divided by UI
-// Scale, so a higher scale gives the panel less room. A row of buttons that
-// wrapped where the room ran out left Delete alone on the last line. Each
-// Delete shares its line with another control at every scale, and nothing
-// runs off the side.
+// Duplicate and unchanged names are refused. A higher UI Scale narrows the
+// phone drawer, and Delete must still share its line.
 console.log("\nDelete never sits on a line of its own");
 for (const scale of [0.9, 1, 1.25, 1.5]) {
   const w = Math.round(390 / scale);
@@ -2148,13 +2071,9 @@ for (const [viewport, touch, name] of [[{ width: 390, height: 900 }, true, "phon
 
 console.log("\nthe big editor's blur comes and goes with its dim");
 {
-  // With Glass effects on, the page behind the big editor is blurred. The
-  // blur has to grow while the dim fades in, and shrink while it fades out.
-  // Read from what is drawn: a row of black and white stripes behind it,
-  // whose spread of brightness falls as the dim and the blur take it over.
-  // Each frame is read with Glass effects on and off. Halfway in, the blur
-  // has to have done far more than the dim alone, and the first frame of
-  // closing has to be as blurred as the open box was.
+  // With Glass effects on, the blur behind the big editor grows and shrinks
+  // with the dim. Read as the brightness spread of stripes, with Glass on and
+  // off.
   const css = "body{background:repeating-linear-gradient(90deg,#fff 0 6px,#000 6px 12px)!important}";
   const spread = async (page) => {
     const lum = decodePixels(await page.screenshot({ clip: { x: 1100, y: 400, width: 120, height: 1 } })).map((p) => p.r * 0.3 + p.g * 0.59 + p.b * 0.11);
@@ -3797,19 +3716,11 @@ console.log("\nin one place at a time");
 
 console.log("\nsettings that follow the account");
 {
-  // What comes down from the account is checked key by key against the
-  // defaults, so a setting with a row on the panel but no default is dropped on
-  // the way in and is the one setting that does not follow the account. Nothing
-  // about that shows on the panel: the row draws, it takes a value, it saves in
-  // this browser, and it is the one setting a second machine does not have.
-  //
-  // Every row that draws is asked for, which is why this is here and not in
-  // `bun test`: which rows exist depends on which switches are on, and the
-  // second pass turns every switch on to reach the ones that fold away.
-  // Rows that are not settings, with the reason. presetSetup is the dropdown on
-  // the preset editor naming a model setup to load alongside it: it is written
-  // into the preset being saved, not into the settings, so it has no default
-  // and wants none. Anything else turning up here is the real thing.
+  // Account settings are checked key by key against the defaults, so a row with
+  // no default never syncs. In the browser because which rows exist depends on
+  // switches.
+  // presetSetup is saved into the preset, not the settings, so it has no
+  // default.
   const NOT_A_SETTING = ["presetSetup"];
   const everySwitchOn = {};
   for (const [k, v] of Object.entries(CONFIG)) if (typeof v === "boolean") everySwitchOn[k] = true;
@@ -4358,13 +4269,8 @@ console.log("\nloading a preset from where you were reading");
     });
     ok("there is somewhere to scroll to", scrolled > 0, String(scrolled));
 
-    // Load the longest preset there is, which is the one that moves the
-    // content height the most.
-    //
-    // Where you were reading is a thing on the screen, not a pixel count. The
-    // prompt above grows by thousands of pixels when this loads, so holding the
-    // number would leave the card you were looking at far below the fold. What
-    // has to hold still is the card.
+    // The longest preset moves the content height most. The card being read
+    // must stay put on screen, not the scroll number.
     const after = await page.evaluate(async () => {
       const s = document.getElementById("scroller");
       const seen = () =>
@@ -4472,12 +4378,9 @@ console.log("\naccepting or turning one down");
     ok("and clears the question", left.gone);
   });
 
-  // The question also comes up on the card a finished refine uses, marked the
-  // same way, while the tab is not on screen. With the tab open, the Waiting
-  // for you card is already asking, so nothing comes up over it. Lumiverse's
-  // own window is not used. Answering either one settles the other. The
-  // question comes up with Show the before and after on screen off as well,
-  // since it is a question.
+  // With the tab off screen, the question also comes up on the finished-refine
+  // card, even with Show the before and after on screen off, and not in
+  // Lumiverse's window. Answering either settles the other.
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     await inTab(browser, { viewport, touch, saved: { popup: false } }, async (page) => {
       const shutDrawer = (shut) => page.evaluate((shut) => { document.getElementById("drawer").style.display = shut ? "none" : ""; }, shut);
@@ -5000,9 +4903,7 @@ console.log("\nswitches, not tick boxes");
       // not the one it is going to, so reading straight away compares two
       // points on the same animation.
       const frame = () => new Promise((r) => setTimeout(r, 260));
-      // Re-queried after every click and read straight away. This one has rows
-      // hanging off it, so switching it rebuilds the panel and the element read
-      // a moment ago is no longer in the document.
+      // Re-queried after every click: switching this one rebuilds the panel.
       const find = () => document.querySelector('#drawer [data-arf-field="protectThinking"]');
       const snap = () => {
         const b = find();
@@ -5501,8 +5402,7 @@ console.log("\nrows that hang off a switch open and close smoothly");
         await settle(page);
         const watch = (on) =>
           page.evaluate(async (on) => {
-            // Looked up again on every frame. A switch can build its card
-            // again, and a row held from before is no longer on the page.
+            // Looked up every frame, since a switch can rebuild its card.
             const q = (k) => document.querySelector('#drawer [data-arf-row="' + k + '"]');
             const box = q("widgetOn") && q("widgetOn").querySelector('input[type="checkbox"]');
             if (!box || !q("inputRefine") || !q("widgetSize")) return null;
@@ -5776,13 +5676,8 @@ console.log("\nthe list of worn phrases, and the new swap options");
 
 console.log("\nthe rows are drawn closed before the tab is drawn again");
 {
-  // The tab is rebuilt once a switch's rows have closed. On a slow phone the
-  // rebuild takes a moment. Run in the same instant the close ends, it held
-  // the rows at their last drawn height, still a little open, for that
-  // moment, and then they went in one step. The rows must be drawn closed
-  // first. Read on a page slowed six times, as a phone is, and four times
-  // over, since where the last frame falls changes from one close to the
-  // next.
+  // The rows must be drawn closed before the tab rebuilds, or they go in one
+  // step on a slow phone. Read at 6x CPU slowdown, four times over.
   for (const key of ["namesOn", "fillerOn"]) {
     await inTab(browser, { viewport: { width: 390, height: 800 }, touch: true, saved: { enabled: true, [key]: true } }, async (page) => {
       const cdp = await page.context().newCDPSession(page);
@@ -5826,14 +5721,9 @@ console.log("\nthe rows are drawn closed before the tab is drawn again");
 
 console.log("\nwhat a switch brings out moves with it, and nothing in a fold is squeezed");
 {
-  // Three things that came and went in one step. A warning that a switch
-  // turns on, which must not wait for the rebuild after the switch. The
-  // button for your draft, which a button's minimum height held at full size
-  // while its fold ran. And a text box in a prompt block, squashed while the
-  // block closed and stretched while it opened.
-  //
-  // Each step is read as the distance one frame at 60 a second would cover,
-  // so a slow frame on the test machine is not counted as a skip.
+  // Three things that must not come or go in one step: a warning a switch turns
+  // on, the draft button (its min height), and a prompt block's text box. Steps
+  // are scaled to a 60 fps frame.
   const run = (page, sel, box, ms) =>
     page.evaluate(async ([sel, box, ms]) => {
       const drawer = document.getElementById("drawer");
@@ -7484,12 +7374,8 @@ console.log("\nthe mark stays readable on the button it sits on");
 
 console.log("\nthe eye on the floating button");
 {
-  // One shape in three states rather than one icon per state. The clock
-  // repaints the button two and a half times a second, and rewriting the icon
-  // on each repaint would throw the element away: an element that was replaced
-  // has nothing to move from, so the lid would pop open rather than open, and
-  // the pupil would start its crossing again from the top every 400ms. So the
-  // check is that the same node survives and only its class changes.
+  // The icon is one shape in three states: the node must survive repaints (2.5
+  // a second) and only its class change, or its animation restarts.
   await inTab(browser, { saved: { widgetOn: true, refineOn: true } }, async (page) => {
     const eye = () =>
       page.evaluate(() => {
@@ -8827,10 +8713,9 @@ console.log("\nthe three buttons agree about the home screen");
     ok("back in a chat it is live again", !inChat.draft.off, JSON.stringify(inChat.draft));
   });
 
-  // A page loaded on the home screen, which already knows where chat ids sit
-  // in the address from an earlier visit. A reply or a refine finishing in a
-  // chat that is not open, one walked out of or one in another tab, is still
-  // reported here, and it must not light the buttons.
+  // On the home screen, with the address shape known from an earlier visit, a
+  // reply or refine finishing in a chat that is not open must not light the
+  // buttons.
   const outside = [
     ["a reply finishing", (p) => { for (const f of window.__handlers.GENERATION_ENDED || []) f(p); }],
     ["a character message", (p) => { for (const f of window.__handlers.CHARACTER_MESSAGE_RENDERED || []) f(p); }],
@@ -10291,16 +10176,8 @@ console.log("\nhow much it is told");
 
 console.log("\na switch and the rows that hang off it");
 {
-  // A row that hangs off a switch has to go when the switch does, on the spot.
-  // Two things have to hold for that: the row is drawn only while the switch is
-  // on, and flipping the switch repaints. Miss either and the panel only tells
-  // the truth after you leave the tab and come back. This drives the switch and
-  // reads the panel without leaving it.
-  //
-  // Nothing here waits for the rebuild that follows a switch. A row arriving has
-  // to be right in the frame after the tap, because the whole point of doing it
-  // in place is that nobody is waiting on a rebuild. A row leaving closes over
-  // a few frames on purpose, so that one waits out the close and no more.
+  // A row under a switch comes and goes with it without leaving the tab. An
+  // arriving row is right in the next frame; a leaving one closes first.
   const there = (page, key) => onScreen(page, key);
   const flip = async (page, key) => {
     await page.evaluate((k) => {
@@ -10897,14 +10774,8 @@ console.log("\nthe working the Log keeps");
 
 console.log("\nthe card is handed over, never swapped");
 {
-  // Counting what is on the page cannot catch this: the swap happens inside one
-  // task, so there is never a frame with two cards in it. What reads as a
-  // second card is a new element fading up from nothing where the old one was,
-  // at a different height, with the dim behind it restarting its own fade. So
-  // what is measured is whether the card survived.
-  //
-  // The automatic pass lands one reply after another, which is where this
-  // happens: a card for the second refine replacing the card for the first.
+  // The card must be the same element when a second refine replaces its
+  // content, not a new one fading in.
   await inTab(browser, {}, async (page) => {
     const out = await page.evaluate(async () => {
       const card = () => document.querySelector("[data-arf-pop]");
@@ -10950,12 +10821,9 @@ console.log("\nthe card is handed over, never swapped");
 
 console.log("\nnever two things on the screen at once");
 {
-  // Ending a refine leaves the card showing the working standing for one frame,
-  // so the card saying what the refine did can fill the same box rather than a
-  // second one arriving beside it. One ending fills nothing: a refine waiting on
-  // your yes hands the screen to the host's own question instead, and waiting a
-  // frame there had the question painted on top of the working card. Two cards
-  // at once, which is one popping up under another.
+  // A refine ending leaves the working card up one frame so the result can fill
+  // it, except when waiting on your yes, where the host's question would paint
+  // over it.
   const NOTES = Array.from({ length: 14 }, (_, i) => "line " + i + " of the working").join("\n");
   const worst = async (page, msgs) =>
     page.evaluate(async (list) => {
@@ -11035,12 +10903,8 @@ console.log("\nnever two things on the screen at once");
 
 console.log("\nno card while it is working");
 {
-  // The working never goes on the page. A card of its own would have to be
-  // handed over or taken down depending on how the refine ended, which is four
-  // endings each with its own way to leave a card behind.
-  // keeps says whether that ending is a refine that finished. A stop is not, so
-  // it leaves the Log holding whatever the last finished one worked out, which
-  // here is nothing.
+  // The working never goes on the page. keeps marks an ending that finished; a
+  // stop is not one and leaves the Log as it was.
   const endings = [
     { what: "stopped", keeps: false, msg: { type: "refine_stopped", stopped: true } },
     {
@@ -11569,11 +11433,8 @@ console.log("\nwalking back into a chat");
   });
 
   // ---- and the same question asked the moment the panel is built ----
-  // Pressing Update in the extensions panel tears the panel down and sets it up
-  // again in place, with no reload. It comes back knowing nothing: no chat, and
-  // nothing walked out of. Asked which chat is open, the backend answers with
-  // the account's most recent one, which on the home screen is the chat you
-  // were in before the update.
+  // Update rebuilds the panel in place with no chat, and on the home screen the
+  // backend answers with the most recent one.
   const rebuild = (page, url) =>
     page.evaluate((u) => {
       try { window.__teardown && window.__teardown(); } catch (_) {}
@@ -12315,12 +12176,8 @@ console.log("\nthe live line, for a draft as for a reply");
 
 console.log("\nthe prompt on screen is the prompt that runs");
 {
-  // An untouched prompt is stored as nothing, so that a later change to the
-  // built-in one reaches anybody who never edited theirs. What was sent was that
-  // nothing, and the backend filled the gap with a copy of its own, which is
-  // shorter than the one the panel draws. So the blocks under Prompt were not
-  // the blocks that ran, on the install where somebody is most likely to be
-  // reading them.
+  // An untouched prompt is stored empty, but the backend must be sent the
+  // panel's built-in blocks, not fill in its own copy.
   const settingsSent = (page) =>
     page.evaluate(() => {
       const m = window.__sent.filter((x) => x.type === "set_settings").pop();
@@ -12515,14 +12372,8 @@ console.log("\nlists with headings on them");
 
 console.log("\nnothing is thrown away on one tap");
 {
-  // A block holds whatever you wrote in it and a preset holds a whole prompt.
-  // Neither comes back, so neither goes on a single press: the host is asked to
-  // put the question up, the same dialog the reset uses.
-  //
-  // The drawer is given a scroll box of its own here, which is the layout where
-  // the host's dialog costs nothing. Where the page carries the scroll instead
-  // the question is asked in the panel, and that is checked at the end of this
-  // block.
+  // Deleting a block or preset asks in the host's dialog, here with the drawer
+  // scrolling itself; the page-scroll layout is checked at the end.
   const BOXED = "#drawer{height:100vh;overflow-y:auto;box-sizing:border-box}";
   const asked = (page) => page.evaluate(() => window.__confirms || []);
   const blocks = (page) =>
@@ -12621,19 +12472,8 @@ console.log("\nnothing is thrown away on one tap");
     ok("and the second press does", (await blocks(page)) === had - 1, { had: had });
   });
 
-  // Where the page carries the panel's scroll, the question is asked in the panel
-  // rather than in the host's dialog.
-  //
-  // A dialog stops the page behind it scrolling, and the way that is done is to
-  // stop the page scrolling at all, which sets its scroll to zero. So on that
-  // layout, and that is the phone, pressing Delete threw the reader from
-  // wherever they were to the top for as long as the question was up, and back
-  // again on the way out. Measured at 1476 pixels each way. Putting them back
-  // afterward fixed half of it and the round trip was still a jump.
-  //
-  // The check above runs with the drawer scrolling inside itself, where a lock
-  // on the page changes nothing and the dialog costs nothing, which is exactly
-  // why this went unseen.
+  // Where the page scrolls the panel, the question is asked in the panel: the
+  // host's dialog locks page scroll, which jumps the reader to the top.
   await inTab(
     browser,
     // The page as a host lays it out for a full-height drawer: the document is
@@ -12686,15 +12526,8 @@ console.log("\nnothing is thrown away on one tap");
 // ---- deleting the lowest block from the bottom of the list ----
 console.log("\nthe space a deleted block leaves");
 {
-  // A block removed makes the panel shorter by its own height, and a reader at
-  // the end of the list is then past the end of it, so the page is pulled back
-  // by exactly that much. Where the scroll is put cannot avoid it: the place
-  // they were looking at is not there any more. Measured before the space was
-  // let down, the panel moved 226 pixels between two frames while the block's
-  // own position in the panel did not change at all.
-  //
-  // The page is made the scroller here, since a panel in a box of its own has
-  // the same problem in the box.
+  // Removing a block at the end of the list shortens the panel past the reader,
+  // and the page must not jump. The page is the scroller here.
   await inTab(
     browser,
     { css: "html,body{height:100%}#drawer{height:auto;overflow:visible}", viewport: { width: 420, height: 800 } },
@@ -13065,10 +12898,7 @@ console.log("\nmodel setups");
     },
   );
 
-  // The prices are the model's, so they travel with the setup that names it.
-  // Left out, moving from a cheap model to a careful one priced the new one at
-  // the old one's rates and said nothing, which is the one wrong number here
-  // that reads as a right one.
+  // Prices travel with the model setup.
   await inTab(browser, {}, async (page) => {
     await goTab(page, "Model");
     await typeNum(page, "costIn", "0.075");
@@ -13235,15 +13065,9 @@ console.log("\ndescriptions behind a ?");
               }
               if (pr.left < -1 || pr.right > innerWidth + 1 || pr.top < -1 || pr.bottom > innerHeight + 1)
                 out.offscreen++;
-              // No wider than the setting it describes, and inside the panel it
-              // opened from. Being on screen is not enough: the panel is
-              // narrower than the screen, so a description can clear the screen
-              // edge and still sit half off the panel.
-              //
-              // Only rows that are actually drawn. A row inside a shut section
-              // has no box at all, and there is nothing for a description to be
-              // sized to, which is also why the real thing falls back to the
-              // screen there.
+              // A description is no wider than its setting and stays inside the
+              // panel, which is narrower than the screen. Only drawn rows are
+              // checked.
               const dr = document.getElementById("drawer").getBoundingClientRect();
               if (rr.width > 0) {
                 if (pr.width > rr.width + 1)
@@ -13510,9 +13334,7 @@ console.log("\ndescriptions behind a ?");
     ok("and the press after a drag is not eaten", r.then !== r.was, r);
   });
 
-  // The search reads the panel as it is drawn, and a description is no longer
-  // drawn. A setting you can only describe is exactly the one you are searching
-  // for, so losing this would be most of what the search is for.
+  // Search must still match descriptions, which are not drawn.
   await inTab(browser, {}, async (page) => {
     const hit = await page.evaluate(async () => {
       // A phrase that appears in one description and nowhere else on the panel,
@@ -13776,8 +13598,6 @@ console.log("\nthe macro list");
         copyLabels: rows.filter((r) => /^Copy \{\{/.test(r.querySelector("button").getAttribute("aria-label") || "")).length,
       };
     });
-    // Counted against the panel's own list rather than a number written here,
-    // which is what went stale the moment a macro was added.
     ok("every macro is listed", out.n === MACROS.length, JSON.stringify(out));
     ok("each one carries a ?", out.withQ === out.n, JSON.stringify(out));
     ok("and none spells its meaning out under the row", out.prose === 0, JSON.stringify(out));
@@ -13915,13 +13735,9 @@ console.log("\nsaying the built-in prompts have changed");
 
 console.log("\na built-in prompt shows names and roles as text, and its boxes do not light up");
 {
-  // On a built-in prompt nothing can be typed, so each block's name and role
-  // are plain text rather than grayed boxes, and a tapped text box takes no glow. On a
-  // prompt of your own, both stay as they are. Read from what is drawn.
-  // Checked at a phone width and a laptop width.
-  // Pixels that visibly differ. Two shots of an unchanged box are not always
-  // the same bytes, and a text cursor is a few pixels, while a glow around
-  // the border changes hundreds.
+  // On a built-in prompt, block names and roles are plain text and a tapped
+  // text box takes no glow. The pixel count allows for a text cursor, but not a
+  // glow.
   const changed = (a, b) => {
     const x = decodePixels(a), y = decodePixels(b);
     if (!x || !y || x.length !== y.length) return Infinity;
@@ -14449,15 +14265,9 @@ console.log("\nleaving a block's box does not rebuild the tab");
 
 console.log("\na built-in prompt cannot be typed into");
 {
-  // A built-in prompt cannot be written over, so editing its blocks would be
-  // typing into something the panel is about to refuse to save. The fields say
-  // so before the typing rather than after it.
-  //
-  // A fresh install is not in this state. The picker starts on nothing and is
-  // only ever set by picking, so somebody who has never opened the list can
-  // type into every block.
-  // A theme that colors the cursor in every box, marked important, as custom
-  // themes often do.
+  // Built-in prompt fields are locked; a fresh install, with nothing picked,
+  // can type. The theme colors every cursor with !important, as custom themes
+  // do.
   const look = async (page) => {
     await page.addStyleTag({ content: "textarea,input{caret-color:#ff2fa0!important}" });
     return look2(page);
@@ -14742,12 +14552,8 @@ console.log("\na built-in prompt cannot be typed into");
     }
     const held = await look(page);
     ok("the blocks stop taking typing", held.readOnly === true, JSON.stringify(held));
-    // The switch is the one control that stays live. Turning a block on or off
-    // chooses which parts go to the model; it does not rewrite a word of what
-    // they say, and what they say is the thing that cannot be written over.
-    // Locking it put the parts that come switched off out of reach: What Has
-    // Happened is one of them, so wanting your memories in the prompt meant
-    // saving a copy under your own name to reach a switch sitting right there.
+    // The switch stays live on a built-in prompt, since some parts come
+    // switched off.
     ok("but the switch beside each one stays live", held.switchOff === false, JSON.stringify(held));
     ok("and so does adding another", held.addOff === true, JSON.stringify(held));
     ok("a line says why", held.said, JSON.stringify(held));
@@ -14781,13 +14587,8 @@ console.log("\na built-in prompt cannot be typed into");
 
 console.log("\nwhen the prompt stops matching the preset named in the box");
 {
-  // Loading a preset sets the picker and nothing cleared it, so editing a block
-  // afterward left the box naming a preset the prompt no longer matched.
-  //
-  // A built-in prompt cannot be typed in, but the prompt can still change
-  // while its name is in the box, such as by an import. The check changes a
-  // block by script to stand for that. The panel has to say the prompt no
-  // longer matches the preset it names, and where to keep the change.
+  // A prompt changed while a preset is named, such as by an import, must say it
+  // no longer matches and where to keep the change.
   await inTab(browser, {}, async (page) => {
     await goTab(page, "Prompt");
     const out = await page.evaluate(async () => {
@@ -14870,14 +14671,8 @@ console.log("\nwhat a press takes off the panel does not come back for a frame")
 
 console.log("\nwhen a default moves under somebody who was on it");
 {
-  // The line only reaches a reader still holding the old value, because that is
-  // who was following the default. Anybody who set their own is told nothing:
-  // their setup did not change, and a line about a default they are not on is
-  // a line to dismiss for no reason.
-  //
-  // These rows are made up for the check, and go in after the rows the table
-  // already holds. One is a text read only with two models, and one is a
-  // switch.
+  // The moved-default line reaches only a reader still on the old value. These
+  // made-up rows go after the real ones: a two-model text and a switch.
   const OLD = "`reply` mentions the weather twice.\n`reply` names a color that is not in the scene.";
   const CHECKS_ROW = { key: "judgeChecks", was: OLD, label: "What the second model checks", why: "A made-up reason.", needs: { key: "judgeMode", is: "two" } };
   const TOAST_ROW = { key: "toast", was: true, label: "Lumiverse notification when a refine finishes", why: "Another made-up reason." };
@@ -15018,9 +14813,8 @@ console.log("\nwhen a default moves under somebody who was on it");
   // The line is 50 by default.
   ok("judgeOver is 50 by default", STOCK_DEFAULTS.judgeOver === 50, String(STOCK_DEFAULTS.judgeOver));
 
-  // The real row for the swipe list, which moved after 1.53.2. Somebody with
-  // the swipe switch on and the old list is told, and Take it puts in the new
-  // list. With the switch off, the list does nothing, so nobody is told.
+  // The real swipe list row, which moved after 1.53.2; told only with the swipe
+  // switch on.
   const OLD_SWIPE =
     '[aria-label="Next swipe"], [data-action="swipe-right"], [data-testid="swipe-right"], ' +
     'button[aria-label*="next swipe" i], button[aria-label*="swipe right" i], button[title*="swipe" i]';
@@ -15244,12 +15038,8 @@ console.log("\npick it for me in the drawer");
 
 console.log("\nwhere the input box is");
 {
-  // The one card that reads Lumiverse's own layout. A release that moves the
-  // box breaks refining a draft and nothing else, so the reader has to be able
-  // to see what is being tried and put their own selector in front of it.
-  // It hangs under Refining the draft in your input box, the same as the
-  // next-swipe arrow setting hangs under Add the refine as a swipe, and only shows
-  // while that switch is on. Checked on a phone and a laptop.
+  // The one card that reads Lumiverse's layout, so the reader can put in their
+  // own selector. It shows only while draft refining is on.
   for (const [where, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     await inTab(browser, { viewport, touch }, async (page) => {
       await goTab(page, "Setup");
@@ -15559,15 +15349,8 @@ console.log("\ntokens and what they cost");
 // ---- every switch's children are already on the panel ----
 console.log("\nno switch rebuilds the panel to show its children");
 {
-  // The bug this exists to end, which was found four separate times by hand:
-  // a card that builds its children only while their switch is on. Flipping
-  // that switch then has to rebuild the card, so the rows appear and vanish
-  // between two frames while every other row on the panel fades. Worse, each
-  // one had to be noticed by eye.
-  //
-  // Every row is built either way and hidden, so flipping any switch can only
-  // change how many rows are showing, never how many exist. That is what this
-  // measures, across every switch on every tab.
+  // Every row is built whether shown or hidden, so flipping any switch changes
+  // only how many show, never how many exist.
   const TABS = ["Prompt", "Context", "Model", "Guardrails", "Log", "Setup"];
   await inTab(browser, {}, async (page) => {
     const bad = [];
@@ -15583,11 +15366,8 @@ console.log("\nno switch rebuilds the panel to show its children");
         const out = await page.evaluate(async (key) => {
           const count = () =>
             document.querySelectorAll("#drawer [data-arf-row],#drawer [data-arf-hangs]").length;
-          // Past the settle. A switch hides and shows its rows on the spot, and
-          // the rebuild that catches the rest of the card up runs 260ms later:
-          // counting before that lands measures the panel as it was and passes
-          // whatever the cards do, which is what the first version of this check
-          // did. It reported nothing wrong with the bug it exists to catch.
+          // Waits past the 260ms rebuild after a switch, or the check passes
+          // whatever the cards do.
           const settled = () => new Promise((r) => setTimeout(r, 420));
           const box = document.querySelector('#drawer [data-arf-field="' + key + '"]');
           if (!box) return null;
@@ -16380,12 +16160,8 @@ console.log("\nthe buttons in Lumiverse's own slots");
     ok("and pressing them sends nothing", out.sent === 0, JSON.stringify(out));
   });
 
-  // Those two buttons follow what is selected on the page and nothing else. A
-  // snip that worked does not put the selection down by hand: while the old
-  // text is still on screen the selection is still real, and the host redrawing
-  // the message is what ends it. An earlier attempt to clear it here was undone
-  // by the next selectionchange, which is the DOM being right and the panel
-  // being wrong.
+  // A successful snip does not clear the selection; the host redrawing the
+  // message ends it.
   await inTab(browser, { saved: { enabled: true, messageButton: true } }, async (page) => {
     await draw(page, MESSAGES);
     const out = await page.evaluate(async () => {
@@ -16598,12 +16374,8 @@ console.log("\nthe buttons in Lumiverse's own slots");
     ok("the buttons are on the page to begin with", out.before === 3, JSON.stringify(out));
     ok("and teardown leaves none of them behind", out.after === 0 && out.rows === 0, JSON.stringify(out));
   });
-  // The eye under a message stays through what other extensions and the host
-  // do around it. A text box another extension draws inside the message is
-  // not the host's editor. A row the host reuses for another message gets a
-  // button for that message. A mount inside another extension's part of the
-  // page is left alone. Checked in the bubble mode, where the mount sits in
-  // the host's own row.
+  // The message eye survives another extension's text box, a reused message row
+  // and a mount inside another extension's part. Checked in bubble mode.
   await inTab(browser, { saved: { enabled: true, messageButton: true } }, async (page) => {
     await draw(page, MESSAGES_BUBBLE);
     const out = await page.evaluate(async () => {
@@ -16941,13 +16713,8 @@ for (const [label, viewport, touch, zoom] of [
   });
 }
 
-// A selection is the reply's text: the element Lumiverse marks
-// MessageContent. A drag that slips past the text into blank space, in either
-// direction, is trimmed to the text and still brings up the bar. A drag that
-// takes in the character's name or the line with the number and date never
-// does, and a selection that cannot be used clears the one before it, so the
-// bar and the panel never offer text that is no longer selected. The bar sits
-// by the end being moved, forwards or backwards.
+// The bar reads only MessageContent text: drags into blank space are trimmed,
+// drags into the name or header never bring it up and clear the last selection.
 console.log("\nthe bar reads the reply's text, both ways, and leaves the name alone");
 {
   const HTML = `
@@ -17173,14 +16940,9 @@ console.log("\nreaching a selection refine without the floating button");
       !out.gone.panel && !out.gone.extras && !out.gone.cut, JSON.stringify(out.gone));
   });
 
-  // A selection made from its end back to its start, which is what dragging
-  // the start handle on a phone often makes. The text in front of it is
-  // measured to where the selection starts, not to where the drag began.
-  // Measured to the drag's start, it held the selection itself, the backend
-  // looked for a second copy of it, and the refine was refused as not in the
-  // reply any more. Checked at a phone width and a laptop width, with the
-  // selection reaching across a line of bold, which is where the start of a
-  // range is a different node from the end.
+  // A backward selection measures the text before its start, not before the
+  // drag's start. Reaches across bold so the range's start and end nodes
+  // differ.
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     for (const backward of [false, true]) {
       await inTab(browser, { viewport, touch, saved: { widgetOn: false, inputRefine: true, enabled: true } }, async (page) => {
@@ -17356,10 +17118,8 @@ console.log("\nthe rows that only appear when switched on, at both sizes");
 
 console.log("\npicking a preset loads it, so a save cannot land on the wrong one");
 {
-  // The bug: picking moved the name into the box and left the prompt alone, so
-  // the panel showed one preset's rules while the picker named another. Update
-  // selected then wrote what was on screen over the preset just picked, and the
-  // preset it overwrote was gone with no way back.
+  // Picking a preset must load its prompt, or Update selected overwrites it
+  // with what is on screen.
   const errors = await inTab(browser, {}, async (page) => {
     await goTab(page, "Prompt");
 
@@ -18186,17 +17946,10 @@ await inTab(browser, { saved: { eyeStill: true } }, async (page) => {
 
 console.log("\na pattern behind the panel");
 {
-  // None by default. A pattern chosen in Setup is drawn behind the panel. The
-  // cards and the tab strip are two layers of the theme's raised color over
-  // it, together as solid as How solid the boxes are says: 60 by default,
-  // so the pattern shows through. With no pattern, the tab strip has the
-  // cards' own color. Held at the top, with or without a pattern, it has
-  // the drawer's opaque color under its own, so rows cannot be read through
-  // it.
-  //
-  // What a box covers, read the way it is drawn: its color, and the one
-  // color its gradient lays on top. A color-mix is read back as
-  // color(srgb r g b / a), with channels from 0 to 1.
+  // A chosen pattern shows behind cards and tab strip, which together are as
+  // solid as How solid the boxes are (default 60). The held strip has the
+  // opaque drawer color under it. COVER reads color(srgb r g b / a), channels 0
+  // to 1.
   const COVER = `(el) => {
     const read = (c) => {
       let m = /^rgba?\\(([^)]*)\\)/.exec(c);
@@ -18367,12 +18120,8 @@ console.log("\ncopying sends no notification");
 
 console.log("\nyour own colors for cut and added words");
 {
-  // By default, cut words take the theme's danger color and added words its
-  // success color. The swatch opens Auto Refine's own color editor, the same
-  // on a phone and a laptop: a box for a color code, sliders for hue,
-  // saturation and lightness, the theme's colors to pick from, and a
-  // preview. Use the theme's color puts the theme's back. Only a color
-  // written as #rrggbb reaches the page.
+  // Cut and added words default to the theme's danger and success colors, with
+  // Auto Refine's own color editor. Only #rrggbb reaches the page.
   const THEMED = ":root{--lumiverse-danger:rgb(200,30,40);--lumiverse-success:rgb(20,160,60);--lumiverse-warning:rgb(240,160,10)}";
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     await inTab(browser, { css: THEMED, viewport, touch, saved: { enabled: true } }, async (page) => {
@@ -19058,10 +18807,7 @@ console.log("\nthe floating button shrinks a little when pressed");
 }
 
 console.log("\nthe problem report");
-// Easy to read for the person and for whoever fixes the bug: the reader's own
-// time with the zone, the second model in use, every changed setting by its
-// name with its default, and the kind of each recent line. Safe to paste in
-// public: an address, a name and a note's text never appear.
+// Debug info is safe to paste in public: no address, name or note text.
 await inTab(browser, { saved: { judgeMode: "two", judgeConnection: "dc-9", judgeOver: 40, connectionId: "conn-lantern", soundUrl: "http://192.0.2.7:8000/chime.mp3", askNoteRefused: "Please try the lantern scene again.", passNames: ["Wren Hollow"] } }, async (page) => {
   await goTab(page, "Log");
   await settle(page);
@@ -19558,13 +19304,8 @@ console.log("\nno pressed button is cut off");
 
 console.log("\nbuttons and the open tab are raised like keys");
 {
-  // A button has a raised edge along its bottom, read from what is drawn. Held
-  // down, it goes down 2 pixels with its edge as it is. Let go, it comes back. The
-  // press is let go off the button, so it changes nothing. The open tab has its
-  // own raised edge and the other tabs have none. With Reduce motion on, from
-  // the panel or the device, a held button stays where it is. Read on
-  // Lumiverse's own dark and light theme colors, at a phone width and a laptop
-  // width.
+  // A held button goes down 2px with its edge, and not with Reduce motion on.
+  // Only the open tab has a raised edge.
   const ENGINE = JSON.parse(readFileSync(join(root, "test", "lumiverse-themes.json"), "utf8"));
   const same = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) <= 6;
   // What its shadow draws, read from the page: the element is drawn once as it
@@ -19725,14 +19466,8 @@ console.log("\na line under a button stays put when a tap says it again");
 
 console.log("\na rebuild under a pressed key leaves the panel still");
 {
-  // Clear the log rebuilds the tab while the finger is still on the key, so
-  // the key is drawn pressed. With a kind hidden in Show in the Log there is
-  // no line to fade first, and the rebuild runs at once. The scroll is put
-  // back from where the key was, and read with the press, the panel moved
-  // down a pixel or two at every tap.
-  //
-  // The tabs are checked on one row and on two. Put on two rows a frame after
-  // the scroll was put back, they moved everything under them.
+  // Clear the log rebuilds the tab while the key is pressed and must not move
+  // the panel, with tabs on one row or two.
   for (const [zoom, rows] of [[1, 1], [1.25, 1], [0.85, 1], [1, 2], [1.25, 2], [0.85, 2]]) {
     const wide = rows > 1 ? "#drawer .arf-tab{letter-spacing:3px}" : "";
     const css = wide + "#drawer{height:600px;overflow-y:auto}#drawer::after{content:'';display:block;height:2000px}" + (zoom === 1 ? "" : "body>*{zoom:" + zoom + "}");
@@ -20169,12 +19904,8 @@ console.log("\na press is drawn on a busy page");
 
 console.log("\nwith glass effects on, the tabs held at the top match the drawer");
 {
-  // With Lumiverse's Glass effects on, the drawer is its glass color over a
-  // blur of the page. Held at the top, the band above the strip and the strip
-  // blur the rows under them, so they look like the drawer and not like a
-  // solid block. Read from what is drawn: the held spots are near the drawer's
-  // own color and far from the solid color used without glass. The blur is on
-  // a layer under the tabs and in the band, never on the strip itself.
+  // Under Glass effects, the held strip and the band above it blur the rows
+  // under them. The blur is on a layer below, never on the strip.
   const avg = (buf) => {
     const px = decodePixels(buf);
     const n = px.length;
@@ -20261,12 +19992,8 @@ console.log("\nwith glass effects on, the tabs held at the top match the drawer"
 
 console.log("\nwith glass effects on, no words show sharp through the held tabs");
 {
-  // Lumiverse's drawer is see-through under glass and blurs the page itself, so
-  // a blurred copy of the row under the tabs is see-through too, and the sharp
-  // words showed through it. A row with words is put under the held strip, and
-  // the strip is drawn with the words there and with them hidden, and with no
-  // tabs on it. A step in brightness from one pixel to
-  // the next that the words add is a letter's edge drawn sharp.
+  // Under glass, rows below the held strip must not show sharp letter edges
+  // through it, measured as brightness steps between pixels.
   const css =
     ":root{--lumiverse-bg:rgb(70,46,104);--lcs-glass-bg:rgba(34,18,52,.6);--lcs-liquid-tint:rgba(34,18,52,.6)}" +
     "body{background:radial-gradient(circle at 30% 40%,#499,#416 60%)}" +
@@ -20351,16 +20078,8 @@ console.log("\nthe name and setup boxes follow the preset that is picked");
 
 console.log("\nwith glass effects on, pop-ups follow Lumiverse's own");
 {
-  // The pop-ups follow how Lumiverse draws its own. With Glass effects on, a
-  // pop-up stays solid and the dim behind a full-screen box blurs the page.
-  // With Liquid glass on, the pop-up is Lumiverse's tint over a blur of what
-  // is behind it. Read from what is drawn, in the padding of each pop-up,
-  // over a page of one strong flat color, and from a corner of the screen
-  // for what is behind it, which a blur over one flat color does not change.
-  // With liquid glass on, its words still read at 4.5
-  // or more against what is drawn behind them. The page is light and the tint
-  // dark and see-through, so the theme's light words fall short there unless
-  // the readability pass runs again once liquid glass turns on.
+  // Pop-ups follow Lumiverse's Glass and Liquid glass. With liquid glass, words
+  // must read at 4.5 or more, which needs the readability pass to run again.
   const PAGE = [250, 226, 110];
   const avg = (buf) => {
     const px = decodePixels(buf);
@@ -20505,14 +20224,9 @@ console.log("\nwith glass effects on, pop-ups follow Lumiverse's own");
 
 console.log("\nthe tabs stay at the top");
 {
-  // The drawer scrolls on its own, as it does in Lumiverse. The tab strip has
-  // to stay at the top of it while the tab scrolls, and be back in its own
-  // place once the tab is scrolled back up. The search box scrolls away with
-  // the rest. The strip has the cards' own color. Held at the top it has the
-  // drawer's color under that, so the rows under it cannot be read through
-  // it, and a shadow along its lower edge. It uses no blur, which a phone
-  // browser can stop drawing on a sticky box. Lumiverse draws the drawer in
-  // --lumiverse-bg-deep, and the drawer here does the same.
+  // The tab strip sticks in the scrolling drawer, with the drawer's color and a
+  // shadow under it, and no blur, which phone browsers can stop drawing on
+  // sticky boxes.
   const SCROLLS = ":root{--lumiverse-bg-deep:rgb(26,22,38)}#drawer{height:520px;overflow-y:auto;background:var(--lumiverse-bg-deep)}";
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 760 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     await inTab(browser, { css: SCROLLS, viewport, touch, saved: { enabled: true } }, async (page) => {
@@ -20648,12 +20362,8 @@ console.log("\nthe tabs stay at the top");
       });
       ok(label + ": back from another tab, the strip held at the top is marked as held again", got.before && got.scrolled && got.after, JSON.stringify(got));
     });
-    // The shadow starts once the search box has scrolled away and the strip is
-    // held, and not before: at rest, one strip height short of the top, and two
-    // pixels short, it has none, whether the drawer is moving or still.
-    // Two browsers: one that can tell by itself that the strip is held, and one
-    // that cannot, which is Safari and Firefox and is made here by taking the
-    // stylesheet's check away.
+    // The strip's shadow starts only once it is held. Also run without the
+    // container check, as in Safari and Firefox.
     const NO_CHECK = "#drawer .arf-stick{container-type:normal!important}";
     for (const [which, css] of [["with the browser's own check", SCROLLS], ["without it", SCROLLS + NO_CHECK]]) {
       await inTab(browser, { css, viewport, touch, saved: { enabled: true } }, async (page) => {
@@ -21403,12 +21113,8 @@ for (const [label, viewport, touch] of [["phone", { width: 390, height: 860 }, t
   });
 }
 
-// A busy phone. Chrome moves an opacity on a drawing thread of its own,
-// which goes on while the page is busy, and a height only while the page is
-// free. A fade left to Chrome ran ahead of the height: the words were gone
-// while the box stood full height, and the box then shut in a rush. Read from
-// the frames Chrome draws, with the page held busy for 300ms just after the
-// tap: the words must not be mostly faded while the space has hardly moved.
+// Chrome animates opacity off the main thread but height on it, so on a busy
+// page the fade must not run ahead of the height.
 console.log("\nthe words fade with the height, even on a busy page");
 {
   const many = ["jolt", "gaze", "orbs", "smirk", "padded"].map((w, i) => ({ find: w, put: "word" + i, same: true }));
@@ -21526,12 +21232,8 @@ for (const [label, viewport, touch] of [["phone", { width: 390, height: 860 }, t
   });
 }
 
-// A height moved by a CSS transition follows the clock. When the page is
-// busy for a moment just after a tap, the next frame shows where the clock
-// says it should be, often the end, and the rows under it jump there. Each
-// frame moves the fold a little instead, so a busy moment only pauses it.
-// Read every frame: where the next swap starts, while the first one closes
-// and opens with the page held busy just after the tap.
+// A CSS height transition follows the clock and jumps after a busy moment, so
+// folds move frame by frame.
 console.log("\na fold keeps moving after a busy moment");
 for (const [busy, after] of [[300, 20], [150, 20], [300, 60]]) {
   const many = ["jolt", "gaze", "orbs"].map((w, i) => ({ find: w, put: "word" + i, same: true }));
@@ -22482,16 +22184,9 @@ console.log("\nanything taken off the panel leaves smoothly");
 
 console.log("\nanything added on the panel arrives smoothly");
 {
-  // What the reader adds opens its space over several frames, fades in and
-  // slides 4px, and what is under it moves down with it. It never grows or
-  // zooms. With Reduce motion, from the panel or from the device, it is there
-  // in one step.
-  //
-  // Recorded from the press: each frame, the height and opacity of the new
-  // row, its transform, and the distance from its top to the first thing under
-  // it. The new row is the one that matches sel and was not there before. A
-  // list drawn again from nothing is told apart by idAttr, since every node in
-  // it is new.
+  // An added row opens its space over several frames, fades and slides 4px,
+  // never zooms; with Reduce motion it appears in one step. idAttr tells the
+  // new row apart in a redrawn list.
   const record = (page, sel, press, idAttr) =>
     page.evaluate(async ([sel, press, idAttr]) => {
       const was = new Set(Array.from(document.querySelectorAll(sel)));

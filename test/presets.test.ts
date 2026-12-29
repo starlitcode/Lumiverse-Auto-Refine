@@ -6,12 +6,8 @@ import { readFileSync } from "node:fs";
 import { describe, test, expect } from "bun:test";
 import { __testing } from "../src/frontend";
 
-// They were called Short and Detailed in two pairs, and the set did not keep
-// that promise: the detailed reasoning one came out barely longer than the
-// plain short one, because the two pairs are not the same size of thing. So
-// the names no longer claim a size, and these hold the two things that are
-// left: that each pair really does get fuller, and that every one of them says
-// the passage means what it already meant.
+// Each pair of prompts gets fuller, and every prompt says the passage keeps its
+// meaning.
 describe("the prompts that come with it", () => {
   const { BUILT_IN_PROMPTS } = __testing as any;
   // The blocks that carry the chat rather than the rules, by the ids they are
@@ -38,12 +34,9 @@ describe("the prompts that come with it", () => {
     expect(forMine().length).toBe(2);
   });
 
-  // What Jev found goes only to the prompts for replies, since Jev never reads
-  // your own messages. Off, so nothing changes for anybody who does not turn
-  // it on.
-  // {{jev_found}} was the name of {{checks_found}} while Jev was the only
-  // second model. A block saved with it is read in with the name the backend
-  // fills in, wherever it was kept.
+  // Jev findings go only to the reply prompts, since Jev never reads your own
+  // messages. {{jev_found}} is the older name of {{checks_found}}, and saved
+  // blocks with it are read as the new one.
   test("a block saved with {{jev_found}} is read in with {{checks_found}}", () => {
     const { blockText } = __testing as any;
     expect(blockText("<what_jev_found>\n{{jev_found}}\n</what_jev_found>")).toBe("<what_jev_found>\n{{checks_found}}\n</what_jev_found>");
@@ -209,15 +202,9 @@ describe("the prompts that come with it", () => {
     expect(markShape(blocks)).not.toBe(markShape(without));
   });
 
-  // Stored under a name of its own, shown under the heading's. Two entries
-  // sharing a stored name would overwrite each other; two sharing a shown one
-  // read fine, because the heading above says which prompt it is for.
-  // Stored under exactly what it shows. Each set is named for its job, so no
-  // two stored names collide, and a stored name that differs from its label
-  // would only hide which entry is which.
-  // A preset keeps the prompt and a model setup keeps what runs it. A setup key
-  // such as thinkingMode in a built-in preset is skipped by applyPreset, and if
-  // it were ever added to PRESET_KEYS, loading a prompt would change the model.
+  // A preset keeps the prompt and a model setup keeps what runs it: a setup key
+  // in a built-in preset is skipped by applyPreset, and adding it to
+  // PRESET_KEYS would let loading a prompt change the model.
   test("none of them carries a setting that belongs to a model setup", () => {
     const src = readFileSync(new URL("../src/frontend.ts", import.meta.url), "utf8");
     // The object literal builtIn() hands each built-in preset as its settings.
@@ -341,13 +328,8 @@ describe("the prompts that come with it", () => {
     /!/,
     /\b[A-Z]{4,}\b(?!\d)/,
   ];
-  // A prompt whose job is cutting stock phrases cannot be built out of them.
-  // Every entry below was in these prompts and was taken out: two of them
-  // opened on "you are the second pair of eyes", and "beat" and "lands" were
-  // used for units of writing in the same breath as telling a model to write
-  // plainly. Nothing is listed here on a guess about what might creep in
-  // later, because a guard for a fault nobody has made is a rule to work
-  // around rather than a check that ever fires.
+  // A prompt that cuts stock phrases must not contain them. Each entry is one
+  // that has appeared in these prompts.
   const STOCK = [
     /\bsecond pair of eyes\b/i,
     // Narrowed rather than dropped. A role with a job in it is what the
@@ -379,16 +361,9 @@ describe("the prompts that come with it", () => {
       }
   });
 
-  // Two things a refine gets wrong without any warning, so every prompt says them.
-  //
-  // A reply written in first person, present tense, from inside one head can
-  // come back in polished third with another character's thoughts in it, and
-  // nothing about that reads as an error.
-  //
-  // And a model rewriting roleplay will soften it: the heat comes down, the
-  // violence goes vague, the crude word becomes a polite one. Limits can refuse
-  // a rewrite that did it, but that is a call already paid for, so the prompts
-  // ask first.
+  // Every prompt must say to hold the point of view and the strength of the
+  // text, since a rewrite silently changes person or softens heat, violence and
+  // crude words.
   test("each one holds the point of view and the strength of what it is given", () => {
     for (const p of BUILT_IN_PROMPTS) {
       const all = p.blocks.map((b) => String(b.text)).join("\n");

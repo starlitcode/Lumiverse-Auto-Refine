@@ -1,11 +1,4 @@
-// Every row on the panel is built from one of these arrays, and a row is only
-// as good as what it carries: a key with no default reads back as undefined
-// after a reload, a number box with no range takes anything, and a switch with
-// no hint is a switch nobody can act on.
-//
-// Auto Retry has the same check against its own schema. Both exist because the
-// drift is silent: a field added without a default looks right on screen and
-// comes back empty on the next load.
+// Every field needs a default, a number box a range and a switch a hint.
 import { readFileSync } from "node:fs";
 import { expect, test, describe } from "bun:test";
 import { __testing } from "../src/frontend";
@@ -115,16 +108,8 @@ describe("the extension's own mark", () => {
   });
 });
 
-// The default wait, against the prompts that come with it.
-//
-// Two of the four are written for a model that reasons, and the backend's own
-// note on the timeout says such a model can think for minutes before it writes
-// a character. The default was 90 seconds, so those two could be cut off
-// mid-thought by the setting beside them.
-//
-// A fast model never reaches this number at all, which is why the slow end is
-// the right place to put it: all it decides is how long somebody waits before
-// being told a refine that was never coming back has been given up on.
+// The default wait must suit reasoning models, which can think for minutes
+// before writing.
 describe("the default wait suits the models the prompts are written for", () => {
   test("it leaves a reasoning model room to think", () => {
     expect(__testing.CONFIG.timeoutSecs).toBeGreaterThanOrEqual(180);

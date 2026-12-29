@@ -1,8 +1,6 @@
-// Fit the wait to the model: which addresses count as your own computer or
-// network, and how much longer each call is given.
-//
-// Auto Retry and Auto Foley use the same rules and the same numbers, and
-// these are the same cases Auto Foley checks.
+// Fit the wait to the model: which addresses count as local, and how much
+// longer each call gets. Same rules, numbers and cases as Auto Retry and Auto
+// Foley.
 //
 // Run with: bun test
 
@@ -15,7 +13,7 @@ const SRC = readFileSync(new URL("../src/backend.ts", import.meta.url), "utf8");
 // heading to the setting under it.
 const fit: { isLocalUrl: (u: string) => boolean; fitWait: (base: number, url: string, effort: string) => { secs: number; why: string[] }; minutesText: (secs: number) => string } = (() => {
   const at = SRC.indexOf("// ---- Fit the wait to the model ----");
-  const end = SRC.indexOf("// Fit the wait to the model, which is on by default.", at);
+  const end = SRC.indexOf("\nlet waitFit = ", at);
   if (at < 0 || end < 0) throw new Error("the Fit the wait to the model section was not found");
   const js = new Bun.Transpiler({ loader: "ts" }).transformSync(SRC.slice(at, end));
   // eslint-disable-next-line no-new-func

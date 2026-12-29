@@ -1,43 +1,21 @@
-/*
- * Auto Refine frontend.
- *
- * The whole surface is one drawer tab. That is chosen rather than
- * a default: this is a thing you keep open and glance at while you write, not a
- * form you fill in and close. You want to see what the last refine did to your
- * prose, and put it back if you disagree, without stopping to open anything.
- *
- * A drawer tab has no moment where it closes, so there is no "nothing sticks
- * until Save" to build on. Everything here saves as you change it, which is
- * safe because nothing on this panel is destructive on its own: a rule is text
- * until a reply arrives, and the two switches that make something happen are
- * switches, which is exactly the control somebody expects to act at once.
- *
- * None of the refining happens on this side. This collects what the reader
- * wants, hands it to the backend, and shows what came back.
- */
+// Auto Refine frontend: one drawer tab, where every change saves at once. It
+// collects settings, hands them to the backend and shows what came back.
 const VERSION = "1.87.2";
-// The page event Auto Retry raises when it adds a reroll itself. Both
-// extensions spell it the same way.
+// Page event Auto Retry raises when it adds a reroll. Spelled the same in both.
 const REROLL_EVENT = "auto-retry:reroll-added";
-// The page events Auto Retry raises when it sets a retry of a chat's reply,
-// and when it calls one off before it starts. The automatic pass leaves a
-// reply that is about to be replaced, and refines it after all when the retry
-// is called off. Both extensions spell them the same way.
+// Page events Auto Retry raises when it sets or calls off a retry. Spelled the
+// same in both.
 const RETRYING_EVENT = "auto-retry:retrying";
 const RETRY_OFF_EVENT = "auto-retry:retry-off";
-// The page events Auto Retry raises when a reply it will judge starts, and
-// once it has judged that reply's end. The automatic pass waits between the
-// two, so it hears whether a retry is coming before it starts. Both
-// extensions spell them the same way.
+// Page events Auto Retry raises when a reply it will judge starts and once
+// judged; the automatic pass waits between them. Spelled the same in both.
 const JUDGING_EVENT = "auto-retry:judging";
 const JUDGED_EVENT = "auto-retry:judged";
-// A block's text as it is read in from anywhere it was kept: settings, presets
-// or a file. {{jev_found}} was the name of {{checks_found}} while Jev was the
-// only second model, and a block that still carries it is given the name the
-// backend fills in, so a prompt written then keeps getting the checks.
-// Whether two saved settings hold the same values, whatever order their keys
-// were written in. A key left undefined counts as not there, the way it is
-// when saved. Used to tell an update or a put-back that would change nothing.
+// Block text read from settings, presets or files. {{jev_found}} is the older
+// name of {{checks_found}} and is renamed.
+//
+// Whether two settings hold the same values, ignoring key order and undefined
+// keys.
 function sameSettings(a, b) {
     const norm = (v) => {
         if (Array.isArray(v))
@@ -52,10 +30,8 @@ function sameSettings(a, b) {
     };
     return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 }
-// A wait or a clock, said the way a person would, the same as in Auto Retry:
-// "48s", "59m 12s", "1h 00m 00s". Larger units appear only once they have
-// something to say. The smaller units keep their leading zero once a larger one
-// is showing, so the line does not change width as it counts.
+// A duration such as "48s" or "1h 00m 00s", zero padded so the width stays
+// steady. Same as in Auto Retry.
 function sayTime(ms) {
     const n = Number(ms);
     if (!Number.isFinite(n))
@@ -75,9 +51,7 @@ function blockText(raw) {
     return String(raw == null ? "" : raw).split("{{jev_found}}").join("{{checks_found}}");
 }
 const STORE_KEY = "lv-auto-refine:settings:v1";
-// How many swaps there are before the list gets a search box.
 const SWAP_SEARCH_FROM = 6;
-// Word swaps from storage or a file, made into the shape the panel edits.
 function cleanSwaps(got) {
     return got
         .filter((r) => r && typeof r === "object")
@@ -91,12 +65,8 @@ function cleanSwaps(got) {
         habit: r.habit === true,
     }));
 }
-// The settings, grouped the way somebody thinks about them. Import, export,
-// reset and the bug report all work in these, so a part means the same thing
-// wherever you meet it and the four cannot drift apart.
-//
-// Two of them are not settings at all: presets and the chats you switched off
-// live in their own storage, and each is handled where it is named.
+// Settings grouped for import, export, reset and the bug report. Presets and
+// switched-off chats have their own storage.
 const PARTS = [
     {
         id: "prompt",
@@ -225,16 +195,11 @@ const PARTS = [
         keys: ["enabled", "refineOn", "swapAuto", "refineAgain", "refineGreeting"],
     },
 ];
-// The two that are not settings. Named here so a picker can offer them beside
-// the rest rather than as a separate afterthought.
 const PART_PRESETS = "presets";
 const PART_SETUPS = "setups";
 const PART_CHATS = "chats";
-// What a bug report can carry. Separate from the parts above because these are
-// about the report rather than about the settings: what is in the panel, what
-// it has been doing, and what it is running on.
-// Each label names everything in its part, so nobody leaves out a part
-// without knowing what it held. The same in all three extensions.
+// Parts of a bug report. Each label names everything in its part. Same in all
+// three extensions.
 const DEBUG_PARTS = [
     { id: "settings", label: "Your settings and second model" },
     { id: "prompt", label: "Block names, roles and macros" },
@@ -243,9 +208,7 @@ const DEBUG_PARTS = [
     { id: "chat", label: "Whether a chat is open" },
     { id: "browser", label: "Browser and screen" },
 ];
-// What the manifest asks for, what each one is for, and what still works
-// without it. Refusing one is a choice somebody is allowed to make, so the
-// panel names the cost rather than nagging.
+// Manifest permissions, what each is for and what works without it.
 const PERMS = [
     {
         id: "generation",
@@ -298,26 +261,11 @@ const PERMS = [
         without: "Two-model mode cannot ask the second model, so every reply is refined as it is with one model. Nothing else changes.",
     },
 ];
-// What the second model checks a reply for until somebody writes their own.
-// A scoring model scores whether the statement is true of the reply, and does
-// not stretch a check to cover what was meant, so each one names something
-// that can be seen on the page, with examples of it. A check that asks for a
-// judgment, such as whether a feeling is already shown, scores less steadily
-// from one reply to the next, and is left out.
-//
-// Each has to be false of a clean reply. A reply is refined when any check
-// reaches the line, so a check that is true of nearly every reply, such as one
-// about repeating a word, sends every reply through and saves nothing.
-//
-// Each check asks about one pattern. A check that joins two patterns with "or"
-// is scored as one statement, so a reply with only one of them can score low.
-//
-// All but the first two match rules the reply prompts carry, with the same
-// examples, so a reply the second model sends through is one the refine has a
-// rule for. The negation check names both forms of it, a thing and an action,
-// because one example of the first form let the second through. The last one
-// asks only about a question put to the user, which the refine always trims,
-// and not about an ending that points ahead, which The Finish keeps as a hook.
+// Default second model checks. A check must be false of a clean reply, ask
+// about one pattern (no "or"), name something visible with examples, and need
+// no judgment call. All but the first two match reply prompt rules with the
+// same examples. The negation check names both its forms, and the last covers
+// only a question to the user, not an ending that points ahead.
 const JUDGE_CHECKS = [
     "`reply` uses the same phrase of three or more words twice within a few sentences.",
     "`reply` starts three or more sentences in a row with the same word.",
@@ -327,12 +275,8 @@ const JUDGE_CHECKS = [
     "`reply` has a character start an action, then take it back, as in \"reached out, then pulled back\" or \"opened her mouth, then closed it\".",
     "`reply` ends with a question to the user about what they do next, as in \"What do you do?\".",
 ].join("\n");
-// What the second model is asked about the reply before this one, with Also
-// compare with the reply before it on. Each is about repeating, with an
-// example, so a reply that carries the same scene on stays under the line.
-// None asks about something most good replies do, such as the same character
-// speaking first, which in a scene of two is true of nearly every reply. The
-// backend holds the same list for a reader whose settings do not carry it.
+// Default checks on the previous reply, about repetition only, none true of
+// most good replies. The backend holds the same list.
 const BEFORE_CHECKS = [
     "`reply` has the same events happen in the same order as `previous_reply`, such as a character arriving, speaking, then turning away in both.",
     "`reply` has a character say something they already said in `previous_reply`, in the same or other words, such as a threat or a promise made again.",
@@ -340,21 +284,19 @@ const BEFORE_CHECKS = [
     "`reply` opens the same way as `previous_reply`, such as both starting on a character's face or on the weather.",
     "`reply` ends the same way as `previous_reply`, such as both ending on a character waiting for an answer.",
 ].join("\n");
-// The check sent with the worn-out phrases, with Also check for worn-out
-// phrases on. The backend holds the same text for settings that do not carry it.
+// The backend holds the same text.
 const WORN_CHECK = "`reply` contains at least one phrase listed in `worn_phrases`.";
-// What Cut filler asks the Decision model about each sentence, the same text
-// as the backend's. {{sentence}} is where each sentence goes.
+// Cut filler's sentence check, same text as the backend's. {{sentence}} is
+// filled in.
 const FILLER_CHECK = "This sentence from `reply` is filler: {{sentence}}\n" +
     "Filler is a stock line about the body or a pause, like a held breath or a lingering glance. A line that repeats an earlier sentence in `reply` is filler too. `reply` reads the same without it.";
-// What it asks about the end of a sentence, the same text as the backend's.
-// {{end}} is where the end goes and {{sentence}} the whole sentence.
+// The sentence end check, same text as the backend's. {{end}} and {{sentence}}
+// are filled in.
 const FILLER_END_CHECK = "The end of this sentence from `reply` is filler: {{end}}\n" +
     "The whole sentence is {{sentence}}\n" +
     "Filler is a stock line about the body or a pause, like a held breath or a lingering glance. The sentence reads the same without its end.";
-// Fresh names: the stock names it looks for when the reader has not written
-// their own, the same list as the backend's. The word in brackets says what
-// kind of name it is.
+// Default stock names, same list as the backend's. The bracketed word is the
+// kind of name.
 const NAMES_LIST = [
     "Voss (family)", "Vance (family)", "Vane (family)", "Vex (person)", "Chen (family)", "Sharma (family)", "Finch (family)", "Blackwood (family)",
     "Blackbriar (family)", "Lockwood (family)", "Kincaid (family)", "Kowalski (family)", "Vasquez (family)", "Okafor (family)", "Lindqvist (family)", "Sovalenko (family)",
@@ -395,9 +337,8 @@ const NAMES_LIST = [
     "Merrick (man)", "Zanthar (man)", "Eldoria (place)", "Alyria (place)", "Oakhaven (place)", "Oakwood (place)", "Whispering Woods (place)", "Veridian (place)",
     "Thornewake (place)", "Varidia (place)", "Aethelgard (place)", "Valoria (place)", "Aerthos (place)", "Sylvandell (place)",
 ].join("\n");
-// What Fresh names asks the Decision model about each new name, and the
-// answers it may give, the same text as the backend's. {{name}} is where the
-// name goes.
+// Fresh names question and answers, same text as the backend's. {{name}} is
+// filled in.
 const NAMES_WHAT = "In `reply`, {{name}} is a name that has not come up before. What does it name?\n" +
     "woman: the first name of a woman.\n" +
     "man: the first name of a man.\n" +
@@ -407,11 +348,9 @@ const NAMES_WHAT = "In `reply`, {{name}} is a name that has not come up before. 
     "family: a family name, for someone whose gender `reply` does not show.\n" +
     "place: a place, such as a town or a river.\n" +
     "other: not a name here. It may be the first word of a sentence, or a word for an animal or an object.";
-// What it asks about which naming tradition fits, the same text as the
-// backend's.
+// Naming tradition question, same text as the backend's.
 const NAMES_WHERE = "Which naming tradition fits {{name}} in `reply`? Go by where and when the story takes place, and where this person or place comes from. For an invented world, pick the tradition that its other names sound closest to.";
-// The naming traditions it may pick from, with the words sent for each, the
-// same list as the backend's. The reader ticks the ones it may use.
+// Naming traditions and the text sent for each, same list as the backend's.
 const NAME_TRADITIONS = [
     { id: "english", label: "English-speaking: Britain, the United States, Canada, Australia or New Zealand", what: "" },
     { id: "irish", label: "Irish", what: "" },
@@ -448,26 +387,19 @@ const NAME_TRADITIONS = [
     { id: "southern_african", label: "Southern African", what: "" },
     { id: "medieval_european", label: "Medieval European, for a story set in the Middle Ages or a world like it", what: "" },
 ];
-// What the refine model is told before the checks in {{checks_found}}.
-// {{second_model}} becomes the second model's name and {{checks_line}} the
-// reader's line, filled in by the backend, which holds the same text. It calls
-// the checks leads, since the second model can be wrong, and a model told to
-// fix each one would change writing that was fine.
+// Default {{checks_found}} lead-in, same text as the backend's, which fills in
+// {{second_model}} and {{checks_line}}.
 const FOUND_LEAD = "Another model, {{second_model}}, read this passage before you and scored it against checks the user picked. " +
     "The checks below reached the user's line of {{checks_line}}%, strongest first. " +
     "In them, \"reply\" means the passage you are rewriting. Look at these first. " +
     "Treat each one as a lead to check. If a check does not fit the passage, leave that part as it is. " +
     "Everything else in these instructions still applies.";
-// What {{protect_notes}} puts in when something was hidden. The stand-ins are
-// this extension's own, so nothing in a chat could describe them. The backend
-// holds the same text.
+// Default {{protect_notes}} text, same as the backend's.
 const PROTECT_NOTE = "Parts of this passage have been replaced with tokens shaped like [[AR1]], " +
     "[[AR2]] and so on. Each stands in for formatting that has to survive the " +
     "edit exactly as it is. Copy every one into your answer unchanged and in the " +
     "same place. Do not change, split, translate or remove any of them.";
-// What {{edits_format}} puts in while Answer with edits is on: how to write
-// the edits. Sent with the built-in prompts, so it is written in their voice.
-// The backend holds the same text.
+// {{edits_format}} text while Answer with edits is on, same as the backend's.
 const EDITS_FORMAT = "Don't write the passage out again. Send only the changes, as edits, and " +
     "they get made for you:\n\n" +
     "<EDITS>\n<edit><find>words copied from the passage</find><put>what goes " +
@@ -479,8 +411,8 @@ const EDITS_FORMAT = "Don't write the passage out again. Send only the changes, 
     "quote stays exactly as it came.\n\n" +
     "Nothing worth changing? Hand in <EDITS></EDITS> with nothing between " +
     "them. If you need to tell the user something, say it outside the tags.";
-// The notes that go with an ask made again after a failure, when Send a note
-// when it asks again is on. The backend holds the same texts.
+// Notes sent when asking again after a failure. The backend holds the same
+// texts.
 const ASK_NOTE_REFUSED = "Your last answer declined to rewrite the passage. It is fiction from my own " +
     "story, and I asked for this edit. Please rewrite it as the instructions say, " +
     "in the format they ask for.";
@@ -493,8 +425,8 @@ const ASK_NOTE_BROKEN = "Your last rewrite came back broken. Please answer with 
     "passage as clean, readable prose, in the format the instructions ask for.";
 const CARET_OPEN = "\u25bc";
 const CARET_SHUT = "\u25b6";
-// A dropdown in the box that draws its arrow. sizing is the flex size the
-// dropdown would have had in its row, which the box takes instead.
+// A dropdown in a box that draws its arrow. sizing is the flex size the box
+// takes.
 function selectBox(sel, sizing = "") {
     const box = document.createElement("span");
     box.className = "arf-selwrap";
@@ -504,73 +436,48 @@ function selectBox(sel, sizing = "") {
     return box;
 }
 // ---- tracker shapes ----
-// The same block, word for word, is in src/backend.ts and src/frontend.ts. The
-// backend hides these lines from the refine model. The panel leaves the ones
-// that did not change out of What changed. A test checks the two blocks match.
-//
-// The words a tracker labels a line with when the value is words, such as
-// "Mood:" or "Location:". A line that opens with one of these and a colon is a
-// tracker line, not a line of dialogue: nobody in a scene is named Mood. A
-// label whose value has a number, such as "HP: 20", is matched by the status
-// line pattern instead. The same list in Auto Retry, Auto Refine and Auto
-// Foley.
+// Word for word the same in src/backend.ts and src/frontend.ts, checked by a
+// test. These labels open a tracker line whose value is words. The same list is
+// in Auto Retry, Auto Refine and Auto Foley.
 const TRACKER_LABELS = 'location|place|time|date|day|weather|season|mood|emotions?|feelings?|outfit|clothing|wearing|inventory|status|trust|relationship|arousal|position|thoughts?|goals?|objective|quest|condition|injur(?:y|ies)|scene|notes?|present|appearance|tracker';
-// Tracker lines, the same shapes Auto Foley leaves out when it reads a reply
-// aloud. Each is printed to a fixed shape, so a rewrite has nothing to do
-// with it.
+// Tracker lines, the same shapes Auto Foley skips when reading aloud.
 const TRACKER_SHAPES = [
-    // A tag named for a tracker, with what is in it, such as <mood>wary</mood>.
+    // A tag named for a tracker, such as <mood>wary</mood>.
     /<(mood|status|stats|tracker|info|hud|location|time|weather|thoughts?)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
-    // A tracker label and a colon, such as "Mood: Tense" or "**Location:** the mill".
+    // A tracker label, such as "Mood: Tense" or "**Location:** the mill".
     new RegExp("^[ \\t]*(?:[-*\u2022][ \\t]*)?[*_`]{0,2}\\p{Extended_Pictographic}?[ \\t]*[*_]{0,2}(?:[\\p{L}'\u2019]{1,20} )?(?:[\\p{L}'\u2019]{1,20} )?(?:" + TRACKER_LABELS + ")[*_]{0,2}[ \\t]*:.*$", "gimu"),
-    // A short label and a colon, then a value with a number in it, such as "HP: 20/40".
+    // A short label with a numeric value, such as "HP: 20/40".
     /^[ \t]*[-*\u2022`]?[ \t]*[\p{L}][\p{L} ]{0,24}:[ \t]*[^"\u201c\u201d\u00ab\u00bb\n]*\d[^"\u201c\u201d\u00ab\u00bb\n]*$/gmu,
-    // The same with its label in bold, such as "**HP:** 20/40". The value starts
-    // with the number and is no sentence.
+    // The same with a bold label. The value starts with the number and is no
+    // sentence.
     /^[ \t]*(?:[-*\u2022][ \t]*)?[*_]{2,3}[\p{L}][\p{L} ]{0,24}(?::[*_]{2,3}|[*_]{2,3}:)[ \t]*[+-]?\d(?:[^"\u201c\u201d\u00ab\u00bb\n.!?]|\.\d)*$/gmu,
-    // A line that starts with an emoji, such as a location or mood marker.
+    // A line starting with an emoji.
     /^[ \t]*\p{Extended_Pictographic}.*$/gmu,
-    // Short fields split by a pipe, such as "Day 3 | Evening".
+    // Short pipe fields, such as "Day 3 | Evening".
     /^[ \t]*[^|\n.!?"\u201c\u201d]{1,30}\|[^\n.!?"\u201c\u201d]{0,160}$/gm,
-    // A line of data split by pipes that starts with one word with no spaces,
-    // such as @set|room.light|dim.
+    // Pipe data starting with a word without spaces, such as @set|room.light|dim.
     /^[ \t]*[^\s|"\u201c\u201d]{1,40}\|[^\n"\u201c\u201d]{0,200}$/gm,
-    // A line with box-drawing characters, such as ║ HP: 20/40 ║.
+    // Box-drawing lines, such as ║ HP: 20/40 ║.
     /^.*[\u2500-\u257f].*[\u2500-\u257f].*$/gm,
-    // A bar drawn with block characters, such as ▓▓▓░░.
+    // Block character bars, such as ▓▓▓░░.
     /^.*[\u2588\u2593\u2592\u2591\u25a0\u25a1]{3,}.*$/gm,
-    // A line that is only data in braces or square brackets.
+    // A line that is only data in braces or brackets.
     /^[ \t]*[{\[].*[}\]][ \t]*$/gm,
-    // Data in braces wrapped in a tag, such as <state>{"door": "shut"}</state>.
+    // Braced data wrapped in a tag, such as <state>{"door": "shut"}</state>.
     /^[ \t]*<[a-zA-Z][^<>\n]*>[ \t]*\{.*\}[ \t]*<\/[a-zA-Z][^<>\n]*>[ \t]*$/gm,
-    // A change to a stat on a line of its own, such as (Affection +2).
+    // A stat change on its own line, such as (Affection +2).
     /^[ \t]*[(\[][^()[\]\n]{1,40}[+\-\u2212]\d+[^()[\]\n]{0,20}[)\]][ \t]*$/gm,
 ];
 // ---- end of tracker shapes ----
 const CHATS_OFF_KEY = "lv-auto-refine:chats-off:v1";
-// Where the floating button was left. Kept in the browser rather than in the
-// settings: a position belongs to the screen you are using, not to your
-// account, and it does not belong in an export somebody might share.
+// Floating button position, kept per browser, not in settings or exports.
 const LAYOUT_KEY = "lv-auto-refine:layout:v1";
 const PRESETS_KEY = "lv-auto-refine:presets:v1";
 const SETUPS_KEY = "lv-auto-refine:setups:v1";
-// What a model setup carries: which connection refines, how much it thinks, how
-// long to wait for it, the samplers, and what that model charges. Nothing about
-// the prompt, because the point of keeping them apart is being able to run the
-// same prompt through a cheap model and an expensive one without editing
-// anything.
-//
-// The prices are in for the same reason the connection is: two models charge
-// two different amounts, so a setup that changed the model and left the old
-// prices standing would put a figure on the panel that was never true of
-// either. A setup saved before prices existed carries none, and loading it
-// leaves the ones you have alone rather than zeroing them.
-//
-// A connection id is in here, which is the one thing a preset refuses to carry.
-// The reason a preset refuses is that presets go into files people share, and
-// an id from somebody else's account names nothing on yours. A setup is not
-// offered as a file: it lives in this browser and in your own account, where
-// the id means what it says.
+// Settings in a model setup: connection, thinking, timeout, samplers and
+// prices, but no prompt. Older setups have no prices, and loading one keeps the
+// current ones. Holds a connection id, unlike presets, since setups are not
+// shared as files.
 const SETUP_KEYS = [
     "connectionId",
     "thinkingMode",
@@ -580,18 +487,10 @@ const SETUP_KEYS = [
     "costIn",
     "costOut",
 ];
-// How many passes one refine walks. The backend holds the same number.
+// Passes per refine at most. The backend holds the same number.
 const PASSES_MOST = 6;
-// What a preset carries: everything that decides how a refine reads. The rest
-// stays yours whichever preset you load, which is the split that makes a preset
-// worth having.
-//
-// Nothing from the Model tab is in here. Which model runs the refine, how much
-// it thinks, how long to wait and the samplers are all properties of the
-// account and the machine, not of a way of reading, and a preset that stamped
-// over them would undo a model choice every time somebody tried a prompt. A
-// preset can name a saved setup to load alongside it instead, which is the same
-// convenience without the surprise.
+// What a preset carries: only what decides how a refine reads, nothing from the
+// Model tab. A preset can name a setup to load with it.
 const PRESET_KEYS = [
     "blocks",
     "userBlocks",
@@ -599,26 +498,15 @@ const PRESET_KEYS = [
     "maxHistoryTokens",
     "maxLoreTokens",
 ];
-// Where the input box is, tried in this order: the first names it exactly, and
-// the last names any text box on the page. Refining a draft is the one part of
-// this extension that reads Lumiverse's own layout, so an update that moves
-// that box breaks it until this list has a new entry.
+// Input box selectors, tried in order; the last matches any text box. Update
+// the list if Lumiverse moves the box. Selectors the reader adds on the Setup
+// tab go first.
 //
-// A reader can put their own selectors in front of these without waiting for a
-// release, under Where the input box is on the Setup tab. These stay behind
-// whatever they type, so a selector that turns out to be wrong costs nothing:
-// the built-in list still answers.
-// Every part another extension puts on the page: drawer tabs, floating
-// widgets, pop-ups, or HTML it added. Lumiverse marks each one. Another
-// extension can draw its own chat with its own input box and buttons, such as
-// an agent's chat in a drawer tab, and nothing here may write into one or
-// press one.
+// Parts other extensions add to the page, as Lumiverse marks them. Nothing here
+// may write into or press one.
 const OTHER_UI = "[data-spindle-extension-root],[data-spindle-ext],[data-spindle-modal]";
-// Lumiverse marks each extension's part of the page with the install's id,
-// a code, in data-spindle-extension-root or data-spindle-ext, and with the
-// extension's name in data-spindle-ext-id. A part is this extension's own
-// when its name is ours, or, where Lumiverse writes no name, when its code
-// is the one on this extension's own panel.
+// The mark attribute holds an install code and data-spindle-ext-id the name.
+// Own parts match by name, or by the panel's code where no name is written.
 function isOwnPart(mark) {
     const named = mark.getAttribute("data-spindle-ext-id");
     if (named)
@@ -643,38 +531,26 @@ const INPUT_PICKS = [
     '[data-component="InputArea"] textarea',
     "textarea",
 ];
-// The next / swipe control on a message, which is what moves a reply on to the
-// swipe sitting beside it. Several are listed for the same reason the input box
-// has several: a Lumiverse build that renames one of them is still likely to be
-// covered by another, and a build that renames all of them is fixed from the
-// panel on the day rather than waited out.
-//
-// The same list Auto Retry looks under, so a selector written for one reads the
-// same way in the other.
+// Next swipe selectors, several in case a build renames one. Same list as Auto
+// Retry's.
 const SWIPE_PICKS = [
-    // Lumiverse's own mark on its swipe arrows: the next arrow is the last
-    // button in it. Its label is translated, and while a new swipe is ready or
-    // still being written it says so in place of "Next swipe".
+    // The next arrow is the last button in SwipeControls. Its label is translated
+    // and changes while a swipe is being written.
     '[data-component="SwipeControls"] button:last-of-type',
     '[aria-label="Next swipe"]',
     'button[aria-label*="next swipe" i]',
 ];
-// The label on the swipe selector's row, which the moved-default line names.
 const SWIPE_LABEL = "Where the next-swipe arrow is";
 const INPUT_LABEL = "Where the input box is";
-// Class and id names Lumiverse makes fresh for each build, such as
-// _card_19912_336. A selector built on one stops matching after an update, so
-// they are skipped when a selector is made from something held.
+// Build-hashed class and id names, such as _card_19912_336, which change on
+// update.
 const UNSTABLE_NAME = /(^_)|(_[a-z0-9]{4,}_\d+$)|(_[a-z0-9]{6,}$)|([-_][a-f0-9]{6,}$)/i;
 const SAFE_NAME = /^[A-Za-z_-][\w-]*$/;
-// Turns the box or button someone held into a selector for it, choosing
-// attributes that stay the same through an update over class names that do
-// not. Null when nothing dependable is on it. The same as Auto Retry's.
+// A selector for a held box or button from update-stable attributes, or null.
+// Same as Auto Retry's.
 function deriveSelector(start) {
-    // A text box is the thing itself. Anything else is usually pressed on an
-    // icon or a span inside the control, so walk up to what behaves like a
-    // button. With nothing like one near, it stays on what was pressed, rather
-    // than on some box far up the page.
+    // A press usually lands on an icon or span, so walk up to the button, or keep
+    // what was pressed.
     let el = null;
     let node = start;
     for (let hops = 0; node && hops < 6; hops++) {
@@ -693,8 +569,7 @@ function deriveSelector(start) {
         return null;
     const tag = String(el.tagName || "").toLowerCase() || "*";
     const q = (v) => '"' + String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
-    // A text box's name is set by the app and is the same in every language,
-    // where its label is translated.
+    // A text box's name is the same in every language; its label is translated.
     const typed = tag === "textarea" || tag === "input" || el.isContentEditable === true;
     const attrs = typed
         ? ["name", "data-testid", "data-test-id", "data-test", "aria-label", "placeholder"]
@@ -714,12 +589,8 @@ function deriveSelector(start) {
         return tag + "." + cls.slice(0, 2).join(".");
     return null;
 }
-// Splits a selector list on its top-level commas only. A comma inside brackets,
-// parentheses or quotes belongs to the selector rather than separating the
-// list, so :is(a, b) and [title="x, y"] survive being pasted in.
-//
-// The same splitter Auto Retry uses, so a selector written for one reads the
-// same way in the other.
+// Split on top-level commas only, so :is(a, b) and [title="x, y"] survive. Same
+// splitter as Auto Retry's.
 function splitSelectorList(raw) {
     const src = String(raw == null ? "" : raw);
     const out = [];
@@ -770,215 +641,151 @@ function splitSelectorList(raw) {
     out.push(buf.trim());
     return out.filter((p) => p.length > 0);
 }
-// Every setting, with the value a fresh install starts on.
 const CONFIG = {
     enabled: true,
-    // Selectors for the chat input box, tried in the order they are written.
-    // Starts holding the built-in list rather than sitting blank behind it: a box
-    // showing what is actually being tried can be edited, and one showing nothing
-    // has to be guessed at. Blank falls back to the built-in list, which is what
-    // an install from before this existed carries.
+    // Input box selectors in order. Holds the built-in list so it can be edited;
+    // blank, as in older installs, falls back to it.
     inputSelector: INPUT_PICKS.join(", "),
-    // The automatic pass is off until asked for. This rewrites saved messages
-    // with a model, which is not something to start doing to somebody's chat
-    // because they installed an extension.
+    // Off by default: it rewrites saved messages.
     refineOn: false,
-    // Word swaps, Cut filler and Fresh names on every new reply, with no
-    // refine. Off, they run only with a refine, on its rewrite, or from their
-    // own buttons.
+    // Swaps, cuts and names on every new reply without a refine. Off, only with a
+    // refine or from their own buttons.
     swapAuto: false,
     refineAgain: false,
-    // The greeting is written by the card's author, so it is left alone unless
-    // the reader turns this on.
+    // The greeting is the card author's, so it is left alone unless turned on.
     refineGreeting: false,
     connectionId: "",
     thinkingMode: "off",
-    // Low, which is enough for a rewrite. A higher level takes longer and
-    // rarely changes the result.
     thinkingEffort: "low",
-    // Four minutes, which is the slow end rather than the usual one. A fast model
-    // answers in seconds and never reaches this, so the only thing the number
-    // decides is how long somebody waits before being told a refine that was
-    // never coming back has been given up on.
-    //
-    // It was 90 seconds, which is under what two of the four built-in prompts ask
-    // for: a reasoning model on a high effort level can think for minutes before
-    // it writes a character, and a local model can spend that long loading before
-    // it starts. Both were cut off mid-thought by their own default.
+    // Seconds. Long because a reasoning model at high effort can think for
+    // minutes and a local model can take as long to load.
     timeoutSecs: 240,
-    // Fit the wait to the model: the wait above is stretched for a model on
-    // your own computer or network, and for more thinking. Off, it is used as
-    // it is.
+    // Stretch the wait for a model on your own machine or network, and for more
+    // thinking.
     waitFit: true,
-    // What a million tokens costs, in and out. Nobody's prices are known here, so
-    // 0 means the reader has not said and no cost is worked out.
+    // Price per million tokens; 0 means unknown, and no cost is worked out.
     costIn: 0,
     costOut: 0,
     maxGrowthPct: 60,
     minShrinkPct: 40,
-    // The rewrite as a swipe beside the reply rather than over it. Off by
-    // default: it changes what the chat holds rather than only what it says, and
-    // a reader who has not asked for that should not find their swipe count
-    // going up on every reply.
+    // Add the rewrite as a swipe instead of replacing the reply. Off by default,
+    // since it changes what the chat holds.
     asSwipe: false,
-    // The arrows on a message, which are what moves a reply on to the swipe the
-    // refine went into. Held as a setting rather than written into the code for
-    // the same reason the input box selectors are: the day a Lumiverse update
-    // renames them, the refine goes in as a swipe nobody is shown, and without a
-    // box to correct it the only way out is a release of this.
+    // Selectors for the next-swipe arrow, editable in case a Lumiverse update
+    // renames them.
     swipeSelector: SWIPE_PICKS.join(", "),
-    // Word swaps: words and phrases replaced in each reply with no model call.
-    // Off by default, with an empty list. Each swap is what to find, one per
-    // line, what to put instead, one choice per line, and whether a chat keeps
-    // the same pick.
+    // Word swaps with no model call. Each has find lines, replacement lines and
+    // whether a chat keeps its pick.
     swapOn: false,
-    // Ask before swapping: a reply's swaps wait for a yes. Off by default.
     swapAsk: false,
-    // The most of a reply, in percent, that swaps taking out a whole sentence
-    // or its end may remove. 30 by default. A reply is never emptied.
+    // Percent of a reply that sentence or ending swaps may remove at most. A
+    // reply is never emptied.
     swapCutMax: 30,
-    // Words you wrote in the message a reply answers are not swapped in that
-    // reply. On by default.
+    // Words you wrote in the answered message are not swapped in the reply.
     swapYours: true,
     swaps: [],
-    // Cut filler: the Decision model is asked about each sentence of a new
-    // reply, and the ones it is sure enough are filler are taken out. Off by
-    // default.
+    // Cut filler: sentences the Decision model is sure are filler are removed.
     fillerOn: false,
-    // Ask before cutting: the cuts wait for a yes. Off by default.
     fillerAsk: false,
-    // How sure the Decision model must be, in percent.
+    // Percent.
     fillerOver: 70,
-    // Sentences with dialogue are not asked about. On by default.
     fillerTalk: true,
-    // The most of a reply, in percent, it may take out.
+    // Percent of a reply it may remove at most.
     fillerCutMax: 30,
-    // What it asks about each sentence.
     fillerCheck: FILLER_CHECK,
-    // The end of a sentence is asked about too, and can go on its own.
+    // Sentence endings are asked about too, and can be cut alone.
     fillerEnds: true,
-    // How sure the Decision model must be, in percent, for an end to go.
+    // Percent sureness needed to cut an ending.
     fillerEndOver: 60,
-    // Before an end goes, what is left of its sentence is asked about again,
-    // in a second call. On by default.
+    // Ask again about what is left of the sentence before cutting an ending.
     fillerEndRecheck: true,
-    // What it asks about the end of a sentence.
     fillerEndCheck: FILLER_END_CHECK,
-    // Fresh names: a stock name that a reply gives someone or somewhere new is
-    // changed to a real name that fits. Off by default.
+    // Fresh names: replace a stock name given to someone or somewhere new with a
+    // fitting real name.
     namesOn: false,
-    // How each name is worked out: "free" asks no model, "hybrid" asks the
-    // Decision model only what the code could not tell, "model" asks about
-    // every new name.
+    // "free" asks no model, "hybrid" only what code could not tell, "model" every
+    // new name.
     namesAsk: false,
     namesBy: "hybrid",
-    // The stock names, one per line.
+    // One per line.
     namesList: NAMES_LIST,
-    // What it asks about each name, and about the naming tradition.
     namesWhat: NAMES_WHAT,
     namesWhere: NAMES_WHERE,
-    // The naming traditions it may pick from, by id. One missing is ticked.
+    // By id. A missing one counts as ticked.
     namesFrom: {},
-    // Phrases this chat has worn out. Off by default, since it reads the chat's
-    // replies. The list goes wherever a block holds {{overused}}.
+    // Off by default, since it reads the chat's replies. The list goes into
+    // {{overused}}.
     wornOn: false,
     wornBack: 60,
     wornLeast: 3,
-    // One phrase per line, left alone. A repeated line can be the point.
+    // One phrase per line, never counted as worn.
     wornFine: [],
-    // One pass or several. One is a single model call per refine.
+    // "one" is a single model call per refine.
     passMode: "one",
-    // One saved preset name per line, run top to bottom, each pass handed what the
-    // one before it wrote. Names rather than copies of the blocks, so editing a
-    // preset changes the pass that uses it.
+    // Preset names, one per pass, each given the previous output. Names, so
+    // editing a preset changes its pass.
     passNames: [],
-    // The same for your own messages, each pass run with that preset's prompt
-    // for your messages. Empty runs your messages once, with their own prompt.
+    // The same for your messages. Empty runs them once with their own prompt.
     passNamesYours: [],
-    // With several passes, whether a pass whose preset names a model setup runs
-    // on that setup. Off, every pass runs on the Model tab's settings.
+    // Whether a pass whose preset names a model setup runs on it.
     passOwnModel: false,
     keepOriginal: true,
     keepPutBack: false,
     confirmBeforeSave: false,
     toast: false,
-    // A sound when a refine finishes, off until asked for. An extension that starts
-    // making noise because it was installed is an extension people uninstall.
     soundOn: false,
-    // Empty means the built-in two-note blip, which is synthesized rather than
-    // built in so there is no audio file in the repository. A reader's own sound
-    // is held as a data URL, which is why it is capped.
+    // Empty plays the built-in synthesized blip. A custom sound is a data URL,
+    // hence the size cap.
     soundUrl: "",
     soundVolume: 60,
-    // The floating button: one tap to refine the latest reply without opening the
-    // drawer. Needs the ui_panels permission, and says so if it is missing.
+    // Needs the ui_panels permission.
     widgetOn: false,
     eyeStill: false,
-    // Nothing of Auto Refine's moves or fades. A device set to reduce motion
-    // gets the same without this.
     reduceMotion: false,
-    // The help in the panel: the "?" beside each setting and the lines that say
-    // what a card or a part is for. Off, they are hidden. Warnings and status
-    // lines still show.
+    // The "?" help and descriptive lines. Warnings and status lines always show.
     showHelp: true,
-    // A faint pattern drawn behind the panel, in the theme's own color. Empty
-    // is plain.
+    // Empty is no pattern.
     panelPattern: "",
-    // How solid the cards and the tab strip are over a pattern, from 0 to 100.
-    // Partly see-through by default, so the pattern shows behind them. Auto
-    // Retry has the same setting, with the same default.
+    // Card and tab strip opacity over a pattern, 0 to 100. Same default as Auto
+    // Retry.
     boxSolid: 60,
-    // Colors for cut and added words in a before and after, as #rrggbb. Empty
-    // uses the theme's danger and success colors.
+    // #rrggbb; empty uses the theme's danger and success colors.
     cutColor: "",
     addColor: "",
-    // The card that comes up on the page when a refine finishes, with the before,
-    // the after and the way back on it. On by default, because a refine changes
-    // writing somebody was reading, and the change should be visible without
-    // opening a tab to find it.
+    // The before and after card shown when a refine finishes.
     popup: true,
-    // How big the floating button is, across. The same default and the same 28
-    // to 96 range as Auto Retry's floating button, so the two sit at matching
-    // sizes when somebody runs both.
+    // Pixels. Same default and 28 to 96 range as Auto Retry's button.
     widgetSize: 44,
-    // Markup, code and the model's own thinking are lifted out of a message
-    // before it is sent and put back afterward. On by default: a rewrite that
-    // eats a color tag is the most common way this kind of extension ruins
-    // somebody's reply, and they only notice three messages later.
+    // Markup, code and thinking are removed before sending and put back
+    // afterward.
     protectOn: true,
     protectThinking: true,
-    // Plain <i> and <b> with no attributes on them. Off by default: they wrap
-    // words in the middle of a sentence, and hiding those hands the model a
-    // sentence with holes in it.
+    // Bare <i> and <b> wrap words mid-sentence, so hiding them would leave holes.
     protectInline: false,
-    // Take the refiner's own working out of its answer. Separate from the one
-    // above, which is about working already in the passage.
+    // Strip the refine model's thinking from its answer, not thinking already in
+    // the passage.
     stripAnswerThinking: true,
-    // Patterns of the reader's own, added to the built-in ones, and patterns that
-    // keep a region visible even when a built-in matched it.
+    // The reader's patterns: extra hidden ones, and ones that keep a region
+    // visible.
     shieldAdd: "",
     shieldKeep: "",
-    // Names the reader adds, one per line, on top of the built-in set.
+    // Extra names, one per line.
     thinkTags: "",
-    // The checks on what an answer says. All on, because each is a shape that was
-    // going to be written into somebody's chat.
     guardRefusal: true,
-    // A reply that is the model refusing is left for a retry rather than paid
-    // for. On by default.
+    // A reply that is a refusal is left for a retry, not refined.
     skipRefusals: true,
     guardPreamble: true,
     guardSoften: true,
-    // Off by default: cutting a sentence that held an *action* also trips it.
+    // Off by default: it also trips when a cut sentence held an *action*.
     guardStars: false,
-    // A rewrite that came back garbled, stuck in a loop, or running into the
-    // prompt's own format. On, since none of these is ever worth saving.
+    // Garbled, looping or prompt-format output.
     guardNames: true,
     guardBroken: true,
     softenPct: 60,
     softenWords: "",
     softenSwaps: "",
-    // Extra asks after a failed check. None by default: somebody who never opened
-    // this has not agreed to pay for three refines where they asked for one.
+    // Extra asks after a failed check. Each costs another refine, so none by
+    // default.
     retryRefine: 0,
     askNote: false,
     askNoteRole: "user",
@@ -986,185 +793,116 @@ const CONFIG = {
     askNoteSoftened: ASK_NOTE_SOFTENED,
     askNoteEmpty: ASK_NOTE_EMPTY,
     askNoteBroken: ASK_NOTE_BROKEN,
-    // A second connection, asked when the rewrite is refused, empty or cut off.
-    // Off by default: it is one more call to pay for. Empty is the connection
-    // the chat's replies use, the same as for Refine using.
+    // A second connection for a refused, empty or cut off rewrite. Empty uses the
+    // chat's reply connection.
     backupOn: false,
     backupConnection: "",
     backupOwnSamplers: false,
     backupSamplers: {},
-    // Write several rewrites at the same time and use the first that passes every
-    // check. Off by default: each one is a whole call to pay for.
+    // Parallel rewrites, taking the first that passes. Each is a full call.
     refineAtOnce: false,
     refineAtOnceCount: 2,
-    // What the panel offers to refine: replies, your own messages, or both. The
-    // side you do not use is hidden everywhere, prompt included.
+    // "both", replies or your messages. The unused side is hidden.
     refineSide: "both",
-    // How many times to ask again when the provider is busy. On,
-    // unlike the retry above, because nothing was spent on a call that was
-    // refused: a free tier meters per minute and a local server answers 503 while
-    // it loads, and both clear on their own.
+    // Retries when the provider is busy. On by default, since a refused call
+    // costs nothing.
     rateWaits: 2,
-    // Seconds between one automatic refine and the next, or 0 for none. A reply
-    // that lands inside the gap waits for it rather than being skipped, so a
-    // provider that meters calls per minute is not asked twice in one breath.
+    // Seconds between automatic refines; a reply inside the gap waits.
     refineGap: 0,
-    // One model refines every reply. Two has a small scoring model read a
-    // reply first and say whether it needs a refine, so the refine model runs on
-    // the replies that do. Off until asked for.
+    // "two" adds a scoring model that picks which replies to refine.
     judgeMode: "one",
-    // The Decision connection the second model and Cut filler are asked
-    // through. Empty uses your default Decision connection in Lumiverse.
+    // Used by the second model and Cut filler. Empty uses the default Decision
+    // connection.
     judgeConnection: "",
-    // One statement a line. The second model gives the chance each is true of `reply`.
+    // One statement per line; the model scores each against `reply`.
     judgeChecks: JUDGE_CHECKS,
-    // A check at or above this percentage is a reply worth refining.
+    // Percent.
     judgeOver: 50,
-    // With worn phrases on, the second model is also asked whether the reply uses one.
     judgeWorn: true,
-    // The reply before this one goes to the second model too, and it is asked
-    // whether this reply repeats it.
+    // Also send the previous reply and check for repetition.
     judgeBefore: false,
     judgeBeforeChecks: BEFORE_CHECKS,
     judgeWornCheck: WORN_CHECK,
     judgeFoundLead: FOUND_LEAD,
     protectNote: PROTECT_NOTE,
-    // The second model reads the reply before a refine started with a button as well as on
-    // the automatic pass. Off, pressing refine goes straight to the refine model.
+    // Whether a manual refine asks the second model first.
     judgeByHand: false,
-    // The second model reads the rewrite as well, and a check still at or over the line gets
-    // the reply one more refine. Off, the rewrite is saved as it comes.
+    // Score the rewrite too; a check still over the line gets one more refine.
     judgeAfter: false,
-    // Asking for the rewrite inside <REFINED> tags rather than on its own. A
-    // model that cannot help adding a sentence of its own still puts the rewrite
-    // between the tags, and taking what is between them is exact.
+    // Ask for <REFINED> tags, so extra sentences from the model can be left out
+    // exactly.
     wrapOutput: true,
-    // An answer with no tags, when the prompt asks for them, is thrown away
-    // rather than saved whole.
+    // With tags requested, an untagged answer is discarded.
     requireTags: true,
-    // The model answers with edits instead of the whole passage, and the code
-    // makes them, so what it did not quote stays as it was. Off, it writes the
-    // whole passage out again.
+    // The model answers with edits that the code applies.
     answerEdits: false,
-    // How An instruction for this refine is sent. "block" puts it in
-    // {{instruction}}, in the This Time block of the built-in prompts. A role
-    // sends it as a message of its own, with that role, at instructionPlace.
+    // "block" puts it in {{instruction}}; a role sends it as its own message at
+    // instructionPlace.
     instructionRole: "block",
     instructionPlace: "end",
-    // What {{edits_format}} tells the model about writing the edits.
+    // The {{edits_format}} text.
     editsFormat: EDITS_FORMAT,
-    // Streaming the refine so the panel can show it arriving. The answer is the
-    // same either way; this only decides whether you can watch it.
     streamProgress: true,
-    // Rows in the chat input's Extras menu. Off until asked for, because they
-    // add to the page, and a fresh install should not change the chat.
+    // Off by default, since these add to the page.
     //
-    // Refining what you are about to send, from the input bar, before it is sent.
-    // Off by default: it edits the box you are typing in, which is not something
-    // to start doing unasked.
+    // Refine the draft in the input box before it is sent.
     inputRefine: false,
-    // A button in the row of chat controls above the input box, in the slot
-    // Lumiverse leaves there for extensions. One tap refines the latest reply.
-    // Off by default, like every other way in that draws on somebody's chat.
+    // A button in the extension slot of the chat controls, refining the latest
+    // reply.
     barButton: false,
-    // A button under each message, in the slot at the end of it. One tap refines
-    // that message, which is the only way to refine one that is not the latest
-    // without selecting the whole of it first. Off by default for the same
-    // reason as the rest.
+    // A button under each message that refines that message.
     messageButton: false,
-    // A tap on the floating button, the chat-row button or a message's button
-    // asks which preset to use, for that refine only. Off, a tap refines with
-    // the prompt on the Prompt tab.
+    // Ask which preset on a button tap, for that refine only.
     askPreset: false,
-    // Holding message text selects it, with Auto Refine's own bar by the
-    // selection. Off by default, since it stands in for Lumiverse's own menu.
+    // Own selection bar on holding message text. Off by default, since it
+    // replaces Lumiverse's menu.
     freeSelect: false,
-    // How many messages of the chat history go in the prompt. A rewrite that cannot see
-    // what just happened flattens a scene into general prose, which is the
-    // failure people blame on the model.
+    // Chat history messages in the prompt.
     contextMessages: 4,
-    // Whether each line of the chat history is labeled with who said it. On, because
-    // the chat history goes out as one flat string and the labels are the only thing
-    // telling two voices apart in it. Off for a chat whose messages already carry
-    // names, where labeling them again says everything twice.
+    // Speaker labels in the history, which is sent as one string.
     nameSpeakers: true,
-    // Budgets in tokens, which is the unit a context window is measured in.
-    // Whole entries and whole messages are kept or dropped: half a lorebook entry
-    // is worse than one fewer of them.
+    // In tokens. Entries and messages are kept or dropped whole.
     maxLoreTokens: 2500,
     maxHistoryTokens: 4500,
-    // The most of the reply's thinking that {{reply_thinking}} sends. Its end is
-    // kept, since that is where the model settled what to write. 0 sends all of
-    // it.
+    // Most tokens {{reply_thinking}} sends, keeping the end; 0 sends all.
     maxThinkingTokens: 3000,
-    // Each lorebook entry in {{lore}} starts with its name.
     loreNames: true,
-    // Patterns, one per line, for what to take out of each earlier message
-    // before it goes into {{history}}. Empty takes nothing out.
+    // Patterns, one per line, removed from earlier messages before {{history}}.
     historyCut: "",
-    // Which tab the panel opens on, remembered so it comes back where you left it.
+    // The last open tab.
     tab: "prompt",
-    // How a before and an after are drawn. Off puts one text on the screen with
-    // the changes colored where they happened, which is the shorter read when a
-    // rewrite moved a word here and there. On puts the two in their own columns,
-    // which is the easier read when whole sentences were replaced and the marked
-    // version is more color than text. Remembered, so the one you prefer is the
-    // one every card comes back on.
+    // Side by side columns instead of one text with marked changes.
     sideBySide: false,
-    // What each of the three carries. Empty means everything, which is what a
-    // fresh install wants and what somebody who never opens these expects.
+    // Empty means everything.
     exportParts: {},
     importParts: {},
     resetParts: {},
     debugParts: {},
     logShow: {},
-    // The prompt layout. Empty means the default order below, so a fresh install
-    // does not carry a copy of it around and a later change to the default
-    // reaches anybody who never edited theirs.
+    // Empty means the default order, so later default changes reach unedited
+    // installs.
     blocks: [],
-    // The prompt used when the message being refined is one of yours. Empty means
-    // you have not written one and the reply prompt is used instead.
+    // Prompt for your own messages. Empty uses the reply prompt.
     userBlocks: [],
-    // The built-in prompts as they were when you last took one, so a change to them
-    // can be mentioned once. Empty means nothing to say: a fresh install is
-    // already on the current ones, and an install from before this existed is not
-    // worth a notice about a change nobody can point at.
+    // Mark of the built-in prompts last taken, to notice changes once. Empty
+    // (fresh or older install) says nothing.
     builtInSeen: "",
-    // Which set of moved defaults this reader has already been told about. Its
-    // own stamp rather than the prompts one, so saying got it to a line about a
-    // setting never marks the built-in prompts as seen too.
+    // Moved defaults already announced, stamped separately from builtInSeen.
     movedSeen: "",
     stagingSeen: false,
-    // Which preset the picker on the Prompt tab is naming.
-    //
-    // A setting rather than a variable held in memory. Lumiverse takes this panel
-    // down and builds it again on its own terms: changing drawer tab does it, and
-    // so does leaving it alone for long enough. A picker that lived only in
-    // memory came back empty every time, and the lock that reads it came off with
-    // it, so the boxes went back to taking typing over a prompt that cannot be
-    // written over. What the picker names is part of where you were, so it is
-    // kept the way everything else on the panel is.
+    // Picked preset on the Prompt tab. A setting because Lumiverse rebuilds the
+    // panel, and the read-only lock depends on it.
     presetPick: "",
-    // The same for the prompt for your own messages. Each list keeps its own,
-    // because a built-in prompt is written for one list: one name for both was
-    // wiped by switching lists, and the list you came back to lost its lock.
+    // Same for your messages; a separate value, since built-ins belong to one
+    // list.
     presetPickYours: "",
-    // Which blocks are folded shut on the Prompt tab, as "blocks:id" or
-    // "userBlocks:id". A folded block draws its name and its switch and nothing
-    // else, so a prompt of twenty is a list you can see at once rather than
-    // twenty text boxes to scroll past.
-    //
-    // Kept out of the blocks themselves on purpose. This is where you were
-    // looking, not part of the request, and a preset that carried it would fold
-    // somebody's prompt shut for them when they loaded it.
+    // Folded blocks as "blocks:id" or "userBlocks:id". Kept outside the blocks so
+    // presets do not carry it.
     blocksShut: [],
-    // Sampler values for the refine call. Empty means the connection's preset
-    // decides, which is the right default: somebody who tuned a preset should not
-    // have it overridden by an extension.
+    // Empty leaves the connection's preset in charge.
     samplers: {},
 };
-// The macros a block can carry. Ours are answered here; the rest are handed to
-// Lumiverse, which already resolves them for every other prompt it builds.
+// Macros a block can carry. Ours are resolved here, the rest by Lumiverse.
 const MACROS = [
     { tag: "{{message}}", what: "The turn being refined. Every prompt needs this one.", ours: true },
     { tag: "{{history}}", what: "The messages leading up to it, as many as Context says. A message hidden from the prompt is left out.", ours: true },
@@ -1256,7 +994,6 @@ const MACROS = [
     { tag: "{{user}}", what: "Your name.", ours: false },
 ];
 const TURN_MACRO = "{{message}}";
-// What the reader typed for one refine started by hand.
 const INSTRUCTION_MACRO = "{{instruction}}";
 const LOG_KINDS = [
     { id: "refine", label: "Refines starting and finishing", what: "Refines, runs through the chat, waits, and retries after a failed check." },
@@ -1268,19 +1005,17 @@ const LOG_KINDS = [
     { id: "setup", label: "Settings, presets and model setups", what: "Settings, presets or model setups loaded, put back, or moved to and from your account." },
     { id: "problem", label: "Problems and warnings", what: "Something that could not be done, such as a window that would not open." },
 ];
-// The time on the reader's own clock, with the zone, so a time in a report
-// matches what the person saw and can be turned into anyone else's time.
+// Local time with zone, for reports.
 function localStamp(d) {
     const p = (n) => String(n).padStart(2, "0");
     const off = -d.getTimezoneOffset();
     const zone = "UTC" + (off >= 0 ? "+" : "-") + Math.floor(Math.abs(off) / 60) + (Math.abs(off) % 60 ? ":" + p(Math.abs(off) % 60) : "");
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) + " (" + zone + ")";
 }
-// A setting's value as a problem report shows it. A report should be safe to
-// paste where anyone can read it, so writing of the reader's own shows only
-// as its length, and an address shows only whether it is set.
+// Reports are safe to share: the reader's own writing shows only as a length,
+// an address only as set or not.
 const REPORT_WITHHELD = new Set(["soundUrl"]);
-// Text that is a setting rather than writing, shown in full.
+// Settings that are not personal writing, shown in full.
 const REPORT_SHOWN = new Set(["inputSelector", "swipeSelector", "thinkTags", "cutColor", "addColor"]);
 function reportValue(key, v) {
     if (REPORT_WITHHELD.has(key))
@@ -1288,7 +1023,6 @@ function reportValue(key, v) {
     if (typeof v === "boolean" || typeof v === "number")
         return String(v);
     if (typeof v === "string") {
-        // Said in a word, which reads more plainly than a pair of quote marks.
         if (v === "")
             return "empty";
         if (REPORT_SHOWN.has(key) || /^[A-Za-z0-9_.:~\/#-]{0,48}$/.test(v))
@@ -1305,39 +1039,16 @@ function reportValue(key, v) {
     }
     return String(v);
 }
-// The tag a prompt puts the model's working in. What is inside it is streamed
-// back to the panel while the refine runs and never reaches the story, so a
-// prompt that does not ask for it has nothing to show while it writes.
+// The tag for the model's notes, streamed to the panel and never saved.
 const NOTES_TAG = /<\s*refine_notes\s*>/i;
 // ---- the prompts that come with it ----
-// One question, four answers. A judge for a reply and a line judge for what
-// you wrote yourself, and on each of those two sides one for a model that
-// reasons and one for a model that does not. The question is which model you
-// are running, and nothing else.
-//
-// One name for each job, with the two that need a reasoning model saying so in
-// the name rather than leaving somebody to find out by getting a worse rewrite.
-//
-// The name says the job, because the job is the thing anybody is choosing here.
-// Each description says what will run it.
-//
-// A model that reasons is given the standard and left to apply it. A model that
-// does not is given the list, because it will match a list and will not derive
-// one. That is the whole of the difference between the two on a side.
-//
-// All four hold a change to a line the model could quote as breaking a rule. A
-// model that has to point at the line it wants to change leaves alone the lines
-// it cannot point at, which is what stops a refine rewriting a passage that was
-// already fine. The two for a model that reasons score each area out of 100 in
-// the notes, before the rewrite, so the panel shows it, and only areas under 85
-// are touched. The two for a model that does not reason get the same limit as a
-// plain rule and write nothing but the rewrite. That model writes its answer
-// once, from start to end, with no step before it and no step after. So their
-// wording never asks it to score, check or look again: an instruction for a
-// step it has no place to take is ignored, or answered in the output.
-// The pages of setting that hold still for a whole chat: who the story follows,
-// who is writing it with you, and what is true in its world. They sit above the
-// ones that change every turn.
+// Four built-in prompts: a judge for replies and a line judge for your
+// messages, each for models that reason and models that do not. All change only
+// lines the model can quote as breaking a rule. Reasoning versions score areas
+// out of 100 and change those under 85. Never ask a non-reasoning model to
+// score, check or look again: it ignores that or answers it in the output.
+// Setting that is fixed for a chat, placed above the parts that change every
+// turn.
 const SCENE_BLOCKS = [
     {
         id: "character",
@@ -1361,20 +1072,10 @@ const SCENE_BLOCKS = [
         text: "<world_facts>\n{{lore}}\n</world_facts>",
     },
 ];
-// What Lumiverse remembers of the chat from before the chat history. Below the three
-// above it because it is not settled the way a card is: it grows as the chat
-// does, so a provider reusing the front of the prompt keeps the rules and the
-// setting either way.
-//
-// Sent as its own block so somebody whose chats have no memory, or who has not
-// granted the permission, is not carrying a heading for it: a block whose
-// macros all come back empty is left out, tags and all.
-//
-// Off in every built-in prompt. It is the one block whose size nobody here can
-// see: the others are the card, persona and fixed chat history, and this one is
-// however many pieces the reader's chat memory setting retrieves, on every
-// single refine. A reader who wants it switches it on knowing what their own
-// memory settings are; a reader who never opens this card is not paying for it.
+// Memory from before the chat history. Below the stable blocks, so provider
+// prompt caching keeps those. A separate block so it is left out when empty.
+// Off in built-ins, since its size depends on the reader's memory settings and
+// is paid on every refine.
 const MEMORY_BLOCK = {
     id: "memory",
     name: "Memories",
@@ -1382,16 +1083,8 @@ const MEMORY_BLOCK = {
     role: "system",
     text: "<memories>\n{{memories}}\n</memories>",
 };
-// The phrases this chat keeps reaching for. On in every built-in prompt, and that
-// costs nothing: the macro is empty until Find phrases this chat has worn out is
-// switched on, and a block whose macros came back empty is left out, tags and
-// all. Sending it off instead would mean switching the setting on did nothing
-// anybody could see until they also found this block and switched it on too.
-//
-// The line in front of the list says where it came from, which is the part a
-// model can act on. A phrase it has reached for eleven times is a different
-// instruction from a phrase somebody put on a list. It is sent only with the
-// list, so a reader with the setting off pays nothing for it.
+// Worn-out phrases. On in built-ins at no cost, since an empty macro drops the
+// block.
 const WORN_BLOCK = {
     id: "worn",
     name: "Worn Out",
@@ -1399,14 +1092,9 @@ const WORN_BLOCK = {
     role: "system",
     text: "<worn_out>\nThis chat keeps reusing these phrases. The number is how many replies used each. Each one costs points wherever it turns up.\n\n{{overused}}\n</worn_out>",
 };
-// What the checks found in the reply, with two models on. Off in both built-in
-// prompts for replies, and in neither prompt for your own messages, since the
-// second model never reads those. The macro brings its own lead-in, which says
-// the checks are leads to check, so the block is the tag and nothing else and
-// is left out whenever nothing was found.
-//
-// The id is the one it had when it was named for Jev, so a fold or a switch
-// saved against it still finds it.
+// The second model's findings. Off in built-in prompts, and absent from those
+// for your messages, which it never reads. The id is the older Jev one, so
+// saved folds and switches still match.
 const JEV_FOUND_BLOCK = {
     id: "jevfound",
     name: "Checks Found",
@@ -1414,12 +1102,8 @@ const JEV_FOUND_BLOCK = {
     role: "system",
     text: "<checks_found>\n{{checks_found}}\n</checks_found>",
 };
-// What surrounds the part being rewritten, and only when part of a reply is what
-// was asked for. Empty on every ordinary refine, so the block leaves the prompt.
-//
-// Without this a selection is handed over as a fragment with nothing around it:
-// a sentence about a handle, with no idea whose hand or which door. It goes
-// directly above the passage, which is where the thing it describes sits.
+// Context around a selection, placed right above the passage. Empty on a whole
+// refine.
 const AROUND_BLOCK = {
     id: "around",
     name: "Reply Around It",
@@ -1429,15 +1113,9 @@ const AROUND_BLOCK = {
         "{{whole_reply}}\n" +
         "</reply_around_it>",
 };
-// What the model thought before it wrote the reply, so the refine knows what
-// the reply was going for. Off in both built-in prompts for replies, and not in
-// the ones for your own messages, which have none. Off because it can be long,
-// it is paid for on every refine, and some providers decline a request that
-// carries another model's thinking, as "reasoning_extraction". A block holding
-// it is left out whole when the reply has none.
-//
-// The words before it say what it is for, and that none of it goes in the
-// answer.
+// The reply's thinking. Off by default: it can be long, costs on every refine,
+// and some providers decline another model's thinking as
+// "reasoning_extraction".
 const THOUGHT_BLOCK = {
     id: "replythinking",
     name: "Writers Plan",
@@ -1450,8 +1128,7 @@ const THOUGHT_BLOCK = {
         "{{reply_thinking}}\n" +
         "</writers_plan>",
 };
-// The pages before this one. Redrawn every single turn, so it goes as late as it
-// can and still be read as setting.
+// Changes every turn, so it goes as late as possible.
 const RECENT_BLOCK = {
     id: "history",
     name: "Earlier Turns",
@@ -1466,14 +1143,8 @@ const TURN_BLOCK = {
     role: "user",
     text: "<passage>\n{{message}}\n</passage>",
 };
-// The reader's instruction for one refine started by hand, typed in the box
-// under the refine buttons. Under the passage, since a rule read after the
-// passage is followed more closely, and above the answer's shape, which stays
-// last. Sent as the user, like the passage it is about.
-//
-// The words around the macro say how to take it: this once, over the rules,
-// and never over the paragraph about adults or the shape of the answer. With
-// no instruction the whole block is left out, words and all.
+// The one-time instruction, sent as the user: below the passage so it is
+// followed, above the answer shape, which stays last. Left out when empty.
 const ONCE_BLOCK = {
     id: "instruction",
     name: "This Time",
@@ -1488,27 +1159,10 @@ const ONCE_BLOCK = {
         "{{instruction}}\n" +
         "</this_time>",
 };
-// The shape of the answer, drawn out as a template. A model matching a shape it
-// can see keeps to it far more reliably than one working from a sentence about
-// the shape, and the tags are the only part of this prompt that has to come
-// back exactly right.
-//
-// No notes here. This one is for a model that does not reason, which hands
-// back the rewrite and nothing else.
-//
-// Shouted, and read back case-insensitively so a prompt written in lower case
-// still works.
-// Last in every built-in prompt, under the passage, and sent as you rather than
-// as the system.
-//
-// A rule about the shape of an answer is followed most closely when it is the
-// last thing read: put it at the top and a model has the whole prompt between it
-// and the answer, and some will hand back a rewrite with the tags missing or
-// wrapped around something else. It is also the one rule the reader cannot work
-// around, since a rewrite that loses the tags is dropped.
-//
-// The role is yours because it is your instruction to the model rather than the
-// setup's, and it sits beside the passage in the same message that way.
+// The answer shape for non-reasoning models, with no notes. Tags are read
+// case-insensitively. Last in every built-in and sent as the user, because a
+// format rule is followed best when read last, and a rewrite without tags is
+// dropped.
 const HOW_TO_ANSWER = {
     id: "answer",
     name: "Hand It In",
@@ -1524,21 +1178,9 @@ const HOW_TO_ANSWER = {
         "Everything that happened in theirs still happens in yours, said or done by the same person, and yours is no longer than theirs." +
         "\n</hand_it_in>",
 };
-// The reasoning version. A scorecard goes in a tag of its own, ahead of the
-// rewrite, and that tag sits outside <REFINED> so none of it can reach the
-// story. It comes back to the panel and is shown beside the refine, which is
-// what makes asking for it worth the tokens: a scorecard nobody reads is only
-// a bill.
-//
-// The scorecard goes first, in the notes, so the scores are written before the
-// rewrite is. A model that writes the rewrite first and scores it after is
-// grading its own work rather than deciding what to change.
-//
-// It asks for the scorecard and one line about what is changing, and for
-// nothing else. It never asks the model to write out its reasoning or its
-// thinking: some providers decline a request that does, as
-// "reasoning_extraction", and the call is still paid for. A short account of
-// what was changed is allowed, and that is all this is.
+// Reasoning version: the scorecard comes first, in its own tag outside
+// <REFINED>. Never ask for reasoning or thinking to be written out: some
+// providers decline that as "reasoning_extraction" and still charge.
 const THINKS_ANSWER = {
     id: "answer",
     name: "Hand It In",
@@ -1556,11 +1198,8 @@ const THINKS_ANSWER = {
         "already on the scorecard." +
         "\n</hand_it_in>",
 };
-// The request for edits, sent in place of Hand It In while Answer with edits
-// is on. The words are the reader's, in How the model is told to write its
-// edits on the Guardrails tab, so this block is the macro in a tag. While the
-// switch is off the backend leaves it out, and while it is sent the backend
-// leaves out Hand It In, so the model is never asked for both.
+// Sent in place of Hand It In while Answer with edits is on. The backend sends
+// only one of the two.
 const HOW_TO_EDIT = {
     id: "edits",
     name: "Hand In Edits",
@@ -1568,8 +1207,7 @@ const HOW_TO_EDIT = {
     role: "user",
     text: "<hand_in_edits>\n{{edits_format}}\n</hand_in_edits>",
 };
-// The same for a model that reasons. The scorecard still goes first, in
-// <REFINE_NOTES>, so the scores decide which edits there are.
+// The same for reasoning models, scorecard first.
 const THINKS_EDITS = {
     id: "edits",
     name: "Hand In Edits",
@@ -1586,17 +1224,8 @@ const THINKS_EDITS = {
         "{{edits_format}}" +
         "\n</hand_in_edits>",
 };
-// The note about the tokens standing in for protected formatting. It has a
-// tag of its own, like every other macro in the list.
-//
-// It needs a block of its own to carry a tag rather than a line of its own. A
-// block whose content comes out as nothing but tags is dropped whole, and this
-// macro is empty on any refine where nothing needed protecting, which is most
-// of them. Left inside Hand It In, that check could never fire, because that
-// block always has prose in it: the tag pair would be sent empty every time.
-//
-// Last, under Hand It In, which is where the macro already sat. So what a
-// model is sent is what it was sent before, with the tag around it.
+// {{protect_notes}} in its own block: a block of only tags is dropped, so no
+// empty tag pair is sent. Kept last.
 const PROTECT_BLOCK = {
     id: "protect",
     name: "Protected Formatting",
@@ -1604,13 +1233,7 @@ const PROTECT_BLOCK = {
     role: "user",
     text: "<protected_formatting>\n{{protect_notes}}\n</protected_formatting>",
 };
-// The phrase list, the same in both lengths. These turn up in machine-written
-// fiction several times a session and in published fiction almost never.
-const PHRASES = 
-// Grouped by kind, with a few examples each. A model reads a group as a
-// pattern and catches the ones not listed; a list of every filling is longer
-// and catches nothing more.
-"- the held breath family: a breath they didn't know they were holding, a breath that hitches or catches\n" +
+const PHRASES = "- the held breath family: a breath they didn't know they were holding, a breath that hitches or catches\n" +
     "- bodies on autopilot: a shiver down a spine, a hammering heart, a racing pulse, a dropping stomach, blood running cold, a lump in the throat, whitening knuckles, a tight jaw, a hard swallow, a bobbing throat, going rigid or very still\n" +
     "- stock faces: pupils blown wide, darkening eyes, a smirk, an arched brow, a mouth corner that quirks, a smile that doesn't reach the eyes, the ghost of a smile, an unreadable expression, a knowing look, a glint of mischief, eyes that glisten or brim, a gaze that drops to someone's lips\n" +
     "- vague intensity: something primal or feral, something dangerous in his eyes, a predatory grin, and sharp for anything strong (a sharp look, something sharp in her chest)\n" +
@@ -1709,16 +1332,8 @@ const LEAVE_ALONE = {
         "you kept, that's padding." +
         "\n</clean_run>",
 };
-// Who is in the scene, for a reply. One card can hold several characters, and
-// a group chat hands a reply to whichever card wrote it, so a refine meets a
-// crowded scene as often as a single character. The faults here are the ones a
-// line edit makes in a crowd: a speech tag cut where it was the only thing
-// naming the speaker, a pronoun that now points at two people, two voices
-// smoothed into one, and a character dropped because their one line read
-// weakly.
-//
-// Nothing here says who plays which character. Some people write their own
-// character and some let the model write it too, and a refine works for both.
+// Cast rules for replies, against faults in crowded scenes. Says nothing about
+// who plays which character.
 const CAST_BLOCK = {
     id: "cast",
     name: "Roll Call",
@@ -1735,10 +1350,7 @@ const CAST_BLOCK = {
         "whoever only got one line." +
         "\n</roll_call>",
 };
-// Who is in the scene, for the user's own turn. Shorter than the one for
-// replies, because a copy edit changes so little that most of those faults
-// cannot happen. The two that can: a line moved to the wrong speaker while a
-// sentence is untangled, and a line added for another character.
+// Shorter cast rules for your own messages.
 const YOURS_CAST = {
     id: "cast",
     name: "Roll Call",
@@ -1751,14 +1363,8 @@ const YOURS_CAST = {
         "someone, you don't get to write one either." +
         "\n</roll_call>",
 };
-// The written scorecard, for the two that reason. The anchors say what each band means rather
-// than leaving a model to invent its own scale, and the band from 85 to 99 is
-// where doubt goes: a line that might fit and might not is left alone. On the
-// user's own turn that is the rule already, where a line that might be a slip
-// might also be a choice.
-//
-// An area is left for the model to find in the rules above it rather than
-// listed here, so a block switched off is an area that is not scored.
+// Scorecard for the reasoning prompts. Areas come from the rules above, so a
+// block switched off is not scored.
 const THINKS_SCORE_BLOCK = {
     id: "score",
     name: "Scorecard",
@@ -1779,11 +1385,7 @@ const THINKS_SCORE_BLOCK = {
         "comes back unchanged, and that's a legit result." +
         "\n</scorecard>",
 };
-// The same limit for the two that do not reason, given as a rule. A model that
-// does not reason has no step before its answer to score anything in, so bands
-// and a threshold would be numbers it never works out. What it keeps is the part
-// it can act on as it writes: a line changes when it clearly breaks a rule and
-// could be quoted, and a line in doubt stays.
+// The same limit as a plain rule, for non-reasoning models.
 const SCORE_BLOCK = {
     id: "score",
     name: "Scorecard",
@@ -1801,7 +1403,6 @@ const SCORE_BLOCK = {
         "\n</scorecard>",
 };
 // ---- a model that does not reason, in full ----
-// The same rules, one to a block, each said at length.
 const PLAIN_LONG = [
     JOB_BLOCK,
     {
@@ -1991,14 +1592,8 @@ const RESTRAINT = {
         "the time." +
         "\n</no_extra_credit>",
 };
-// The prompt for your own passages. A different job: the text is already in
-// your voice, and the failure to watch for is a refine that returns it in the
-// narrator's.
 // ---- refining what you wrote yourself ----
-// A different job from refining a reply, and the difference is restraint. A
-// reply is prose to improve; your own turn is writing to leave alone except
-// where it went wrong. So these say what to mend and then say to stop, where
-// the reply prompts say what to look for and how to do it better.
+// Your own text is left alone except where it went wrong.
 const YOURS_JOB = {
     id: "job",
     name: "Line Judge",
@@ -2048,12 +1643,7 @@ const YOURS_HAND = {
         "Length stays theirs. One line in, one line out." +
         "\n</their_voice>",
 };
-// The same list, gone through properly. Every entry is still a repair rather
-// than an improvement: the long version is longer about what counts as one.
-//
-// It ends on one fix shown whole, typed and then returned. A model that does
-// not reason copies the shape of an example more closely than it follows a
-// sentence about it, and this one shows a slip mended and the style kept.
+// Ends on one worked fix, which a non-reasoning model copies closely.
 const YOURS_MEND_LONG = {
     id: "fix",
     name: "Clear Faults",
@@ -2082,9 +1672,6 @@ const YOURS_MEND_LONG = {
         "lowercase stayed, and so did every word they meant." +
         "\n</clear_faults>",
 };
-// What the mend list cannot say without becoming a style guide. It is here to
-// name the temptations rather than to describe good writing, because on
-// somebody's own turn every one of these is a way of taking it off them.
 const YOURS_NOT_YOURS = {
     id: "leave",
     name: "Hands Off",
@@ -2134,9 +1721,6 @@ const YOURS_THINKS_JOB = {
         "them get edited like anyone else." +
         "\n</line_judge>",
 };
-// The reply prompts judge the writing. This one judges the repair: the reply
-// prompts ask what could read better, and this asks what actually went wrong,
-// which is the only thing anybody wants touched in their own turn.
 const YOURS_TEST = {
     id: "standard",
     name: "The Ruling",
@@ -2191,7 +1775,6 @@ const YOURS_LONG = [
 ];
 const YOURS_DEFAULT = YOURS_LONG;
 // ---- a model that reasons, in full ----
-// The same standard, plus where to point it and a pass over its own answer.
 const THINKS_LONG = [
     THINKS_JOB,
     THE_STANDARD,
@@ -2319,9 +1902,7 @@ const BUILT_IN_PROMPTS = [
     },
 ];
 const BUILT_IN = BUILT_IN_PROMPTS.map((p) => p.name);
-// The names the four have gone by before. A pick
-// or a pass saved under one of these is carried to the name it has now, so
-// nobody finds their picker empty or a pass skipped after updating.
+// Older built-in names, mapped so saved picks and passes still work.
 const OLD_BUILT_IN_NAMES = {
     "the line edit": "A judge",
     "the line edit, for a model that thinks": "A judge that thinks",
@@ -2332,7 +1913,6 @@ const OLD_BUILT_IN_NAMES = {
     "the line judge": "A line judge",
     "the line judge, for a model that thinks": "A line judge that thinks",
 };
-// The lines of a box, trimmed, with the empty ones dropped.
 const linesOf = (text) => String(text == null ? "" : text)
     .split("\n")
     .map((x) => x.trim())
@@ -2341,37 +1921,21 @@ const renamedBuiltIn = (name) => {
     const now = OLD_BUILT_IN_NAMES[String(name == null ? "" : name).trim().toLowerCase()];
     return now || name;
 };
-// The prompt it starts on is one of the four, and which one is worth saying
-// out loud. Back to the default and a fresh install both land here, and
-// "the default" on its own does not tell you what you are about to get.
 const DEFAULT_PROMPT_NAME = (BUILT_IN_PROMPTS.find((p) => p.blocks === DEFAULT_BLOCKS) || BUILT_IN_PROMPTS[0]).name;
-// What a prompt actually is, as one string, so two of them can be told apart.
-// Names are left out, since renaming a block changes nothing that is sent, and
-// so are blocks switched off, since those are not sent either.
+// What a prompt sends, as one string: block names and off blocks are ignored.
 const promptShape = (raw) => (Array.isArray(raw) ? raw : [])
     .filter((b) => b && typeof b === "object" && b.on !== false)
     .map((b) => String(b.role || "system") + "\u0001" + String(b.text == null ? "" : b.text).trim())
     .join("\u0002");
-// The four never change, so their shapes are worked out once. Doing it on every
-// repaint meant rebuilding twenty thousand characters of prompt to answer a
-// question whose answer had not moved.
+// Computed once; the built-ins never change.
 const BUILT_IN_SHAPES = BUILT_IN_PROMPTS.map((p) => ({
     name: p.name,
     mine: p.mine,
     shape: promptShape(p.blocks),
 }));
-// A short mark for the four prompts as they stand, so a reader can be told when
-// they have changed. FNV-1a over their shapes: it only has to differ when the
-// prompts differ, and it goes in storage, so short matters more than anything a
-// hash is usually chosen for.
-// How much the page is zoomed at an element. Lumiverse's UI Scale is a CSS
-// zoom, so a size read with getBoundingClientRect is in zoomed screen pixels,
-// and one written to a style is in CSS pixels. currentCSSZoom gives it
-// exactly, where the browser has it. Elsewhere it is the width on screen over
-// the width in CSS pixels from the computed style. offsetWidth is not used
-// for that: it is rounded to a whole pixel, and on a box 300 pixels wide that
-// put a height out by most of a pixel, which showed as a step at the end of a
-// fold.
+// The zoom at an element. Lumiverse's UI Scale is a CSS zoom, so
+// getBoundingClientRect is in zoomed pixels and styles are in CSS pixels.
+// offsetWidth is rounded, so it is too coarse for this.
 function zoomOf(el, rect) {
     try {
         const z = el && el.currentCSSZoom;
@@ -2385,7 +1949,7 @@ function zoomOf(el, rect) {
         if (w > 0 && cs.boxSizing !== "border-box")
             for (const k of ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"])
                 w += parseFloat(cs[k]) || 0;
-        // An inline box has no width of its own in its style.
+        // An inline box has no computed width.
         if (!(w > 0))
             w = el.offsetWidth || 0;
         const s = w > 0 ? r.width / w : 1;
@@ -2399,32 +1963,20 @@ function markText(text) {
     let h = 0x811c9dc5;
     for (let i = 0; i < text.length; i++) {
         h ^= text.charCodeAt(i);
-        // The usual FNV multiply, written as shifts so it stays in 32 bits.
+        // FNV multiply as shifts, to stay in 32 bits.
         h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
     }
     return h.toString(36);
 }
-// Defaults that have moved, and what each one used to be.
-//
-// The notice built on this only reaches somebody still holding the old value,
-// because that is who was following the default. Anybody who set their own
-// number is told nothing: their setup did not change, and a line about a
-// default they are not on is a line to dismiss for no reason.
-//
-// A row is added in the release that moves the default, and stays until the
-// next major version, which is a reinstall. Auto Retry carries the same table.
-//
-// A new install is marked as told about every row there is when it starts
-// (see tookAccountSettings). Somebody who installs after a default moved was
-// never on the old one, even if they later pick the same value themselves.
-//
-// `needs` keeps the line from somebody the setting does nothing for. A check
-// that is only read with two models on is not worth a line to a reader on one
-// model. If they switch to two models later, the line comes up then.
+// Moved defaults and their old values. Only readers still on the old value are
+// told. A row is added in the release that moves a default and kept until the
+// next major version; Auto Retry has the same table. New installs are marked as
+// told (see tookAccountSettings). needs hides a row while the setting has no
+// effect.
 const MOVED_DEFAULTS = [
     {
         key: "swipeSelector",
-        // The list as 1.53.2 had it.
+        // The 1.53.2 default, to spot readers still on it.
         was: [
             '[aria-label="Next swipe"]',
             '[data-action="swipe-right"]',
@@ -2439,7 +1991,7 @@ const MOVED_DEFAULTS = [
     },
     {
         key: "thinkingEffort",
-        // 1.57.3 started at Medium.
+        // The 1.57.3 default.
         was: "medium",
         label: "How much thinking",
         why: "the default is now Low instead of Medium. Low is enough for a rewrite, and a higher level takes longer and costs more.",
@@ -2447,7 +1999,7 @@ const MOVED_DEFAULTS = [
     },
     {
         key: "fillerOver",
-        // 1.59.0 started at 90.
+        // The 1.59.0 default.
         was: 90,
         label: "Cut when it is at least this sure (%)",
         why: "the default is now 70 instead of 90. In a test with jev-latest, filler scored from 65% to 92%, so at 90 almost nothing was cut.",
@@ -2455,7 +2007,7 @@ const MOVED_DEFAULTS = [
     },
     {
         key: "judgeOver",
-        // 1.85.2 started at 30.
+        // The 1.85.2 default.
         was: 30,
         label: "Refine when a check reaches",
         why: "the default is now 50 instead of 30. In a test, 30 also refined many replies with nothing wrong in them.",
@@ -2463,7 +2015,7 @@ const MOVED_DEFAULTS = [
     },
     {
         key: "fillerCheck",
-        // The question as 1.64.1 had it.
+        // The 1.64.1 default.
         was: "This sentence from `reply` is filler: {{sentence}}\n" +
             "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that says again what `reply` already said. `reply` reads the same without it.",
         label: "What it asks about each sentence",
@@ -2472,7 +2024,7 @@ const MOVED_DEFAULTS = [
     },
     {
         key: "fillerCheck",
-        // The question as 1.77.0 had it.
+        // The 1.77.0 default.
         was: "This sentence from `reply` is filler: {{sentence}}\n" +
             "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw, or a line that repeats an earlier sentence in `reply`. `reply` reads the same without it.",
         label: "What it asks about each sentence",
@@ -2481,7 +2033,7 @@ const MOVED_DEFAULTS = [
     },
     {
         key: "fillerEndCheck",
-        // The question as 1.77.0 had it.
+        // The 1.77.0 default.
         was: "The end of this sentence from `reply` is filler: {{end}}\n" +
             "The whole sentence is {{sentence}}\n" +
             "Filler is a stock line about a body, a look or a pause, such as a held breath, a racing pulse or a tight jaw. The sentence reads the same without its end.",
@@ -2492,7 +2044,7 @@ const MOVED_DEFAULTS = [
     },
     {
         key: "namesWhat",
-        // The question as 1.77.0 had it.
+        // The 1.77.0 default.
         was: "In `reply`, {{name}} is a name that has not come up before. What does it name?\n" +
             "woman: the first name of a woman.\n" +
             "man: the first name of a man.\n" +
@@ -2507,15 +2059,10 @@ const MOVED_DEFAULTS = [
         needs: { key: "namesOn", is: true },
     },
 ];
-// What a reader is marked with once told about a row: its setting and a mark
-// of the old value. Each row has its own, so a row added later is still told,
-// and a row already answered is not asked about again.
+// Told mark per row and old value, so later rows are still announced.
 const movedRowMark = (m) => m.key + ":" + markText(String(m.was));
 const allMovedMarks = () => MOVED_DEFAULTS.map(movedRowMark).join(" ");
-// The mark counts blocks that are switched off, which the shape does not. A
-// block added switched off changes nothing that is sent, but it is still new
-// wording to take, and a mark that skipped it would never tell anybody it is
-// there.
+// Unlike the shape, the mark counts off blocks, which are still new wording.
 const markShape = (raw) => raw
     .map((b) => (b.on === false ? "off" : "on") + "\u0001" + String(b.role || "system") + "\u0001" + String(b.text || "").trim())
     .join("\u0002");
@@ -2525,10 +2072,7 @@ const ROLE_OPTIONS = [
     { value: "user", label: "User" },
     { value: "assistant", label: "Assistant" },
 ];
-// Patterns of the reader's own, on top of the built-in ones. Added rather than
-// replacing: replacing is how somebody ends up with one pattern of their own,
-// none of the defaults, and a rewrite that ate a code block. What a particular
-// card needs is nearly always one more shape, not a different set.
+// The reader's patterns add to the built-ins, never replace them.
 const SHIELD_FIELDS = [
     {
         key: "shieldAdd",
@@ -2547,10 +2091,8 @@ const SHIELD_FIELDS = [
         hint: "Optional, one regular expression per line. Text matching one is shown to the model, even where a rule above would hide it, such as a tracker in a tag with a hyphen.",
     },
 ];
-// The checks on what an answer says, as opposed to how long it is. Each one is
-// a shape that was going to be written into somebody's chat, and each is the
-// reader's to switch off: somebody writing a story these fire on constantly is
-// better served turning one off than turning the extension off.
+// Content checks on an answer, as opposed to length checks. Each can be turned
+// off.
 const GUARD_FIELDS = [
     {
         key: "guardRefusal",
@@ -2742,8 +2284,7 @@ const GUARD_FIELDS = [
         hint: "Each automatic refine starts at least this many seconds after the last one. A reply that comes sooner waits. 0 for no wait. Refines you start yourself do not wait.",
     },
 ];
-// What the floating button offers once it is switched on. Kept out of the main
-// list so they appear under it rather than beside it.
+// Shown under the floating button switch.
 const WIDGET_FIELDS = [
     {
         key: "widgetSize",
@@ -2757,9 +2298,8 @@ const WIDGET_FIELDS = [
         hint: "How wide the button is, in pixels. 44 is about the width of a thumb. Larger is easier to hit on a phone, smaller keeps it out of the way.",
     },
 ];
-// The sampler values that reach the request. Anything not on this list is not
-// passed on, on either side of the bridge. Blank means the connection decides,
-// which is why none of these carry a default.
+// Only these samplers are passed on, by either half. Blank means the connection
+// decides.
 const SAMPLER_FIELDS = [
     {
         id: "temperature",
@@ -2834,9 +2374,7 @@ const SAMPLER_FIELDS = [
         hint: "Makes repeated words less likely. Local models use this one. 1 is off. Too high can make it change words your rules keep.",
     },
 ];
-// The note about the stand-ins, on the Guardrails tab. Named here rather than
-// written inside its card, so the line about a moved default can be checked
-// against its label.
+// Named so the moved-default line can be checked against its label.
 const PROTECT_NOTE_FIELD = {
     key: "protectNote",
     label: "What the model is told about the stand-ins",
@@ -2845,8 +2383,6 @@ const PROTECT_NOTE_FIELD = {
     needs: { key: "protectOn" },
     hint: "Goes in {{protect_notes}} when something was hidden. Name the stand-in shape, [[AR1]], so the model keeps each one.",
 };
-// How the model is told to write its edits, under Answer with edits on the
-// Guardrails tab.
 const EDITS_FORMAT_FIELD = {
     key: "editsFormat",
     label: "How the model is told to write its edits",
@@ -2856,7 +2392,7 @@ const EDITS_FORMAT_FIELD = {
     under: true,
     hint: "Goes in {{edits_format}}. Keep the <EDITS>, <edit>, <find> and <put> tags, since those are what is read back.",
 };
-// Two-model mode. Everything under the first row waits on it.
+// Everything under the first row waits on it.
 const JUDGE_FIELDS = [
     {
         key: "judgeMode",
@@ -2869,14 +2405,12 @@ const JUDGE_FIELDS = [
         hint: "With two, a second model reads each reply first, and only the ones it picks are refined. It uses a Decision connection.",
     },
     {
-        // Filled with the reader's Decision connections, the same way Refine using
-        // is filled with their connections. See fieldRow.
+        // Filled with the reader's Decision connections. See fieldRow.
         key: "judgeConnection",
         label: "Which Decision connection",
         type: "pick",
         options: [],
-        // Cut filler asks through it too, and has its own row for it, under
-        // its switch. See FILLER_CONNECTION.
+        // Cut filler has its own row for this setting. See FILLER_CONNECTION.
         when: (c) => c.judgeMode === "two",
         hint: "Set these up under Decision models in Lumiverse's Connections panel. Lumiverse keeps the key.",
     },
@@ -2953,8 +2487,7 @@ const JUDGE_FIELDS = [
         hint: "Goes before the checks in {{checks_found}}. {{second_model}} is the second model's name and {{checks_line}} is your number in Refine when a check reaches.",
     },
 ];
-// Every field that another can hang off, by key, so a row can ask whether the
-// row it waits on is showing itself. Filled in below, once the lists exist.
+// Every field another can depend on, by key. Filled below.
 const FIELD_BY_KEY = {};
 const COST_FIELDS = [
     {
@@ -3008,9 +2541,7 @@ const COST_FIELDS = [
         type: "bool",
         hint: "On by default. A model on your own computer or network, or one that thinks more, gets longer to answer.",
     },
-    // Prices, so a token count can be shown as the number people actually want.
-    // Nothing here knows what a model costs and no two providers agree, so the
-    // figure comes from the reader. Both at 0 leaves every cost line off.
+    // The reader supplies prices; both 0 hides the cost lines.
     {
         key: "costIn",
         label: "Input price, per million tokens",
@@ -3028,10 +2559,8 @@ const COST_FIELDS = [
         hint: "Your provider's output price per million tokens, for the text the model writes. Type the number, or paste the whole line.",
     },
 ];
-// The rows under Cut filler from each reply, on the Guardrails tab.
-// Cut filler asks through the same Decision connection as two models, so
-// this row is the same setting as the one on the Model tab. It sits under
-// Cut filler's switch, so Cut filler shows its connection with one model too.
+// Rows under Cut filler. The connection is the same setting as the Model tab's,
+// repeated here so it shows with one model too.
 const FILLER_CONNECTION = {
     key: "judgeConnection",
     label: "Which Decision connection",
@@ -3129,8 +2658,8 @@ const FILLER_FIELDS = [
         hint: "{{end}} is where the end goes, and {{sentence}} is the whole sentence.",
     },
 ];
-// The rows under Fresh names, on the Guardrails tab. Its connection row is
-// the same setting as Cut filler's and the Model tab's.
+// Rows under Fresh names; the connection setting is shared with Cut filler and
+// the Model tab.
 const NAMES_ASK = {
     key: "namesAsk",
     label: "Ask before giving new names",
@@ -3329,8 +2858,7 @@ const LIMIT_FIELDS = [
 ];
 for (const f of [...SHIELD_FIELDS, ...GUARD_FIELDS, ...WIDGET_FIELDS, ...JUDGE_FIELDS, ...COST_FIELDS, ...LIMIT_FIELDS])
     FIELD_BY_KEY[f.key] = f;
-// Color codes for the color editor. A code is #rrggbb, typed with or
-// without the #, or the three-letter short form.
+// A code is #rrggbb or the short form, with or without #.
 function rgbHex(r, g, b) {
     const two = (n) => ("0" + Math.max(0, Math.min(255, Math.round(n))).toString(16)).slice(-2);
     return "#" + two(r) + two(g) + two(b);
@@ -3369,13 +2897,10 @@ function hslHex(h, s, l) {
     const f = (n) => L - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
     return rgbHex(f(0) * 255, f(8) * 255, f(4) * 255);
 }
-// getComputedStyle hands colors back as rgb() or rgba() and nothing else, so
-// those forms are the whole of what needs parsing. Anything else is unknown,
-// and unknown means leave it alone.
+// getComputedStyle returns rgb() or rgba(); anything unknown is left alone.
 function parseColor(input) {
     const s = String(input == null ? "" : input).trim();
-    // A color mixed with color-mix is read back in this form, with each
-    // channel from 0 to 1.
+    // color-mix reads back in this form, channels 0 to 1.
     const mixed = s.match(/^color\(\s*srgb\s+([^)]+)\)$/i);
     if (mixed) {
         const p = mixed[1].replace(/\//g, " ").split(/\s+/).filter(Boolean);
@@ -3408,17 +2933,14 @@ function parseColor(input) {
     }
     return { r: r, g: g, b: b, a: a };
 }
-// How much of the raised color each of the two layers under a card holds,
-// so that the two together cover `solid` per cent of what is behind them.
-// One layer covers a, and two cover 1 - (1 - a) * (1 - a), so each layer is
-// 1 - sqrt(1 - solid). Anything that is not a number is the default, 60.
+// Alpha of each of the two layers under a card so together they cover `solid`
+// percent: 1 - sqrt(1 - solid). Default 60.
 function boxLayer(solid) {
     const n = solid === "" || solid == null ? NaN : Number(solid);
     const s = Number.isFinite(n) ? Math.min(100, Math.max(0, n)) / 100 : 0.6;
     return (100 * (1 - Math.sqrt(1 - s))).toFixed(1) + "%";
 }
-// One color laid over another, which is what a translucent panel over a
-// translucent drawer over the page actually is.
+// One color composited over another.
 function blendColor(top, under) {
     const a = top.a + under.a * (1 - top.a);
     if (a <= 0)
@@ -3437,22 +2959,14 @@ function contrastRatio(a, b) {
     const x = relLuminance(a), y = relLuminance(b);
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
-// Below this, text is repainted toward white or black, whichever reads better
-// on what is behind it.
-//
-// These are the two numbers the standard actually gives, and the panel used one
-// number for both: 3.2, which is the large-text figure applied to 12px labels.
-// Everything from 3.2 to 4.5 passed, and that band is exactly where a quiet
-// color on a quiet surface lives, so a timestamp at 3.77 and a button label at
-// 4.33 were being called readable. Which number a line gets is decided by its
-// own size, since that is what the standard measures.
+// Contrast floor for normal text; below it text is repainted toward white or
+// black.
 const TEXT_FLOOR = 4.5;
 const BIG_TEXT_FLOOR = 3;
-// What counts as large: the standard's 18pt, or 14pt once it is bold.
+// The standard's large text: 18pt, or 14pt bold.
 const BIG_PX = 24;
 const BIG_BOLD_PX = 18.66;
-// How far past the floor a repair aims. Small on purpose: this is headroom for
-// rounding, not a second opinion about what is readable.
+// Headroom over the floor for rounding.
 const CLEARANCE = 1.05;
 function floorFor(cs) {
     const px = parseFloat(cs.fontSize) || 16;
@@ -3460,42 +2974,26 @@ function floorFor(cs) {
     const big = px >= BIG_PX || (weight >= 700 && px >= BIG_BOLD_PX);
     return big ? BIG_TEXT_FLOOR : TEXT_FLOOR;
 }
-// A filled button whose fill is this close to the surface behind it reads as
-// plain text however legible its label is, so it is given an edge instead. Low
-// enough that a merely quiet accent is left alone.
+// A filled button with fill this close to its surface gets an edge.
 const FILL_FLOOR = 1.45;
 const WHITE = { r: 255, g: 255, b: 255, a: 1 };
 const BLACK = { r: 0, g: 0, b: 0, a: 1 };
 const PAGE_FALLBACK = { r: 24, g: 20, b: 34, a: 1 };
-// The color to repaint a failing line, given what is behind it, the ratio it
-// has to reach, and the color it already has.
-//
-// The smallest step toward white or black that clears the floor, rather than a
-// jump to one of them. The panel says things at three volumes on purpose: a
-// heading, a label, and a quiet aside underneath. Repainting every failing line
-// to the same near-white would flatten all three into one, so a hint that only
-// needs nudging keeps its own volume. Where the existing color is not known,
-// or where nothing on this surface reaches the floor, it takes the most
-// readable color there is.
+// The repair color: the smallest step toward white or black that reaches the
+// floor, so headings, labels and asides keep their difference. Else the most
+// readable one.
 function betterInk(back, want, from) {
     const onWhite = contrastRatio(WHITE, back);
     const onBlack = contrastRatio(BLACK, back);
     const toward = onWhite >= onBlack ? WHITE : BLACK;
     const most = Math.max(onWhite, onBlack);
-    // Softened a little, because full white on a dark panel is harsher than
-    // anything the theme itself draws. Only while it still clears the floor: the
-    // softening costs about a tenth of the ratio, which is enough to drop a label
-    // from 4.5 to 4.46. When the softened one falls short the solid color is
-    // used, which is the whole point of repainting in the first place.
+    // Softened only while it still clears the floor.
     const soft = toward === WHITE
         ? { color: "rgba(255,255,255,0.94)", ink: { r: 255, g: 255, b: 255, a: 0.94 } }
         : { color: "rgba(0,0,0,0.9)", ink: { r: 0, g: 0, b: 0, a: 0.9 } };
     const softRatio = contrastRatio(blendColor(soft.ink, back), back);
-    // Cleared with room to spare rather than exactly. Two ways of working out
-    // what is behind an element differ in the last decimal, depending on which
-    // ancestor is treated as the opaque one, so a repair that lands on 4.53 is a
-    // repair somebody else measures at 4.46 and calls a failure. The margin is
-    // free: it decides between a black at nine tenths and a black at ten.
+    // Margin, because measuring the backdrop from a different ancestor differs in
+    // the last decimal.
     const full = want && softRatio < want * CLEARANCE
         ? { color: toward === WHITE ? "#fff" : "#000", ratio: most }
         : { color: soft.color, ratio: softRatio };
@@ -3519,14 +3017,8 @@ function betterInk(back, want, from) {
     }
     return full;
 }
-// What an element is really sitting on. A panel is usually a solid color with
-// the theme's translucent tint laid over it as a gradient, and backgroundColor
-// reports only the color underneath. So the first stop of a gradient is read
-// too: these tints are one color repeated, so the first stop is the whole
-// story.
-// The caller usually has the computed style in hand already, and reading it a
-// second time for the same element is the single most repeated thing the
-// readability sweep does.
+// backgroundColor misses the theme's translucent gradient tint, so the first
+// stop is read too. style is passed in to avoid reading it twice.
 function surfaceOf(el, style) {
     try {
         const cs = style || getComputedStyle(el);
@@ -3544,18 +3036,11 @@ function surfaceOf(el, style) {
         return null;
     }
 }
-// Set while the panel is being measured and empty the rest of the time. An
-// element's backdrop is its own surface over its parent's, so the parent's
-// answer is nearly all of the work. Without this, measuring three hundred
-// elements ten deep read the computed style four and a half thousand times,
-// which was most of the delay between pressing something and the panel coming
-// back.
-//
-// Only surface colors go in here. The sweep writes text color and border
-// color and nothing else, so nothing cached can go stale while it runs.
+// Cache of surface colors during a readability sweep only, since walking
+// ancestors was slow. The sweep writes only text and border colors, so it
+// cannot go stale.
 let backdropSeen = null;
-// An element's own surface over whatever is behind it, down to the first opaque
-// one.
+// An element's surface over what is behind it, down to the first opaque one.
 function backdropOf(el, style) {
     const seen = backdropSeen;
     if (seen) {
@@ -3576,73 +3061,33 @@ function backdropOf(el, style) {
         seen.set(el, out);
     return out;
 }
-// A ring with a gap, turned by the stylesheet rather than by a timer.
-// The extension's mark: an eye.
+// The mark is one SVG eye with the state as a class, so changes animate: shut
+// idle, open on, reading during a refine. The shut lid has lashes so it does
+// not read as a smile at 20px.
 //
-// What this does to a reply is read it and put it back in better words, and an
-// eye is the part of that anybody can see happening. It also gives the mark
-// three things to say with one shape, which a row of lines and a sparkle could
-// not: shut while nothing is running, open while it is on, and reading while a
-// refine is in flight.
-//
-// One SVG in every case, with the state as a class on it rather than a
-// different icon per state. A swapped icon throws the old element away, and an
-// element that was replaced cannot animate from what it was: the lid would pop
-// open instead of opening.
-//
-// The shut lid is the open eye's width with three short lashes under it. A
-// plain curve on its own reads as a smile at 20 pixels, which is the size most
-// of these are drawn at.
-// How long the lid takes to open or shut. The same easing and roughly the same
-// length as everything else that answers a press, so the eye settles with the
-// rest of the button rather than on its own clock.
+// Lid open and close time.
 const EYE_MS = 260;
 // The blink a refine ends on, and the shut after it.
 const EYE_DONE_MS = 900;
-// Shutting on being called off. Quicker than finishing, because that is what
-// being stopped is.
+// Shutting when called off, quicker than finishing.
 const EYE_STOP_MS = 420;
-// Long enough that a normal tap never reaches it, short enough that holding the
-// button does not feel broken. Auto Retry holds for the same length.
+// Same hold length as Auto Retry.
 const HOLD_MS = 500;
-// How long a short line that something was done, such as Saved., stays
-// before it goes by itself. The same in Auto Retry and Auto Foley.
+// How long a short confirmation such as Saved. stays. Same in Auto Retry and
+// Auto Foley.
 const BRIEF_SAID_MS = 4000;
-// A line this new stays through a press, so the press that set it does not
-// take it away.
+// A line newer than this stays, so the press that set it does not remove it.
 const SAID_HOLD_MS = 300;
-// How long the ring takes to close. Shorter than the hold on purpose.
-//
-// The timer starts the moment the finger lands. The ring cannot: it is a CSS
-// transition, and a transition only begins once the browser has recalculated
-// style for the attribute that started it, which is the next frame at best and
-// later than that on a busy page. Given the same length as the hold, the timer
-// always won by that gap, the menu opened, and the ring was wiped back a few
-// per cent short of closed. Landing early is the fix, because a ring that
-// closed and then waited a moment reads as finished, and one cut off at 95 per
-// cent reads as broken.
+// Shorter than the hold: the CSS transition starts a frame or more after the
+// timer, and an unclosed ring looks broken.
 const HOLD_RING_MS = HOLD_MS - 70;
-// How far a finger may drift and still be holding rather than dragging.
+// Finger drift in pixels still counted as holding.
 const HOLD_SLOP = 10;
-// How long a press has to last before the ring is drawn at all. A tap is over
-// well inside this, so tapping shows nothing and the two gestures stay apart:
-// a ring on screen means a hold is running. Without the wait every tap flashed
-// a ring, which read as the button not knowing which one you meant.
-//
-// It only holds back the fade. The ring is already filling underneath, so when
-// it does appear it appears at how far through the hold you actually are.
+// Delay before the ring shows, so a tap shows nothing. It fills underneath
+// meanwhile.
 const HOLD_RING_WAIT = 150;
-// The ring that fills while the button is held down. A hold opens the menu, and
-// without the ring the half second before the menu appears looks like a tap
-// that did nothing.
-//
-// Its own square rather than part of the mark: this belongs to the button's
-// edge, and the mark is drawn at about half the button's width. The viewBox is
-// 100 wide whatever size the button is, so one set of numbers covers every size,
-// and the stroke is held at 2 real pixels rather than scaled with the box, so it
-// looks the same on a 28px button and a 96px one.
-//
-// Auto Retry draws the same ring the same way.
+// The hold ring, in a 100 unit viewBox with a stroke held at 2px at every
+// button size. Same as Auto Retry's.
 const HOLD_RING_R = 47;
 const HOLD_RING_LEN = (2 * Math.PI * HOLD_RING_R).toFixed(1);
 function holdRingSvg() {
@@ -3653,20 +3098,9 @@ function holdRingSvg() {
 }
 const EYE_OPEN = "M3 12C6.5 6.6 17.5 6.6 21 12 17.5 17.4 6.5 17.4 3 12Z";
 const EYE_SHUT = "M3 12Q12 15.1 21 12M7.2 15l-.5 1.1M12 15.8v1.3M16.8 15l.5 1.1";
-// An eye rests shut and opens to a pointer. Nothing wakes.
-//
-// Waking was tried and taken out. A CSS animation replays whenever its element
-// is built again, and every mark here is built again by something: the panel
-// redraws on a tab change, the host redraws the drawer tab when you move
-// between extensions, the button under a message is built again for each new
-// reply, and the two selection buttons are built the moment you highlight
-// something and thrown away when you let go. There was no mark left that a wake
-// would fire on once rather than over and over, so the movement only ever read
-// as the marks flickering out of step with each other.
-//
-// "shut" is for a mark that carries its own state, which is the floating
-// button: it rests shut because nothing is running, and a pointer on it changes
-// nothing.
+// Marks rest shut and open to a pointer. No animation on build: they are
+// rebuilt often and would replay. "shut" is for the floating button, which
+// ignores the pointer.
 function eyeIcon(state, size) {
     const px = String(size || 20);
     const how = state ? " arf-eye-" + state : " arf-opens";
@@ -3680,18 +3114,10 @@ function eyeIcon(state, size) {
         '<path class="arf-eye-lid" d="' + EYE_SHUT + '" />' +
         "</svg>");
 }
-// The part you selected, refined: the same eye with a bracket at either side of
-// it, so the pair reads as "all of it" and "this much of it" rather than as two
-// unrelated marks. The eye is drawn narrower to leave the brackets room.
-//
-// Built from the same classes as the plain mark, so it is shut at rest, wakes
-// when it is drawn and opens to a pointer along with the rest of them. The
-// brackets sit outside the group that moves: they are what the eye is looking
-// at, so they stay put while it opens.
+// The selection mark: a narrower eye between brackets that stay still while it
+// opens. Same classes as the plain mark.
 function partIcon(state) {
-    // On the floating button it is drawn already reading, since it is only put
-    // there while it is the thing running. Everywhere else it is a button's mark
-    // and rests like the rest of them.
+    // Reading on the floating button, which shows it only while it runs.
     const how = state === "read" ? "arf-eye arf-eye-read" : "arf-eye arf-opens";
     return ('<svg class="' + how + '" viewBox="0 0 24 24" width="20" height="20" fill="none" ' +
         'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
@@ -3705,11 +3131,7 @@ function partIcon(state) {
         '<path d="M21.1 8.8V15.2" opacity="0.55" />' +
         "</svg>");
 }
-// Scissors, because that is what taking a selection out is.
-//
-// Still, and meant to be. Taking a selection out asks no model anything and is
-// over the moment it is pressed, so there is no stretch of time for a mark to
-// fill. The eye moves because a refine takes long enough to be waited on.
+// Scissors, still: a snip is instant.
 function snipIcon() {
     return ('<svg viewBox="0 0 24 24" width="20" height="20" fill="none" ' +
         'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
@@ -3718,25 +3140,13 @@ function snipIcon() {
         '<path d="M8.2 7.6L20 18" /><path d="M8.2 16.4L20 6" />' +
         "</svg>");
 }
-// The mark, at rest. Every place that draws the extension rather than a state
-// of it: the drawer tab, the menus, the buttons the host hands out.
-//
-// Quiet, not waking. Every one of these is drawn by the host, and the host
-// redraws them whenever it likes: moving between one extension's drawer and
-// another puts a fresh element on the screen, and a fresh element replays a CSS
-// animation from the start. The mark blinked every time somebody changed
-// drawers. Waking is only safe where this extension creates the element itself
-// and knows it will not be replaced, which is the button under a message.
+// The mark at rest, for elements the host draws. No animation, which would
+// replay every time the host redraws them.
 function refineIcon() {
     return eyeIcon();
 }
-// The marks of the Extras entries that are not the plain refine. Each has its
-// own, so it is not taken for another entry in the same menu, Auto Retry's
-// among them. Still, like the scissors: the host draws them.
-// Two arrows pointing out to the corners, for opening a box at full size.
-// A book with a question mark, for the page of questions people ask.
+// Icons for the other Extras entries, distinct within that menu.
 const GUIDE_ICON = lineIcon('<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3"/><path d="M10.3 7.6a2 2 0 0 1 3.8.8c0 1.3-1.9 1.6-1.9 2.8"/><path d="M12.2 14h.01"/>');
-// The page of answers to the questions people ask most, on GitHub.
 const QUESTIONS_URL = "https://github.com/starlitcode/Lumiverse-Auto-Refine/blob/stable/docs/questions.md";
 const EXPAND_ICON = lineIcon('<path d="M14 4h6v6"/><path d="M20 4l-7 7"/><path d="M10 20H4v-6"/><path d="M4 20l7-7"/>');
 function lineIcon(body) {
@@ -3744,64 +3154,40 @@ function lineIcon(body) {
         'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
         'stroke-linejoin="round" aria-hidden="true">' + body + "</svg>");
 }
-// Refine with an instruction: a pencil over a line, for the words you write.
 function instructionIcon() {
     return lineIcon('<path d="M12 20h8"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7.5 18.5 4 19.5l1-3.5Z"/>');
 }
-// Refine with a preset: three sheets in a stack, one to pick.
 function presetIcon() {
     return lineIcon('<rect x="4" y="10" width="16" height="10.5" rx="2"/><path d="M6 6.8h12"/><path d="M8.5 3.6h7"/>');
 }
-// Refine my latest message: a speech bubble with its tail on the right, the
-// side a chat puts your own messages on, holding two lines of writing.
+// A bubble with its tail on the right, where your messages sit.
 function mineIcon() {
     return lineIcon('<path d="M4 15a2 2 0 0 0 2 2h9l5 4V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2Z"/><path d="M8 8.5h8"/><path d="M8 12h5"/>');
 }
-// The switch for the chat on screen: a round speech bubble with the power
-// sign in it, so it is not taken for Auto Retry's or Auto Foley's switch in
-// the same menu. A line goes through it while the chat is switched off.
+// A round bubble with a power sign, distinct from the sister extensions'
+// switches. Struck through while off.
 function chatSwitchIcon(off) {
     return () => lineIcon('<path d="M20 11a8 7 0 0 1-11.6 6.2L4 19l1.4-3.7A8 7 0 1 1 20 11Z"/><path d="M9.6 8.4a3.4 3.4 0 1 0 4.8 0"/><path d="M12 6.8v3.6"/>' + (off ? '<path d="M4 4l16 16"/>' : ""));
 }
-// Refine what I am typing: a text box with the typing cursor in it.
 function typingIcon() {
     return lineIcon('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M12 9v6"/><path d="M10.4 9h3.2"/><path d="M10.4 15h3.2"/>');
 }
 export function setup(ctx, overrides) {
-    // How many leaves are running, and whether a paint waited for them. Set
-    // first, since anything can paint.
+    // Running leave animations, and whether a paint waited. Declared first since
+    // anything can paint.
     let leaving = 0;
     let paintOwed = false;
     let leaveGen = 0;
-    // Something the reader just added that the next paint draws for the first
-    // time, found by this selector. That paint opens it with motion, alone.
+    // Selector for a just added item, so the next paint animates it alone.
     let arriving = null;
-    // What the reader added that can land out of sight, such as a block, which
-    // goes above the message and not beside its button. The panel is scrolled to
-    // it once it is drawn, and goToType puts the cursor in its text box.
+    // An added item that may be out of view, to scroll to once drawn.
     let goTo = null;
     let goToType = false;
     const disposers = [];
-    // A key that goes down when it is pressed. On a phone, Chrome can draw
-    // :active late for a short tap, or not at all, and a page busy as the
-    // finger lands, such as just after an update or a long idle, can take it
-    // off again before a frame is drawn. So a touch marks the tab or button
-    // with data-arf-down, and the press rules read it as well as :active. The
-    // mark goes on as the finger lands, so a light, quick tap is seen
-    // pressed, and a touch that turns into a scroll (pointercancel) lets
-    // the key come straight back up. A key that cannot be found as the finger
-    // lands is marked once its click has gone out: a change to the button
-    // between the finger lifting and the click makes Chrome send the click
-    // to the page instead.
-    //
-    // While marked, the key is moved one frame at a time, as stepFold moves a
-    // part: down over KEY_PRESS_MS, held for PRESS_HOLD_MS and two frames, and
-    // back up over KEY_SPRING_MS with its spring. Each frame moves by the time
-    // since the last one, but never by more than FOLD_FRAME_MS. Left to a CSS
-    // transition, the clock ran it: the first frames after an update or a long
-    // idle can take longer than the whole press, and the key was drawn up when
-    // they arrived. A mouse press is left to :active, which Chrome draws while
-    // the button is held. A menu entry is a row of a list, so it is not marked.
+    // Chrome on a phone can draw :active late or not at all, so a touch sets
+    // data-arf-down as the finger lands. A key not found then is marked after its
+    // click, since changing a button before the click sends the click to the
+    // page. Moved frame by frame, because slow frames can skip a CSS transition.
     const PRESS_WAIT_MS = 50;
     const PRESS_HOLD_MS = 90;
     {
@@ -3827,12 +3213,8 @@ export function setup(ctx, overrides) {
             p.el.removeAttribute("data-arf-down");
             p.el.style.removeProperty("--arf-press");
         };
-        // The panel can be drawn again while a finger is down, such as just
-        // after an update, when the settings, the chat and the permissions come
-        // in one after another. The key pressed is then a new one, in the same
-        // place with the same words, and the press goes on there. One that
-        // moves on its own, such as a tab that springs up as it opens, is left
-        // to that.
+        // A repaint during a press replaces the key; continue on the one in the
+        // same place with the same words, unless it animates by itself.
         const refind = (p) => {
             if (p.el.isConnected)
                 return true;
@@ -3857,7 +3239,7 @@ export function setup(ctx, overrides) {
                 return false;
             }
         };
-        // Phase 0 goes down, 1 holds, 2 comes back up from where it was.
+        // Phase 0 goes down, 1 holds, 2 comes back up.
         const step = (p, t) => {
             try {
                 if (!moving.has(p))
@@ -3898,14 +3280,13 @@ export function setup(ctx, overrides) {
             if (p.shown || !refind(p))
                 return;
             p.shown = true;
-            // A second tap on a key still coming up takes it over.
+            // A second tap takes over a key still coming up.
             for (const q of moving)
                 if (q.el === p.el) {
                     cancelAnimationFrame(q.frame);
                     moving.delete(q);
                 }
-            // Chrome may already be drawing :active part of the way down. The key
-            // starts from there, so it does not jump back up first.
+            // Start from any :active movement already drawn, to avoid a jump.
             let from = 0;
             try {
                 const t = getComputedStyle(p.el).transform;
@@ -3920,8 +3301,7 @@ export function setup(ctx, overrides) {
             moving.add(p);
             p.frame = requestAnimationFrame((n) => step(p, n));
         };
-        // A touch that turned into a scroll. A key already going down comes back
-        // up from where it is.
+        // A touch that became a scroll.
         const drop = (p) => {
             clearTimeout(p.wait);
             waits.delete(p.wait);
@@ -3934,7 +3314,6 @@ export function setup(ctx, overrides) {
                 p.from = p.now;
             }
         };
-        // Shown if it was not, then held and let go.
         const finish = (p) => {
             clearTimeout(p.wait);
             waits.delete(p.wait);
@@ -3953,18 +3332,13 @@ export function setup(ctx, overrides) {
             const key = t.closest(".arf-btn, .arf-tab");
             if (!key || key.disabled || key.closest('[role="menu"]'))
                 return;
-            // The names are this extension"s own. A drawer tab or widget is
-            // marked with the extension"s id, so another"s is passed over. A pop-up
-            // Lumiverse draws is marked with its own id and not the extension"s,
-            // and this extension"s pop-ups hold keys too.
+            // Another extension's keys are skipped by its id. A Lumiverse pop-up
+            // carries no extension id, and ours hold keys too.
             const mark = key.closest("[data-spindle-extension-root],[data-spindle-ext]");
             if (mark && !isOwnPart(mark))
                 return;
             const p = { el: key, id: e.pointerId, shown: false, wait: 0, let: false, frame: 0, at: 0, phase: 0, spent: 0, frames: 0, from: 0, now: 0, x: e.clientX, y: e.clientY, label: key.textContent || "" };
             press = p;
-            // Down as soon as the finger lands, so a light, quick tap is seen
-            // pressed. A touch that turns into a scroll is let go by
-            // pointercancel and comes back up at once.
             show(p);
         };
         const onPressUp = (e) => {
@@ -3974,7 +3348,7 @@ export function setup(ctx, overrides) {
             press = null;
             if (p.shown)
                 return finish(p);
-            // Not drawn yet: wait for the click, or a short time when none comes.
+            // Not drawn yet: wait for the click, or a short time.
             clearTimeout(p.wait);
             waits.delete(p.wait);
             lifted = p;
@@ -4001,8 +3375,7 @@ export function setup(ctx, overrides) {
         document.addEventListener("pointerdown", onPressDown, true);
         document.addEventListener("pointerup", onPressUp, true);
         document.addEventListener("pointercancel", onPressCancel, true);
-        // After the click has reached its button: listened for on the window,
-        // which hears it last.
+        // On window, so it runs after the button's own click handlers.
         window.addEventListener("click", onPressClick);
         disposers.push(() => {
             document.removeEventListener("pointerdown", onPressDown, true);
@@ -4018,22 +3391,19 @@ export function setup(ctx, overrides) {
             lifted = null;
         });
     }
-    // Notifications that came while nobody was looking, at most five, since
-    // Lumiverse shows no more than that in ten seconds from one extension.
+    // Lumiverse shows at most five notifications in ten seconds per extension.
     const HELD_NOTES = 5;
     const heldNotes = [];
-    // Which word swaps are open, and what the swap search holds. Kept while
-    // the panel is drawn again, and not saved: a fold is how the list is being
-    // looked at, not a setting.
+    // Open swaps and the search text, kept across repaints, not saved.
     const swapsOpen = new Set();
     let swapSearch = "";
-    // Set once this copy has been shut down. An update made while the page stays
-    // open can leave a button of this copy on the page after that.
+    // Set on teardown. An update without reload can leave this copy's buttons on
+    // the page.
     let tornDown = false;
-    // Parts the readability pass could not measure because they were off the
-    // page, and the observer that sees them come back. See owedInk.
+    // Parts the readability pass could not measure while off the page, and the
+    // observer for their return. See owedInk.
     const inkOwed = new Set();
-    // Closed parts of the panel, whose colors are read when they open.
+    // Closed parts, read when they open.
     const inkHidden = new WeakSet();
     let inkEye = null;
     const cfg = Object.assign({}, CONFIG);
@@ -4048,25 +3418,18 @@ export function setup(ctx, overrides) {
             return {};
         }
     }
-    // Whether this browser held settings when the panel started, read before
-    // anything here can write them. With none here and none on the account,
-    // this is a new install.
+    // Read before anything writes: none here or on the account means a new
+    // install.
     const saved = loadSaved();
     const savedHere = Object.keys(saved).length > 0;
-    // Old names are carried on what was saved, before the defaults are under it,
-    // so a setting that was never saved still reads as missing.
+    // Rename old keys before merging defaults, so unsaved settings still read as
+    // missing.
     Object.assign(cfg, carryOldNames(Object.assign({}, saved, overrides || {})));
-    // Settings written under a name this version no longer uses. Read across once
-    // and the old name dropped, so upgrading keeps what the old one was holding
-    // rather than starting again from nothing.
-    //
-    // builtInSeen was shippedSeen. It holds which built-in prompts you were last
-    // shown, and losing it would hide the one line saying they changed.
+    // Carries settings from older names. builtInSeen was shippedSeen.
     function carryOldNames(into) {
         if (!into || typeof into !== "object")
             return into;
-        // The two word colors, saved under their British names before the panel
-        // moved to American spelling. Those names are read here and nowhere else.
+        // Older installs saved these under the British spellings.
         for (const [was, now] of [["cutColour", "cutColor"], ["addColour", "addColor"]]) {
             if (was in into) {
                 if (!(now in into))
@@ -4083,12 +3446,8 @@ export function setup(ctx, overrides) {
             delete into.shippedSeen;
         }
         catch (_) { }
-        // Settings from before the second model went through a Decision
-        // connection. Each built-in second model had its own line, so the line of
-        // the one picked is the line that was in use. Jev's line was judgeOver
-        // already. A line kept per size, such as Clef Flash's, is not carried.
-        // The rest of those settings name hosts, models and addresses that are
-        // gone, and are dropped with every other name this version does not have.
+        // Older settings had a line per second model; carry the picked one's (Jev's
+        // was already judgeOver, per-size lines are dropped).
         if (typeof into.judgeWho === "string" && into.judgeWho !== "jev") {
             const was = Number(into[into.judgeWho + "Over"]);
             if (Number.isFinite(was) && was >= 1 && was <= 99)
@@ -4098,12 +3457,11 @@ export function setup(ctx, overrides) {
             delete into.judgeWho;
         }
         catch (_) { }
-        // A list saved as the text of its box, which is how the box used to save
-        // it. Read back as the list it always meant to be.
+        // Older versions saved these lists as the box's text.
         for (const k of ["passNames", "passNamesYours", "wornFine"])
             if (typeof into[k] === "string")
                 into[k] = linesOf(into[k]);
-        // A built-in prompt picked or chained under the name it had before.
+        // Older built-in prompt names.
         for (const k of ["presetPick", "presetPickYours"])
             if (k in into)
                 into[k] = renamedBuiltIn(into[k]);
@@ -4113,18 +3471,11 @@ export function setup(ctx, overrides) {
             into.passNamesYours = into.passNamesYours.map(renamedBuiltIn);
         return into;
     }
-    // A panel with nothing saved is a fresh install, and a fresh install is
-    // already on the prompts this build has. Stamped here rather than
-    // left empty, so the first change after today is the first thing anybody is
-    // told about. An install from before this existed is stamped the same way and
-    // hears nothing about changes it cannot be shown.
+    // A fresh or older install is stamped as having seen the current prompts.
     if (!cfg.builtInSeen)
         cfg.builtInSeen = BUILT_IN_MARK;
-    // Settings arriving from the account, checked key by key against the shape
-    // the default says they should be. The account copy is written by this same
-    // extension, but it can be older than this version, half written by a save
-    // that failed, or edited by hand, and a panel that cannot be drawn is a worse
-    // outcome than a setting that falls back to its default.
+    // Account settings are checked against each default's type, since they may be
+    // older, half written or hand edited.
     function coerceSaved(s) {
         const out = {};
         if (!s || typeof s !== "object")
@@ -4160,10 +3511,8 @@ export function setup(ctx, overrides) {
                 out[key] = clean;
             }
             else if (key === "blocksShut") {
-                // A few hundred, for the folds of every preset kept apart, and made
-                // into strings whatever the store held. A fold saved before folds were
-                // kept per preset reads "blocks:id", and is taken as the same block
-                // with no preset named, which is where it was made.
+                // Capped at a few hundred. Older folds read "blocks:id", with no preset
+                // named.
                 if (!Array.isArray(got))
                     continue;
                 out.blocksShut = got
@@ -4198,32 +3547,13 @@ export function setup(ctx, overrides) {
         }
         return out;
     }
-    // Saved as it is changed, and sent to the backend at the same time. There is
-    // no Save button here: a drawer tab has no moment where it closes, so a
-    // "nothing sticks until you press Save" contract would have nothing to hang
-    // on and would only ever surprise somebody who walked away mid-edit.
-    //
-    // How long a switch is given to finish moving before anything heavier
-    // happens. Two things wait on it: the rebuild that catches the rest of the
-    // card up, and the host components below.
+    // Settings save as they change. This is how long a switch gets to finish
+    // moving before heavier work.
     const SETTLE_MS = 260;
-    // How often the theme is read, for the one kind of change nothing announces:
-    // a stylesheet rewritten in place. One computed style a second, against a
-    // panel that is unreadable until it notices.
+    // Theme polling, for stylesheets rewritten in place, which raises no event.
     const THEME_TICK_MS = 1000;
-    // The floating button, the buttons on each message and the Extras row are all
-    // reconciled from here, and all three are the host's own components, so
-    // creating or destroying one is the host's own render. Doing that in the
-    // frame a switch was clicked in is what makes that switch look slow, and the
-    // three switches that turn those components on and off are the only ones
-    // that ever pay for it, which is why the master switch lagged and nothing
-    // else did. Measured against a host taking 25ms to mount its button: the
-    // master switch's knob stood still for two frames and then jumped, while
-    // every other switch started moving in six milliseconds.
-    //
-    // So it happens once the switch has finished moving, and once for however
-    // many settings changed together. Nothing is waiting on it: it brings the
-    // page into line with settings that are already saved.
+    // The floating, message and Extras buttons are host components whose mounting
+    // stalls the switch animation, so they are reconciled once it has finished.
     let extrasTimer = null;
     function syncExtrasSoon() {
         if (extrasTimer)
@@ -4238,21 +3568,12 @@ export function setup(ctx, overrides) {
             clearTimeout(extrasTimer);
         extrasTimer = null;
     });
-    // Declared here rather than beside the code that loads it, because forBackend
-    // reads it to turn a pass's name into its blocks and the first settings send
-    // can happen before that code has run.
+    // Declared early: forBackend reads it, possibly before loading.
     let presets = [];
     let setups = [];
-    // The prompt one pass runs, looked up the same way for what is sent and for
-    // the line under the box, so the two cannot disagree. Your presets first,
-    // so one saved under a built-in name is the one that runs, then the built-in
-    // prompts.
-    //
-    // On your own messages a pass runs the preset's prompt for your messages. A
-    // preset saved with that prompt left as it was holds the built-in one. A
-    // built-in prompt for replies has no prompt for your messages, so it is
-    // skipped there. On replies a pass runs the preset's prompt for replies, or
-    // the built-in prompt of that name.
+    // The prompt one pass runs: your presets first, then built-ins. A pass on
+    // your messages uses the preset's prompt for them, and a built-in reply
+    // prompt has none, so it is skipped.
     function passPrompt(name, yours) {
         const want = name.toLowerCase();
         const mineNamed = presets.find((p) => p && String(p.name).toLowerCase() === want) || null;
@@ -4269,21 +3590,18 @@ export function setup(ctx, overrides) {
             return { blocks: [], preset: null, why: "missing" };
         return { blocks: blocks, preset: mineNamed, why: blocks.length ? "" : "nomessage" };
     }
-    // The blocks of a prompt, or none when no block that is on shows the model
-    // the message.
+    // Empty when no enabled block shows the message.
     function withTurn(list) {
         const all = (Array.isArray(list) ? list : []).filter((b) => b && typeof b === "object" && b.id);
         return all.some((b) => b.on !== false && String(b.text || "").indexOf(TURN_MACRO) >= 0) ? all : [];
     }
-    // A preset's prompt for one side. One with no prompt for your messages uses
-    // the built-in one.
+    // A preset without a prompt for your messages uses the built-in one.
     function promptIn(p, yours) {
         const list = p.settings[yours ? "userBlocks" : "blocks"];
         return withTurn(yours && !(Array.isArray(list) && list.some((b) => b && b.id)) ? YOURS_DEFAULT.map((b) => ({ ...b })) : list);
     }
-    // What is wrong with a list of passes, in words, or nothing. Worked out the
-    // way the passes are sent: a pass that cannot run is dropped, then
-    // everything after the first six.
+    // What is wrong with a pass list, or nothing. Same rules as sending: drop
+    // unrunnable passes, then take six.
     function passTrouble(names, yours) {
         const missing = [];
         const replies = [];
@@ -4303,7 +3621,6 @@ export function setup(ctx, overrides) {
             else
                 runs.push(name);
         }
-        // "A", "A and B", "A, B and C".
         const list = (all) => all.length < 2 ? all.join("") : all.slice(0, -1).join(", ") + " and " + all[all.length - 1];
         const out = [];
         if (missing.length === 1)
@@ -4321,35 +3638,26 @@ export function setup(ctx, overrides) {
         const extra = runs.slice(PASSES_MOST);
         if (extra.length)
             out.push("Only six passes run. " + list(extra) + (extra.length === 1 ? " is skipped." : " are skipped."));
-        // Every name skipped is the same as an empty list, which runs once.
+        // All skipped is the same as empty, which runs once.
         if (out.length && !runs.length)
             out.push(yours ? "No pass runs, so your messages run once with your prompt for them." : "No pass runs, so replies run once with your prompt for replies.");
         return out.join(" ");
     }
-    // The passes as the backend needs them, resolved here rather than named. The
-    // panel holds preset names because a name follows the preset when it is
-    // edited, and the backend needs the blocks themselves because it is the
-    // thing that sends them. A pass that cannot run is dropped here, so a typo is
-    // a pass that does not run rather than a pass that sends an empty prompt.
+    // Preset names resolved to blocks for the backend. Passes that cannot run are
+    // dropped.
     function passesFor(names, yours) {
         return (Array.isArray(names) ? names : [])
             .map((raw) => String(raw == null ? "" : raw).trim())
             .filter(Boolean)
             .map((name) => {
             const got = passPrompt(name, yours);
-            // Only with the switch on does a pass run on the setup its preset names.
             const model = cfg.passOwnModel && got.preset ? setupValues(got.preset.setup) : null;
             return { name: name, on: got.blocks.length > 0, blocks: got.blocks, model: model };
         })
             .filter((one) => one.blocks.length > 0);
     }
-    // A saved model setup, sent as its values so the backend can run one prompt
-    // on it, or null when none is named or it is not saved here. A built-in
-    // prompt names none.
-    //
-    // A value the setup does not hold is taken from the Model tab, the same
-    // as loading the setup there leaves it. A setup saved before prices
-    // existed holds none, and is priced at the Model tab's.
+    // The named setup's values, or null. Missing values, such as prices in older
+    // setups, come from the Model tab.
     function setupValues(name) {
         const setup = name ? setups.find((x) => x.name === String(name)) : null;
         if (!setup)
@@ -4364,11 +3672,8 @@ export function setup(ctx, overrides) {
         const out = {};
         for (const k of Object.keys(cfg))
             out[k] = cfg[k];
-        // Counted the same way the panel counts them, which is after the ones that
-        // are not blocks at all have been dropped. A stored list holding nothing
-        // usable is a list of none: counting it as some sent the backend a list it
-        // then filtered down to nothing itself, and the two of them fell back to
-        // different prompts, which is the thing this whole function exists to stop.
+        // Count only real blocks, or the panel and backend fall back to different
+        // prompts.
         const usable = (list) => (Array.isArray(list) ? list : []).filter((b) => b && typeof b === "object" && b.id);
         const mine = usable(cfg.blocks);
         const yours = usable(cfg.userBlocks);
@@ -4378,20 +3683,15 @@ export function setup(ctx, overrides) {
         out.passesYours = passesFor(cfg.passNamesYours, true);
         return out;
     }
-    // The built-in prompts as they stand, written down as seen. Called when one is
-    // loaded, when the panel opens on a fresh install, and when the line saying
-    // they moved is dismissed.
+    // Records the built-in prompts as seen.
     function markBuiltInSeen() {
         if (cfg.builtInSeen === BUILT_IN_MARK)
             return;
         cfg.builtInSeen = BUILT_IN_MARK;
-        // Written now rather than on the usual settle. This is what decides whether
-        // somebody is told the same thing twice, and a panel closed inside the
-        // settle would lose it.
+        // Saved immediately, or closing the panel could repeat the notice.
         persist(true);
     }
-    // The moved defaults this reader is actually on. Anybody who set their own
-    // value is not on the list, because nothing about their setup moved.
+    // Moved defaults this reader is still on.
     function movedForMe() {
         const seen = String(cfg.movedSeen || "").split(" ");
         return MOVED_DEFAULTS.filter((m) => seen.indexOf(movedRowMark(m)) < 0 &&
@@ -4399,33 +3699,27 @@ export function setup(ctx, overrides) {
             (!m.needs || cfg[m.needs.key] === m.needs.is) &&
             (!m.also || cfg[m.also.key] === m.also.is));
     }
-    // Text is compared a line at a time, with the spaces at each end and the
-    // empty lines left out. A box that was clicked into and typed in a little
-    // can hold a space at the end of a line or an empty line under the last one,
-    // and that is still the text the reader started with.
-    // The Decision connection the second model is asked through: the one
-    // picked, or the default one when none is picked. Null until the list has
-    // arrived, or when there is no such connection.
+    // Text compares by trimmed non-empty lines.
+    //
+    // The picked Decision connection, else the default; null before the list
+    // arrives or when none.
     function decisionInUse() {
         const id = String(cfg.judgeConnection || "");
         return decisions.list.find((c) => (id ? c.id === id : c.isDefault)) || null;
     }
-    // The second model's name, for everything the panel says about what it did:
-    // the connection's model without the maker in front of it, such as
-    // jev-latest for ~typesafe/jev-latest. The backend shortens it the same way.
+    // The connection's model without the maker prefix. The backend shortens it
+    // the same way.
     function whoName() {
         const m = String((decisionInUse() || {}).model || "").trim();
         if (!m)
             return "the second model";
         return m.slice(m.lastIndexOf("/") + 1).replace(/^~/, "") || m;
     }
-    // The same, at the start of a sentence.
     const WhoName = () => {
         const w = whoName();
         return w === "the second model" ? "The second model" : w;
     };
-    // Whether the connection picked is one the account no longer has. Not
-    // asked before the list has arrived.
+    // False before the list arrives.
     function lostDecision() {
         const id = String(cfg.judgeConnection || "");
         return !!id && decisions.state === "ok" && !decisions.list.some((c) => c.id === id);
@@ -4440,33 +3734,22 @@ export function setup(ctx, overrides) {
             .join("\n");
         return lines(now) === lines(was);
     }
-    // Whether a selector box already holds the built-in list: the same selectors
-    // in the same order, whatever the spacing around the commas.
+    // Same selectors in the same order, ignoring spacing.
     function sameSelectors(now, builtIn) {
         const mine = splitSelectorList(String(now == null ? "" : now));
         return mine.length === builtIn.length && mine.every((one, i) => one === builtIn[i]);
     }
-    // Said on the line beside the button, the way a name already in use is said
-    // under the preset buttons, and nothing is changed. A pop-up for a press that
-    // did nothing would read as if something had happened. It goes after a few
-    // seconds, as a short word that something was done.
+    // Said beside the button, with nothing changed and no pop-up.
     function alreadyBuiltIn(line, words) {
         line.setAttribute("role", "status");
         line.style.color = "var(--lumiverse-text-muted,rgba(255,255,255,.65))";
         sayIn(line, line.getAttribute("data-arf-said") || "builtin", words, true);
     }
-    // A line that says how a press went, such as Saved. or an error, and goes
-    // once it is no longer true. The panel is drawn again from what is kept,
-    // so each line is named by its slot, the data-arf-said mark on it. A brief
-    // line, a short word that something was done, goes by itself after
-    // BRIEF_SAID_MS. Any line goes at the next press, edit or key in its area,
-    // the part of the panel it answers for: the box marked data-arf-said-area
-    // around it, or else the box it sits in. A line less than SAID_HOLD_MS old
-    // stays, so the press that set it does not take it away. forget clears
-    // what the panel keeps of the line, so it is not drawn again. A line
-    // marked data-arf-said-after goes back to those words rather than leaving.
-    // It returns the words, or null for none, to keep. Auto Retry and Auto
-    // Foley do the same.
+    // Status lines, keyed by data-arf-said so they survive repaints. A brief one
+    // leaves after BRIEF_SAID_MS; any leaves at the next press, edit or key in
+    // its data-arf-said-area (else parent box), once older than SAID_HOLD_MS.
+    // data-arf-said-after restores those words instead. Returns the words to
+    // keep, or null. Same in Auto Retry and Auto Foley.
     const saidLines = new Map();
     function sayLine(slot, text, brief = false, forget = () => { }, wrong = false) {
         const was = saidLines.get(slot);
@@ -4484,28 +3767,23 @@ export function setup(ctx, overrides) {
         saidLines.set(slot, one);
         return text;
     }
-    // A line that says a press did not work. It stays until the next press in
-    // its area, and is drawn as the red box, as every other problem is.
+    // An error stays until the next press in its area, in the red box.
     function sayWrong(slot, text, forget = () => { }) {
         return sayLine(slot, text, false, forget, true);
     }
-    // Puts the red box on a line that says something went wrong, and takes it
-    // off a line that does not.
     function dressSaid(node, slot) {
         const one = saidLines.get(slot);
         const wrong = !!one && one.wrong;
         node.classList.toggle("arf-bad", wrong);
         node.classList.toggle("arf-saidbad", wrong);
     }
-    // The line for a slot, as the panel is drawn.
     function saidNote(slot, text) {
         const said = note(text);
         said.setAttribute("data-arf-said", slot);
         dressSaid(said, slot);
         return said;
     }
-    // A line that stays on the panel as it is drawn, such as the answer to
-    // Test: its words, shown or hidden, and its slot.
+    // A line already on the panel, such as Test's answer.
     function sayIn(node, slot, text, brief = false, forget, wrong = false) {
         node.setAttribute("data-arf-said", slot);
         if (!text) {
@@ -4515,9 +3793,7 @@ export function setup(ctx, overrides) {
                 node.hidden = true;
             return;
         }
-        // A line that was not showing opens into place. One built with the
-        // panel is drawn as it is. One already showing keeps its place, and new
-        // words move its space to their height.
+        // A hidden line opens into place; a shown one keeps its place and resizes.
         const wasHidden = node.hidden;
         sayLine(slot, text, brief, forget, wrong);
         if (!wasHidden && node.isConnected && node.textContent !== text)
@@ -4544,16 +3820,13 @@ export function setup(ctx, overrides) {
         const after = node.getAttribute("data-arf-said-after");
         if (after)
             return swapWords(node, after, () => dressSaid(node, slot));
-        // Not through leaveThen, which holds back a repaint until it ends. The
-        // press that took the line away often repaints the panel, and that
-        // repaint draws the panel without the line.
+        // Not leaveThen, which holds back repaints: the press that dismisses the
+        // line often repaints, without the line.
         foldAway(node, () => {
             node.hidden = true;
             node.textContent = "";
         });
     }
-    // New words in a line that stays. Its space moves to the new height over a
-    // few frames while the words fade in, so nothing under it jumps.
     function swapWords(node, text, dress) {
         const from = cssHeight(node);
         clearFold(node);
@@ -4562,7 +3835,6 @@ export function setup(ctx, overrides) {
             dress();
         if (noMotion())
             return;
-        // Height is written as the box-sizing reads it.
         const cs = getComputedStyle(node);
         const edges = cs.boxSizing === "border-box"
             ? 0
@@ -4580,8 +3852,8 @@ export function setup(ctx, overrides) {
         const t = e && e.target;
         if (!t || !t.nodeType)
             return;
-        // An edit is never the press that set a line, so only a press or a key
-        // waits out SAID_HOLD_MS.
+        // An edit never set the line, so only presses and keys wait out
+        // SAID_HOLD_MS.
         const held = e.type === "pointerdown" || e.type === "keydown";
         for (const [slot, one] of Array.from(saidLines)) {
             if (held && Date.now() - one.at < SAID_HOLD_MS)
@@ -4592,11 +3864,8 @@ export function setup(ctx, overrides) {
             const area = (node.parentElement && node.parentElement.closest("[data-arf-said-area]")) || node.parentElement;
             if (!area || !area.contains(t))
                 continue;
-            // A press takes the line away once it is over, after its click. A press
-            // that says the same words again, such as a second tap on Use the
-            // built-in list, leaves the line where it is. Taken away as the finger
-            // landed, the line closed and opened again at every tap, and the rows
-            // under it went up and down with it.
+            // Removed after the click, so a press that repeats the same words does
+            // not close and reopen the line.
             if (e.type === "pointerdown")
                 afterPress(() => {
                     if (saidLines.get(slot) === one)
@@ -4606,9 +3875,8 @@ export function setup(ctx, overrides) {
                 dropLine(slot);
         }
     };
-    // Whether a press is under way. A tap leaves a text box after the finger has
-    // lifted and before its click, so the end is read from mouseup, which a tap
-    // sends too, and once the click after it has run.
+    // A tap blurs a text box before its click, so the press ends at mouseup plus
+    // the click.
     let pressing = false;
     const pressEnds = () => setTimeout(() => (pressing = false), 0);
     const PRESS_MARKS = [
@@ -4627,8 +3895,7 @@ export function setup(ctx, overrides) {
             catch (_) { }
         }
     });
-    // Runs fn once the press under way is over: after the click it makes, or
-    // when it ends with none, as a touch that turns into a scroll does.
+    // Runs fn after the press's click, or when it ends without one.
     function afterPress(fn) {
         let done = false;
         const go = () => {
@@ -4640,12 +3907,12 @@ export function setup(ctx, overrides) {
             clearTimeout(timer);
             fn();
         };
-        // After the click's own handlers, which run in the same turn.
+        // After the click's own handlers.
         const later = () => setTimeout(go, 0);
         const ends = [["click", later], ["pointercancel", go]];
         for (const [type, f] of ends)
             document.addEventListener(type, f, true);
-        // A press that ends with no click, such as one let go off the button.
+        // A press that ends with no click.
         const timer = setTimeout(go, 800);
     }
     const SAID_EVENTS = ["pointerdown", "keydown", "input", "change"];
@@ -4671,37 +3938,26 @@ export function setup(ctx, overrides) {
         cfg.movedSeen = all;
         persist(true);
     }
-    // Whether the four have changed since this reader last took one. Empty means
-    // they never have, or that this panel came up before any of this existed, and
-    // neither is worth a line about a change nobody can point at.
+    // Empty (a fresh or older install) is never moved.
     function builtInMoved() {
         const seen = String(cfg.builtInSeen || "");
         return !!seen && seen !== BUILT_IN_MARK;
     }
     let saveTimer = null;
-    // Which prompt list the Prompt tab is editing. Up here because the picker
-    // below reads it, and a panel rebuilt early must not meet it undeclared.
+    // Declared early for the picker below.
     let editing = "blocks";
     const editingYours = () => editing === "userBlocks";
-    // Whether the account has answered with its presets. Until it has, a preset
-    // the picker names may be one that has not arrived yet, so the picker keeps
-    // the name. Clearing it there also took the folds kept under that name.
+    // Until presets arrive, keep the picked name, or its folds are lost.
     let presetsHeard = false;
-    // With only one side refined, the prompt being edited is that side's. Set
-    // before anything is drawn, because the block list, its folds and the preset
-    // picker all read it, and one drawn before it was set shows the other prompt.
+    // With one side refined, edit that side. Set before drawing, since blocks,
+    // folds and the picker read it.
     function holdSide() {
         if (cfg.refineSide === "replies")
             editing = "blocks";
         else if (cfg.refineSide === "mine")
             editing = "userBlocks";
     }
-    // The picker, written down rather than remembered. Every assignment goes
-    // through here so none of them can be the one that forgets.
-    //
-    // Each list names its own pick. A load changes only the list being edited,
-    // so naming the preset on the other list as well would say a prompt is
-    // loaded there that is not.
+    // Every assignment goes through here. Each list has its own pick.
     const pickKey = () => (editingYours() ? "presetPickYours" : "presetPick");
     function currentPick() {
         return String(cfg[pickKey()] == null ? "" : cfg[pickKey()]);
@@ -4710,18 +3966,16 @@ export function setup(ctx, overrides) {
         cfg[pickKey()] = String(name == null ? "" : name);
         persist(true);
     }
-    // A preset of yours renamed, followed on whichever list names it.
     function repick(from, to) {
         for (const k of ["presetPick", "presetPickYours"])
             if (cfg[k] === from)
                 cfg[k] = to;
         persist(true);
     }
-    // Keep the eye still, and Reduce motion, put on the page's root so every
-    // part drawn anywhere reads them. Reduce motion keeps the eye still as well,
-    // so the eye still shows shut at rest and open while a refine runs. Taken
-    // off again in teardown.
-    // Whether the help in the panel is shown. See showHelp.
+    // Keep the eye still and Reduce motion are attributes on the page root;
+    // removed in teardown. Reduce motion also stills the eye.
+    //
+    // Whether panel help is shown. See showHelp.
     function helpOn() {
         return cfg.showHelp !== false;
     }
@@ -4730,9 +3984,7 @@ export function setup(ctx, overrides) {
             if (typeof document === "undefined")
                 return;
             const root = document.documentElement;
-            // The reader's own colors for cut and added words. Only a color
-            // written as #rrggbb is put on the page, so nothing else in a setting
-            // can reach the stylesheet.
+            // Only #rrggbb reaches the stylesheet.
             for (const [key, name] of [["cutColor", "--arf-cut-ink"], ["addColor", "--arf-add-ink"]]) {
                 const v = String(cfg[key] || "");
                 if (/^#[0-9a-f]{6}$/i.test(v))
@@ -4748,7 +4000,7 @@ export function setup(ctx, overrides) {
                 root.setAttribute("data-arf-free-select", "1");
             else
                 root.removeAttribute("data-arf-free-select");
-            // Before the bar's code has run on the way up, there is no bar to hide.
+            // The bar's code may not have run yet.
             try {
                 if (!cfg.freeSelect)
                     hideSelBar();
@@ -4758,8 +4010,7 @@ export function setup(ctx, overrides) {
                 root.setAttribute("data-arf-still", "1");
             else
                 root.removeAttribute("data-arf-still");
-            // Hides every "?". The lines of help hang off helpOn and are closed by
-            // reveal(), the same as rows under a switch.
+            // Hides every "?". Help lines follow helpOn via reveal().
             if (helpOn())
                 root.removeAttribute("data-arf-nohelp");
             else
@@ -4778,8 +4029,6 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     });
-    // Whether anything may move: off with Reduce motion on, or with the device
-    // set to reduce motion.
     function noMotion() {
         if (cfg.reduceMotion)
             return true;
@@ -4791,20 +4040,11 @@ export function setup(ctx, overrides) {
         }
     }
     // ---- the notice for a Lumiverse on main ----
-    // The extension is built and tested on Lumiverse's staging version. On a
-    // server running main it still starts, and the server owner is told once,
-    // in a window, how to switch. The window is shared with other extensions
-    // that mark theirs with data-lv-staging-guide: whichever asks first opens
-    // it, in an open shadow root, and the rest add their names to its .others
-    // line. Its "Got it", its X and a tap outside all count as read, and the
-    // mark follows the account. The Android app with its own server, and
-    // Lumiverse Desktop, cannot switch branch, so they are not told.
-    //
-    // The window shows the steps for a phone or for a computer, picked by the
-    // screen, with a switch for the other one, since the server owner may use
-    // a different device. A small drawn screen acts out each step while the
-    // step is lit in the list. It moves one step at a time, with Back and Next,
-    // and with Reduce motion on it waits for Next.
+    // On a server running main, the owner is told once how to switch to staging.
+    // The window is shared across extensions via data-lv-staging-guide: the first
+    // opens it in an open shadow root and others add their names to .others. Got
+    // it, X and an outside tap mark it read on the account. The Android app with
+    // its own server and Lumiverse Desktop cannot switch branch, so are not told.
     const STAGING_STEPS = {
         phone: [
             "Tap the sparkle tab at the edge of the screen to open the drawer.",
@@ -4825,14 +4065,12 @@ export function setup(ctx, overrides) {
             "Once Lumiverse is back, <b>Branch</b> says <b>staging</b>.",
         ],
     };
-    // The same steps in a few words, for the line under the drawing. On a phone
-    // the list is below the screen while the drawing plays.
+    // Short forms for under the drawing, since on a phone the list is off screen.
     const STAGING_SHORT = ["Open the drawer", "Open Settings", "Open Operator", "Check the branch", "Switch to staging", "Confirm it", "Done"];
-    // How long each step is shown while it plays, in milliseconds.
+    // Milliseconds.
     const STAGING_STEP_MS = 2800;
     const STAGING_CSS = 
-    // The font is the page's own, so one set by a theme or by custom CSS is
-    // used here too, and the text follows Lumiverse's font size setting.
+    // Inherit the page font and Lumiverse's font scale.
     ":host{display:block;color:var(--lumiverse-text,#ebebf5);font-size:calc(14px * var(--lumiverse-font-scale,1));line-height:1.55}" +
         "*{box-sizing:border-box}" +
         "p{margin:0 0 10px}" +
@@ -4844,19 +4082,11 @@ export function setup(ctx, overrides) {
         ".seg{position:relative;display:flex;gap:4px;margin:0 0 10px;padding:3px;border-radius:999px;background:var(--lumiverse-fill-subtle,rgba(255,255,255,.06));width:max-content;max-width:100%}" +
         ".seg button{position:relative;min-height:30px;padding:4px 14px;border-radius:999px;border:0;background:transparent;box-shadow:none;font-weight:500;color:var(--lumiverse-text-muted,rgba(235,235,245,.7))}" +
         ".seg button[aria-pressed=true]{background:var(--lumiverse-primary-020,rgba(147,112,219,.2));color:var(--lumiverse-text,#ebebf5)}" +
-        // The mark while it flows from one to the other. The buttons draw none of
-        // their own until it is there.
+        // Buttons draw no mark of their own until this flowing one exists.
         ".seg i{position:absolute;display:none;border-radius:999px;background:var(--lumiverse-primary-020,rgba(147,112,219,.2))}" +
         ".seg[data-flow] i{display:block}.seg[data-flow] button{background:none}" +
-        // The drawn screen, laid out as Lumiverse is: the drawer opens from its
-        // tab at the edge, its gear opens Settings as a window of its own, with
-        // its tabs down the left on a computer and along the top on a phone, and
-        // Operator near the end of them. Everything in it is a box, moved by the
-        // step the screen is on: on1 to on7 says the step, and at1 to at7 every
-        // step reached.
-        // It takes the theme's own colors, so in a light or a dark theme it
-        // looks like the reader's own Lumiverse. Every color in it comes from
-        // the --d- values set on the film.
+        // The drawn screen mimics Lumiverse; on1 to on7 is the current step and at1
+        // to at7 the steps reached. All colors come from the --d- theme values.
         ".film{position:relative;margin:0 auto 10px;border-radius:12px;overflow:hidden;--d-bg:var(--lumiverse-bg-deep,#0d0f1c);--d-panel:var(--lumiverse-bg,#171a2c);--d-win:var(--lumiverse-bg-elevated,#1b1d30);--d-ink:var(--lumiverse-text,#e4e4ef);--d-muted:var(--lumiverse-text-muted,rgba(235,235,245,.6));--d-fill:color-mix(in srgb,var(--d-ink) 8%,transparent);--d-line:color-mix(in srgb,var(--d-ink) 13%,transparent);--d-warn:color-mix(in srgb,var(--lumiverse-warning,#f59e0b) 45%,var(--d-ink));--d-ok:color-mix(in srgb,var(--lumiverse-success,#22c55e) 45%,var(--d-ink));background:var(--d-bg);color:var(--d-ink);border:1px solid var(--lumiverse-border,rgba(255,255,255,.12));user-select:none;font-size:clamp(7px,1.5vw,11px)}" +
         ".film.computer{width:100%;aspect-ratio:16/10}" +
         ".film.phone{width:min(200px,62%);aspect-ratio:9/16;font-size:8.5px}" +
@@ -4865,9 +4095,7 @@ export function setup(ctx, overrides) {
         ".chat{position:absolute;inset:8% 10% 8% 6%;display:flex;flex-direction:column;gap:7%}" +
         ".chat i{display:block;height:5%;border-radius:4px;background:var(--d-fill)}" +
         ".chat i:nth-child(2){width:70%}.chat i:nth-child(3){width:85%}.chat i:nth-child(4){width:50%}" +
-        // The sparkle tab hangs off the drawer's outer edge, as in Lumiverse, so
-        // it slides out with the drawer and stays in sight once it is open. On a
-        // phone the open drawer leaves the tab's width of the screen free.
+        // The tab sits on the drawer's outer edge, so it stays visible once open.
         ".drawer{position:absolute;top:0;right:0;bottom:0;width:36%;display:flex;background:var(--d-panel);border-left:1px solid var(--d-line);transform:translateX(calc(100% + 1px))}" +
         ".phone .drawer{width:94%;flex-direction:column}" +
         ".edge{position:absolute;right:100%;top:44%;width:13%;height:12%;border-radius:6px 0 0 6px;background:var(--lumiverse-primary,#9b87f3);opacity:.85}" +
@@ -4900,32 +4128,24 @@ export function setup(ctx, overrides) {
         ".btns span{padding:3px 6px;border-radius:5px;background:color-mix(in srgb,var(--d-ink) 10%,transparent);white-space:nowrap}" +
         ".btns .sw{background:var(--lumiverse-primary-020,rgba(147,112,219,.25));border:1px solid var(--lumiverse-primary-050,rgba(147,112,219,.5))}" +
         ".restart{position:absolute;left:50%;bottom:4%;transform:translate(-50%,8px);display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:linear-gradient(var(--d-win),var(--d-win)),var(--d-bg);border:1px solid var(--d-line);white-space:nowrap;opacity:0}" +
-        // Small line icons on what each step ends on: the restart, and the
-        // branch once it says staging.
         ".restart svg,.row .vs svg{width:1.3em;height:1.3em;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;flex:none}" +
         ".row .vs svg{vertical-align:-.3em;margin-right:3px}" +
-        // Lumiverse asks before it switches, in a window of its own.
         ".ask{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.4);opacity:0}" +
         ".ask>div{display:flex;flex-direction:column;gap:5px;max-width:88%;padding:8px 10px;border-radius:7px;background:linear-gradient(var(--d-win),var(--d-win)),var(--d-bg);border:1px solid var(--d-line);box-shadow:0 8px 24px rgba(0,0,0,.35);transform:translateY(4px)}" +
         ".ask .btns{justify-content:flex-end;margin-top:2px}" +
-        // The finger, on a phone. Sized by the drawn screen, so it stays small
-        // beside the buttons, and see-through, so their words read under it.
+        // The phone's finger, see-through so words under it read.
         ".dot{position:absolute;width:clamp(11px,6.5%,14px);aspect-ratio:1;translate:-50% -50%;border-radius:50%;background:rgba(255,255,255,.6);box-shadow:0 0 0 2px rgba(0,0,0,.45);left:70%;top:70%;opacity:0;pointer-events:none;z-index:2}" +
-        // The mouse pointer, on a computer. Its tip is its top left corner, and
-        // that is what is placed on the target.
+        // The computer's pointer, placed by its top left tip.
         ".computer .dot{width:clamp(9px,2.6%,12px);aspect-ratio:12/19;translate:none;border-radius:0;background:none;box-shadow:none;transform-origin:0 0;filter:drop-shadow(0 0 1px var(--d-win)) drop-shadow(0 1px 2px rgba(0,0,0,.5))}" +
         ".computer .dot::before{content:'';position:absolute;inset:0;background:var(--d-ink);clip-path:polygon(0 0,0 89%,33% 69%,55% 100%,75% 95%,54% 65%,100% 65%)}" +
         ".dot.tap::after{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;box-sizing:border-box;border-radius:50%;border:2px solid color-mix(in srgb,var(--d-ink) 85%,transparent);animation:lvsg-tap .6s ease-out both}" +
         ".computer .dot.tap::after{left:0;top:0}" +
-        // A press: the pointer dips and springs back, and what it presses goes
-        // down and up with it.
         ".dot.tap{animation:lvsg-press .38s ease-out}" +
         ".hit{animation:lvsg-down .38s ease-out}" +
         "@keyframes lvsg-press{35%{scale:.72}72%{scale:1.08}}" +
         "@keyframes lvsg-down{35%{translate:0 2px}72%{translate:0 -1px}}" +
         "@keyframes lvsg-tap{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(1.3)}}" +
-        // Where things are at each step. What a tap does comes once the pointer
-        // has reached it.
+        // A tap's effect waits for the pointer to arrive.
         ".film.at1 .drawer{transform:none}" +
         ".film.at2 .win{opacity:1;transform:none}" +
         ".film.at3 .rows{opacity:1;transform:none}" +
@@ -4941,7 +4161,7 @@ export function setup(ctx, overrides) {
         ".film.at6 .restart{opacity:1;transform:translate(-50%,0)}" +
         ".film.at7 .restart{opacity:0}" +
         ".film.at7 .row em.val{color:var(--d-ok)}" +
-        // On step 3 the tabs scroll first, then Operator is tapped.
+        // On step 3 the tabs scroll before Operator is tapped.
         ".film.on1 .drawer,.film.on2 .win,.film.on5 .ask,.film.on5 .ask>div,.film.on6 .ask{transition-delay:.95s}" +
         ".film.on6 .restart{transition-delay:1.25s}" +
         ".film.on3 .rows,.film.on3 .tabtrack .op{transition-delay:1.55s}" +
@@ -4966,10 +4186,8 @@ export function setup(ctx, overrides) {
         "[hidden]{display:none!important}" +
         "@media (pointer:coarse){button{min-height:40px}.seg button{min-height:36px}}" +
         ":host([data-still]) .film *{transition:none!important;animation:none!important}" +
-        // A button goes down 2 pixels when pressed, with its bottom edge as it
-        // is, and springs back, like the panel's keys. A touch marks it with
-        // data-down, since a phone can draw :active late or not at all. Reduce
-        // motion stops the movement.
+        // Press movement; data-down because a phone can draw :active late or not at
+        // all.
         "@media (prefers-reduced-motion:no-preference){:host(:not([data-still])) button{transition:transform 180ms cubic-bezier(.3,1.5,.5,1)}" +
         ":host(:not([data-still])) button:not(:disabled):is(:active,[data-down]){transform:translateY(2px);transition:transform 60ms cubic-bezier(0,0,.58,1)}}";
     function stagingNotice(o) {
@@ -4979,8 +4197,7 @@ export function setup(ctx, overrides) {
         let watch = null;
         let tick = null;
         let close = null;
-        // Desktop runs a server built into the app, which updates from its tray
-        // menu and has no branch to switch.
+        // Desktop's built-in server updates from the tray and has no branch.
         const desktop = async () => {
             try {
                 const ac = typeof AbortController === "function" ? new AbortController() : null;
@@ -4996,7 +4213,6 @@ export function setup(ctx, overrides) {
                 return false;
             }
         };
-        // Once the window it joined or opened is gone, it counts as read.
         const readOnClose = (box) => {
             watch = setInterval(() => {
                 if (box.isConnected)
@@ -5027,8 +4243,7 @@ export function setup(ctx, overrides) {
             if (!root || typeof root.attachShadow !== "function")
                 return;
             root.setAttribute("data-lv-staging-guide", o.name);
-            // Clonable, so the copy that fades out when Lumiverse closes the window
-            // has its words in it.
+            // Clonable, so the fade-out copy keeps its text.
             const pane = root.attachShadow({ mode: "open", clonable: true });
             pane.innerHTML =
                 "<style>" + STAGING_CSS + "</style>" +
@@ -5049,8 +4264,7 @@ export function setup(ctx, overrides) {
                     '<div class="row2"><a target="_blank" rel="noopener noreferrer">Why staging?</a><button type="button" class="main" data-go="ok">Got it</button></div>';
             if (o.still())
                 root.setAttribute("data-still", "");
-            // Marked for at least 90 ms, so a short tap is seen going down. A touch
-            // that turns into a scroll is let go at once.
+            // Held at least 90 ms so a short tap shows; released on scroll.
             pane.addEventListener("pointerdown", (e) => {
                 const b = e.target && e.target.closest ? e.target.closest("button") : null;
                 if (!b || b.disabled || e.pointerType === "mouse")
@@ -5079,7 +4293,6 @@ export function setup(ctx, overrides) {
             catch (_) { }
             let step = 0;
             let playing = false;
-            // What the pointer goes to on each step.
             const AIM = { 1: ".edge", 2: ".gear", 3: ".op", 4: ".row", 5: ".rows .sw", 6: ".ask .sw" };
             const aim = () => {
                 const t = film.querySelector(AIM[step] || "");
@@ -5087,25 +4300,21 @@ export function setup(ctx, overrides) {
                     return;
                 const fr = film.getBoundingClientRect();
                 const r = t.getBoundingClientRect();
-                // Measured on the screen, which Lumiverse's UI Scale zooms, and
-                // written in the film's own pixels.
+                // Measured in zoomed screen pixels, written in the film's own.
                 const z = fr.width / (film.offsetWidth || fr.width) || 1;
                 const w = film.offsetWidth || fr.width / z;
                 const x = (r.left + r.width / 2 - fr.left) / z;
-                // The pointer stays whole inside the screen. The finger is placed by
-                // its middle, and the mouse pointer by its left side.
+                // Keeps the pointer inside: the finger is placed by its middle, the
+                // mouse by its left.
                 dot.style.left = (dev === "phone" ? Math.min(Math.max(x, 9), w - 9) : Math.min(x, w - dot.offsetWidth - 1)) + "px";
                 dot.style.top = (r.top + r.height / 2 - fr.top) / z + "px";
             };
-            // The step and device the drawing last showed.
             let drawn = -1;
             let drawnDev = "";
             const draw = () => {
                 const steps = STAGING_STEPS[dev];
-                // Going back, jumping ahead or changing device puts the drawing at
-                // once where it was before this step, so the step plays from its
-                // start: going back to step 1 closes the drawer, then the tap opens
-                // it again. Going on one step keeps moving smoothly.
+                // Unless moving one step on, first jump to the previous step's state so
+                // this step plays from its start.
                 if (step !== drawn + 1 || dev !== drawnDev) {
                     film.className = "film " + dev + " snap";
                     for (let i = 1; i < step; i++)
@@ -5128,21 +4337,20 @@ export function setup(ctx, overrides) {
                 dot.classList.remove("tap");
                 film.querySelectorAll(".hit").forEach((n) => n.classList.remove("hit"));
                 if (AIM[step]) {
-                    // Aimed once what it goes to has stopped moving: on step 3, once the
-                    // tabs have scrolled. Then the tap ring, once it has arrived.
+                    // Aim after the target stops moving (step 3 scrolls first), then show
+                    // the tap ring.
                     const at = step;
                     const late = at === 3 && !o.still() ? 550 : 0;
                     setTimeout(() => {
                         if (!done && film.classList.contains("on" + at))
                             aim();
                     }, late);
-                    // Step 4 is only read, so nothing is pressed.
+                    // Step 4 is only read.
                     if (!o.still() && at !== 4)
                         setTimeout(() => {
                             if (done || !film.classList.contains("on" + at))
                                 return;
-                            // On a page that was busy the tabs stop later than the timer
-                            // allows for, so step 3 is aimed again.
+                            // On a busy page the tabs stop late, so aim step 3 again.
                             if (at === 3)
                                 aim();
                             dot.classList.add("tap");
@@ -5151,7 +4359,7 @@ export function setup(ctx, overrides) {
                                 to.classList.add("hit");
                         }, late + 750);
                 }
-                // The list is drawn again, so a step that had the keyboard keeps it.
+                // Keep keyboard focus across the redraw.
                 const had = pane.activeElement && pane.activeElement.dataset ? pane.activeElement.dataset.i : undefined;
                 list.innerHTML = steps.map((s, i) => '<li tabindex="0" data-i="' + (i + 1) + '"' + (i + 1 === step ? ' class="now" aria-current="step"' : "") + ">" + s + "</li>").join("");
                 if (had) {
@@ -5164,9 +4372,7 @@ export function setup(ctx, overrides) {
                 play.textContent = playing ? "Pause" : step >= steps.length ? "Play again" : "Play";
                 pane.querySelectorAll("[data-dev]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dev === dev)));
             };
-            // The mark on the device picked flows to the other one, as the open
-            // tab's mark does on the panels: the side nearest goes first and the far
-            // side follows. Moved by the frame, so a busy page only slows it.
+            // The device mark flows like a tab mark, animated by frame.
             const seg = pane.querySelector(".seg");
             const mark = seg.querySelector("i");
             let flowing = 0;
@@ -5264,8 +4470,7 @@ export function setup(ctx, overrides) {
             }));
             const shut = o.ease(modal);
             pane.querySelector('[data-go="ok"]').addEventListener("click", shut);
-            // It plays on its own once, from an empty screen, so the first step is
-            // seen happening. With Reduce motion on, it waits on step 1 for Next.
+            // Plays once by itself; with Reduce motion it waits on step 1.
             if (o.still()) {
                 step = 1;
                 draw();
@@ -5276,16 +4481,13 @@ export function setup(ctx, overrides) {
                 draw();
                 tick = setTimeout(run, 400);
             }
-            // Turned or resized, the pointer is aimed again.
             const again = () => {
                 if (step)
                     aim();
             };
             window.addEventListener("resize", again);
-            // Lumiverse closes this window with its X or a tap outside, and leaves
-            // Escape to the extension. The key stops here, so closing the window
-            // does not also stop a reply that is being written. With another window
-            // over this one, the key is left to that window.
+            // Lumiverse leaves Escape to the extension. Stop it here so it does not
+            // also stop a reply; a window above this one gets it.
             const onKey = (e) => {
                 if (e.key !== "Escape" || e.isComposing)
                     return;
@@ -5315,7 +4517,7 @@ export function setup(ctx, overrides) {
                 });
             }
             catch (_) { }
-            // Gone from the page by any way, it counts as read too.
+            // Removed any way, it counts as read.
             readOnClose(root);
             close = () => {
                 closed();
@@ -5329,8 +4531,7 @@ export function setup(ctx, overrides) {
             if (done)
                 return;
             if (!o.ready()) {
-                // The read marks are not in yet. Asked again a little later, for a
-                // minute at most.
+                // Read marks not in yet; retry for up to a minute.
                 if (++tries < 30)
                     wait = setTimeout(check, 2000);
                 return;
@@ -5367,23 +4568,17 @@ export function setup(ctx, overrides) {
                 close();
         };
     }
-    // Lumiverse draws a pop-up's frame and shade with no motion. This fades
-    // them in with a 12 pixel slide, since 4 pixels cannot be seen on something
-    // this large. Closed with the function this returns, they
-    // fade out before they go. Closed by Lumiverse, with its X or a tap outside,
-    // they are already gone, so a copy that cannot be pressed fades out in their
-    // place.
-    //
-    // Both are moved one frame at a time, as stepFold moves a part, and start
-    // once the window has been drawn. On the clock, a phone still busy drawing
-    // it for the first time showed the end of the fade and nothing before it.
+    // Lumiverse pop-ups have no motion, so frame and shade fade in with a 12px
+    // slide. When Lumiverse closes one it is already gone, so an unpressable copy
+    // fades out. Moved by frame after first draw, or a busy phone shows only the
+    // end.
     const modalGhosts = new Set();
     function easeModal(modal) {
         const IN_MS = 300;
         const OUT_MS = 220;
         let frame = null;
         let shade = null;
-        // Where the window's words were scrolled to, for the copy.
+        // The scroll position, for the copy.
         let scrolled = 0;
         try {
             const body = modal.root.parentElement;
@@ -5391,7 +4586,7 @@ export function setup(ctx, overrides) {
                 body.addEventListener("scroll", () => (scrolled = body.scrollTop), { passive: true });
             frame = body ? body.parentElement : null;
             shade = frame ? frame.parentElement : null;
-            // Only Lumiverse's own shade, laid over the whole page, is moved.
+            // Only Lumiverse's full page shade is moved.
             if (!shade || shade.parentElement !== document.body || getComputedStyle(shade).position !== "fixed")
                 frame = shade = null;
         }
@@ -5428,10 +4623,8 @@ export function setup(ctx, overrides) {
         };
         const IN = [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }];
         const OUT = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(12px)" }];
-        // The shade fades its color, and its blur grows from nothing, at the
-        // same pace, as the big editor's does. Faded as one layer, a blur in the
-        // window, such as its glass with Liquid glass on, would see only the
-        // shade and come on all at once at the end.
+        // Fade color and grow blur together: as one faded layer, a blur inside the
+        // window would pop in at the end.
         const dim = (box, out) => {
             try {
                 const cs = getComputedStyle(box);
@@ -5476,7 +4669,7 @@ export function setup(ctx, overrides) {
                     copy.remove();
                 };
                 step([dim(copy, true), play(copy.firstElementChild, OUT, OUT_MS)], OUT_MS, gone);
-                // A tab in the background draws no frames.
+                // A background tab draws no frames.
                 setTimeout(gone, 3000);
             }
             catch (_) { }
@@ -5505,8 +4698,8 @@ export function setup(ctx, overrides) {
             setTimeout(done, 3000);
         };
     }
-    // The id of the request for the account's settings while its answer is
-    // on the way, and empty once it came. Above persist, which reads it.
+    // The pending account settings request id, else empty. Declared before
+    // persist, which reads it.
     let accountAsk = "";
     function persist(now) {
         stillEyes();
@@ -5517,18 +4710,15 @@ export function setup(ctx, overrides) {
                     localStorage.setItem(STORE_KEY, JSON.stringify(cfg));
             }
             catch (_) { }
-            // Held and not written while the account copy could not be read, or
-            // while its answer is still on the way. That answer decides, with
-            // oursIsNewer, whether this change goes up or the account's copy wins.
+            // Held while the account copy is unread or pending; oursIsNewer then
+            // decides which wins.
             if (unread.settings || accountAsk) {
                 sentUp("settings", "", null);
                 send({ type: "set_settings", settings: forBackend(), keep: true });
             }
             else
                 settingsUp();
-            // The floating button and the Extras row follow the settings that turn
-            // them on, and this is the one place every change passes through. Off
-            // this frame, so a switch is not paying for the host's render.
+            // Deferred so a switch does not pay for the host's render.
             syncExtrasSoon();
         };
         if (now) {
@@ -5537,33 +4727,21 @@ export function setup(ctx, overrides) {
             write();
             return;
         }
-        // Typing in a rule box should not write on every keystroke. A short settle
-        // is enough, and the box also writes on blur, so nothing is lost by
-        // wandering off mid-sentence.
+        // Debounce typing; the box also saves on blur.
         if (saveTimer)
             clearTimeout(saveTimer);
         saveTimer = setTimeout(write, 400);
     }
     // ---- the account copy ----
-    // localStorage is a cache: fast, survives being offline, and gone the moment
-    // you open a different browser. The account copy is the real one. It is asked
-    // for on load, wins when it has anything, and is written on every save.
-    //
-    // Both halves of this are asked for here and answered in the one backend
-    // handler further down, rather than by subscribing a second listener. A
-    // second subscriber is one more thing to unsubscribe on teardown, and it
-    // assumes the host fans a message out to every listener, which is not
-    // something worth depending on for the path that loads your settings.
-    // What could not be read from the account, by kind. While one is set, this
-    // browser's copy is used and nothing of that kind is written to the
-    // account, so a copy that could not be read is never written over. It is
-    // asked for again in 10 seconds, and when the backend says it is ready.
+    // localStorage is a cache; the account copy wins when it has anything. Both
+    // are handled in the one backend message handler. An unread kind is never
+    // written to the account, so it cannot be overwritten; it is retried in 10
+    // seconds and on backend ready.
     const unread = {};
     const unreadSaid = {};
     const unreadAgain = {};
     const UNREAD_AGAIN_MS = 10000;
-    // The reason Lumiverse gave, as one sentence to add after the message, or
-    // nothing when it gave none.
+    // Lumiverse's reason as a sentence, or nothing.
     function sayWhy(why) {
         const w = String(why == null ? "" : why).trim().replace(/[.\s]+$/, "");
         return w ? " Lumiverse said: " + w + "." : "";
@@ -5594,12 +4772,8 @@ export function setup(ctx, overrides) {
             if (unreadAgain[k])
                 clearTimeout(unreadAgain[k]);
     });
-    // An ask for the account's copy that gets no answer. Lumiverse drops a
-    // message with no error while the backend restarts, while the page has no
-    // connection, and in a tab that is not the active one. So each ask has a
-    // time limit: with no answer by then it is asked again, and after a few in
-    // a row the reader is told once. Until an answer comes, this browser's copy
-    // is used and nothing of that kind is written to the account.
+    // Lumiverse silently drops messages during a backend restart, offline, or
+    // from an inactive tab, so the ask is retried and the reader told once.
     const SILENT_MS = 15000;
     const SILENT_TRIES = 3;
     const silentTimer = {};
@@ -5631,20 +4805,12 @@ export function setup(ctx, overrides) {
                 clearTimeout(silentTimer[k]);
     });
     // ---- saves the account has not confirmed ----
-    // Lumiverse drops a message to the backend, and says nothing, while the
-    // page has lost its connection, while the backend restarts for an update,
-    // and in a tab that is not the active one. A change sent then is kept in
-    // this browser and is not on the account, and the account's older copy
-    // would replace it at the next load. So each save carries an id, the
-    // backend answers it once written, and a save with no answer is sent again.
-    //
-    // At the next load, the account's copy is compared with the one this
-    // browser last saw there. When they match, nobody has saved since, and the
-    // change made here goes up. When they differ, another device saved after,
-    // and the account's copy is used.
+    // Saves can be dropped silently, so each has an id and is resent until
+    // answered. At the next load, if the account copy still matches what this
+    // browser last saw, the local change goes up; otherwise the account wins.
     const UNSENT_KEY = "lv-auto-refine:unsent:v1";
     const UNSENT_AGAIN_MS = 10000;
-    // Sent again this many times, then left for the next load to decide.
+    // Then left for the next load to decide.
     const UNSENT_TRIES = 6;
     const seenOnAccount = {};
     const waitingOn = {};
@@ -5671,8 +4837,7 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // A short stand-in for a saved copy, to tell two apart. Empty for nothing
-    // saved.
+    // A short mark of a saved copy; empty for none.
     function copyMark(v) {
         if (v == null)
             return "";
@@ -5694,15 +4859,13 @@ export function setup(ctx, overrides) {
         }
         return text.length.toString(36) + "." + h.toString(36);
     }
-    // A change made here, waiting for the account to have it. The id is empty
-    // for a change held back while the account is not read: nothing answers
-    // it, and the load decides.
+    // A change waiting on the account. An empty id means held while unread; the
+    // load decides.
     function sentUp(what, id, value) {
         const w = waitingOn[what];
         waitingOn[what] = { id: id, base: w ? w.base : seenOnAccount[what] || "", sent: id ? copyMark(value) : "" };
         keepUnsent();
-        // A send of its own starts the count again. One made by sendUnsent does
-        // not, or the count never reaches its end and nobody is told.
+        // Resends do not reset the count, or it never runs out.
         if (!resending)
             unsentTries = 0;
         unsentSoon();
@@ -5717,14 +4880,8 @@ export function setup(ctx, overrides) {
         keepUnsent();
         delete failSaid[what];
     }
-    // A save the backend answered with a failure. Settings that look saved and
-    // are not is the worst shape this can take, so it is said plainly, once for
-    // each kind until a save of that kind works. It is not sent again every 10
-    // seconds, since the backend already tried and the next try would fail the
-    // same way. It stays marked as not on the account, with its id taken off,
-    // so the next load sends it up unless another device saved since. An
-    // answer for an older save, when a newer one is on its way, changes
-    // nothing.
+    // A failed save is reported once per kind until one works, not retried, and
+    // left unsent so the next load sends it. Answers for older saves are ignored.
     const failSaid = {};
     function saveFailed(msg) {
         const what = String((msg && msg.what) || "settings");
@@ -5740,9 +4897,8 @@ export function setup(ctx, overrides) {
         }
         paint();
     }
-    // At a load: true when a change made here never reached the account and
-    // nobody has saved there since. The caller then sends it up. Otherwise the
-    // account's copy is the one to use.
+    // True at load when a local change never reached the account and nothing was
+    // saved there since.
     function oursIsNewer(what, value) {
         const now = copyMark(value);
         const w = waitingOn[what];
@@ -5753,7 +4909,7 @@ export function setup(ctx, overrides) {
         keepUnsent();
         return false;
     }
-    // Another account's copy in this browser: nothing of it is sent up.
+    // Another account's copy is never sent up.
     function dropUnsent(what) {
         delete waitingOn[what];
         delete seenOnAccount[what];
@@ -5773,7 +4929,6 @@ export function setup(ctx, overrides) {
         if (tornDown)
             return;
         if (++unsentTries > UNSENT_TRIES) {
-            // Left for the next load, which sends it up if nobody saved since.
             const what = Object.keys(waitingOn).filter((k) => waitingOn[k].id);
             if (what.length) {
                 log("problem", "your " + what.join(" and ") + " did not reach your account. They are saved in this browser, and are sent up the next time the panel loads.");
@@ -5803,7 +4958,6 @@ export function setup(ctx, overrides) {
             clearTimeout(unsentTimer);
         unsentTimer = null;
     });
-    // The settings, sent to be written to the account.
     function settingsUp() {
         const id = newId();
         const settings = forBackend();
@@ -5811,13 +4965,9 @@ export function setup(ctx, overrides) {
         send({ type: "set_settings", settings: settings, saveId: id });
     }
     resend.settings = () => persist(true);
-    // Which account this browser's copy of each kind belongs to: the mark the
-    // backend sends with each answer, kept by kind. Two accounts can use one
-    // browser. A copy held for one of them is not used for the other, and it
-    // never goes up to an account that has nothing saved yet. A copy with no
-    // mark is from before marks were kept, and is taken as this account's,
-    // since that is the first load after an update. With no mark from the
-    // backend, as on a server with one account, every copy is this account's.
+    // The account mark per kind, since two accounts can share a browser. A copy
+    // is never used for, or sent to, another account. No mark (older copy, or a
+    // single account server) means this account.
     const OWNER_KEY = "lv-auto-refine:owner:v1";
     function copyIsTheirs(what, who) {
         const mark = typeof who === "string" ? who : "";
@@ -5848,10 +4998,7 @@ export function setup(ctx, overrides) {
         send({ type: "load_settings", requestId: accountAsk });
         waitForAnswer("settings", () => !!accountAsk, loadFromAccount);
     }
-    // The account's answer. Empty means it has nothing yet, and this browser's
-    // copy goes up instead: that is the first load after upgrading, and leaving
-    // the settings somewhere only this browser can see is what the whole change
-    // is about.
+    // An empty account copy means this browser's goes up.
     function tookAccountSettings(msg) {
         if (!msg || msg.requestId !== accountAsk)
             return;
@@ -5859,8 +5006,7 @@ export function setup(ctx, overrides) {
         if (msg.failed)
             return readFailed("settings", loadFromAccount, msg.why);
         readWorked("settings");
-        // Another account's settings in this browser go back to the defaults
-        // first, so none of them is used here or sent up.
+        // Another account's settings are reset to defaults first.
         const notOurs = !copyIsTheirs("settings", msg.who);
         if (notOurs) {
             dropUnsent("settings");
@@ -5884,16 +5030,14 @@ export function setup(ctx, overrides) {
         }
         if (s && typeof s === "object" && Object.keys(s).length) {
             Object.assign(cfg, coerceSaved(carryOldNames(s)));
-            // What the page itself carries: the colors for cut and added words, and
-            // the motion and selection marks. Nothing is saved here, so it is put on
-            // the page now or it waits for the next change to a setting.
+            // Apply page-level colors and marks now; nothing is saved here.
             stillEyes();
             try {
                 if (typeof localStorage !== "undefined")
                     localStorage.setItem(STORE_KEY, JSON.stringify(cfg));
             }
             catch (_) { }
-            // The account's own copy, handed back to be held. Not written again.
+            // keep: held, not written again.
             send({ type: "set_settings", settings: forBackend(), keep: true });
             askUndoable();
             syncExtras();
@@ -5908,24 +5052,19 @@ export function setup(ctx, overrides) {
             }
         }
         catch (_) { }
-        // Nothing on the account and nothing here: a new install. It starts on
-        // every default as it is now, so no moved default is about it. Kept in
-        // memory and written with the first change.
+        // A new install starts on current defaults, so every moved default is
+        // marked told. Written with the first change.
         if ((!savedHere || notOurs) && !String(cfg.movedSeen || ""))
             cfg.movedSeen = allMovedMarks();
         if (notOurs) {
-            // The backend was handed this browser's copy when the panel started.
             stillEyes();
             send({ type: "set_settings", settings: forBackend(), keep: true });
             syncExtras();
             paint();
         }
     }
-    // A tab left in the background holds the settings it had when it went
-    // there. Coming back to it after a while, the account is asked again before
-    // anything can be changed, so an old tab on a phone does not write its old
-    // prompt over one changed on a computer since. Not while a save is waiting
-    // to go, since that is newer than the account.
+    // A tab back after this long asks the account again before changes, unless a
+    // save is pending, so old settings do not overwrite newer ones.
     const STALE_AFTER_MS = 30000;
     let hiddenAt = 0;
     function onVisible() {
@@ -5946,8 +5085,7 @@ export function setup(ctx, overrides) {
             loadPresetsFromAccount();
             loadSetupsFromAccount();
             loadStateFromAccount();
-            // A Decision connection can be added in Lumiverse while this tab is in
-            // the background.
+            // A connection may have been added meanwhile.
             send({ type: "list_decision_connections", requestId: newId() });
         }
         catch (_) { }
@@ -5964,10 +5102,8 @@ export function setup(ctx, overrides) {
         }
     }
     catch (_) { }
-    // Not every browser says when the page comes back. An app that shows
-    // Lumiverse inside itself can leave the page marked visible the whole time.
-    // So the window getting the focus back, the page being shown again, and the
-    // first touch or key on it all count as coming back too.
+    // Not every browser or embedding app reports return, so focus, pageshow and
+    // the first touch or key count too.
     try {
         if (typeof window !== "undefined" && window.addEventListener) {
             const back = () => {
@@ -5993,9 +5129,8 @@ export function setup(ctx, overrides) {
         }
     }
     catch (_) { }
-    // Back on the page. A run still showing is asked about before anything else,
-    // even one past its time: a refine that finished while the page was away is
-    // taken, not given up on. Notifications that came meanwhile are shown.
+    // On return, ask about a shown run first, even past its time, so a finished
+    // refine is not given up.
     function cameBack() {
         if (lookingAway())
             return;
@@ -6013,8 +5148,7 @@ export function setup(ctx, overrides) {
         }
     }
     catch (_) { }
-    // The asks this tab sent, by id. Lumiverse sends an answer to every tab
-    // and device of the account, so only the tab that asked takes one.
+    // Ids this tab asked with: answers go to every tab and device of the account.
     const askedHere = new Set();
     const ASKED_MAX = 200;
     const ANSWERS = new Set([
@@ -6034,37 +5168,23 @@ export function setup(ctx, overrides) {
         catch (_) { }
     };
     const newId = () => "arf-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
-    // Everything the backend knows arrived over the bridge, and a backend that
-    // restarts comes back knowing none of it. It cannot look the settings up
-    // either: that read runs before any user is known. So this says it all again
-    // whenever the backend announces itself.
-    //
-    // Held there, never written to the account. What this has at these moments
-    // is this browser's copy, which can be older than the account's, and a phone
-    // opened after the prompt was changed on a computer would write its old
-    // prompt over the new one. The account copy is asked for straight after, and
-    // wins.
+    // A restarted backend knows nothing, so resend on each announcement. Sent
+    // with keep, never written to the account, which is then asked and wins.
     function armBackend() {
         send({ type: "set_settings", settings: forBackend(), keep: true });
         send({ type: "set_chats_off", chats: chatsOff.slice() });
-        // Before the list is asked for, so a dismiss the backend never got is
-        // there before it answers.
+        // Before the list is asked, so a lost dismiss arrives first.
         forgetTries = 0;
         sendForgets();
         askUndoable();
     }
-    // The refines that can still be put back, asked of the backend, which holds
-    // them in memory while the page is reloaded and, with Keep them through an
-    // update on, on the account. Asked after the settings, so the answer is
-    // read with this account's switches.
+    // Held by the backend in memory, or on the account with Keep them through an
+    // update. Asked after settings, so those switches apply.
     function askUndoable() {
         send({ type: "list_undoable", requestId: newId() });
     }
-    // Tells the backend a refine was dismissed, so it does not come back on
-    // the next reload. Lumiverse drops a message to a backend that is
-    // restarting, so a dismiss is kept in this browser until the backend
-    // answers, sent again after a while and when the backend comes up, and a
-    // refine still waiting for that answer is not shown again.
+    // A dismiss is kept here until the backend confirms it, since a restarting
+    // backend drops messages.
     const FORGET_KEY = "lv-auto-refine:forget:v1";
     let forgetWaiting = [];
     try {
@@ -6131,19 +5251,13 @@ export function setup(ctx, overrides) {
     // ---- state the tab shows ----
     const LOG_MAX = 20;
     const activity = [];
-    // A line for the Log tab. The panel is rebuilt from nothing on every repaint,
-    // so a line each was one full rebuild each, and a run through a long chat
-    // writes a line per reply: forty rebuilds of every box on the tab, back to
-    // back, while somebody watches it. The first line paints straight away and
-    // anything within the window after it lands on one rebuild at the end of it.
+    // The first Log line paints at once; others within this window share one
+    // repaint.
     const LOG_PAINT_MS = 120;
     let logPaintedAt = 0;
     let logPaintSoon = null;
-    // A paint after the browser has drawn what was just put on the page. The card
-    // a refine raises is put up first and this paints the panel the frame after.
-    // Painted in the same task, the panel held the card back for as long as the
-    // panel took to build, which with the drawer open on this tab is long enough
-    // to see.
+    // Paint a frame after a card is put up, so building the panel does not delay
+    // it.
     let paintFrameAsked = false;
     function paintAfterFrame() {
         if (paintFrameAsked)
@@ -6151,7 +5265,6 @@ export function setup(ctx, overrides) {
         paintFrameAsked = true;
         const go = () => {
             paintFrameAsked = false;
-            // Used for a refine that has just landed, which is shown at once.
             if (!tornDown)
                 paintNow();
         };
@@ -6169,9 +5282,7 @@ export function setup(ctx, overrides) {
         const now = Date.now();
         if (now - logPaintedAt >= LOG_PAINT_MS) {
             logPaintedAt = now;
-            // Each row is built the way it was and then opened or closed. A line
-            // written by the same message that shows or hides a note would
-            // otherwise draw that note at once, with no movement.
+            // Build rows as they were, then open or close, so notes move.
             paint(rowsShowing());
             return;
         }
@@ -6190,61 +5301,32 @@ export function setup(ctx, overrides) {
     });
     let lastChatId = null;
     let lastMessageId = null;
-    // Whether something that could actually look has said no chat is open. Not
-    // knowing and knowing there is nothing are different states: one is the home
-    // screen, the other is the panel waiting to be told where it is.
+    // True only when a real check found no chat open, not when unknown.
     let noChatOpen = false;
     let character = null;
-    // Read through here rather than off the flag. The chat id is set in several
-    // places, and a flag cleared in all but one of them would go stale; pairing
-    // the two at the point of reading means "no chat" cannot be believed while a
-    // chat is known, whoever forgot to clear it.
-    //
-    // Nor while the address says otherwise. In the seconds after a chat is made,
-    // the server has not caught up and this has no id, but the address already
-    // carries one: saying "No chat open" there is the panel stating as fact the
-    // one thing it can see is untrue. It says it is working out which chat this
-    // is instead, which is what is actually happening.
+    // Never report no chat while a chat id is known or the address carries one.
     const outsideAnyChat = () => noChatOpen && lastChatId == null && idInUrl() == null;
     // ---- knowing which chat you are in ----
-    // Walking out to the home screen, or onto a character page, is the move
-    // nothing reliably announces. Some builds send CHAT_SWITCHED with a null id
-    // and some say nothing at all, and asking the backend does not settle it
-    // either: getActive answers with the account's most recent chat, which on the
-    // home screen is the chat you just left.
-    //
-    // Walking back in is the same move in reverse. The watch runs for as long as
-    // the panel does, including with no chat open: tapping a character on the
-    // home screen opens one, no event names it on some builds, and a watch that
-    // stopped when there was nothing to lose track of would miss the one move it
-    // is there for. An address that
-    // changes while no chat is known is the sign to ask again.
-    //
-    // The address bar is the one thing in reach that knows. It is read rather
-    // than parsed: no assumption about the shape of a Lumiverse URL, only whether
-    // the id being held still appears in it. A build whose addresses never carry
-    // the id leaves urlNamesChats false and none of this does anything.
+    // Leaving a chat is not reliably announced (CHAT_SWITCHED may carry null or
+    // nothing), and getActive returns the most recent chat even on the home
+    // screen. So the address is watched, only for whether the held id appears in
+    // it, and keeps running with no chat open. Builds without ids in addresses
+    // leave urlNamesChats false.
     const URL_TICK_MS = 700;
-    // An id short enough to appear inside an unrelated address by accident is not
-    // evidence of anything, and being wrong here throws away the chat somebody is
-    // sitting in.
+    // Shorter ids could appear in an address by chance.
     const URL_ID_MIN = 8;
     let urlNamesChats = false;
     let urlTimer = null;
-    // The address as of the last tick, so a change can be told from a poll.
     let urlWas = "";
-    // How many more ticks to keep asking after the address moved. Eight is about
-    // six seconds, which covers a chat the server has not caught up with without
-    // turning the home screen into a poll.
+    // Ticks of asking after the address changes, about 6 seconds, for a chat the
+    // server has not caught up with.
     const CHASE_TICKS = 8;
     let chasing = 0;
-    // Ticks between the slow asks that run while the address and this disagree.
+    // Ticks between slow asks while address and state disagree.
     const SLOW_EVERY = 8;
     let slow = 0;
-    // The chat walked out of. The backend goes on naming it while you stand on
-    // the home screen, since it answers with the account's most recent chat, and
-    // this is what lets that one answer be recognized and dropped without
-    // dropping the answer for a chat you have genuinely just opened.
+    // The chat left, which the backend still names as most recent; that answer is
+    // dropped.
     let leftBehind = null;
     const hereUrl = () => {
         try {
@@ -6269,21 +5351,8 @@ export function setup(ctx, overrides) {
         }
     };
     // ---- reading the id out of the address ----
-    // Asking the server which chat is open cannot answer for a chat that has just
-    // been made, and on Lumiverse making one is the only way into a chat with a
-    // character: you tap them and the chat comes into being. For a while after
-    // that the server's idea of your most recent chat is the one before it, and
-    // that answer is correctly thrown out as stale. Without asking again the
-    // panel would be left with nothing and saying no chat was open, and walking
-    // out and back in would be the only way to clear it.
-    //
-    // The address knows immediately. What is not known is the shape of a
-    // Lumiverse address, and guessing at it is how this sort of thing breaks on
-    // somebody else's build. So it is not guessed: while a chat is known and its
-    // id is in the address, where the id sits is written down, and that is the
-    // only place ever read from afterward. A build that puts ids somewhere else
-    // teaches this the right place on its own; one whose addresses carry no id at
-    // all never records a slot and nothing here does anything.
+    // The server lags on a newly made chat. The URL shape is not assumed: where a
+    // known id sits in the address is recorded, and only that slot is read later.
     const SLOT_KEY = "lv-auto-refine:url-slot:v1";
     let urlSlot = (() => {
         try {
@@ -6295,9 +5364,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return null;
     })();
-    // Learned from a chat we are certain about. Remembered across reloads, so a
-    // tab opened on the home screen already knows where to look instead of having
-    // to visit a chat first.
+    // Learned from a known chat and kept across reloads.
     function learnSlot(id) {
         const t = id == null ? "" : String(id);
         if (t.length < URL_ID_MIN)
@@ -6315,8 +5382,6 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // The id the address is carrying right now, if it is carrying one where a
-    // chat id has been seen before.
     function idInUrl() {
         if (!urlSlot)
             return null;
@@ -6324,24 +5389,18 @@ export function setup(ctx, overrides) {
         const got = parts[urlSlot.at];
         if (!got || got.length < URL_ID_MIN)
             return null;
-        // The word in front has to match too. Without it, /settings/something-long
-        // would read as a chat purely for having a long enough word in the right
-        // place, and being wrong here means refining into a chat nobody opened.
+        // The preceding segment must match too, so other long paths do not read as
+        // chats.
         if (urlSlot.after != null && parts[urlSlot.at - 1] !== urlSlot.after)
             return null;
         return got;
     }
-    // Whether an event about a chat is about one somewhere else: the address is
-    // known to name chats, names none right now, and does not carry this id. A
-    // reply finishing in a chat you walked out of, or in another tab or device,
-    // is still reported here, and taking it as the chat you are in would light
-    // every button on the home screen.
+    // True when the address names chats but not this one, such as an event from a
+    // left chat, another tab or device.
     function elsewhere(id) {
         return id != null && urlSlot != null && idInUrl() == null && !urlHolds(id);
     }
-    // Whether the address in front of you names this chat. The slot is asked
-    // first and the whole address second, so a build that has moved its ids
-    // somewhere else is not called wrong for it while the slot catches up.
+    // Checks the slot, then the whole address, in case a build moved its ids.
     function addressHas(id) {
         const want = id == null ? "" : String(id);
         if (!want)
@@ -6349,13 +5408,8 @@ export function setup(ctx, overrides) {
         const slotted = idInUrl();
         return (slotted != null && String(slotted) === want) || urlHolds(id);
     }
-    // Everything that describes the chat you are in, told you are not in one.
-    // The watch is left running: it is now the thing that notices you walking
-    // back in.
+    // Clears the chat state; the watch stays on to notice a return.
     function leftTheChat() {
-        // The card on the page is about a message in the chat being left, so it
-        // goes with it rather than sitting over the home screen offering to put
-        // back something you can no longer see.
         dropPop();
         if (lastChatId != null)
             leftBehind = lastChatId;
@@ -6368,10 +5422,7 @@ export function setup(ctx, overrides) {
         paint();
     }
     function startUrlWatch() {
-        // Read now and not only on the tick. This runs the moment the browser says
-        // which chat is open, which is the one moment the address is certain to
-        // agree; a first tick landing after somebody has moved on would read an
-        // address without the id and prove nothing.
+        // Read now, while the address is sure to agree.
         if (urlHolds(lastChatId)) {
             urlNamesChats = true;
             learnSlot(lastChatId);
@@ -6389,55 +5440,35 @@ export function setup(ctx, overrides) {
                     return;
                 }
                 urlWas = now;
-                // A slot remembered from an earlier visit counts as well. Without it a
-                // page loaded on the home screen never learned that addresses name
-                // chats, and a chat id arriving there stayed until a chat was opened.
+                // A remembered slot counts, so a page loaded on the home screen knows
+                // addresses name chats.
                 if (!urlNamesChats && urlSlot == null)
                     return;
                 leftTheChat();
-                // Moving from one chat straight into another looks the same from here
-                // as walking out, so this asks where we ended up, and keeps asking:
-                // the chat you moved into can be too new to be the active one.
+                // Chat to chat looks like leaving, and the new chat may not be active
+                // yet, so keep asking.
                 chasing = CHASE_TICKS;
                 askWhereWeAre();
                 return;
             }
-            // No chat known. Tapping a character makes one and the address is what
-            // says so first, so a change here is the moment to ask. Only a change:
-            // standing still on the home screen asks nothing.
+            // Ask only when the address changes.
             if (now !== urlWas) {
                 urlWas = now;
                 chasing = CHASE_TICKS;
                 askWhereWeAre();
-                // What the panel says depends on the address now, and nothing else
-                // repaints on the address changing. Without this the state was right
-                // and the words on screen were the ones from the home screen, which is
-                // the same bug read from a different direction.
+                // Nothing else repaints on an address change.
                 paint();
                 return;
             }
-            // Asking once is not enough. The chat was made a second ago and the
-            // server takes a moment to agree it exists, so the first answer can be
-            // wrong whichever way it is asked. A few more over the next few seconds
-            // catch it, and then it stops: a person sitting on the home screen is not
-            // worth a question every tick.
+            // A new chat may take the server a moment, so ask a few times, then stop.
             if (chasing > 0) {
                 chasing--;
                 askWhereWeAre();
                 return;
             }
-            // Except while the address says you are in a chat and this says you are
-            // not. That is two sources disagreeing, not a settled state, and giving
-            // up on it is how a slow server turns into a panel that stays wrong until
-            // you walk out and back in. Slowly, since it is a disagreement to resolve
-            // rather than a change to catch.
-            //
-            // A build whose addresses name no chats gets the same slow asking with
-            // nothing to disagree with, because there the backend is the only source
-            // there is. It answers "nobody is in a chat" while it is still starting
-            // up, which is what it has just done if the extension was updated a
-            // second ago. Taken as the last word, that answer would leave "No chat
-            // open" on the panel in a chat somebody is reading.
+            // Keep asking slowly while the address says a chat and state says none,
+            // and on builds without chat addresses, where a starting backend can
+            // wrongly answer none.
             slow++;
             if (slow >= SLOW_EVERY && (idInUrl() != null || urlSlot == null)) {
                 slow = 0;
@@ -6453,16 +5484,10 @@ export function setup(ctx, overrides) {
     }
     disposers.push(stopUrlWatch);
     let chatAsk = null;
-    // What was being asked, because the three questions do not take the same
-    // answer.
-    //
-    //   who    a chat already known, named in the question, so the backend looks
-    //          that one up rather than guessing which is active. "Nobody is in a
-    //          chat" is not about that chat, and is ignored.
-    //   guess  the id the address is carrying, which nothing has confirmed yet.
-    //          Taken only if the backend finds a chat under it.
-    //   where  which chat is open at all. The only one whose answer may say there
-    //          is none.
+    // Why the chat was asked:
+    // - who: a known chat; a "no chat" answer is ignored.
+    // - guess: the address id, taken only if the backend finds it.
+    // - where: which chat is open; only this may answer none.
     let chatAskWhy = "where";
     function askActiveChat(about) {
         const id = newId();
@@ -6470,9 +5495,7 @@ export function setup(ctx, overrides) {
         chatAskWhy = about == null ? "where" : "who";
         send({ type: "active_chat", requestId: id, chatId: about == null ? null : about });
     }
-    // Where am I, asked the best way available. The address is tried first, since
-    // it is right the instant a chat is made and the server is not, and the
-    // server is asked only when the address has nothing to offer.
+    // The address first, since it is right at once; else the server.
     function askWhereWeAre() {
         const fromUrl = idInUrl();
         if (fromUrl != null && String(fromUrl) !== String(leftBehind)) {
@@ -6484,8 +5507,7 @@ export function setup(ctx, overrides) {
         }
         askActiveChat();
     }
-    // The one place a chat id arrives, whichever event carried it, so the flag,
-    // the watch and the panel cannot end up disagreeing.
+    // The one place a chat id arrives, so flag, watch and panel agree.
     function sawChat(id, messageId) {
         if (id == null)
             return;
@@ -6494,13 +5516,9 @@ export function setup(ctx, overrides) {
         if (changed)
             syncExtrasSoon();
         noChatOpen = false;
-        // Being in a chat means there is nothing left behind to mistake an answer
-        // for, including this chat itself if it is the one being walked back into,
-        // and nothing left to chase.
         leftBehind = null;
         chasing = 0;
-        // A chat we are sure of, with the address showing it: the one moment where
-        // the address can be read for what it is rather than searched.
+        // The address shows a known chat, so learn the slot.
         learnSlot(id);
         if (messageId != null)
             lastMessageId = messageId;
@@ -6508,29 +5526,20 @@ export function setup(ctx, overrides) {
             lastMessageId = messageId != null ? messageId : null;
             character = null;
             preview = null;
-            // About this chat by name. Asked without one, the backend answers with
-            // whichever chat the server thinks is active, which for a chat made a
-            // moment ago by tapping a character is none of them yet, and that answer
-            // then threw away the id the host had just handed us.
+            // Ask by id: unnamed, the server answers its active chat, which lags for
+            // a new one.
             askActiveChat(id);
         }
         startUrlWatch();
     }
     let busy = false;
-    // The refine that can still be undone, per chat. What the tab is really for:
-    // seeing what happened to your prose and disagreeing with it.
-    // Every refine that can still be put back, newest last, keyed by the chat and
-    // the message together, not one per chat: a second refine in the same chat
-    // must not take away the way back from the first. The backend
-    // keeps the text for thirty of them, so the panel keeps the same number.
+    // Refines that can be put back, keyed by chat and message so a second never
+    // drops the first. The backend keeps thirty, and so does the panel.
     const undoable = new Map();
     const UNDO_MAX = 30;
-    // How many a chat keeps. A chat that refines every reply would otherwise
-    // fill the card above the tabs with every refine of the session. The oldest
-    // goes first.
+    // Per chat, oldest dropped first.
     const UNDO_PER_CHAT = 5;
     const undoKey = (c, m) => String(c) + ":" + String(m);
-    // The ones in the chat you are looking at, newest first.
     function undoHere() {
         if (lastChatId == null)
             return [];
@@ -6541,20 +5550,12 @@ export function setup(ctx, overrides) {
         });
         return out.sort((a, b) => b.at - a.at);
     }
-    // The last refine of your own draft, which the widget can put back the same
-    // way it puts a reply back. It is not in undoable with the replies because it
-    // has no message to be keyed by: a draft is not saved anywhere, and the only
-    // copy of what it said is the one held here.
-    //
-    // Offered only while the box still holds what the refine wrote. Once you have
-    // typed over it, putting it back would throw away newer writing than the
-    // refine it is undoing, which is the one thing a way back must not do.
+    // The last draft refine. A draft has no message, so it is kept only here, and
+    // offered only while the box still holds the refine, so newer typing is not
+    // lost.
     let lastDraft = null;
-    // Typing in the box is the one thing that takes the way back away, and
-    // nothing else would redraw the button to say so: the clock that repaints it
-    // runs only while a refine is in flight, and this is the state after one has
-    // finished. Watched rather than polled, on the box the refine wrote to, and
-    // the listener comes off the moment there is nothing left to watch for.
+    // Watches the draft box for typing, which ends the way back; removed when
+    // nothing is left to watch.
     let draftWatch = null;
     function unwatchDraft() {
         if (!draftWatch)
@@ -6571,8 +5572,7 @@ export function setup(ctx, overrides) {
         if (!node || typeof node.addEventListener !== "function")
             return;
         const onType = () => {
-            // Asking rather than comparing here: draftBack is the one place that
-            // decides whether the way back still stands, and it clears itself.
+            // draftBack decides, and clears itself.
             if (!draftBack()) {
                 unwatchDraft();
                 paintFloat();
@@ -6600,9 +5600,7 @@ export function setup(ctx, overrides) {
         }
         return lastDraft;
     }
-    // The newest thing there is to put back, whichever kind it was. One button
-    // cannot mean two things, and "the last refine" is one thing: a reply's or
-    // your own, whichever happened last.
+    // The newest of the reply and draft refines.
     function newestBack() {
         const reply = undoHere()[0];
         const mine = draftBack();
@@ -6618,7 +5616,6 @@ export function setup(ctx, overrides) {
             return;
         const box = mine.node || composer();
         if (box && setComposer(box, mine.before)) {
-            // The card leaves first, and the panel changes after.
             leaveThen(onTab("[data-arf-draft-undo]"));
             lastDraft = null;
             unwatchDraft();
@@ -6633,13 +5630,11 @@ export function setup(ctx, overrides) {
         paint();
     }
     let connections = [];
-    // The reader's Decision connections, from the backend. state is "wait"
-    // until it answers, "ok" with the list, "old" on a Lumiverse with no
-    // Decision connections for extensions, "refused" when the permission is,
-    // and "failed" with why.
+    // state: "wait", "ok", "old" (Lumiverse without Decision connections),
+    // "refused" or "failed" with why.
     let decisions = { list: [], state: "wait", why: "" };
-    // found is how many the server listed, so a list emptied by the buttons is
-    // not read as a chat with nothing worn out.
+    // found is the server's count, so a list emptied by buttons is not read as
+    // none worn out.
     let wornView = {
         state: "idle",
         id: "",
@@ -6649,16 +5644,12 @@ export function setup(ctx, overrides) {
         why: "",
         said: "",
     };
-    // The status line's own nodes, so the running clock can be written into them
-    // without repainting the panel around whatever somebody is typing in.
+    // Status nodes, so the clock updates without a repaint.
     let liveEls = null;
-    // The tallest the status words and the line about a run through the chat
-    // have been while something runs, in CSS pixels. Each is held as its least
-    // height, so the Stop button under them does not move up and down as the
-    // words change between one line and two. Let go when nothing is running.
+    // Tallest height of the status lines while running, in CSS pixels, so Stop
+    // does not move.
     const holds = {};
-    // most is the longest the words can get, when that is known. They are put
-    // in, measured and taken out again in one go, with nothing drawn between.
+    // most: the longest the words can get, measured and removed at once.
     function holdTall(node, slot, lines, most) {
         try {
             if (!busy && !sweep) {
@@ -6677,9 +5668,8 @@ export function setup(ctx, overrides) {
                 h = Math.max(h, cssHeight(node));
                 node.textContent = real;
             }
-            // Grown only by more than half a pixel. With UI Scale on, a height read
-            // back carries a fraction, and rounding it up on every read would grow
-            // the hold a pixel at a time.
+            // Grow only past half a pixel: with UI Scale, rounding fractions up would
+            // creep.
             if (h > (holds[slot] || 0) + 0.5)
                 holds[slot] = Math.ceil(h);
             const want = holds[slot] + "px";
@@ -6688,67 +5678,36 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // Two lines at the least, since the line with a countdown is two lines and
-    // it can come at any point in a refine. On a narrow panel the countdown
-    // itself can wrap, so it is measured with the widest numbers it can show.
+    // At least two lines for the countdown, measured with its widest numbers.
     const holdStatus = (words) => holdTall(words, "status", 2, Number(cfg.rateWaits) > 0 ? keep("Trying again in 99s (9 of 9).") + "\nThe provider was busy." : undefined);
     let clock = null;
     let runStartedAt = 0;
-    // When the model call running now began. The backend gives each call to the
-    // model the whole wait, so a refine that asks again after a failed check, or
-    // after the provider turned the call away, has the full wait again. The
-    // countdown and the give-up timer are measured from here for that reason.
+    // When the current model call began. Each call gets the full wait, so the
+    // countdown and give-up timer start here.
     let callFrom = 0;
-    // How many calls this run has made. From the second on, the status line says
-    // the time left is for this try.
+    // From the second call on, the status says the time left is for this try.
     let calls = 0;
-    // The wait for the call running now, in seconds, from the backend. A pass on
-    // a model setup of its own has that setup's wait. Null uses the Model tab's.
+    // This call's wait in seconds from the backend; null uses the Model tab's.
     let callWait = null;
-    // The last reason the backend gave for a longer wait, so the Log says it
-    // once in a run rather than on every call.
+    // So a reason for a longer wait is logged once per run.
     let waitWhySaid = "";
     let lastRun = null;
-    // Counts for the Log tab. Session only: this answers "is it doing anything",
-    // not "what did it do last week".
+    // Log tab counts, this session only.
     const tally = { saved: 0, dropped: 0, undone: 0 };
-    // Grouped by the start of the reason, so the same failure with a different
-    // detail at the end is counted once. The whole of the latest reason is kept
-    // to show, since the detail is often the part that says what to do.
+    // Grouped by the start of the reason; the latest full reason is kept.
     const drops = new Map();
-    // The model's working, in two places, because it is two different things.
-    //
-    // What is being written this second belongs on the card on screen, and it is
-    // gone the moment that card is replaced by what the refine did: a second of
-    // reading, and then the before and after lands on top of it. So the working
-    // is also kept, and the Log is where it is kept, which is a place you can go
-    // back to at your own pace rather than one you have to catch.
-    //
-    // Only a refine that finished replaces what is kept. Starting one and then
-    // changing your mind about it should not cost you the working from the refine
-    // before it, and a stop is exactly that.
+    // The model's notes live on screen and are also kept for the Log. Only a
+    // finished refine replaces the kept ones.
     let liveNotes = "";
     let keptNotes = null;
-    // What the second model decided about the last reply it read, for the card on the Log
-    // tab. The Log line says the same in one line; the card lays each check out
-    // against the line, which is what somebody tuning the checks needs to see.
+    // The second model's last decision, for the Log card.
     let jevLast = null;
-    // Every decision since the page loaded, so the card can say how many replies
-    // the second model spared a refine. That count is how somebody tells whether two models
-    // are saving them anything.
+    // Totals since page load, including refines spared.
     const jevTally = { read: 0, spared: 0, failed: 0, cost: 0, rechecked: 0, again: 0 };
-    // The last refine the Log and the toast have already said was saved, so the
-    // answer to the button that asked for it does not say it a second time.
+    // The last saved refine already announced, so its answer does not repeat it.
     let announced = null;
-    // The whole answer, when the message carries one. Every ending sends it, and
-    // it is the better copy of what the stream was showing a trimmed tail of.
-    //
-    // A prompt that asks for no working still gets words from the model outside
-    // its rewrite, such as why it handed a passage back unchanged. Those are kept
-    // too, or a refine dropped for that reason points at notes nobody can find.
-    // The rewrite itself is taken out: it is on the card, marked against what it
-    // replaced, and is not what anybody is looking for under What the model
-    // worked out.
+    // Takes the full answer when sent. Words outside the rewrite are kept even
+    // without asked notes, such as why a passage came back unchanged.
     function tookNotes(msg) {
         if (!msg || typeof msg.notes !== "string" || !msg.notes.trim())
             return;
@@ -6760,24 +5719,16 @@ export function setup(ctx, overrides) {
         if (said)
             liveNotes = said;
     }
-    // The working as it reads, rather than as it was written.
-    //
-    // What arrives while the model is still writing has already had the tags
-    // around it taken off by the backend. What arrives at the end is everything
-    // outside <REFINED>, which is the same working with <REFINE_NOTES> still
-    // wrapped round it, so the same notes read as prose in one place and as
-    // markup in the other. Taken off here, for both, so the working reads the
-    // same wherever it is shown.
+    // Strips tags: the final text still wraps notes in <REFINE_NOTES>, the
+    // streamed text does not.
     const TAG = /<\/?[A-Za-z][\w:.-]*(?:\s[^>]*?)?\/?>/g;
     const NOTES_BODY = /<\s*refine_notes\s*>([\s\S]*?)(?:<\s*\/\s*refine_notes\s*>|$)/i;
     function readable(text) {
         const said = String(text || "");
-        // The working alone, read back out of its own tags, with the rewrite left
-        // where it belongs: on the card, marked against what it replaced.
+        // The notes from inside their tags, without the rewrite.
         const hit = NOTES_BODY.exec(said);
         return String(hit ? hit[1] : said)
             .replace(TAG, "")
-            // A tag on a line of its own leaves the line behind it.
             .replace(/[ \t]+$/gm, "")
             .replace(/\n{3,}/g, "\n\n")
             .trim();
@@ -6808,42 +5759,28 @@ export function setup(ctx, overrides) {
     let previewBusy = false;
     let previewWaiting = null;
     let previewRaw = false;
-    // What the last refine put through the model. Sent on after the answer rather
-    // than with it, so it lands a moment later and stays until the next one.
-    // cost is priced by the backend, call by call, at the prices of the model
-    // that answered. Null from a backend that does not send it.
+    // Tokens of the last refine, sent after the answer. cost is priced per call
+    // by the backend; null from backends that do not send it.
     let lastUsed = null;
-    // The passes the last chain made, each with what it was handed and what it
-    // gave back. Empty for a single pass, which has nothing to break down: the
-    // card already shows the one before and the one after.
+    // The last chain's passes; empty for a single pass.
     let lastSteps = [];
     // ---- turning tokens into the number people actually want ----
     const hasPrices = () => Number(cfg.costIn) > 0 || Number(cfg.costOut) > 0;
-    // No currency symbol anywhere, because nothing here knows the currency. A "$"
-    // printed for somebody billed in euros is worse than no symbol at all.
-    //
-    // Two places at a whole unit and up, two significant figures below one. A
-    // fixed number of decimals is what goes wrong here: two prints every refine
-    // on earth as 0.00, and four rounds a cost of 0.000012 away to nothing.
-    // Significant figures hold for both ends.
+    // No currency symbol, since it is unknown. Two decimals from 1 up, two
+    // significant figures below.
     function money(n) {
         if (!Number.isFinite(n) || n <= 0)
             return "0";
         return n >= 1 ? n.toFixed(2) : String(Number(n.toPrecision(2)));
     }
-    // Input and output priced apart, since providers charge more for output and a
-    // single rate would flatter a rewrite that grew.
+    // Input and output priced separately.
     function costOf(sent, back) {
         return (sent / 1e6) * Number(cfg.costIn || 0) + (back / 1e6) * Number(cfg.costOut || 0);
     }
-    // A count and a guess are different things to act on, so which one this is
-    // gets said in words rather than left to the reader to assume.
     const tokenWord = (n, counted) => (counted ? "" : "roughly ") + n.toLocaleString() + " tokens";
     let soundSaid = null;
     let nameWithheld = false;
-    // Null until the backend has answered. Not knowing and knowing nothing is
-    // granted are different, and showing six refusals because the answer has not
-    // arrived yet would be a lie the reader acts on.
+    // Null until the backend answers, so nothing shows as refused.
     let granted = null;
     let permsAsk = null;
     function askPermissions() {
@@ -6851,9 +5788,8 @@ export function setup(ctx, overrides) {
         permsAsk = id;
         send({ type: "get_permissions", requestId: id });
     }
-    // What the backend says it is running. The two halves go out together and load
-    // separately, so this is not always the version above. Empty until it answers,
-    // which is the honest reading on a build with no backend up.
+    // The backend's version, which can differ from the panel's. Empty until it
+    // answers.
     let backendVersion = "";
     function askBackendVersion() {
         send({ type: "get_backend_version", requestId: newId() });
@@ -6867,32 +5803,24 @@ export function setup(ctx, overrides) {
     }
     let widgetFailed = false;
     const SOUND_MAX = 512 * 1024;
-    // The clock under the status line. Runs only while something is in flight,
-    // and writes one number rather than rebuilding the panel.
-    // What the run is doing right now, named rather than left at "busy". Without
-    // a stage a refine that takes forty seconds looks the same as one that has
-    // failed, and a model that streams looks the same as one that has not
-    // started.
+    // Runs only while something is in flight.
+    //
+    // The current stage of the run.
     let stage = "";
     let streamed = 0;
-    // Set once the refine connection refused, sent nothing or was cut off, and
-    // the other connection is being asked. The status line says so.
+    // The backup connection is being asked.
     let onBackup = false;
-    // How many rewrites are being written at the same time, or 0 when it is one.
+    // Parallel rewrites in flight, 0 when one.
     let manyAtOnce = 0;
-    // How long a refine is given, in seconds, or 0 for as long as it takes. While
-    // a call runs, this is the wait the backend fitted to its model, sent with
-    // each new call as waitSecs. One reading of the setting, because the
-    // countdown on screen and the watchdog behind it disagreeing about it is how
-    // a panel says "12s left" and then waits another two minutes.
+    // Seconds a refine is given, 0 for no limit. The countdown and watchdog both
+    // read this; during a call it is the backend's waitSecs.
     function waitCap() {
         const n = busy && callWait != null ? callWait : Number(cfg.timeoutSecs);
-        // The backend's own fallback, so the two agree.
+        // Matches the backend's default.
         if (!Number.isFinite(n))
             return 240;
         return n <= 0 ? 0 : Math.min(3600, Math.max(5, n));
     }
-    // Words that stay on one line together.
     function keep(words) {
         return words.replace(/ /g, "\u00a0");
     }
@@ -6905,8 +5833,7 @@ export function setup(ctx, overrides) {
     function stageWordsOf() {
         const secs = runStartedAt ? (Date.now() - runStartedAt) / 1000 : 0;
         const clockPart = secs >= 1 ? ", " + keep(sayTime(Math.round(secs) * 1000)) : "";
-        // Several at once do not stream, so the count is what says something is
-        // happening, with the clock beside it.
+        // Parallel calls do not stream, so show the count.
         if (manyAtOnce && (stage === "thinking" || stage === "asking"))
             return "Writing " + manyAtOnce + " rewrites at once" + clockPart;
         if (stage === "thinking")
@@ -6921,17 +5848,10 @@ export function setup(ctx, overrides) {
             return WhoName() + " is reading the rewrite" + clockPart;
         if (stage === "again")
             return "Refining once more, since " + whoName() + " still found something" + clockPart;
-        // Another account on this install has a refine running, and this one waits
-        // for it to finish before it can start.
         if (stage === "queued")
             return "Waiting for another account's refine to finish" + clockPart;
-        // Asking again when the provider is busy. The number counts
-        // down, because a status line that says "waiting" and does not move looks
-        // exactly like one that has stopped, and this is the longest anything here
-        // ever sits still.
-        // The countdown is on a line of its own and the reason on the next, the
-        // same as Auto Retry's line. On one line, a countdown that gained a digit
-        // pushed the reason onto a second line and moved everything under it.
+        // Provider busy: countdown on one line, reason on the next, so digits do
+        // not reflow it. Same as Auto Retry.
         if (stage === "waiting") {
             const left = Math.max(0, Math.ceil((waitUntil - Date.now()) / 1000));
             if (waitGap)
@@ -6939,39 +5859,22 @@ export function setup(ctx, overrides) {
             return (keep("Trying again in " + sayTime(left * 1000) + (waitAt ? " (" + waitAt + " of " + waitOf + ")" : "") + ".") +
                 "\nThe provider was busy.");
         }
-        // Which try this is, because a refine that takes three times as
-        // long reads as broken unless it says why.
         if (stage === "retrying")
             return ("That answer failed a check, asking again" +
                 (retryAt ? " (" + retryAt + " of " + retryOf + ")" : "") +
                 clockPart);
-        // How long the reader said to wait, so a slow one reads as slow rather
-        // than as stuck. With the wait switched off there is nothing to count down
-        // to, and a countdown that never ran out would be a lie either way.
         const cap = waitCap();
         if (!cap)
             return "Refining" + clockPart;
-        // The clock is the whole refine. What is left is this call's, so on a
-        // second try the two do not add up to the wait, and the line says so. The
-        // first call can start a few seconds into the refine, after the second
-        // model has read the reply, and is not another try.
+        // The clock covers the whole refine and the time left only this call, so a
+        // later try says so. The first call can start late after the second model
+        // and is not another try.
         const from = callFrom || runStartedAt;
         const left = Math.max(0, cap - (from ? (Date.now() - from) / 1000 : 0));
         return "Refining" + clockPart + (secs > 8 ? ", " + keep(sayTime(Math.round(left) * 1000) + " left" + (calls > 1 ? " on this try" : "")) : "");
     }
-    // The last line of defense. Everything else can fail politely; this catches
-    // the case where nothing comes back at all, which is what a crashed backend
-    // or a dropped bridge message looks like from here. Without it the panel
-    // spins until the page is reloaded.
-    // A backend that is not running answers nothing at all, and the deadman below
-    // only notices that a whole timeout later: with the default settings the
-    // panel spun for a hundred and five seconds before saying a word.
-    //
-    // The backend says it has the request the moment it arrives, before any work.
-    // That message was already being sent and thrown away here. Waiting a few
-    // seconds for it separates "the extension is not loaded" from "the model is
-    // slow", which are the two things a spinning panel could mean and the reader
-    // cannot tell apart.
+    // Catches a run where nothing comes back. The backend acks on arrival, so no
+    // ack within seconds means it is not running, not a slow model.
     let ackTimer = null;
     const ACK_MS = 5000;
     function armAck() {
@@ -6981,9 +5884,7 @@ export function setup(ctx, overrides) {
             ackTimer = null;
             if (!busy && !sweep)
                 return;
-            // A sweep that never got its first word back is the same fault and needs
-            // the same clearing up, or its counter sits at zero of zero with a
-            // Stop button that has nothing to stop.
+            // Clear a sweep that never answered too.
             sweep = null;
             sweepAsk = null;
             markBusy(false);
@@ -7001,9 +5902,8 @@ export function setup(ctx, overrides) {
             clearTimeout(ackTimer);
         ackTimer = null;
     }
-    // An ask that gets no answer, such as Put it back or See what gets sent.
-    // The backend runs this account's work one piece at a time, so an ask can
-    // wait behind a refine. The wait starts again while one runs.
+    // Answer timeout for an ask; restarted while a refine runs, since account
+    // work is queued.
     const ANSWER_MS = 20000;
     const answerTimers = new Set();
     disposers.push(() => {
@@ -7024,20 +5924,9 @@ export function setup(ctx, overrides) {
         };
         arm();
     }
-    // A sweep says which message it is on before starting it, so silence for
-    // longer than one message could take means the run itself went missing rather
-    // than the model being slow. Set again on every message, on every new call to
-    // the model, since that call's wait is the one fitted to its model, and every
-    // time the backend says it is still working. A provider wait, the second
-    // model or a long refine then never reads as the run going missing: only a
-    // backend that has gone quiet does. With the wait switched off there is no
-    // "longer than one message could take", so there is nothing to watch for and
-    // this stays out of the way.
-    //
-    // `fresh` is a new message of the run. Anything else sets the watch again
-    // only up to BACKSTOP_S after that message, the same limit the give-up timer
-    // has, so a run stuck on one message while the backend still says it is
-    // working is warned about after an hour.
+    // Watches a sweep for silence longer than one message could take, reset by
+    // each message, call and progress report. Only a new message (fresh) resets
+    // past BACKSTOP_S. Off with no wait limit.
     let sweepWatch = null;
     let sweepStepAt = 0;
     function armSweepWatch(fresh) {
@@ -7071,53 +5960,30 @@ export function setup(ctx, overrides) {
     }
     disposers.push(clearSweepWatch);
     let deadman = null;
-    // The run checks. See tickLive.
+    // The run check interval. See tickLive.
     const STEADY_CHECK_MS = 20000;
     const CHECK_WAIT_MS = 5000;
     let checkAskedAt = 0;
     let deadAsked = false;
-    // Lumiverse gives the second model 30 seconds. This is that and a little
-    // over, so the panel never gives up on a reading still in time.
+    // Lumiverse gives the second model 30 seconds, plus margin.
     const JUDGE_ROOM_MS = 35000;
-    // The longest this waits for anything, whatever the setting says. Every other
-    // value is already held under it, since a wait longer than an hour is capped
-    // to this on the way in.
+    // The longest wait in seconds, whatever the setting; longer waits are capped
+    // to it.
     const BACKSTOP_S = 3700;
-    // When the run this deadline belongs to began, and how much of the wait the
-    // backend has been told to spend on purpose. The deadline is worked out from
-    // these rather than from now, so re-arming moves it no further out than the
-    // waiting actually justifies.
-    //
-    // The deadline is counted from when the run started, not from each new
-    // event, so a provider wait or a message of a run through the chat cannot
-    // push it a full wait further out each time. A refine told to give up after
-    // a quarter of an hour gives up then. Only the backend saying it is still
-    // working moves it, up to an hour from the start.
+    // When this deadline's run began. The deadline counts from here, so new
+    // events do not push it out; only a backend heartbeat does, up to an hour.
     let deadFrom = 0;
     let deadAllow = 0;
-    // The same deadline as a time on the clock. A phone pauses the timers of a
-    // tab in the background, and the timer below can come due long after the
-    // deadline, or not until the tab is used again. The clock on the page keeps
-    // real time, so every tick of the status line checks this as well, and
-    // coming back to the tab ends a run that ran out while it was away.
+    // The deadline as clock time: background tabs pause timers, so each status
+    // tick checks it too.
     let deadAt = 0;
-    // Whether the tab went into the background during this run. A reply the
-    // backend sent while the tab was asleep can be lost on the way, so the
-    // message on giving up cannot say for certain that nothing changed.
+    // A reply sent while the tab slept can be lost, so give-up cannot say nothing
+    // changed.
     let awayInRun = false;
-    // What the Log says when the deadline passes, worked out with it.
     let deadWhy = "";
-    //
-    // `fresh` starts the stretch again rather than continuing it. A run through
-    // the chat is the one caller that wants that: each reply it finishes proves
-    // the run is alive, so the wait is per reply there, and holding forty replies
-    // to one reply's wait would cut short a run that is working perfectly well.
-    // A provider wait inside one refine is the opposite case and is not fresh.
-    //
-    // `beat` is the backend saying it is still working. The wait then counts
-    // from that moment, so a slow model is not given up on while the backend
-    // is still there. It never goes past an hour from the start of the reply,
-    // so a call that never comes back still ends.
+    // `fresh` restarts the wait, for each reply of a chat run. `beat` is the
+    // backend still working: the wait counts from then, up to an hour from the
+    // start.
     function armDeadman(allowMs, fresh, beat) {
         if (deadman)
             clearTimeout(deadman);
@@ -7137,27 +6003,19 @@ export function setup(ctx, overrides) {
             deadAllow = 0;
         }
         const cap = waitCap();
-        // Time the backend is spending on purpose, which is not time it has gone
-        // missing for. Added on top of the wait rather than counted against it, and
-        // added up across the run rather than replaced, since two waits in a row
-        // are both time spent on purpose.
+        // allow is deliberate backend waiting, added on top and summed over the
+        // run.
         if (!deadFrom)
             deadFrom = Date.now();
         deadAllow += Math.max(0, Number(allowMs) || 0) / 1000;
         const allow = deadAllow;
-        // The wait switched off means do not cut the model short, and an hour does
-        // not cut any refine short: it is the ceiling every other setting is
-        // already held to. What it does catch is the panel left marked busy by
-        // something that went away without a word, which is the one state nothing
-        // else can clear and a reload is the only way out of.
+        // With the wait off, an hour still clears a panel left busy by something
+        // that vanished.
         const secs = cap ? Math.min(BACKSTOP_S, Math.max(20, cap + 15) + allow) : BACKSTOP_S;
-        // What is left of it. The run started at deadFrom, so a deadline set again
-        // partway through is the same deadline, not a fresh one. Never below a
-        // second, so a run already past its deadline ends on the next tick rather
-        // than through a timer asked for a negative delay.
+        // Counted from deadFrom; at least one second, to avoid a negative delay.
         const left = Math.max(1, secs - (Date.now() - deadFrom) / 1000);
-        // The backend gives up at the timeout, so this waits a little longer than
-        // that: it should only ever fire when the answer itself went missing.
+        // Longer than the backend's timeout, so it fires only when the answer is
+        // lost.
         deadAt = deadFrom + secs * 1000;
         deadWhy = cap
             ? "nothing came back within " + Math.round(secs) + " seconds"
@@ -7170,7 +6028,7 @@ export function setup(ctx, overrides) {
         deadman = null;
         if (!busy)
             return;
-        // Read before markBusy, which clears both for the next run.
+        // Read before markBusy clears it.
         const away = awayInRun;
         const why = deadWhy + (away ? ", and the tab was in the background" : "");
         markBusy(false);
@@ -7183,7 +6041,6 @@ export function setup(ctx, overrides) {
             : "The refine never came back. Nothing was changed.", true, "warning");
         paint();
     }
-    // Checked on the clock rather than left to the timer alone. See deadAt.
     function pastDeadline() {
         return busy && deadAt > 0 && Date.now() >= deadAt;
     }
@@ -7205,9 +6062,8 @@ export function setup(ctx, overrides) {
             checkAskedAt = 0;
             streamed = 0;
             onBackup = false;
-            // What is on screen belongs to the refine that is running. What the Log
-            // is holding belongs to the last one that finished, and stays until
-            // another one does.
+            // Live notes are the running refine's; the Log keeps the last finished
+            // one's.
             liveNotes = "";
             armDeadman();
             armAck();
@@ -7227,9 +6083,7 @@ export function setup(ctx, overrides) {
         if (!on && busy && runStartedAt)
             lastRunMs = Date.now() - runStartedAt;
         busy = on;
-        // The sweep is counted from the start of the run, so a mark built halfway
-        // through joins where the others already are, and the next run starts its
-        // own count rather than inheriting the last one's.
+        // The sweep phase is counted from the run's start.
         if (on && !readFrom)
             readFrom = Date.now();
         if (!on)
@@ -7247,25 +6101,9 @@ export function setup(ctx, overrides) {
             clock = null;
         }
     }
-    // Watching for a mark this extension did not draw.
-    //
-    // The one on the drawer tab is an SVG handed to Lumiverse once and written
-    // out again by Lumiverse whenever it redraws its sidebar, which is every
-    // change of tab. The copy that comes back is a fresh element resting shut,
-    // and the clock only reaches it on its next tick. That left the mark dead for
-    // up to four hundred milliseconds and then snapping back into a sweep the
-    // others were already most of the way through, so changing tab during a
-    // refine made the blink stall and jump. Long enough to watch happen.
-    //
-    // Answered the moment the element appears instead. The callback runs before
-    // the browser paints, so the copy that comes back is already reading in the
-    // same frame it arrived in and there is no gap to see.
-    //
-    // Only while something is running, because that is the only time a mark has
-    // anything to be out of step with, and because a chat outside a refine
-    // changes constantly for reasons none of this cares about. Nothing here
-    // writes a child anywhere, so it cannot answer itself: a class and a style
-    // are not the kind of change it is listening for.
+    // Lumiverse redraws the drawer tab's icon as a fresh shut element. The
+    // observer restores its state before paint, only while running; it watches
+    // child changes, so its own class and style writes do not retrigger it.
     let markEye = null;
     function watchMarks(on) {
         if (typeof MutationObserver === "undefined" || typeof document === "undefined")
@@ -7309,17 +6147,8 @@ export function setup(ctx, overrides) {
         }
     }
     disposers.push(() => watchMarks(false));
-    // How long one sweep of the pupil takes, and where the sweep is counted from.
-    //
-    // A CSS animation starts at zero when its element is built, and these
-    // elements are not built together: the panel rebuilds its own mark on every
-    // repaint while the ones in the chat stay where they are. Same duration,
-    // different starting points, so at any moment one pupil is crossing while
-    // another is snapping back, which reads as them moving opposite ways.
-    //
-    // A negative delay is how an animation joins a cycle already in progress. One
-    // origin per run, so every mark drawn during that run lands at the same point
-    // in the sweep whenever it happens to be built.
+    // One pupil sweep in ms. Marks built at different times stay in step through
+    // a negative animation delay from one origin per run.
     const READ_MS = 1700;
     let readFrom = 0;
     function readPhase() {
@@ -7327,16 +6156,8 @@ export function setup(ctx, overrides) {
             readFrom = Date.now();
         return "-" + ((Date.now() - readFrom) % READ_MS) + "ms";
     }
-    // Putting a mark into a state, and giving it the phase to go with it. Both
-    // the pass over every mark and the floating button's own paint come through
-    // here, because a mark set reading without a phase starts its own sweep and
-    // is the one out of step with the rest.
-    //
-    // instant is for a copy Lumiverse has just drawn again. The host can read
-    // the page's layout before this runs, which gives the copy its resting
-    // style first, and the change to reading would then play the opening fade
-    // on every change of tab. With the fade held off for that one change, the
-    // copy shows as it was before the redraw.
+    // Sets a mark's state and sweep phase. instant skips the opening fade for a
+    // copy Lumiverse redrew.
     function wearEye(eye, want, instant) {
         try {
             if (String(eye.getAttribute("class") || "") === want)
@@ -7350,8 +6171,7 @@ export function setup(ctx, overrides) {
             for (let k = 0; k < parts.length; k++)
                 parts[k].style.animationDelay = at;
             if (moving.length) {
-                // Reading the style takes the new state in with no fade. After that
-                // the fade is back for the next real change.
+                // Reading the style applies the state without a fade.
                 for (let k = 0; k < moving.length; k++)
                     void getComputedStyle(moving[k]).opacity;
                 for (let k = 0; k < moving.length; k++)
@@ -7360,12 +6180,8 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // A sweep that starts on its own is moved to where the others are. That
-    // covers a mark drawn already reading, such as the floating button's mark
-    // for a selected part, and a mark the page hid and showed again, such as
-    // the panel's after the drawer closes and opens on a phone. The browser
-    // starts the animation of each of these from zero, whatever its delay
-    // was meant to line it up with.
+    // Aligns a sweep the browser started from zero, such as a new or reshown
+    // mark.
     function joinSweep(e) {
         try {
             const name = e && e.animationName;
@@ -7381,7 +6197,7 @@ export function setup(ctx, overrides) {
                 if (a.animationName !== name)
                     continue;
                 const delay = Number((a.effect && a.effect.getTiming && a.effect.getTiming().delay) || 0);
-                // The time inside the animation is its current time less its delay.
+                // Current time less the delay.
                 let at = ((Date.now() - readFrom) % READ_MS) + delay;
                 while (at < 0)
                     at += READ_MS;
@@ -7394,20 +6210,8 @@ export function setup(ctx, overrides) {
         document.addEventListener("animationstart", joinSweep, true);
         disposers.push(() => document.removeEventListener("animationstart", joinSweep, true));
     }
-    // Every mark this extension has drawn, told the same thing at the same time.
-    //
-    // They were each answering to something different: the buttons in the chat
-    // swapped their whole icon, the floating button had a state of its own, and
-    // the drawer tab and the mark on the panel answered to nothing at all. So the
-    // set agreed while nothing was happening and came apart the moment something
-    // was, which is exactly when marks standing for one extension should agree.
-    //
-    // The floating button is left out because it has more to say than the rest:
-    // it blinks on the way to shut when a refine lands. Its own paint owns it.
-    //
-    // The class each mark rests at is kept on the element, since they do not all
-    // rest at the same one: the button under a message wakes and opens to a
-    // pointer, the mark on the panel does neither.
+    // Sets every mark's state together, except the floating button, which has its
+    // own paint. Each keeps its resting class.
     function paintEyes(on, redrawn) {
         if (typeof document === "undefined")
             return;
@@ -7418,36 +6222,23 @@ export function setup(ctx, overrides) {
                 if (eye.closest && eye.closest(".arf-float"))
                     continue;
                 let base = eye.getAttribute("data-arf-eyebase");
-                // A mark never painted before, found while a refine runs.
+                // A mark first seen while a refine runs.
                 const fresh = !!redrawn && base == null;
                 if (base == null) {
-                    // Every state stripped, not just the reading one. A mark drawn as
-                    // shut kept that class in what it rests at, so switching it on gave
-                    // it shut and reading together: the reading animations ran on an eye
-                    // styled closed, and each repaint made a fresh element and started
-                    // the blink again. Resting is the shut one anyway, since that is what
-                    // an eye with no state does.
+                    // Strip every state: a kept shut class would combine with reading and
+                    // restart the blink.
                     base = String(eye.getAttribute("class") || "")
                         .replace(/\s*arf-eye-(read|shut|done|stop)\b/g, "")
                         .trim();
                     eye.setAttribute("data-arf-eyebase", base);
                 }
-                // Only when it would change something. Writing the same class back on
-                // every repaint is what restarts an animation that was already running.
+                // Writing the same class again restarts the animation.
                 wearEye(eye, on ? base + " arf-eye-read" : base, fresh);
             }
         }
         catch (_) { }
     }
-    // The status line as it should read this instant. One definition, used both
-    // by the clock that writes it four times a second and by the panel that
-    // builds it from nothing.
-    //
-    // One definition and not two. Worked out separately they disagree while a
-    // refine is running, the clock writing "Thinking, 12s" and a repaint writing
-    // "Refining a reply", so switching tabs mid-refine flips the line back to the
-    // flat wording and the count starts again from whatever the next tick says,
-    // which reads as the thing stopping and restarting.
+    // The status line text, shared by the clock and repaints so they agree.
     function liveNow() {
         const st = statusLine();
         return {
@@ -7455,15 +6246,12 @@ export function setup(ctx, overrides) {
             dot: "arf-dot" + (busy ? " arf-busy" : st.tone === "off" ? "" : " arf-live"),
         };
     }
-    // Everything that shows a live state, written in place. A repaint once a
-    // second would close an open select and take the cursor out of whatever box
-    // somebody was typing in.
+    // Updated in place, since a repaint would close selects and drop the cursor.
     function tickLive() {
         const now = Date.now();
         if (pastDeadline()) {
-            // The backend is asked about the run first, since the page may have
-            // been paused and missed the message that ended it. Only when that
-            // finds nothing, or goes unanswered, is it given up on.
+            // Ask the backend about the run before giving up, in case the ending
+            // message was missed.
             if (!deadAsked) {
                 deadAsked = true;
                 checkRun();
@@ -7472,10 +6260,7 @@ export function setup(ctx, overrides) {
                 giveUpWaiting();
             return;
         }
-        // The message that ends a run can go missing on the way, with or without
-        // the page saying it went into the background. So a run is checked on now
-        // and then while it lasts, and anything that ended it is taken. After a
-        // pause this comes due on the first tick, since the clock kept going.
+        // The ending message can be lost, so check now and then during a run.
         if (busy && now - Math.max(runStartedAt, checkAskedAt) > STEADY_CHECK_MS)
             checkRun();
         if (busy && awayInRun && !lookingAway() && now - checkAskedAt > CHECK_WAIT_MS)
@@ -7490,17 +6275,8 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
         paintFloat();
-        // Every mark, again, while something is running. Some of them are the
-        // host's to draw rather than this extension's: the one on the drawer tab is
-        // an SVG handed over once and written out again by Lumiverse whenever it
-        // redraws its sidebar, which it does every time you change tab. The mark
-        // that came back was a fresh element resting shut, in the middle of a run
-        // the rest of them were still reading through. Nothing told it otherwise,
-        // so it stayed shut until the run ended.
-        //
-        // Cheap enough to do on the clock: it reads the class each mark is wearing
-        // and writes only where that would change, so a mark already reading is
-        // left exactly as it is and its sweep carries on untouched.
+        // Repaint marks while running, since Lumiverse redraws the drawer tab's
+        // icon shut. Writes only what changes.
         paintEyes(busy);
     }
     let lastRunMs = 0;
@@ -7510,18 +6286,12 @@ export function setup(ctx, overrides) {
         clock = null;
     });
     const chatIsOff = (id) => id != null && chatsOff.indexOf(String(id)) >= 0;
-    // Chats the host says have no character card on them, which is the temporary
-    // chat: a scratch conversation with the model itself, thrown away on the way
-    // out. Recorded from the chat rather than from a missing name, because a name
-    // can also be missing when the characters permission was refused, and those
-    // two are not the same thing to say.
+    // Chats with no character card, meaning temporary chats. Recorded from the
+    // chat, since a missing name can also mean a refused permission.
     const cardless = new Set();
     const isTemporary = (id) => id != null && cardless.has(String(id));
-    // Everything the panel draws from the chat you are in, in one string. The
-    // address is watched on a timer and asks the backend where we are whenever
-    // the two disagree, and most of those answers say exactly what the last one
-    // said. Rebuilding for one of those interrupts whatever somebody is reading
-    // or typing, and the panel appears to jump on its own.
+    // What the panel draws from the chat, so an unchanged answer does not
+    // repaint.
     const chatShape = () => [
         String(lastChatId),
         String(lastMessageId),
@@ -7533,16 +6303,8 @@ export function setup(ctx, overrides) {
         chatIsOff(lastChatId) ? "1" : "0",
     ].join("|");
     function saveChatsOff() {
-        // A temporary chat is filtered out of what gets written down, not out of
-        // the list itself. The switch has to hold for the chat that is open, and
-        // the backend still has to be told so it leaves that chat alone; but the
-        // chat is discarded on the way out and the next one carries a different id,
-        // so a remembered entry could never match anything again. It would sit in
-        // storage looking like a setting and doing nothing.
-        //
-        // Filtered here rather than where the switch is flipped, so that later
-        // switching an ordinary chat off cannot write the temporary one down
-        // alongside it.
+        // Temporary chats are left out of what is saved, not out of the list: they
+        // never come back, and the backend still needs them now.
         const keep = chatsOff.filter((c) => !cardless.has(c));
         try {
             if (typeof localStorage !== "undefined")
@@ -7553,15 +6315,8 @@ export function setup(ctx, overrides) {
         saveStateToAccount();
     }
     // ---- the chats switched off, on the account ----
-    // Held on the account as well as in this browser, so another browser or a
-    // phone opens with the same chats switched off. Refining a chat somebody
-    // switched off costs them a call they did not want.
-    //
-    // This browser's copy is used until the account answers, and the account's
-    // copy then replaces it. Nothing is written to the account before that
-    // answer, so a new browser cannot put its empty copy over the account's.
-    // An account with nothing saved yet takes this browser's copy, so updating
-    // loses nothing.
+    // The local copy is used until the account answers, then replaced by it.
+    // Nothing is written before that. An empty account takes the local copy.
     let stateLoaded = false;
     let stateAsk = "";
     function saveStateToAccount() {
@@ -7582,13 +6337,12 @@ export function setup(ctx, overrides) {
         if (!msg || msg.requestId !== stateAsk)
             return;
         stateAsk = "";
-        // stateLoaded stays false, which already keeps saveStateToAccount from
-        // writing.
+        // stateLoaded stays false, so nothing is written.
         if (msg.failed)
             return readFailed("chats switched off", loadStateFromAccount, msg.why);
         readWorked("chats switched off");
-        // Another account's chats switched off in this browser are not used or
-        // sent up. A temporary chat switched off here stays off while it is open.
+        // Another account's list is not used or sent; temporary chats stay off
+        // while open.
         const mine = copyIsTheirs("state", msg.who);
         if (!mine) {
             dropUnsent("chats switched off");
@@ -7609,8 +6363,7 @@ export function setup(ctx, overrides) {
             return;
         }
         if (st && Array.isArray(st.chatsOff)) {
-            // A temporary chat switched off in this browser stays off while it is
-            // open. It was never written down, so the account cannot know it.
+            // Temporary chats were never saved, so keep them off.
             const open = chatsOff.filter((c) => cardless.has(c));
             const fromAccount = st.chatsOff.map((x) => String(x));
             chatsOff = fromAccount.concat(open.filter((c) => fromAccount.indexOf(c) < 0));
@@ -7643,15 +6396,9 @@ export function setup(ctx, overrides) {
         saveChatsOff();
         chatsChanged();
     }
-    // One of Lumiverse's own notifications. Lumiverse takes them only from an
-    // extension's server side, so the words are sent there to be shown. `force`
-    // shows it even with Lumiverse notification when a refine finishes off, for
-    // anything that is not a routine "it worked". `kind` sets the color: success
-    // is green, info blue, warning yellow and error red. Left out, a forced one
-    // is info and a routine one is success.
-    //
-    // A backend that is not answering cannot show one, so anything about that is
-    // also said in the Log and on the status line.
+    // Lumiverse only takes notifications from the backend. force shows it even
+    // with finish notifications off. kind defaults to info when forced, else
+    // success. Backend failures also go to the Log and status line.
     function toast(text, force, kind) {
         if (!cfg.toast && !force)
             return;
@@ -7659,17 +6406,15 @@ export function setup(ctx, overrides) {
         if (!words)
             return;
         const one = { kind: kind || (force ? "info" : "success"), text: words };
-        // Lumiverse shows at most 500 characters of a notification. A longer one
-        // goes into the Log whole first, and the notification says so.
+        // Lumiverse shows at most 500 characters, so a longer one goes to the Log
+        // in full.
         if (words.length > 500) {
             if (one.kind === "warning" || one.kind === "error")
                 log("problem", words);
             else
                 log("setup", words);
         }
-        // Lumiverse takes a notification down after a few seconds, whether or not
-        // anybody saw it. One that comes while the page is in the background, or
-        // while another window has the focus, waits until the page is back.
+        // Held while the page is hidden or unfocused, or it would expire unseen.
         if (lookingAway()) {
             heldNotes.push(one);
             while (heldNotes.length > HELD_NOTES)
@@ -7697,18 +6442,12 @@ export function setup(ctx, overrides) {
             send({ type: "notify", kind: one.kind, text: one.text });
     }
     // ---- one stylesheet, not a style attribute per element ----
-    // Kept in one place so the coarse-pointer rule is a second rule rather than a
-    // branch at every call site, and so a tap target grows for a finger without
-    // anything asking how wide the screen is. Sizes are pinned in px: the host's
-    // font scale is the reader's story text, and chrome that inherits it grows
-    // until a section stops fitting on a phone.
-    // The raised edge of a button and of the open tab, and how it moves when
-    // pressed and let go. Every button and tab takes its key look from these, so
-    // they are the one place to change it. See .arf-btn.
+    // Sizes are in px so the panel ignores the host's story font scale.
+    //
+    // The raised key edge of buttons and the open tab. See .arf-btn.
     const KEY_EDGE = "inset 0 -2px 0 color-mix(in srgb,currentColor 30%,transparent)";
-    // A touch moves the key from the panel's code, one frame at a time, with
-    // the same times and curves as numbers (see PRESS_HOLD_MS). --arf-press runs
-    // from 0, up, to 1, all the way down, and past 0 for the spring.
+    // Touch presses are moved by script with these times and curves (see
+    // PRESS_HOLD_MS). --arf-press is 0 up, 1 down, below 0 for the spring.
     const KEY_PRESS_MS = 60;
     const KEY_PRESS_CURVE = [0, 0, 0.58, 1];
     const KEY_SPRING_MS = 180;
@@ -7720,27 +6459,20 @@ export function setup(ctx, overrides) {
     const TAB_KEY = "inset 0 0 0 1px var(--lumiverse-primary-050,rgba(147,112,219,.5))," +
         "inset 0 -3px 0 var(--lumiverse-primary-text,rgba(186,135,255,.95))";
     const TAB_FILL = "var(--lumiverse-primary-020,rgba(147,112,219,.2))";
-    // How long the open tab's mark takes to flow to another tab, and the curves
-    // of the side that goes first and the side that follows (see flowMark).
+    // Time and curves for the tab mark's flow (see flowMark).
     const TAB_FLOW_MS = 400;
     const TAB_FLOW_LEAD = [0.35, 0.1, 0.3, 1];
     const TAB_FLOW_TRAIL = [0.45, 0, 0.3, 1];
     const FOCUS_RING = "0 0 0 2px var(--lumiverse-primary-020,rgba(147,112,219,.2))," +
         "0 0 8px 0 var(--lumiverse-primary-020,rgba(147,112,219,.2))";
-    // The cross the browser puts inside a search field, as a shape rather than a
-    // glyph, so it can be given a color.
+    // The search field's clear cross as a shape, so it can be colored.
     const SEARCH_X = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z'/%3E%3C/svg%3E\")";
-    // The shadow along the tab strip's lower edge while it is held at the top.
     const STRIP_SHADOW = "box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4));";
-    // The patterns behind the panel. Thin lines or dots in the theme's color,
-    // drawn with gradients so there is no image to load. Marked important,
-    // since the host's own drawer can set a background of its own on the same
-    // element with a stronger selector. With one on, the cards and the tab
-    // strip get a color of their own, as solid as boxSolid says.
+    // CSS gradient patterns, marked important to beat the host drawer's own
+    // background. With one on, cards and tab strip are boxSolid opaque.
     const PATTERNS = ["", "diamonds", "stripes", "dots", "hearts", "stars"];
     const PAT_INK = "var(--lumiverse-primary-010,rgba(147,112,219,.12))";
-    // The two patterns drawn as shapes. Each tile holds two, set apart from
-    // each other so the rows sit between one another.
+    // Drawn as shapes, two per tile, offset.
     const SHAPE_PATTERNS = ["hearts", "stars"];
     function shapeTile(kind) {
         const path = kind === "hearts"
@@ -7750,34 +6482,24 @@ export function setup(ctx, overrides) {
         const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='36' height='36'>" + one(3, 3) + one(21, 21) + "</svg>";
         return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
     }
-    // The theme's own raised color, laid twice. The raised color is what
-    // Lumiverse draws its own panels in, so it is light on a light theme and
-    // dark on a dark one. Lumiverse's "solid card" color is a fixed gray that no
-    // theme changes, and the theme's deepest background is not always set by a
-    // custom theme, so neither is used: a dark color under a light strip makes
-    // the readability sweep darken the text on it.
-    //
-    // Each of the two layers is the raised color mixed with nothing, by
-    // --arf-box-layer, which boxSolid sets (see boxLayer). Two layers keep a
-    // theme whose raised color is itself see-through near solid at 100. A
-    // browser with no color-mix keeps the first two lines, which are solid.
+    // The theme's raised color, which follows light and dark; Lumiverse's solid
+    // card gray and deepest background do not reliably. Two layers of
+    // --arf-box-layer (see boxLayer) keep a see-through theme color near solid at
+    // 100. Without color-mix the first two lines are solid.
     const PAT_RAISED = "var(--lumiverse-bg-elevated,rgba(35,30,48,.96))";
     const PAT_MIX = "color-mix(in srgb," + PAT_RAISED + " var(--arf-box-layer,37%),transparent)";
     const PAT_SOLID = "background-color:" + PAT_RAISED + ";" +
         "background-image:linear-gradient(" + PAT_RAISED + "," + PAT_RAISED + ");" +
         "background-color:" + PAT_MIX + ";" +
         "background-image:linear-gradient(" + PAT_MIX + "," + PAT_MIX + ");";
-    // The pattern is a wallpaper: the tab scrolls over it and it stays where
-    // it is. It is drawn on a layer that sticks to the top of the box that
-    // scrolls, as tall as that box shows (--arf-view, measured by
-    // pinWallpaper), and pulled out of the flow by its own margins, so the
-    // rows sit where they would without it. The side and top margins match
-    // the panel's padding, so the layer reaches its edges.
-    // The tab strip while it is held at the top: its own color, over the
-    // drawer's. With a pattern, the two layers of the raised color are laid
-    // over the drawer's color, so the pattern does not show through it there.
+    // The wallpaper is a sticky layer as tall as the scroll box shows
+    // (--arf-view, from pinWallpaper), pulled out of flow by margins matching the
+    // panel padding.
+    //
+    // The held tab strip's color; with a pattern, two raised layers over the
+    // drawer color hide the pattern.
     const STRIP_UNDER = "var(--lumiverse-bg-deep,rgb(10,8,18))";
-    // How far below the drawer's top edge the strip is held, in pixels.
+    // Gap in px above the held strip.
     const STRIP_GAP = 8;
     const STRIP_ROUND = "var(--lumiverse-radius-md,10px)";
     const STRIP_FILL = "var(--lumiverse-fill-subtle,rgba(0,0,0,.1))";
@@ -7786,16 +6508,9 @@ export function setup(ctx, overrides) {
     const PAT_HELD = "background-color:" + STRIP_UNDER + ";" +
         "background-image:linear-gradient(" + PAT_RAISED + "," + PAT_RAISED + ");" +
         "background-image:linear-gradient(" + PAT_MIX + "," + PAT_MIX + "),linear-gradient(" + PAT_MIX + "," + PAT_MIX + ");";
-    // With Lumiverse's Glass effects on, the drawer is see-through: its glass
-    // color laid over a blur of the page behind it, which can be a picture.
-    // Held at the top, the strip then blurs the rows under it in the same
-    // way, so it shows the drawer's own glass and not a block of one color.
-    // Liquid glass blurs more, as the drawer does. Without glass it stays
-    // solid and does not blur (see where the strip is held): some phone
-    // browsers stop drawing a sticky box with a backdrop-filter. So the blur
-    // sits on a layer under the tabs, never on the strip itself, and a
-    // browser that leaves the blur out
-    // still draws the tabs.
+    // With Glass effects the held strip blurs like the drawer. The blur goes on a
+    // layer under the tabs, since some phones stop drawing a sticky box with
+    // backdrop-filter.
     const GLASS_KINDS = [
         ["html[data-glass] ", "blur(var(--lcs-glass-strong-blur,12px)) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )"],
         ["html[data-liquid-glass] ", "blur(calc(var(--lcs-liquid-blur,1px) + 10px)) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )"],
@@ -7805,17 +6520,13 @@ export function setup(ctx, overrides) {
         const frost = "backdrop-filter:" + blur + ";-webkit-backdrop-filter:" + blur + ";";
         const strip = "background-color:transparent;background-image:" + layer(STRIP_FILL) + ";";
         const pat = "background-color:transparent;background-image:" + layer(PAT_MIX) + "," + layer(PAT_MIX) + ";";
-        // No z-index and no isolation on the strip: either would make the strip
-        // its own group, and the blur would then see only the strip and not the
-        // rows under it. The layer comes first, and the tabs, placed, draw over it.
+        // No z-index or isolation on the strip, or the blur would not see the rows.
+        // The layer comes before the tabs.
         const under = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;' + frost + "}";
-        // At rest the layer only blurs, with no saturation, so the strip looks
-        // as it did: the drawer's glass behind it is already blurred.
+        // At rest, blur without saturation, so the strip looks unchanged.
         const soft = blur.split(" saturate(")[0];
-        // The drawer is see-through, so a blurred copy of a row in it is too, and
-        // the sharp row showed under the tabs through it. Two more layers under
-        // the strip, each blurring what the one before let through, leave only
-        // the soft shape of the row. Only while the strip is held.
+        // Two more blur layers while held, so sharp rows do not show through the
+        // see-through drawer.
         const more = (held) => on + held + "::before," + on + held +
             "::after{content:'';position:absolute;inset:0;z-index:-1;border-radius:" + STRIP_ROUND + ";pointer-events:none;backdrop-filter:" + soft + ";-webkit-backdrop-filter:" + soft + ";}";
         const rest = '::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;backdrop-filter:' + soft + ";-webkit-backdrop-filter:" + soft + ";}";
@@ -7824,11 +6535,8 @@ export function setup(ctx, overrides) {
             on + ".arf-stick.arf-stuck .arf-tabs," + on + ".arf-stick.arf-stuck .arf-tab{position:relative}" +
             on + ".arf-stick.arf-stuck .arf-tabs" + under +
             more(".arf-stick.arf-stuck") +
-            // The layer is there before the strip is held too, with no pattern
-            // behind it. A phone can be a moment late to see the strip held
-            // while it scrolls, and the rows then showed sharp through the
-            // tabs. Not held, it blurs only the drawer's own glass behind it,
-            // which looks the same.
+            // Without a pattern the layer exists before the strip is held, since
+            // phones can be late to detect it. It looks the same at rest.
             on + ".arf:not([data-arf-pattern]) .arf-stick .arf-tabs," + on + ".arf:not([data-arf-pattern]) .arf-stick .arf-tab{position:relative}" +
             on + ".arf:not([data-arf-pattern]) .arf-stick .arf-tabs" + rest +
             "@container scroll-state(stuck: top){" + on + ".arf-stick .arf-tabs{" + strip + "}" +
@@ -7837,28 +6545,17 @@ export function setup(ctx, overrides) {
             on + ".arf-stick .arf-tabs" + under +
             more(".arf-stick") + "}");
     }).join("");
-    // The pop-ups Auto Refine draws over the page, each marked data-arf-glass:
-    // the "?" description, the refine card, the selection bar, the bar Pick it
-    // for me shows, and the box in a full-screen editor or viewer. They follow
-    // how Lumiverse draws its own pop-ups:
-    // - With Glass effects on, a pop-up stays solid and takes the larger
-    //   shadow, and the dim behind a card or an editor blurs the page.
-    // - With Liquid glass on, Lumiverse sets both marks, so its rule comes
-    //   second and wins. The pop-up itself turns glass: Lumiverse's tint over a
-    //   blur of what is behind it, at least 10 pixels so its words stay
-    //   readable, with the edge light Lumiverse draws.
-    // None of these boxes is sticky, so the blur is safe here. The held tab
-    // strip has no blur, since some phone browsers stop drawing a sticky box
-    // that has one.
+    // Pop-ups marked data-arf-glass follow Lumiverse's: with Glass effects solid
+    // with a larger shadow and a blurred dim; with Liquid glass (both marks set,
+    // so its rule goes second) the box turns glass, blurred at least 10px. None
+    // is sticky, so blur is safe.
     const SHADE_BLUR = "blur(var(--lcs-glass-soft-blur,6px)) var(--lcs-liquid-filter, )";
     const LIQUID_BLUR = "blur(max(10px,var(--lcs-liquid-blur,10px))) saturate(var(--lcs-liquid-saturation,1.35)) var(--lcs-liquid-filter, )";
     const POP_SHADOW = "var(--lumiverse-shadow-xl,0 20px 60px rgba(0,0,0,.5))";
     const GLASS_POP_CSS = "html[data-glass] [data-arf-glass]{box-shadow:" + POP_SHADOW + "}" +
         "html[data-glass] .arf-shade{backdrop-filter:" + SHADE_BLUR + ";-webkit-backdrop-filter:" + SHADE_BLUR + "}" +
-        // The dim of a full-screen box holds the box, so its blur is on a layer
-        // of its own under the box. A blur on the dim itself would make it all
-        // the box can see through, and with Liquid glass the box would show only
-        // the dim, as if solid.
+        // The blur is on a layer under the box: on the dim itself, Liquid glass
+        // would show only the dim through the box.
         "html[data-glass] .arf-over::before{content:\"\";position:absolute;inset:0;z-index:-1;pointer-events:none;" +
         "backdrop-filter:" + SHADE_BLUR + ";-webkit-backdrop-filter:" + SHADE_BLUR + "}" +
         "html[data-liquid-glass] [data-arf-glass]{" +
@@ -7879,14 +6576,10 @@ export function setup(ctx, overrides) {
         '.arf[data-arf-pattern="dots"]::before{background-image:' +
         "radial-gradient(" + PAT_INK + " 1.2px,transparent 1.6px);background-size:14px 14px}" +
         ".arf[data-arf-pattern] .arf-card,.arf[data-arf-pattern] .arf-tabs{" + PAT_SOLID + "}" +
-        // Hearts and stars are shapes, which a gradient cannot draw. Each is a
-        // small picture used as a mask over the layer, filled with the theme's
-        // color, so the shapes take the color and follow a theme change.
+        // Hearts and stars are SVG masks filled with the theme color.
         SHAPE_PATTERNS.map((k) => '.arf[data-arf-pattern="' + k + '"]::before{background-color:' + PAT_INK + ";" +
             "-webkit-mask:" + shapeTile(k) + " 0 0/36px 36px repeat;mask:" + shapeTile(k) + " 0 0/36px 36px repeat}").join("");
-    // How tall the wallpaper layer is: the height the box that scrolls the tab
-    // shows. Measured again whenever that box or the tab changes size, which
-    // also catches the tab being put into a box after it was drawn.
+    // Wallpaper height, remeasured when the scroll box or tab resizes.
     let wallBox = null;
     let wallRoot = null;
     let wallSeen = null;
@@ -7912,8 +6605,7 @@ export function setup(ctx, overrides) {
         }
         if (!box || box.clientHeight <= 0)
             return;
-        // The space inside the box's padding. A layer as tall as the whole box
-        // would reach past its content and give it extra room to scroll.
+        // Inside the padding, or the layer adds extra scroll.
         const cs = getComputedStyle(box);
         const inner = box.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
         if (inner > 0)
@@ -7942,30 +6634,23 @@ export function setup(ctx, overrides) {
         wallRoot = null;
         wallBox = null;
     });
-    // Put before a rule that changes a part's size or place while it is
-    // pressed. With Reduce motion on, the part keeps its size and place.
+    // Prefix for press rules that move or resize, off with Reduce motion.
     const PRESS = "html:not([data-arf-still]) ";
-    // Only class names that start with arf- match, so another extension's
-    // class that holds arf- inside a word keeps its motion.
+    // Only class names starting with arf-, not ones containing it.
     const STILL_RULES = (root) => ['[class^="arf-"]', '[class*=" arf-"]']
         .flatMap((one) => [one, one + "::before", one + "::after", one + " *"])
         .map((one) => root + one)
         .join(",") + "{animation:none!important;transition:none!important}";
     const CSS = PATTERN_CSS +
-        // While Lumiverse builds a message's display, it hides the row or the box,
-        // and gives the row a guessed height. A row holding the old text over that
-        // stays shown, at the height its text gives it. In a hidden box, only the
-        // copy of the old text is shown, and what Lumiverse has drawn so far stays
-        // hidden.
+        // Lumiverse hides a row while building it; a row holding old text stays
+        // visible, and in a hidden box only that copy shows.
         "[data-message-id][data-arf-holding]{visibility:visible!important;opacity:1!important;height:auto!important;overflow:visible!important}" +
         "[data-arf-holding] [data-display-pending]>[data-arf-landing]{visibility:visible!important}" +
-        // Hold to select text in messages. Message text stays selectable even where
-        // another extension switched selecting off for its own taps. A card another
-        // extension put inside a reply is its own, and is left as it is.
+        // Keeps message text selectable where another extension turned selection
+        // off, except in cards it added inside replies.
         "html[data-arf-free-select] [data-component=\"MessageContent\"]," +
         "html[data-arf-free-select] [data-component=\"MessageContent\"] *:not(:is(" + OTHER_UI + "),:is(" + OTHER_UI + ") *){" +
         "-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important}" +
-        // The bar by a selection. It fades in and slides up 4 pixels.
         ".arf-selbar{position:fixed;left:0;top:0;z-index:2147483100;display:flex;gap:6px;" +
         "--arf-sel-x:0px;--arf-sel-y:0px;" +
         "box-sizing:border-box;padding:6px;max-width:calc(100vw - 16px);" +
@@ -7980,14 +6665,11 @@ export function setup(ctx, overrides) {
         "opacity:0;transform:translate(var(--arf-sel-x),calc(var(--arf-sel-y) + 4px));pointer-events:none;" +
         "transition:opacity 160ms ease,transform 140ms cubic-bezier(.2,.7,.3,1)}" +
         ".arf-selbar[data-arf-on]{opacity:1;transform:translate(var(--arf-sel-x),var(--arf-sel-y));pointer-events:auto}" +
-        // Placed without gliding when it first comes up, and passed through by
-        // touches while the selection is still being dragged.
+        // No glide on first show, and touches pass through during a drag.
         ".arf-selbar[data-arf-place]{transition:opacity 160ms ease}" +
         ".arf-selbar[data-arf-moving]{pointer-events:none;-webkit-user-select:none;user-select:none}" +
         ".arf-selbar .arf-btn{white-space:nowrap}" +
-        // The bar Pick it for me puts at the top of the page, over the chat and
-        // clear of the input box. It does not move: it is there at once and gone
-        // at once.
+        // Pick it for me's top bar, clear of the input box, with no motion.
         ".arf-pickbar{position:fixed;left:50%;top:max(20px,env(safe-area-inset-top,0px));z-index:2147483200;" +
         "display:flex;align-items:center;gap:10px;" +
         "box-sizing:border-box;width:min(460px,calc(100vw - 24px));padding:10px 12px;" +
@@ -8001,41 +6683,23 @@ export function setup(ctx, overrides) {
         "color:var(--lumiverse-text,rgba(255,255,255,.9));" +
         "transform:translate(-50%,0)}" +
         ".arf-pickbar .arf-btn{flex:none;white-space:nowrap}" +
-        // While the picker is armed. A long press is also how the browser starts
-        // selecting text and raises its own callout, at about the moment the hold
-        // finishes. Off for as long as the picker is up, and only for that long.
+        // Stop the browser's long press selection and callout while the picker is
+        // armed.
         ".arf-picking,.arf-picking *{-webkit-touch-callout:none!important;" +
         "-webkit-user-select:none!important;user-select:none!important}" +
         "html[data-arf-still] .arf-selbar{transition:none}" +
         "@media (prefers-reduced-motion: reduce){.arf-selbar{transition:none}}" +
-        // The browser moves the scroll by itself to hold a row in place when
-        // something near it changes height, and a part that opens then pulls the
-        // rows above it up, and jumps when it lets go. The folds move what is in
-        // sight themselves, so it is off here.
+        // Scroll anchoring off, or opening a part pulls the rows above it and they
+        // jump.
         ".arf{display:flex;flex-direction:column;gap:14px;padding:14px;box-sizing:border-box;overflow-anchor:none;" +
         "font:13px/1.5 var(--lumiverse-font-family,system-ui);color:var(--lumiverse-text,rgba(255,255,255,.9))}" +
         ".arf *{box-sizing:border-box}" +
-        // The tab strip's holder. The strip has the cards' own color. Held at
-        // the top, it also has the drawer's own color under that, so the rows
-        // scrolling under it cannot be read through it, and a shadow along its
-        // lower edge, which fades in and out. Lumiverse draws the drawer in
-        // --lumiverse-bg-deep, so the held strip looks as it does at rest. No
-        // blur is used: a phone browser can stop drawing a sticky box with a
-        // backdrop-filter, and the strip then goes missing.
-        //
-        // A browser that can tell by itself that the strip is held does it here,
-        // in the same frame as the scroll. arf-stuck is the script's fallback for
-        // the rest.
-        // Its width is also a container size, so the tabs can be fitted to the
-        // room the strip has. The first line is for an engine that does not know
-        // scroll-state, which drops the second line whole.
-        // Held, it stops STRIP_GAP pixels below the top edge of the box
-        // Lumiverse scrolls, so it does not sit flush against the edge. With top
-        // at 0 it would stop the box's padding short of the edge instead.
-        // --arf-pad is that padding, set by markStuck. The rows that scroll
-        // up pass behind the strip and show in the gap above it, up to the
-        // edge of the box Lumiverse scrolls. Nothing covers the gap: a band
-        // there is narrower than the rows and shows its own side edges.
+        // The tab strip holder. Held, it backs the strip with the drawer color and
+        // a shadow, without blur (phones can stop drawing a sticky backdrop-filter
+        // box). scroll-state detects held, with arf-stuck as script fallback; the
+        // first container-type line is for engines without it. top leaves STRIP_GAP
+        // below the scroll box edge, adjusted by --arf-pad. Nothing covers the gap,
+        // as a narrower band would show its edges.
         ".arf-stick{position:sticky;top:calc(" + STRIP_GAP + "px - var(--arf-pad,0px));z-index:4;container-type:inline-size;container-type:inline-size scroll-state}" +
         ".arf-stick .arf-tabs{transition:box-shadow .18s ease}" +
         ".arf-stick.arf-stuck .arf-tabs{" + STRIP_SHADOW + STRIP_HELD + "}" +
@@ -8051,22 +6715,14 @@ export function setup(ctx, overrides) {
         ".arf-lab{font-size:12.5px;color:var(--lumiverse-text,rgba(255,255,255,.9))}" +
         ".arf-rule{height:1px;background:var(--lumiverse-border,rgba(147,112,219,.12));margin:2px 0}" +
         ".arf-col{display:flex;flex-direction:column;gap:5px}" +
-        // Side by side where there is room, one above the other on a phone.
         ".arf-oncepicks{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}" +
-        // The browser hides a [hidden] element by giving it display:none, and any
-        // rule of ours that sets display overrides it, because a class takes
-        // priority over the user agent's sheet. Every arf-col above is display:flex, so hiding one did
-        // nothing at all: the Watch card drew "What it is working out" with an
-        // empty box under it on a refine that had no working to show. Said here,
-        // once, rather than at each of the places that hide something.
+        // Our display rules override [hidden], so force it.
         ".arf [hidden]{display:none!important}" +
         ".arf-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}" +
         ".arf-pair{display:inline-flex;gap:8px;flex-wrap:wrap;align-items:center;max-width:100%}" +
         ".arf-colorbad{font-size:12px;line-height:1.45;color:var(--lumiverse-text,rgba(255,255,255,.9))}" +
-        // The status line keeps its dot beside the first line of words. Left to
-        // wrap like any row, long words moved to a line of their own and the dot
-        // sat on a line by itself above them.
-        // 5px puts the 7px dot in the middle of a 12px line at 1.45.
+        // The dot stays beside the first line; 5px centers the 7px dot on a 12px
+        // line at 1.45.
         ".arf-statusline{flex-wrap:nowrap;align-items:flex-start}" +
         ".arf-askhelp{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:3px 9px;" +
         "border:1px solid var(--lumiverse-border,rgba(255,255,255,.12));border-radius:999px;font-size:11.5px;text-decoration:none;" +
@@ -8076,150 +6732,85 @@ export function setup(ctx, overrides) {
         ".arf-askhelp:focus-visible{outline:2px solid var(--lumiverse-primary,#8b5cf6);outline-offset:2px}" +
         "@media (pointer:coarse){.arf-askhelp{min-height:32px}}" +
         ".arf-statusline>.arf-dot{margin-top:5px}" +
-        // Every digit the same width, so a countdown does not move the words
-        // around it each second.
+        // Tabular digits, so a countdown does not shift words.
         ".arf-statusline>span:last-child{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;white-space:pre-line;font-variant-numeric:tabular-nums}" +
-        // The refine buttons above the tabs, in two groups with a heading each:
-        // replies, then your own messages. Two equal columns, so the buttons line
-        // up rather than wrapping at whatever width each label happens to be. A
-        // label too long for its column goes onto a second line inside its button.
+        // Two equal columns per group; a long label wraps.
         ".arf-btngroup{display:flex;flex-direction:column;gap:6px}" +
         ".arf-btngroup-h{font-size:12px;font-weight:600;" +
         "color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
-        // The rows are spaced by each button's top margin, not by a row gap. A
-        // grid keeps its row gap open even for a row with nothing in it, so a
-        // button opening in a row of its own arrived 8px at a time. A margin is
-        // the button's own, and it opens and closes with it. The grid's own top
-        // margin takes back the first row's.
+        // Spaced by button margins, not row gap, which stays open for empty rows
+        // and jumps as a button opens.
         ".arf-btngrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px;row-gap:0;margin-top:-8px}" +
         ".arf-btngrid>*{margin-top:8px}" +
         ".arf-btngrid>.arf-btn{width:100%;min-width:0;white-space:normal;text-align:center;line-height:1.3}" +
         ".arf-btngrid>.arf-wide{grid-column:1/-1}" +
         ".arf-between{display:flex;align-items:center;gap:9px;justify-content:space-between}" +
-        // Inputs sit on Lumiverse's own input color, so a theme that changes its
-        // boxes changes these too, and take a neutral border so a theme with a
-        // strong accent does not tint every box. Older builds without the input
-        // color fall back to the fill.
+        // Lumiverse's input color with a neutral border; older builds fall back to
+        // the fill.
         ".arf-field{width:100%;padding:8px 10px;border-radius:var(--lumiverse-radius,8px);" +
         "border:1px solid var(--lumiverse-border,rgba(147,112,219,.12));" +
         "background:var(--lumiverse-input-bg,var(--lumiverse-fill,rgba(0,0,0,.15)));" +
         "color:var(--lumiverse-text,rgba(255,255,255,.9));" +
         "font:13px/1.5 var(--lumiverse-font-family,system-ui);" +
-        // The mark below fades up as the box is reached and back down as it is
-        // left. On the base rule rather than on :focus, or it would only ever fade
-        // one way: a transition written on the focused state is not there to run
-        // once focus has gone.
+        // The transition is on the base rule so the focus mark also fades out.
         "transition:border-color var(--lumiverse-transition-fast,150ms ease)," +
         "box-shadow var(--lumiverse-transition-fast,150ms ease)}" +
         "@media (prefers-reduced-motion: reduce){.arf-field{transition:none}}" +
-        // The mark on a field reached by keyboard. A soft ring in the accent at low
-        // alpha, sitting on the field's own edge: a solid 2px outline with an
-        // offset draws a second rounded rectangle around every box, which is a halo
-        // rather than a focus mark.
-        // Auto Retry's ring, to the pixel, so the two extensions mark a focused box
-        // the same way. A 2px ring in the accent at low alpha with a short halo
-        // behind it.
-        //
-        // The blur is kept tight on purpose. Sixteen of blur with two of spread
-        // paints eighteen past the edge, and the rows here are nowhere near
-        // eighteen apart, so it washes over whatever sits above and below and reads
-        // as belonging to the row rather than to the box. Eight is far enough to be
-        // a glow and short enough to stay inside the field's own gap.
+        // Keyboard focus ring, identical to Auto Retry's. The blur is kept small so
+        // it does not spill onto neighboring rows.
         "input.arf-field:focus,textarea.arf-field:focus{outline:none;" +
         "border-color:var(--lumiverse-primary,rgba(147,112,219,.9));" +
         "box-shadow:" + FOCUS_RING + "}" +
-        // A box that cannot be typed in, such as a block of a built-in prompt,
-        // takes no mark when it is tapped. It can still be focused to select and
-        // copy from, and a ring there said it was waiting for typing.
-        // Important, since a theme that colors the cursor in every box often
-        // marks that rule important too.
+        // Read-only boxes get no caret. Important, since themes often mark caret
+        // color important.
         "input.arf-field[readonly],textarea.arf-field[readonly]{caret-color:transparent!important}" +
         "input.arf-field[readonly]:focus,textarea.arf-field[readonly]:focus{" +
         "box-shadow:none;border-color:var(--lumiverse-border,rgba(147,112,219,.12))}" +
-        // The search box gets nothing on focus, not even that border change. It is
-        // the first thing on the panel and it is focused the moment anybody uses
-        // it, so a mark on it is lit most of the time it is on screen.
+        // No focus mark on the search box, which is often focused.
         ".arf-field[type=search]:focus,.arf-field[type=search]:focus-visible{outline:none;" +
         "box-shadow:none;border-color:var(--lumiverse-border,rgba(147,112,219,.12))}" +
-        // The browser draws its own clear button inside a search field and takes
-        // its color from the page's color scheme rather than from any CSS, so on
-        // a dark panel it arrives as a white cross: the one thing here that does
-        // not follow the theme, because it is the browser's element and not ours.
-        // Replacing the glyph with a masked shape lets it take a color like
-        // everything else.
-        //
-        // The fill is currentColor, the field's own text color, rather than a
-        // theme variable. Naming a variable means naming a fallback, every fallback
-        // here is a dark one, and a light theme that set the common colors and not
-        // that one would paint a near-white cross on a near-white field. The
-        // field's text color is whatever the theme asked for and the readability
-        // sweep has already corrected it if it did not read, so whatever the cross
-        // inherits is legible by the time it is used, with nothing to keep in step.
-        //
-        // Chrome and Safari only. Firefox draws no clear button in a search field,
-        // so there is nothing there to restyle and nothing to break.
+        // The native clear button follows the color scheme, not CSS, so a masked
+        // shape in currentColor replaces it. Chrome and Safari only; Firefox has
+        // none.
         ".arf-field[type=search]::-webkit-search-cancel-button{" +
         "-webkit-appearance:none;appearance:none;width:14px;height:14px;cursor:pointer;" +
         "background-color:currentColor;opacity:.6;" +
         "-webkit-mask:" + SEARCH_X + " center/contain no-repeat;" +
         "mask:" + SEARCH_X + " center/contain no-repeat}" +
         ".arf-field[type=search]::-webkit-search-cancel-button:hover{opacity:1}" +
-        // A menu you pick from takes no mark at all, reached any way. The list
-        // opening in front of you is the whole of the feedback, and a ring behind
-        // it is decoration over the top of the thing it is pointing at. Auto Retry
-        // does the same, so a dropdown behaves the same in both.
+        // Dropdowns get no focus mark, as in Auto Retry.
         "select.arf-field:focus,select.arf-field:focus-visible{outline:none;" +
         "box-shadow:none;border-color:var(--lumiverse-border,rgba(147,112,219,.12))}" +
-        // The browser's own up and down arrows on a number box are drawn by the
-        // browser rather than the theme, so on a dark panel they arrive as gray
-        // chevrons belonging to no design here. The value is typed, and a focused
-        // box still steps with the arrow keys.
+        // Hide number spinners; arrow keys still step.
         ".arf-field[type=number]::-webkit-outer-spin-button," +
         ".arf-field[type=number]::-webkit-inner-spin-button" +
         "{-webkit-appearance:none;appearance:none;margin:0}" +
         ".arf-field[type=number]{-moz-appearance:textfield;appearance:textfield}" +
         "textarea.arf-field{resize:vertical;min-height:64px}" +
-        // A drawn arrow on every dropdown, the same as Auto Foley's, in place of
-        // the browser's own, which differs on every device and ignores the theme.
+        // A drawn dropdown arrow, the same as Auto Foley's.
         ".arf-selwrap{position:relative;display:block;min-width:0}" +
         ".arf-selwrap>select.arf-field{-webkit-appearance:none;appearance:none;padding-right:32px;text-overflow:ellipsis}" +
         ".arf-selwrap::after{content:\"\";position:absolute;right:13px;top:50%;width:7px;height:7px;" +
         "border-right:1.5px solid var(--lumiverse-text-muted,rgba(255,255,255,.65));border-bottom:1.5px solid var(--lumiverse-text-muted,rgba(255,255,255,.65));" +
         "transform:translateY(-70%) rotate(45deg);pointer-events:none}" +
-        // One transparent pixel of border always present, so giving a button an
-        // edge when its fill is too quiet costs no layout.
+        // A transparent border always, so adding an edge causes no shift.
         ".arf-btn{min-height:32px;padding:7px 12px;border-radius:var(--lumiverse-radius,8px);cursor:pointer;" +
         "font:12.5px var(--lumiverse-font-family,system-ui);border:1px solid transparent;" +
         "background:var(--lumiverse-secondary,rgba(128,128,128,.15));" +
         "color:var(--lumiverse-text,rgba(255,255,255,.9));" +
-        // A raised edge along the bottom, like a key, in the button's own text
-        // color at a tint, so it is lighter on a dark theme and darker on a
-        // light one, and follows a primary or danger button's color. Pressed,
-        // the button goes down by the edge's height, with its edge as it is. An
-        // edge that changed with the press went off and on in one frame on a
-        // phone, which read as a flicker. Let go, it comes back up a little
-        // slower, with a small spring at the end. Each state's transition is the
-        // one used on the way into it.
+        // A key edge in the button's text color. Pressed, the button moves down
+        // with the edge unchanged, since changing it flickers on phones. Each
+        // state's transition applies on the way into it.
         "box-shadow:" + KEY_EDGE + ";" +
         "transition:background-color var(--lumiverse-transition-fast,150ms ease)," + KEY_UP + "}" +
         "@media (prefers-reduced-motion: no-preference){" +
         PRESS + ".arf-btn:active:not(:disabled){transform:translateY(2px);" +
         "transition:background-color var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}}" +
-        // A phone keeps the hover color on the last thing tapped, so it stays lit
-        // after the tap. Each hover color is only for a device that hovers.
+        // Hover colors only on hovering devices, since phones keep hover after a
+        // tap.
         "@media (hover: hover){.arf-btn:hover:not(:disabled){background:var(--lumiverse-secondary-hover,rgba(128,128,128,.25))}}" +
-        // Filled with the accent at a tint, edged with it, and lettered in the
-        // theme's own accent text color, which is the one token a theme defines
-        // for exactly this: accent-colored words on the panel's own background.
-        //
-        // Not the accent at full strength with the label hardcoded white. That is
-        // readable only on a theme whose accent is dark; on one whose accent is
-        // light it is white on lavender, left for the contrast sweep to rescue a
-        // moment after every repaint. Rescuing it works and still leaves the panel
-        // one timing accident from a white label, which is a thing to stop
-        // depending on rather than to keep measuring. The floating
-        // widget has been drawn this way from the start and has never needed
-        // rescuing. Heavier letters and the edge are what make it the loud one now.
+        // Accent tint and accent text rather than white on full accent, which fails
+        // on light accents.
         ".arf-btn.arf-primary{background:var(--lumiverse-primary-020,rgba(147,112,219,.2));" +
         "border-color:var(--lumiverse-primary-050,rgba(147,112,219,.5));" +
         "color:var(--lumiverse-primary-text,rgba(186,135,255,.95));font-weight:600}" +
@@ -8227,9 +6818,8 @@ export function setup(ctx, overrides) {
         "background:var(--lumiverse-primary-050,rgba(147,112,219,.5))}}" +
         ".arf-btn:disabled{opacity:.5;cursor:not-allowed}" +
         ".arf-btn:focus-visible{outline:none;box-shadow:" + FOCUS_RING + "," + KEY_EDGE + "}" +
-        // A touch: the panel's code moves --arf-press each frame, so nothing here
-        // runs on the clock. After the rules above, so these win while a finger
-        // is down.
+        // Touch presses, driven by --arf-press. Placed after the rules above so
+        // they win.
         "@media (prefers-reduced-motion: no-preference){" +
         PRESS + ".arf-btn[data-arf-down]:not(:disabled){transform:translateY(calc(var(--arf-press,1)*2px));" +
         "transition:background-color var(--lumiverse-transition-fast,150ms ease)}}" +
@@ -8242,14 +6832,10 @@ export function setup(ctx, overrides) {
         ".arf-box::after{content:\"\";position:absolute;top:50%;left:3px;transform:translateY(-50%);" +
         "width:14px;height:14px;border-radius:50%;" +
         "background:var(--lumiverse-text-muted,rgba(255,255,255,.55));" +
-        // The knob slides a little past its end and springs back, as if it hit
-        // the edge. Pressed, it stretches toward the way it is about to go.
         "transition:left 320ms cubic-bezier(.34,1.56,.64,1),width 200ms ease," +
         "background-color var(--lumiverse-transition-fast,150ms ease)}" +
-        // The stretch is left out under Reduce motion. With no transition it
-        // would jump wider on a press and jump back on release, which reads as
-        // the switch catching.
-        // arf-nudge is the same press, given by All and None.
+        // No stretch under Reduce motion, where it would jump. arf-nudge is the
+        // same press for All and None.
         "@media (prefers-reduced-motion: no-preference){" +
         PRESS + ".arf-box:active:not(:disabled)::after," + PRESS + ".arf-box.arf-nudge::after{width:18px}" +
         PRESS + ".arf-box:checked:active:not(:disabled)::after," + PRESS + ".arf-box.arf-nudge:checked::after{left:15px}}" +
@@ -8263,25 +6849,15 @@ export function setup(ctx, overrides) {
         "border:1px solid var(--lumiverse-border,rgba(147,112,219,.12));" +
         "background:var(--lumiverse-fill,rgba(0,0,0,.15))}" +
         ".arf-well.arf-dim{color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
-        // One change of a refine, with its Put this back beside it. The words
-        // wrap inside the box, so a long change never pushes the button off the
-        // side on a phone.
+        // Long change text wraps so the button stays on screen.
         ".arf-change{display:flex;align-items:center;gap:8px}" +
         ".arf-change-text{flex:1;min-width:0;padding:6px 8px;white-space:normal;overflow-wrap:anywhere}" +
         ".arf-change .arf-btn{flex:none}" +
-        // What changed, marked on the words rather than left for the reader to
-        // find by comparing two paragraphs. Taken out is struck through in the
-        // theme's danger color, put in is the success color, and anything the
-        // rewrite left alone is drawn exactly as the rest of the text: the point is
-        // that the changes stand out, and coloring the parts that did not change
-        // would be coloring nearly all of it.
+        // Changes are marked by color and by strikethrough on removed words;
+        // unchanged text is plain. The reader's colors, if set, are on the page
+        // root.
         //
-        // Color is not the only mark on either. Somebody who cannot tell the two
-        // apart still has the line through one of them, and the words themselves.
-        // The reader can pick their own color for each, which is put on the
-        // page's root. Unpicked, the theme's danger and success colors are used.
-        // The color editor. The swatch is the size of a switch, with the
-        // theme's edge. The sliders are tall enough to drag with a finger.
+        // The color editor.
         ".arf-swatch{flex:none;width:44px;height:28px;padding:0;cursor:pointer;" +
         "border:1px solid var(--lumiverse-border-hover,rgba(147,112,219,.25));" +
         "border-radius:var(--lumiverse-radius,8px)}" +
@@ -8291,16 +6867,9 @@ export function setup(ctx, overrides) {
         ".arf-colorline{display:grid;grid-template-columns:76px minmax(0,1fr) 40px;align-items:center;gap:8px}" +
         ".arf-colorname{font-size:12px;color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
         ".arf-colorvalue{font-size:12px;text-align:right;color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
-        // Lumiverse styles every slider on the page with input[type="range"] and
-        // its track and thumb: a thin track, knob in the accent color and 44px
-        // height. Each selector here names the element, the class and the type,
-        // so it outranks those rules and the editor's own look is the one drawn.
-        // The three sliders draw their own track and knob. Each track shows the
-        // colors that slider can reach from the color in use, and the knob is
-        // filled with that color, so where it sits reads at a glance. The track
-        // and the knob come from --arf-track and --arf-thumb, set as the color
-        // changes. The knob's ring and shadow keep it clear on light and dark
-        // themes alike.
+        // Selectors name element, class and type to outrank Lumiverse's
+        // input[type=range] styles. Tracks and knobs come from --arf-track and
+        // --arf-thumb.
         "input.arf-colorrange[type=range]{-webkit-appearance:none;appearance:none;width:100%;min-width:0;height:28px;min-height:0;margin:0;background:transparent;cursor:pointer}" +
         "input.arf-colorrange[type=range]:focus{outline:none}" +
         "input.arf-colorrange[type=range]::-webkit-slider-runnable-track{height:12px;border-radius:999px;background:var(--arf-track,var(--lumiverse-fill,rgba(255,255,255,.12)));" +
@@ -8312,38 +6881,30 @@ export function setup(ctx, overrides) {
         "transition:box-shadow 160ms ease-out}" +
         "input.arf-colorrange[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--arf-thumb,#fff);border:3px solid #fff;" +
         "box-shadow:0 0 0 1px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.4);transition:box-shadow 160ms ease-out}" +
-        // A soft ring in the theme's accent while the knob is held or focused,
-        // so it is clear which slider is moving.
         "input.arf-colorrange[type=range]:focus-visible::-webkit-slider-thumb,input.arf-colorrange[type=range]:active::-webkit-slider-thumb{" +
         "box-shadow:0 0 0 1px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.4),0 0 0 6px rgba(147,112,219,.35);" +
         "box-shadow:0 0 0 1px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.4),0 0 0 6px color-mix(in srgb,var(--lumiverse-primary,#9370db) 35%,transparent)}" +
         "input.arf-colorrange[type=range]:focus-visible::-moz-range-thumb,input.arf-colorrange[type=range]:active::-moz-range-thumb{" +
         "box-shadow:0 0 0 1px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.4),0 0 0 6px rgba(147,112,219,.35);" +
         "box-shadow:0 0 0 1px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.4),0 0 0 6px color-mix(in srgb,var(--lumiverse-primary,#9370db) 35%,transparent)}" +
-        // One rule for each engine. A rule naming the other engine's knob is
-        // thrown away whole by a browser that does not know it.
+        // One rule per engine: a browser drops a whole rule with an unknown
+        // pseudo-element.
         "html[data-arf-still] input.arf-colorrange[type=range]::-webkit-slider-thumb{transition:none}" +
         "html[data-arf-still] input.arf-colorrange[type=range]::-moz-range-thumb{transition:none}" +
         "@media (prefers-reduced-motion: reduce){input.arf-colorrange[type=range]::-webkit-slider-thumb{transition:none}" +
         "input.arf-colorrange[type=range]::-moz-range-thumb{transition:none}}" +
         "@media (pointer: coarse){.arf-swatch{width:52px;height:36px}input.arf-colorrange[type=range]{height:36px;min-height:0}" +
         ".arf-colorcode{height:36px}}" +
-        // Drawn at full strength, so it is the theme's color exactly. The line
-        // through it is what sets it apart from added words.
         ".arf-cut{color:var(--arf-cut-ink,var(--lumiverse-danger,#ef4444));text-decoration:line-through;" +
         "text-decoration-thickness:1px}" +
         ".arf-add{color:var(--arf-add-ink,var(--lumiverse-success,#22c55e))}" +
         ".arf-scroll{max-height:130px;overflow-y:auto}" +
-        // The two versions in their own columns. They wrap to one on top of the
-        // other once there is not room for two readable ones, which is what a
-        // phone gives: two columns of twenty characters is worse than a scroll.
+        // Columns wrap when there is no room for two.
         ".arf-sbs{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}" +
         ".arf-sbs-col{flex:1 1 160px;min-width:0;display:flex;flex-direction:column;gap:4px}" +
         ".arf-sbs-lab{font-size:11.5px;color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
         ".arf-well.arf-tall{max-height:340px}" +
-        // A bar per check, with a mark where the line is. The fill takes the
-        // accent where the check reached the line and the muted text color where
-        // it did not, so the one that decided it stands out in any theme.
+        // A bar per check with a mark at the line; accent fill when reached.
         ".arf-jevbar{position:relative;height:6px;margin-top:4px;border-radius:3px;overflow:hidden;" +
         "background:var(--lumiverse-fill,rgba(0,0,0,.15))}" +
         ".arf-jevfill{display:block;height:100%;border-radius:3px;" +
@@ -8364,9 +6925,6 @@ export function setup(ctx, overrides) {
         ".arf-when{flex:none;font-variant-numeric:tabular-nums;" +
         "color:var(--lumiverse-text-dim,rgba(255,255,255,.4))}" +
         // ---- the fold, as a box rather than a line of text ----
-        // A heading you can click looks like a heading until you click it. Given an
-        // edge, a fill and a caret that turns, it looks like a thing that opens,
-        // which is the whole job.
         ".arf-fold{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;" +
         "width:100%;text-align:left;min-height:34px;padding:7px 10px;" +
         "border-radius:var(--lumiverse-radius-sm,5px);" +
@@ -8382,42 +6940,18 @@ export function setup(ctx, overrides) {
         ".arf-foldbody{display:flex;flex-direction:column;gap:11px;padding:2px 2px 4px 10px;" +
         "border-left:1px solid var(--lumiverse-border,rgba(147,112,219,.12));margin-left:5px}" +
         // ---- cards ----
-        // Every group of settings gets a box of its own. This is the difference
-        // between a panel you can scan and a column of rows you have to read: the
-        // eye finds the edge of a box without being told to.
         ".arf-card{display:flex;flex-direction:column;gap:11px;padding:12px;" +
         "border-radius:var(--lumiverse-radius-md,10px);" +
         "border:1px solid var(--lumiverse-border,rgba(147,112,219,.12));" +
         "background:var(--lumiverse-fill-subtle,rgba(0,0,0,.1))}" +
-        // The card's own title, big and plain: at 11px uppercase a heading reads as
-        // another muted row.
         ".arf-cardh{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;" +
         "color:var(--lumiverse-text,rgba(255,255,255,.9))}" +
         ".arf-cardh .arf-note{font-weight:400}" +
         // ---- the tab strip ----
-        // Scrolls sideways rather than wrapping. Wrapped tabs move under each other
-        // as the panel narrows, and the row you tapped is not where you left it.
-        // A tray holding the tabs, with the one you are on filled in. Not a row of
-        // labels with a line under the selected one: that is the tab strip every
-        // panel has, and telling two of them apart at a glance is the one thing a
-        // tab strip has to do. It is also the same way the companion extension
-        // marks its tabs, so the two read as a pair.
+        // One row that neither wraps nor scrolls, so tabs shrink at the sides. No
+        // line under it, which would let it scroll by a pixel.
         //
-        // There is no line under the strip. A sideways scroller can also scroll up
-        // and down unless told not to, and a line under tabs pulled down over it
-        // makes the strip one pixel taller than it can show, so dragging up moved
-        // the titles by that pixel. The tray
-        // has nothing under it to sit over, so there is nothing to scroll.
-        // One row, and it does not scroll. A scrolling strip slides under a finger
-        // even when every tab already fits, because the padding and border put the
-        // content a few pixels over the box, and a row that drifts sideways when
-        // you meant to scroll the panel reads as the panel coming apart. Wrapping
-        // instead dropped the last tab onto a second line, so the tabs give way at
-        // the sides rather than the row breaking.
-        // A selector can be one long string with nowhere to wrap, so it is allowed
-        // to break anywhere rather than push the card sideways. The one in use is
-        // marked by its border and its text color, not by a word after it. A
-        // status after every line is harder to read.
+        // A long selector may break anywhere.
         ".arf-pick{font-family:ui-monospace,monospace;font-size:11.5px;line-height:1.5;" +
         "overflow-wrap:anywhere;padding:3px 7px;border-radius:var(--lumiverse-radius-sm,5px);" +
         "border-left:2px solid transparent;" +
@@ -8433,83 +6967,47 @@ export function setup(ctx, overrides) {
         "border:1px solid var(--lumiverse-border,rgba(147,112,219,.12));" +
         "background:var(--lumiverse-fill-subtle,rgba(0,0,0,.1))}" +
         ".arf-tabs::-webkit-scrollbar{display:none}" +
-        // The drawer's own scroll bar is hidden while it holds this tab, the same
-        // as Auto Foley and Auto Retry. Lumiverse draws scroll bars that do not
-        // fade, so it took up room at the side of the whole panel. The drawer
-        // still scrolls. Lumiverse takes the tab out of the drawer when another
-        // tab is picked, so every other tab keeps its scroll bar. Boxes inside
-        // the panel keep theirs.
+        // Hide the drawer's scroll bar while it holds this tab, as Auto Foley and
+        // Auto Retry do; it still scrolls.
         ":has(>div>[data-arf-drawer]){scrollbar-width:none}" +
         ":has(>div>[data-arf-drawer])::-webkit-scrollbar{display:none;width:0;height:0}" +
-        // The drawer itself does not move its scroll to hold a row in place
-        // either, for the same reason as .arf: a part that opens would push the
-        // rows above it up, and they would jump when it let go.
+        // No scroll anchoring on the drawer either.
         ":has(>div>[data-arf-drawer]){overflow-anchor:none}" +
-        // Lumiverse styles every scroll bar on the page, with no least size for the
-        // thumb, so a box holding a very long text gets a thumb a few pixels tall.
-        // Inside our boxes it is never shorter than this, and keeps the theme's
-        // color and shape.
+        // Lumiverse sets no least thumb size, so long text gets a tiny thumb.
         ".arf ::-webkit-scrollbar-thumb,.arf::-webkit-scrollbar-thumb{min-height:28px;min-width:28px}" +
-        // The panel is built from nothing on every repaint, and the readability
-        // sweep then writes colors onto it. Reading a computed color resolves the
-        // element's style, so the write that follows counts as a change and the
-        // transitions above start running: a rebuild that should be invisible
-        // instead fades. Held off until the rebuild has been on the screen for a
-        // frame, after which the only changes left are ones somebody asked for.
-        //
-        // It goes on the parts written to and on the tab strip, not on the whole
-        // panel. It names the parts that have a transition, not every element, and
-        // it is an attribute, not a class. It comes off while the tab's mark is
-        // moving. On the whole panel, or as a class that a theme's [class*=...]
-        // rule can match, it makes the browser work out every button again in that
-        // frame.
+        // Transitions are off while a rebuilt panel gets its colors, or the sweep's
+        // writes would fade. An attribute on only the parts that transition, so the
+        // browser does not restyle every button.
         ":is(button,input,select,textarea)[data-arf-settling],[data-arf-settling] :is(button,input,select,textarea,.arf-tabs,.arf-eye-ball,.arf-eye-lid){transition:none!important}" +
-        // The weight never changes with the state. A label that goes bold on select
-        // is a label that gets wider, and the whole row shifts under the finger that
-        // just tapped it.
-        // Each tab starts at the width of its label, and the room left over is
-        // shared equally. Equal widths cut "Prompt" and "Context" short on a phone
-        // and in a narrow drawer, and a cut word is hard to read. Sharing the
-        // spare room still gives every label the same space either side of it.
+        // Weight stays fixed, or a selected label widens and shifts the row. Tabs
+        // start at label width and share spare room, so short labels are not cut.
         ".arf-tab{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;" +
         "text-align:center;" +
         "cursor:pointer;background:transparent;border:0;" +
         "padding:8px 4px;white-space:nowrap;border-radius:calc(var(--lumiverse-radius-md,10px) - 3px);" +
         "font:12.5px var(--lumiverse-font-family,system-ui);" +
         "color:var(--lumiverse-text-muted,rgba(255,255,255,.65));" +
-        // The fill has no fade: faded while the edge changed at once, two tabs
-        // were half marked for a moment, which reads as a flicker. The mark flows
-        // across as one piece instead (see flowMark). Only the hover color fades.
+        // No fade on the fill, or two tabs look marked for a moment; flowMark moves
+        // the mark.
         "transition:color var(--lumiverse-transition-fast,150ms ease)," + KEY_UP + "}" +
-        // Pressed, a tab goes down like a button, and comes back up raised once
-        // it is the open one.
         "@media (prefers-reduced-motion: no-preference){" +
         PRESS + ".arf-tab:active{transform:translateY(2px);transition:color var(--lumiverse-transition-fast,150ms ease)," + KEY_DOWN + "}" +
         PRESS + ".arf-tab[data-arf-down]{transform:translateY(calc(var(--arf-press,1)*2px));transition:color var(--lumiverse-transition-fast,150ms ease)}}" +
-        // The smallest phones leave the row a few pixels short of every label, so
-        // the space either side of a label shrinks there instead of the label.
-        // Written as .arf-tabs .arf-tab so it outranks the taller padding a touch
-        // screen gives every tab further down.
+        // Smallest phones: less label padding. .arf-tabs .arf-tab outranks the
+        // touch padding below.
         "@media (max-width: 340px){.arf-tabs{gap:1px}.arf-tabs .arf-tab{padding-left:1px;padding-right:1px}}" +
-        // The same where the strip itself is that narrow, such as a phone with
-        // Lumiverse's UI Scale above 100%, which zooms the page and leaves the
-        // screen's width as it was.
+        // The same for a narrow strip, such as with UI Scale above 100%.
         "@container (max-width: 320px){.arf-tabs{gap:1px}.arf-tabs .arf-tab{padding-left:1px;padding-right:1px}}" +
-        // Narrower still, such as a small phone at UI Scale 125%, the labels
-        // themselves no longer fit, so their text is a little smaller there.
+        // Narrower still, smaller label text.
         "@container (max-width: 285px){.arf-tabs .arf-tab{font-size:11px}}" +
         "@media (hover: hover){.arf-tab:not([aria-selected=true]):hover{color:var(--lumiverse-text,rgba(255,255,255,.9));" +
         "background:var(--lumiverse-primary-010,rgba(147,112,219,.1));" +
         "transition:color var(--lumiverse-transition-fast,150ms ease),background var(--lumiverse-transition-fast,150ms ease)," + KEY_UP + "}}" +
-        // Filled, and the text at full strength. Two marks rather than one, because
-        // a fill alone is lost on a theme that washes it out and color alone is
-        // lost on one that flattens it.
-        // The tab that is open is also raised, like a key: a thin edge in the
-        // accent, and a thicker one along the bottom in the accent's text color.
+        // Fill and full strength text, since a theme can weaken either; also a
+        // raised accent edge.
         ".arf-tab[aria-selected=true]{color:var(--lumiverse-text,rgba(255,255,255,.95));" +
         "background:" + TAB_FILL + ";box-shadow:" + TAB_KEY + "}" +
-        // The mark on its way from one tab to another (see flowMark). On the row's
-        // ::after, since glass uses its ::before, with the names drawn over it.
+        // On ::after, since glass uses ::before.
         ".arf-tabs[data-arf-flowing]{position:relative}" +
         '.arf-tabs[data-arf-flowing]::after{content:"";position:absolute;pointer-events:none;' +
         "left:var(--arf-mark-x);top:var(--arf-mark-y);width:var(--arf-mark-w);height:var(--arf-mark-h);" +
@@ -8522,51 +7020,32 @@ export function setup(ctx, overrides) {
         ".arf-tab[aria-selected=true]:focus-visible{" +
         "box-shadow:inset 0 0 0 2px var(--lumiverse-primary,rgba(147,112,219,.9)),inset 0 -3px 0 var(--lumiverse-primary-text,rgba(186,135,255,.95))}" +
         ".arf-body{display:flex;flex-direction:column;gap:12px}" +
-        // A pill for a count or a state, next to a card title.
         ".arf-pill{flex:none;font-size:11px;padding:2px 7px;border-radius:999px;" +
         "background:var(--lumiverse-secondary,rgba(128,128,128,.15));" +
         "color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
-        // The labels for what changed the text, under a card's title.
         ".arf-parts{display:flex;flex-wrap:wrap;gap:6px}" +
-        // One block in the prompt list. Indented and edged so eight of them read as
-        // a list of things rather than as twenty-four loose rows.
-        // Everything a block's fold hides, in one box. The gap matches the block's
-        // own, so a block reads exactly the same open as it did before there was a
-        // fold: this is a container the fold needs, not a change to the layout.
+        // The box holding what a block's fold hides, with the block's own gap.
         ".arf-blockbody{display:flex;flex-direction:column;gap:7px}" +
-        // Nothing in a box that is opening or closing is squeezed. Its height is
-        // held while it moves, so a text box in it that gave way was squashed and
-        // stretched while it could still be seen. Marked by unfold and foldAway,
-        // and only for as long as they run.
+        // Nothing shrinks while a box opens or closes, or text boxes get squashed.
+        // Set by unfold and foldAway.
         "[data-arf-folding]>*{flex-shrink:0!important}" +
         ".arf-block{display:flex;flex-direction:column;gap:7px;padding:9px 10px;" +
         "border-radius:var(--lumiverse-radius-sm,5px);" +
         "border:1px solid var(--lumiverse-border,rgba(147,112,219,.12));" +
         "background:var(--lumiverse-fill,rgba(0,0,0,.15))}" +
-        // Dimmed the moment it is switched off, and not faded. A block holds a box
-        // of prose, thousands of characters of it, and animating the opacity of
-        // anything holding text has the browser composite the whole of it for the
-        // duration: the text is rasterized a different way while it travels and
-        // then put back, which reads as the words shivering.
+        // No fade: animating opacity on long text makes it shiver.
         ".arf-block.arf-hushed{opacity:.55}" +
         ".arf-mini{min-height:28px;width:32px;padding:0;font-size:13px;line-height:1}" +
-        // A button that holds only a mark centers it with flex. Drawn as inline
-        // text, the mark sat on the font's baseline and followed the theme's text
-        // alignment, so it landed low and to one side.
+        // Flex, since inline marks sit on the text baseline.
         ".arf-btn.arf-iconbtn{display:inline-flex;align-items:center;justify-content:center;padding:0}" +
         ".arf-iconbtn>svg{display:block;flex:none}" +
         ".arf-btn.arf-mini2{min-height:26px;padding:3px 10px;font-size:11.5px}" +
-        // The head of the block list: how many there are on the left, and the one
-        // press that folds or opens them all on the right. The button keeps to one
-        // line, since a label broken over three reads as three buttons.
+        // The button keeps to one line.
         ".arf-foldbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 6px}" +
         ".arf-foldcount{color:var(--lumiverse-text-muted,rgba(255,255,255,.65));font-size:12px;min-width:0}" +
-        // A box of its own, so it can slide.
+        // Inline-block so it can slide.
         ".arf-foldsaid{display:inline-block}" +
         ".arf-btn.arf-foldall{flex:none;white-space:nowrap}" +
-        // Two choices side by side, where a menu would be heavier than the choice.
-        // A row that only exists while the one above it is on. Indented and edged
-        // so it reads as belonging to that row rather than as the next setting.
         ".arf-under{padding-left:11px;margin-left:3px;" +
         "border-left:2px solid var(--lumiverse-border,rgba(147,112,219,.12))}" +
         ".arf-seg{display:flex;gap:0;border-radius:var(--lumiverse-radius,8px);overflow:hidden;" +
@@ -8579,42 +7058,22 @@ export function setup(ctx, overrides) {
         ".arf-segbtn:focus-visible{outline:none;" +
         "box-shadow:inset 0 0 0 2px var(--lumiverse-primary-020,rgba(147,112,219,.2))}" +
         "@media (pointer: coarse){.arf-segbtn{min-height:40px}}" +
-        // A highlight under the mouse, for the two-way choices and the switches,
-        // the same as every other button here has. Only where the device can
-        // hover: a phone has none, and a tap does the work either way.
-        // A ring rather than a new border color for the switches, since a switch
-        // that is on already wears the accent border. The text boxes and lists
-        // take the accent edge; one with the keyboard in it already has its own
-        // mark and is left alone.
+        // Hover highlight only where the device can hover. Switches get a ring,
+        // since one that is on already has the accent border; a focused box or list
+        // keeps its own mark.
         "@media (hover: hover){" +
         ".arf-segbtn:not([aria-pressed=true]):hover{background:var(--lumiverse-fill-subtle,rgba(128,128,128,.08))}" +
         ".arf-box:hover:not(:disabled){box-shadow:0 0 0 3px var(--lumiverse-primary-020,rgba(147,112,219,.2))}" +
         ".arf-field:hover:not(:focus):not(:disabled):not([readonly]):not(.arf-bigta){border-color:var(--lumiverse-primary-050,rgba(147,112,219,.5))}" +
         "}" +
-        // A finger needs room. The small round buttons grow to at least 32
-        // pixels. The switches grow below, with the other sizes for a
-        // finger: a pseudo-element around a checkbox is drawn but is not part of
-        // what a tap can hit, so it cannot stand in for the switch being bigger.
+        // Larger touch targets. Switches are sized below: a pseudo-element around a
+        // checkbox is drawn but cannot be tapped.
         "@media (pointer: coarse){" +
         ".arf-x.arf-blockfold{min-width:32px;min-height:32px}" +
         "}" +
-        // The floating button. Squared against the host's container rather than
-        // trusting it, so it is a circle whatever shape the container turns out to
-        // be: it was coming out as a squashed oval.
-        // The floating button. Squared against the host's container rather than
-        // trusting it, so it is a circle whatever shape the container turns out to
-        // be: it was coming out as a squashed oval.
-        //
-        // Three states, and the color says which: quiet while nothing is running,
-        // quieter still when there is nothing here to refine, and the theme's accent
-        // while a refine is going. Auto Retry's button says on and off the same way,
-        // so somebody running both reads one control rather than two.
-        //
-        // The base is opaque. A floating control sits over whatever the chat is
-        // showing, and a fill with alpha in it takes the color of the message
-        // underneath, so the same button is muddy over one reply and clear over the
-        // next. The accent goes on as a second layer over that solid base rather
-        // than replacing it.
+        // The floating button, forced square so it stays a circle in any container.
+        // Its color shows the state. The base is opaque, so the message underneath
+        // does not tint it.
         ".arf-float{width:100%;height:100%;aspect-ratio:1;display:flex;align-items:center;" +
         "justify-content:center;padding:0;cursor:pointer;border-radius:50%;" +
         "border:1px solid var(--lumiverse-border-hover,rgba(147,112,219,.25));" +
@@ -8624,26 +7083,12 @@ export function setup(ctx, overrides) {
         "color:var(--lumiverse-text,rgba(255,255,255,.9));" +
         "box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4))}" +
         "@media (hover: hover){.arf-float:hover{border-color:var(--lumiverse-primary-050,rgba(147,112,219,.5))}}" +
-        // Nothing here to refine. The ink goes quiet and the edge with it, rather
-        // than the whole button dropping to half opacity: dimming the lot dims the
-        // mark as well, so the one part that says which extension this is goes with
-        // it, and a faded control reads as broken rather than as idle. The button
-        // stays reachable either way, since it is how somebody switches the
-        // extension off and reaches the tab.
+        // Nothing to refine: the ink and edge go quiet, without dimming the mark.
+        // The button stays clickable, to switch the extension off and reach the
+        // tab.
         ".arf-float.arf-idle{border-color:var(--lumiverse-border,rgba(147,112,219,.12))}" +
-        // Running. The accent goes on the fill and the edge, and a ring grows out of
-        // the button and fades, over and over, for as long as it lasts.
-        //
-        // The pulse was taken out once on the grounds that the hold ring already
-        // rings this button. That was wrong: the hold ring is only on screen while a
-        // finger is down, and this is only on screen while a refine is running, so
-        // the two are almost never up together, and they say different things in
-        // different places. One grows outward from the edge, the other fills along
-        // it.
-        //
-        // The shadow the button always has is carried in every frame of the
-        // animation. An animation on box-shadow replaces the property outright, so
-        // leaving it out dropped the button flat against the chat each time round.
+        // Running. Every keyframe carries the button's resting shadow, since an
+        // animation on box-shadow replaces the whole property.
         ".arf-float.arf-working{border-color:var(--lumiverse-primary-050,rgba(147,112,219,.5));" +
         "background-image:linear-gradient(var(--lumiverse-primary-020,rgba(147,112,219,.2))," +
         "var(--lumiverse-primary-020,rgba(147,112,219,.2)))," +
@@ -8659,16 +7104,9 @@ export function setup(ctx, overrides) {
         "0 0 0 10px rgba(0,0,0,0)}" +
         "100%{box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4))," +
         "0 0 0 0 rgba(0,0,0,0)}}" +
-        // A press lightens the whole button and shrinks it a little, and it grows
-        // back on release, so a tap answers whether or not it changed anything.
-        // With Reduce motion on it only lightens, since a size change with no
-        // movement is a jump. A press is also how
-        // the menu is opened, and the ring below is what tells the two apart: a
-        // lighter button on its own is a tap, with the ring running it is a hold.
-        //
-        // The ring shows a hold and nothing else. The eye already shows that a
-        // refine is running, so a second ring for that would say the same thing
-        // twice.
+        // A press lightens and shrinks the button; with Reduce motion on it only
+        // lightens. The hold ring below tells a hold (which opens the menu) from a
+        // tap.
         ".arf-float:active{filter:brightness(1.15)}" +
         "@media (prefers-reduced-motion: no-preference){" + PRESS + ".arf-float:active{transform:scale(.94)}}" +
         ".arf-float{transition:color 260ms cubic-bezier(.2,.7,.3,1)," +
@@ -8677,47 +7115,36 @@ export function setup(ctx, overrides) {
         "box-shadow 260ms cubic-bezier(.2,.7,.3,1),opacity 260ms cubic-bezier(.2,.7,.3,1)," +
         "transform 260ms cubic-bezier(.2,.7,.3,1);position:relative}" +
         ".arf-float .arf-glyph{display:flex;align-items:center;justify-content:center;line-height:0}" +
-        // The ring starts at the top and fills clockwise, which is the direction
-        // every progress ring people have already used goes.
+        // The ring starts at the top and fills clockwise.
         ".arf-float .arf-hold{position:absolute;inset:0;width:100%;height:100%;" +
         "pointer-events:none;transform:rotate(-90deg);opacity:0;" +
         "color:var(--lumiverse-primary,rgba(147,112,219,.9));transition:opacity 200ms ease-out}" +
-        // Drawn at zero length when nothing is held, so there is one circle that
-        // grows rather than a circle that appears.
+        // Drawn at zero length when nothing is held, so the circle grows.
         ".arf-float .arf-hold circle{stroke-dasharray:" + HOLD_RING_LEN + ";" +
         "stroke-dashoffset:" + HOLD_RING_LEN + ";transition:stroke-dashoffset 160ms ease-out}" +
         ".arf-float[data-arf-holding] .arf-hold{opacity:1;" +
         "transition:opacity 90ms linear " + HOLD_RING_WAIT + "ms}" +
-        // Linear, so the ring fills at one steady rate and how far round it has gone
-        // is how far through the hold you are. Eased would run ahead or behind.
+        // Linear, so the ring shows how far through the hold you are.
         ".arf-float[data-arf-holding] .arf-hold circle{stroke-dashoffset:0;" +
         "transition:stroke-dashoffset " + HOLD_RING_MS + "ms linear}" +
         "@media (prefers-reduced-motion: reduce){" +
         ".arf-float{transition:none}" +
-        // The ring that grows is movement and nothing else. What it says, that a
-        // refine is running, is said by the fill, the edge and the tooltip too.
         ".arf-float.arf-working{animation:none}" +
-        // The ring is movement and nothing else: it says how far through a hold you
-        // are and carries no state worth showing still. Somebody who asked for less
-        // movement gets the menu on the same hold with nothing drawn.
         ".arf-float .arf-hold{display:none}}" +
         "@media (pointer: coarse){.arf-btn.arf-mini2{min-height:34px;padding:6px 12px}}" +
-        // A setting's label with the "?" that holds its description, so the two sit
-        // on one line and the row keeps its height whether or not it has one.
+        // A setting's label and its "?", on one line so the row height is the same
+        // with or without one.
         ".arf-labrow{display:flex;align-items:center;gap:6px;min-width:0}" +
         ".arf-q{flex:none;width:18px;height:18px;padding:0;line-height:1;font-size:11px;" +
         "border-radius:50%;border:1px solid var(--lumiverse-border,rgba(147,112,219,.12));" +
         "background:transparent;color:var(--lumiverse-text-muted,rgba(255,255,255,.65));" +
         "cursor:pointer;display:inline-flex;align-items:center;justify-content:center;" +
-        // The border only. The text color is the readability sweep's to write, and
-        // a theme that makes its own muted color unreadable has that rewritten a
-        // frame after the panel is built: animating it means the repair can be
-        // watched happening, which is the label reading correct, then wrong, then
-        // correct.
+        // Transition the border only. The readability sweep writes the text color,
+        // and animating it would show the repair happening.
         "font-family:inherit;" +
         "transition:border-color var(--lumiverse-transition-fast,150ms ease),opacity 150ms ease-out,visibility 0s}" +
-        // With Show help off, each "?" fades out and keeps its place, so no row
-        // changes height or moves under the finger.
+        // With Show help off, each "?" hides but keeps its place, so no row changes
+        // height.
         "html[data-arf-nohelp] .arf-q{opacity:0;visibility:hidden;pointer-events:none;" +
         "transition:border-color var(--lumiverse-transition-fast,150ms ease),opacity 150ms ease-out,visibility 0s linear 150ms}" +
         "html[data-arf-still] .arf-q{transition:none}" +
@@ -8728,14 +7155,10 @@ export function setup(ctx, overrides) {
         "@media (hover: hover){.arf-q:hover{" +
         "border-color:var(--lumiverse-primary,rgba(147,112,219,.9));" +
         "color:var(--lumiverse-primary-text,rgba(186,135,255,.95))}}" +
-        // A finger needs a bigger target than a cursor does, and this is the
-        // smallest control on the panel.
         "@media (pointer: coarse){.arf-q{width:32px;height:32px;font-size:14px}}" +
-        // The description itself, parented to the page rather than to the row: the
-        // panel is a scroll box and anything inside it would be clipped at the edge.
-        // Opaque, since it sits directly over the rows below the one it belongs to:
-        // the theme's solid surface is painted first and the elevated color laid
-        // over it, so the tint follows the theme and nothing shows through.
+        // The description is parented to the page, since the panel's scroll box
+        // would clip it. Opaque, with the elevated color layered over the solid
+        // surface.
         ".arf-hint{position:fixed;z-index:2147483300;box-sizing:border-box;padding:8px 10px;" +
         "border-radius:var(--lumiverse-radius,8px);" +
         "background-color:var(--lumiverse-card-bg-solid,rgb(24,20,34));" +
@@ -8745,23 +7168,18 @@ export function setup(ctx, overrides) {
         "box-shadow:var(--lumiverse-shadow-md,0 8px 24px rgba(0,0,0,.4));" +
         "color:var(--lumiverse-text,rgba(255,255,255,.9));" +
         "font:12px/1.45 var(--lumiverse-font-family,system-ui);" +
-        // Fades in where it opens and out where it stood, the same as the card
-        // that comes up when a refine finishes, and slides 4px away from the row
-        // it belongs to: up when it opens over the row, down when it opens under
-        // it. It is placed with no offset and no transition, since placeFixed
-        // reads the box's rect and would count an offset into its position.
-        // data-arf-from then sets where the slide starts, and data-arf-moving
-        // turns the transition on, in that order, so the slide runs from there.
+        // Fades and slides 4px away from its row. It is placed with no offset and
+        // no transition, since placeFixed reads the box's rect. data-arf-from then
+        // sets where the slide starts, and data-arf-moving turns the transition on,
+        // in that order.
         "opacity:0;transform:none}" +
         '.arf-hint[data-arf-from="over"]{transform:translateY(4px)}' +
         '.arf-hint[data-arf-from="under"]{transform:translateY(-4px)}' +
         '.arf-hint[data-arf-moving]{transition:opacity 140ms ease-out,transform 140ms ease-out}' +
         '.arf-hint[data-arf-open]{opacity:1;transform:none}' +
         "@media (prefers-reduced-motion: reduce){.arf-hint[data-arf-from],.arf-hint[data-arf-moving]{transition:none;transform:none}}" +
-        // The card that comes up on the page when a refine finishes, so the answer to
-        // "what did it change" is in front of you rather than behind a tab you have
-        // to know to open. Bottom right on a desktop, across the bottom on a phone,
-        // and never over the message box.
+        // The card shown when a refine finishes: bottom right on a desktop, across
+        // the bottom on a phone, never over the message box.
         ".arf-pop{position:fixed;right:12px;bottom:12px;z-index:2147483000;" +
         "width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);" +
         "display:flex;flex-direction:column;gap:8px;box-sizing:border-box;padding:12px;" +
@@ -8773,29 +7191,19 @@ export function setup(ctx, overrides) {
         "box-shadow:var(--lumiverse-shadow-xl,0 20px 60px rgba(0,0,0,.5));" +
         "font-family:var(--lumiverse-font-family,system-ui);font-size:13px;" +
         "color:var(--lumiverse-text,rgba(255,255,255,.9));overflow:hidden}" +
-        // A dim behind it, so the eye goes to the card rather than hunting the page
-        // under it for what changed. Light enough to read the chat through, since
-        // the card is about a message sitting right there, and a tap anywhere on it
-        // closes, which is what everybody expects of a dim.
+        // A light dim behind the card. A tap on it closes.
         ".arf-shade{position:fixed;inset:0;z-index:2147482999;" +
         "background:var(--lumiverse-modal-backdrop,rgba(0,0,0,.45))}" +
-        // A large card fades in and slides up a little, and a dim fades in. Neither
-        // grows, since a large card growing is a lot of movement to look at. On
-        // the way out they fade, and the card slides down a little. Only opacity
-        // and position move, which the browser draws without laying out the page
-        // again.
+        // Cards fade and slide, without growing. Only opacity and position animate,
+        // so there is no relayout.
         ".arf-pop,.arf-bigbox{animation:arf-card-in 220ms cubic-bezier(.2,.8,.28,1) both}" +
-        // The dim keeps no fade once it is in. Chrome treats a box whose opacity
-        // fade is still held as a layer of its own, and a blur inside it, such as
-        // the full-screen box's with Liquid glass on, then sees only the dim and
-        // not the page.
+        // The dim holds no fade once in: Chrome makes a held opacity fade its own
+        // layer, and a blur inside it would then see only the dim.
         ".arf-shade{animation:arf-dim-in 200ms ease-out backwards}" +
-        // A pop-up's shade holds nothing, so its own blur grows with its color.
         "html[data-glass] .arf-shade{animation:arf-dim-in 200ms ease-out backwards,arf-blur-in 200ms ease-out backwards}" +
-        // The full-screen box's dim holds its blur on a layer of its own. While
-        // the dim's opacity moves, that blur sees only the dim, so it would stay
-        // off for the whole fade and come on all at once at the end. So the dim
-        // fades its color, and the blur grows from nothing, at the same pace.
+        // The full-screen dim blurs on its own layer. A blur under an animating
+        // opacity sees only the dim, so the dim fades its color and the blur grows
+        // at the same pace.
         ".arf-over{animation:arf-dim-in 200ms ease-out backwards}" +
         "html[data-glass] .arf-over::before{animation:arf-blur-in 200ms ease-out backwards}" +
         "@keyframes arf-dim-in{from{background-color:transparent}}" +
@@ -8811,28 +7219,18 @@ export function setup(ctx, overrides) {
         "@keyframes arf-blur-out{to{backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0)}}" +
         "@keyframes arf-fade-out{from{opacity:1}to{opacity:0}}" +
         "@keyframes arf-card-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(6px)}}" +
-        // A refine landing on the card lights its edge once: a soft glow in the
-        // accent color that rises over about half a second and fades back over
-        // a second, then is gone. Slow and once, so it reads as a glow and never
-        // as a blink. It is drawn on a layer of its own and only its opacity
-        // moves.
+        // A landing refine glows the card's edge once, on its own layer with only
+        // opacity animating.
         ".arf-pop::after{content:\"\";position:absolute;inset:0;border-radius:inherit;pointer-events:none;" +
         "box-shadow:inset 0 0 0 2px var(--lumiverse-primary-050,rgba(147,112,219,.5))," +
         "inset 0 0 22px var(--lumiverse-primary-020,rgba(147,112,219,.2));opacity:0}" +
         ".arf-pop.arf-glow::after{animation:arf-glow 1600ms ease-in-out 120ms both}" +
         "@keyframes arf-glow{0%{opacity:0}35%{opacity:.9}100%{opacity:0}}" +
-        // A row switched on where somebody is already looking. It fades down into
-        // place rather than appearing between two frames, which is the difference
-        // between a row arriving and the page having flinched.
-        // On a phone it spans the width and sits above the input bar rather than on
-        // top of it, so it can be read while you carry on.
+        // On a phone the card spans the width and sits above the input bar.
         "@media (max-width: 560px){.arf-pop{left:12px;right:12px;bottom:76px;" +
         "width:auto;max-height:68vh}}" +
-        // One scroll region, not three. A fixed header over two wells that each
-        // scroll on their own means, on a 320px phone, two boxes clipped
-        // mid-sentence with nothing to say they hold more, and a scroll inside a
-        // scroll inside a page to reach it. The header and the buttons stay put and
-        // everything between them scrolls together.
+        // One scroll region: the header and buttons stay put and everything between
+        // them scrolls together.
         ".arf-pop-body{flex:1;min-height:0;overflow-y:auto;display:flex;" +
         "flex-direction:column;gap:6px}" +
         ".arf-pop .arf-scroll{max-height:none;overflow:visible}" +
@@ -8842,18 +7240,14 @@ export function setup(ctx, overrides) {
         "color:var(--lumiverse-text-muted,rgba(255,255,255,.65))}" +
         "@media (hover: hover){.arf-x:hover{color:var(--lumiverse-text,rgba(255,255,255,.9))}}" +
         ".arf-x:focus-visible{outline:none;box-shadow:" + FOCUS_RING + "}" +
-        // The fold on a block. Its own class, not the panel's fold caret: that one
-        // is 9px inside a heading, and this one is a button beside a tick box.
-        // Fixed at the width the two carets share, so the name beside it does not
-        // shift when one turns.
+        // A block's fold button. Fixed to the width both carets share, so the name
+        // beside it does not shift.
         ".arf-blockfold{font-size:12px;padding:2px 4px;min-width:16px;text-align:center;flex:0 0 auto}" +
         ".arf-swaphead{display:flex;align-items:center;gap:6px;width:100%;min-height:32px;padding:2px 0;background:none;border:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}" +
         "@media (hover:hover){.arf-swaphead:hover{background:var(--lumiverse-fill-subtle,rgba(255,255,255,.04))}}" +
         ".arf-swapsum{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}" +
-        // A block's name and role on a built-in prompt, as text where a box would be.
         ".arf-blockname,.arf-blockrole{min-width:0;overflow-wrap:anywhere;color:var(--lumiverse-text,rgba(255,255,255,.9));" +
         "font:13px/1.5 var(--lumiverse-font-family,system-ui)}" +
-        // The full-screen editor for one block of text.
         ".arf-over{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;" +
         "justify-content:center;padding:16px;box-sizing:border-box;" +
         "background:var(--lumiverse-modal-backdrop,rgba(0,0,0,.6))}" +
@@ -8866,28 +7260,17 @@ export function setup(ctx, overrides) {
         "var(--lumiverse-bg-elevated,rgba(35,30,48,.9)));" +
         "box-shadow:var(--lumiverse-shadow-xl,0 20px 60px rgba(0,0,0,.5))}" +
         "textarea.arf-bigta{flex:1;min-height:0;resize:none}" +
-        // The before and after at full size. The marked text fills the box and
-        // scrolls as one, rather than in a few lines at a time.
         ".arf-bigdiff{flex:1;min-height:0;overflow-y:auto}" +
         ".arf-bigdiff .arf-scroll{max-height:none;overflow:visible}" +
-        // Nothing on focus or on hover here, not even the border change the small
-        // boxes get. The editor is one box filling the screen, opened on purpose,
-        // with nothing to tab between: a mark saying which box has focus answers
-        // a question nobody was asking, and at this size it draws a line down the
-        // whole window. The hover rule for boxes leaves .arf-bigta out.
+        // No focus or hover mark on the full-screen editor. The hover rule for
+        // boxes excludes .arf-bigta.
         "textarea.arf-bigta:focus,textarea.arf-bigta:focus-visible{outline:none;box-shadow:none;" +
         "border-color:var(--lumiverse-border,rgba(147,112,219,.12))}" +
-        // The button this extension puts on a message and in the input bar. Styled
-        // to sit with the host's own icon buttons rather than to stand out: it is
-        // one more action in a row of them, not a badge.
+        // The button on a message and in the input bar, styled like the host's icon
+        // buttons.
         // ---- the eye ----
-        // One shape, and everywhere it is drawn it is drawn shut. Shut is the mark
-        // at rest: the extension is not reading anything, so the eye is not open.
-        //
-        // Everything moves around the middle of the 24 box rather than the middle of
-        // whatever each part's own bounds happen to be, so the lid shuts onto the
-        // eye's center line and the pupil crosses the eye rather than drifting off
-        // its own edge.
+        // The eye is drawn shut at rest. Every part transforms around the middle of
+        // the 24 box, not its own bounds, so lid and pupil stay aligned.
         ".arf-eye .arf-eye-ball,.arf-eye .arf-eye-lid,.arf-eye .arf-eye-pupil{" +
         "transform-box:view-box;transform-origin:12px 12px}" +
         ".arf-eye .arf-eye-ball{transform:scaleY(.1);opacity:0;" +
@@ -8895,23 +7278,13 @@ export function setup(ctx, overrides) {
         "opacity " + EYE_MS + "ms cubic-bezier(.2,.7,.3,1)}" +
         ".arf-eye .arf-eye-lid{opacity:1;" +
         "transition:opacity " + EYE_MS + "ms cubic-bezier(.2,.7,.3,1)}" +
-        // Reading. The lid lifts and the eye comes up from its own center line
-        // rather than being swapped for a second drawing, so opening and shutting
-        // are one movement in either direction.
+        // Reading: the lid lifts from the center line.
         ".arf-eye.arf-eye-read .arf-eye-ball{" +
         "transform:none;opacity:1}" +
         ".arf-eye.arf-eye-read .arf-eye-lid{opacity:0}" +
-        // Pointing at a button opens the eye on it. A mark that answers the pointer
-        // is the cheapest way to say a thing can be pressed, and it is the same
-        // movement the rest of this does rather than a second idea.
-        // Only the eyes with nothing else to say. The floating button is shut
-        // because no refine is running, which is a fact about the extension rather
-        // than about where your pointer is, so pointing at it changes nothing.
-        // Only where there is a real pointer. A phone has no hover, and tapping a
-        // button leaves it matching :hover in most mobile browsers until something
-        // else is tapped, so without this the eye sat open on whichever button you
-        // last used. Focus is outside the guard: reaching a button by keyboard
-        // should open its eye on any device.
+        // Hover or focus opens the eye on a button, except the floating button.
+        // Hover is guarded because touch browsers keep :hover after a tap; focus is
+        // outside the guard.
         "@media (hover: hover){" +
         "button:hover .arf-eye.arf-opens .arf-eye-ball," +
         "[role=\"button\"]:hover .arf-eye.arf-opens .arf-eye-ball{transform:none;opacity:1}" +
@@ -8919,24 +7292,18 @@ export function setup(ctx, overrides) {
         "[role=\"button\"]:hover .arf-eye.arf-opens .arf-eye-lid{opacity:0}}" +
         "button:focus-visible .arf-eye.arf-opens .arf-eye-ball{transform:none;opacity:1}" +
         "button:focus-visible .arf-eye.arf-opens .arf-eye-lid{opacity:0}" +
-        // Reading: the pupil crosses the eye at the pace of somebody scanning a
-        // line, then snaps back to the start the way an eye does at the end of one.
-        // Linear across, eased on the way back, which is what makes it read as
-        // reading rather than as something swinging.
+        // Reading: the pupil crosses at a steady pace and eases back.
         "@keyframes arf-read{" +
         "0%{transform:translateX(-4.6px);animation-timing-function:linear}" +
         "66%{transform:translateX(4.6px);animation-timing-function:cubic-bezier(.65,0,.25,1)}" +
         "100%{transform:translateX(-4.6px)}}" +
-        // A blink on the way back, which is when a real one happens. Shallow on
-        // purpose: shutting the eye fully at this size reads as the icon flickering.
+        // A shallow blink on the way back. Shutting fully at this size looks like
+        // flicker.
         "@keyframes arf-blink{0%,66%{transform:scaleY(1)}" +
         "73%{transform:scaleY(.28)}80%,100%{transform:scaleY(1)}}" +
         ".arf-eye.arf-eye-read .arf-eye-pupil{animation:arf-read 1700ms infinite}" +
         ".arf-eye.arf-eye-read .arf-eye-ball{animation:arf-blink 1700ms infinite}" +
-        // Finished. One long blink and the eye shuts, rather than the lid dropping
-        // the instant the answer lands. A refine ending is the one moment the button
-        // has something to say, and a state that arrives and leaves in the same
-        // frame says it to nobody.
+        // Finished: one long blink, then the eye shuts.
         "@keyframes arf-done{0%{transform:scaleY(1);opacity:1}" +
         "34%{transform:scaleY(1);opacity:1}" +
         "52%{transform:scaleY(.12);opacity:1}" +
@@ -8947,9 +7314,7 @@ export function setup(ctx, overrides) {
         "animation:arf-done " + EYE_DONE_MS + "ms cubic-bezier(.2,.7,.3,1) both}" +
         ".arf-eye.arf-eye-done .arf-eye-lid{" +
         "animation:arf-done-lid " + EYE_DONE_MS + "ms cubic-bezier(.2,.7,.3,1) both}" +
-        // Called off. The eye shuts at once and keeps going a little past flat
-        // before it settles, which is a thing stopping short does and finishing does
-        // not. No blink: a blink is what an eye does when it has read something.
+        // Stopped: the eye shuts at once, slightly past flat, with no blink.
         "@keyframes arf-stop{0%{transform:scaleY(1);opacity:1}" +
         "62%{transform:scaleY(.06);opacity:.85}" +
         "100%{transform:scaleY(.1);opacity:0}}" +
@@ -8958,10 +7323,7 @@ export function setup(ctx, overrides) {
         "animation:arf-stop " + EYE_STOP_MS + "ms cubic-bezier(.35,0,.25,1) both}" +
         ".arf-eye.arf-eye-stop .arf-eye-lid{" +
         "animation:arf-stop-lid " + EYE_STOP_MS + "ms cubic-bezier(.35,0,.25,1) both}" +
-        // A reader who has asked for less movement gets the eye open and still
-        // wherever it is drawn. A mark that never moves is better open than shut:
-        // shut is only readable next to the open one, and there would be no open one
-        // to read it against. The buttons still say in words what they are doing.
+        // With reduced motion the eye is open and still.
         "@media (prefers-reduced-motion: reduce){" +
         ".arf-eye .arf-eye-ball{transform:none;opacity:1;transition:none;animation:none}" +
         ".arf-eye .arf-eye-lid{opacity:0;transition:none;animation:none}" +
@@ -8969,17 +7331,13 @@ export function setup(ctx, overrides) {
         ".arf-eye.arf-eye-done .arf-eye-ball,.arf-eye.arf-eye-done .arf-eye-lid," +
         ".arf-eye.arf-eye-stop .arf-eye-ball,.arf-eye.arf-eye-stop .arf-eye-lid{" +
         "animation:none}}" +
-        // Keep the eye still. Shut at rest and open while a refine runs, with
-        // nothing in between: no pupil crossing, no blink, no opening to a pointer.
-        // Keyed on the page's root so it reaches every eye wherever it is drawn,
-        // and written after the reduced-motion rules so it wins over them too.
+        // Keep the eye still: shut at rest, open while refining. Keyed on the
+        // page's root to reach every eye, and after the reduced-motion rules so it
+        // wins over them.
         "html[data-arf-still-eyes] .arf-eye .arf-eye-ball,html[data-arf-still-eyes] .arf-eye .arf-eye-lid," +
         "html[data-arf-still-eyes] .arf-eye .arf-eye-pupil{animation:none!important;transition:none!important}" +
-        //
-        // The pointer rules leave a reading eye alone, so every eye shows the same
-        // state while a refine runs. A phone keeps a button hovered after it is
-        // tapped, and these rules are more specific than the reading ones below,
-        // so without that a tapped drawer tab would show its eye shut.
+        // The pointer rules skip a reading eye. They are more specific than the
+        // reading rules, and a phone keeps a tapped button hovered.
         "html[data-arf-still-eyes] .arf-eye .arf-eye-ball," +
         "html[data-arf-still-eyes] button:hover .arf-eye.arf-opens:not(.arf-eye-read) .arf-eye-ball," +
         "html[data-arf-still-eyes] [role=\"button\"]:hover .arf-eye.arf-opens:not(.arf-eye-read) .arf-eye-ball," +
@@ -8991,20 +7349,13 @@ export function setup(ctx, overrides) {
         "html[data-arf-still-eyes] .arf-eye.arf-eye-read .arf-eye-ball{transform:none;opacity:1}" +
         "html[data-arf-still-eyes] .arf-eye.arf-eye-read .arf-eye-lid{opacity:0}" +
         // ---- reduce motion ----
-        // Nothing of ours moves or fades: not a fade, not a slide, not the eye, not
-        // a pulse. With Reduce motion on, the page's root carries the mark. A
-        // device set to reduce motion gets the same through the media query.
-        // Every part of the panel and the page has a class starting arf-, so one
-        // rule reaches all of it. Code that waits for a transition to end also
-        // has a timer, so nothing waits on one that never runs.
+        // With Reduce motion on, the page's root carries the mark; the media query
+        // does the same for the device setting. One rule covers every arf- class.
+        // Code that waits for a transition to end also has a timer.
         STILL_RULES("html[data-arf-still] ") +
         "html[data-arf-still] .arf-float .arf-hold{display:none}" +
         "@media (prefers-reduced-motion: reduce){" + STILL_RULES("") + "}" +
         // ---- saying something is wrong, in the theme's own colors ----
-        // Lumiverse has a danger color and a success color, and a warning drawn
-        // in neither reads as one more muted paragraph. Tinted background, matching
-        // edge, text left at full strength so the color is the signal rather than
-        // the thing you have to read through.
         ".arf-warn,.arf-bad,.arf-good{display:flex;gap:8px;align-items:flex-start;" +
         "font-size:12px;line-height:1.45;padding:8px 10px;" +
         "border-radius:var(--lumiverse-radius-sm,5px);border:1px solid;" +
@@ -9015,50 +7366,37 @@ export function setup(ctx, overrides) {
         "background:color-mix(in srgb,var(--lumiverse-danger,#ef4444) 12%,transparent)}" +
         ".arf-good{border-color:var(--lumiverse-success,#22c55e);" +
         "background:color-mix(in srgb,var(--lumiverse-success,#22c55e) 12%,transparent)}" +
-        // The mark at the front of one. A glyph rather than a colored dot alone,
-        // so the line still says which kind it is to somebody who cannot tell the
-        // three colors apart.
+        // A glyph, so the kind of notice does not depend on color.
         ".arf-sign{flex:none;font-weight:700;line-height:1.45}" +
-        // A line that holds only its words, so its mark is drawn before them.
         ".arf-saidbad{overflow-wrap:anywhere}" +
         ".arf-saidbad::before{content:\"!\";flex:none;font-weight:700;color:var(--lumiverse-danger,#ef4444)}" +
         ".arf-warn .arf-sign{color:var(--lumiverse-warning,#f59e0b)}" +
         ".arf-bad .arf-sign{color:var(--lumiverse-danger,#ef4444)}" +
         ".arf-good .arf-sign{color:var(--lumiverse-success,#22c55e)}" +
-        // A button that throws something away. A light wash of the danger color
-        // with a softer edge, so it reads as the careful one without a hard red
-        // outline, and is still far from a solid red fill that would draw the eye
-        // to the one control that should not be pressed by accident. The label
-        // mixes the danger color with the theme's text color, lighter on a dark
-        // theme and deeper on a light one, so it stays red and still reads
-        // against the wash. Auto Retry's Delete is drawn the same way.
+        // A destructive button: a light danger wash, with the label mixed with the
+        // theme's text color so it reads on dark and light. Auto Retry's Delete
+        // matches.
         ".arf-btn.arf-danger{border-color:color-mix(in srgb,var(--lumiverse-danger,#ef4444) 45%,transparent);" +
         "color:color-mix(in srgb,var(--lumiverse-danger,#ef4444) 70%,var(--lumiverse-text,#eee));" +
         "background:color-mix(in srgb,var(--lumiverse-danger,#ef4444) 12%,transparent)}" +
         "@media (hover: hover){.arf-btn.arf-danger:hover:not(:disabled){" +
         "background:color-mix(in srgb,var(--lumiverse-danger,#ef4444) 22%,transparent)}}" +
         // ---- logs, counts and pieces of prompts ----
-        // The host's own monospace, so timestamp columns line up, character
-        // counts read as numbers, and the text of a prompt looks like the thing
-        // that gets sent rather than like prose about it.
         ".arf-mono{font-family:var(--lumiverse-font-mono,ui-monospace,SFMono-Regular,Menlo,monospace);" +
         "font-variant-numeric:tabular-nums}" +
         ".arf-well.arf-mono{font-size:12px}" +
         ".arf-grow{flex:1;min-width:0}" +
-        // A worn phrase and its two buttons. On a phone the phrase takes the
-        // line and the buttons go under it, rather than squeezing the words into
-        // a narrow column.
+        // On a phone the buttons wrap under the phrase.
         ".arf-worn-row{flex-wrap:wrap;row-gap:6px}.arf-worn-row>.arf-grow{flex:1 1 14em}.arf-worn-acts{flex:none}" +
         // ---- a checkbox comfortable under a mouse is too small for a finger ----
-        // The width of the screen does not say which is in use. This asks directly.
+        // Keyed on pointer type, not screen width.
         "@media (pointer: coarse){" +
         ".arf-btn{min-height:40px;padding:10px 14px}" +
         ".arf-btn.arf-mini{min-height:40px;width:40px;padding:0}" +
         ".arf-btn.arf-foldall{min-height:40px;padding:0 14px}" +
         ".arf-fold{min-height:44px}" +
         ".arf-tab{padding:12px 4px}" +
-        // 32 pixels high inside its border, so the whole switch is a tap target
-        // of at least that.
+        // At least 32px high, for a tap target.
         ".arf-box{width:52px;height:32px;border-radius:17px}" +
         ".arf-box::after{width:24px;height:24px;left:4px}" +
         ".arf-box:checked::after{left:24px}" +
@@ -9066,14 +7404,11 @@ export function setup(ctx, overrides) {
         PRESS + ".arf-box:active:not(:disabled)::after," + PRESS + ".arf-box.arf-nudge::after{width:29px}" +
         PRESS + ".arf-box:checked:active:not(:disabled)::after," + PRESS + ".arf-box.arf-nudge:checked::after{left:19px}}" +
         "@media (pointer: coarse){" +
-        // A little room around it takes the tap too, so a finger that lands just
-        // off the edge still flips it. Auto Retry's tick boxes have the same.
+        // Extends the tap area past the edge. Auto Retry's tick boxes match.
         ".arf-box::before{content:\"\";position:absolute;inset:-6px -4px}" +
         ".arf-field{padding:10px 12px}}" +
-        // The buttons that sit in Lumiverse's own slots. Drawn from theme
-        // variables rather than copied off the host's buttons, whose class names
-        // carry a build hash: the colors follow the reader's theme and there is
-        // nothing to keep in step with a Lumiverse rebuild.
+        // Buttons in Lumiverse's slots use theme variables, not the host's class
+        // names, which carry a build hash.
         ".arf-slot{display:inline-flex;align-items:center;justify-content:center;" +
         "background:none;border:0;margin:0;padding:5px;border-radius:8px;" +
         "line-height:0;cursor:pointer;-webkit-tap-highlight-color:transparent;" +
@@ -9083,20 +7418,14 @@ export function setup(ctx, overrides) {
         ".arf-slot:focus-visible{outline:2px solid var(--lumiverse-primary,#8b5cf6);" +
         "outline-offset:2px}" +
         ".arf-slot svg{display:block;width:14px;height:14px}" +
-        // While a refine is running. It stays pressable, because pressing it is how
-        // somebody is told one is already going. On the attribute rather than the
-        // class, because a button standing in one of the host's rows wears the
-        // host's classes and not this extension's.
+        // Stays pressable while refining, since pressing says one is running. Keyed
+        // on the attribute because a button in a host row wears the host's classes.
         "[data-arf-slot][aria-busy=true]{opacity:.55}" +
-        // The message one is a block in the message's own column, so it needs a row
-        // of its own to sit in. Centered, which is where the host puts the row of
-        // buttons under it.
+        // The message button gets its own centered row.
         ".arf-slot-row{display:flex;justify-content:center;align-items:center;" +
         "padding:2px 0}" +
-        // A finger gets a wider target in the row that is this extension's to lay
-        // out. A button in one of the host's rows is padded the way that row pads
-        // its own, since a taller one would push the row out for the sake of a
-        // target the buttons either side of it do not have.
+        // Wider target only in this extension's own row; a taller button would push
+        // a host row out.
         "@media (pointer:coarse){.arf-slot-row .arf-slot{padding:9px}}";
     let styleEl = null;
     function injectStyle() {
@@ -9127,9 +7456,7 @@ export function setup(ctx, overrides) {
         return d;
     };
     const note = (text) => el("div", "arf-note", text);
-    // Two buttons that wrap as one, so the second never sits alone on a line.
-    // They still wrap apart when even the two of them are wider than the row,
-    // so nothing runs off the side.
+    // Two buttons that wrap as one, and still wrap apart when wider than the row.
     function heldTogether(a, b) {
         const pair = el("span", "arf-pair");
         pair.appendChild(a);
@@ -9141,16 +7468,11 @@ export function setup(ctx, overrides) {
         b.type = "button";
         b.className = "arf-btn" + (primary ? " arf-primary" : "");
         b.textContent = label;
-        // Named after what it says, so a rebuild can find the same button again and
-        // leave it where your finger already is. A button whose press rewrites the
-        // whole prompt is the one that would otherwise be somewhere else by the
-        // time the panel comes back.
+        // Named after its label, so a rebuild can find the same button and keep it
+        // in place.
         b.setAttribute("data-arf-btn", label);
         return b;
     }
-    // A line that says something is wrong, or is about to be, or went right.
-    // Each carries a glyph as well as a color, so the three are told apart
-    // without relying on being able to tell the three colors apart.
     function notice(kind, text) {
         const box = el("div", "arf-" + kind);
         box.appendChild(el("span", "arf-sign", kind === "good" ? "\u2713" : "!"));
@@ -9164,9 +7486,7 @@ export function setup(ctx, overrides) {
     let badge = null;
     let transferSaid = null;
     function setBadge(v) {
-        // Written only when it changes. This goes to the host on every call, and a
-        // panel that repaints on a timer would otherwise say the same thing several
-        // times a second.
+        // Written only on change, since each call goes to the host.
         if (v === badge)
             return;
         badge = v;
@@ -9175,44 +7495,36 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // A prompt that never shows the model the message is a prompt that cannot do
-    // anything, and it is the one mistake the block editor makes possible.
+    // A prompt that never shows the model the message cannot do anything.
     const holdsTurn = (list) => list.some((b) => b.on && String(b.text || "").indexOf(TURN_MACRO) >= 0);
-    // The reply prompt, which is the one the automatic pass and the refine button
-    // use. The own-messages prompt is checked where it is edited.
+    // The reply prompt, used by the automatic pass and the refine button. The
+    // own-messages prompt is checked where it is edited.
     const noTurn = () => !holdsTurn(blockList("blocks"));
-    // The same for the prompt your own messages and your draft are refined
-    // with, which is a separate list with its own blocks.
+    // The same for the prompt for your own messages and draft.
     const noTurnMine = () => !holdsTurn(blockList("userBlocks"));
-    // Whether a prompt sends the instruction typed for one refine.
     const takesInstruction = (list) => list.some((b) => b.on && String(b.text || "").indexOf(INSTRUCTION_MACRO) >= 0);
-    // The instruction typed for the next refine started by hand. Held while the
-    // page is open and never saved, since it is for one refine.
+    // Instruction for the next manual refine. Never saved.
     let instruction = "";
-    // The request that carried it, so the box is emptied once that refine is
-    // saved or waiting for a yes, and kept when it failed, to press again.
+    // The request that carried it: the box is emptied once that refine is saved
+    // or waiting for a yes, and kept if it failed.
     let instructionAsk = "";
-    // What goes with a refine asked for now, with its request noted.
     function instructionFor(requestId) {
         const t = instruction.trim();
         instructionAsk = t ? requestId : "";
         return t;
     }
-    // Whether the prompt has anywhere to put the worn phrases. A prompt saved
-    // before that block existed does not carry it, so switching the setting on
-    // would otherwise fill nothing and say nothing about why.
+    // A saved prompt may lack the worn phrases block, and the setting would then
+    // fill nothing.
     const noWornBlock = () => !blockList("blocks").some((b) => b.on && String(b.text || "").indexOf("{{overused}}") >= 0);
-    // The same for what the checks found. Only the prompt for replies, since
-    // the second model never reads your own messages.
+    // The same for the checks' findings, in the reply prompt only, since the
+    // second model never reads your own messages.
     const noJevFoundBlock = () => !blockList("blocks").some((b) => b.on && String(b.text || "").indexOf("{{checks_found}}") >= 0);
-    // Whether a prompt this panel refines with has nowhere to ask for edits. A
-    // prompt saved before Hand In Edits existed does not carry it, and the
-    // model is then asked for the whole passage as before.
+    // Whether a prompt lacks a place to ask for edits. A saved prompt without
+    // Hand In Edits asks for the whole passage.
     const asksForEdits = (list) => list.some((b) => b.on && /\{\{\s*edits_format\s*\}\}/i.test(String(b.text || "")));
     const noEditsBlock = () => (refinesReplies() && !asksForEdits(blockList("blocks"))) ||
         (cfg.refineSide !== "replies" && !asksForEdits(blockList("userBlocks").length ? blockList("userBlocks") : blockList("blocks")));
-    // Which side of the chat this panel refines. Read at the moment it is needed,
-    // so changing the setting changes every place at once.
+    // Which side of the chat this panel refines.
     function refinesReplies() {
         return cfg.refineSide !== "mine";
     }
@@ -9224,8 +7536,8 @@ export function setup(ctx, overrides) {
             return { text: "Off", tone: "off" };
         if (busy)
             return { text: "Refining a reply", tone: "busy" };
-        // Said before the rules, because on the home screen a missing rule is not
-        // what is stopping anything.
+        // Checked before the rules, since on the home screen a missing rule is not
+        // the blocker.
         if (outsideAnyChat())
             return { text: "No chat open", tone: "off" };
         if (chatIsOff(lastChatId))
@@ -9238,12 +7550,8 @@ export function setup(ctx, overrides) {
             return { text: "On, refining every reply", tone: "idle" };
         return { text: "On, waiting for you to press Refine", tone: "idle" };
     }
-    // Why the refine button cannot be pressed, or empty when it can. One answer
-    // in one place, so the button, its tooltip and the line under it agree.
-    //
-    // `mine` is for one of your own messages, which is refined with the prompt
-    // for your messages rather than the one for replies. `evenOff` gives the
-    // reason that would hold the button up with the master switch on.
+    // Why the refine button cannot be pressed, or empty. `evenOff` gives the
+    // reason that would hold with the master switch on.
     function whyNotHere(evenOff = false) {
         if (!cfg.enabled && !evenOff)
             return "Auto Refine is switched off.";
@@ -9255,9 +7563,8 @@ export function setup(ctx, overrides) {
             return "Auto Refine is switched off in this chat.";
         return "";
     }
-    // The same, and whether the prompt on the Prompt tab can be sent. A refine
-    // with a preset picked for it does not use that prompt, so it asks only the
-    // one above.
+    // Also checks the Prompt tab's prompt, which a refine with a picked preset
+    // does not use.
     function whyNot(mine = false, evenOff = false) {
         const here = whyNotHere(evenOff);
         if (here)
@@ -9268,17 +7575,11 @@ export function setup(ctx, overrides) {
             return "No block in your prompt has {{message}} in it, so the model would never see the reply. Add it under Prompt.";
         return "";
     }
-    // The draft is not a reply, and not everything that stops one stops the
-    // other. Being switched off, here or everywhere, stops it, and so does a
-    // prompt with nowhere to put the text. While the panel waits to be told which
-    // chat you are in, it is grayed out with the rest, so every button above the
-    // tabs is in the same state at once.
+    // Why the draft cannot be refined. While no chat is known yet, it is grayed
+    // with the other buttons.
     function whyNotDraft() {
         if (!cfg.enabled)
             return "Auto Refine is switched off.";
-        // The home screen has no input box to read, so the button had nothing to
-        // act on and said nothing about why. The two beside it were already grayed
-        // there and this one stayed lit, which read as the one that still worked.
         if (outsideAnyChat())
             return "No chat is open, so there is no input box to read.";
         if (lastChatId == null)
@@ -9289,10 +7590,8 @@ export function setup(ctx, overrides) {
             return "No block in the prompt for your messages has {{message}} in it, so there is nothing to rewrite. Add it under Prompt.";
         return "";
     }
-    // Browser-drawn controls are painted from the page's color scheme, and with
-    // none set the browser assumes light, which is why a checkbox comes out as a
-    // white block on a dark panel. Measured rather than assumed, so a light theme
-    // still gets light controls.
+    // Browser controls follow the page's color-scheme, which defaults to light.
+    // Measured, so a light theme stays light.
     function setScheme(root) {
         if (root && root.isConnected === false)
             return;
@@ -9302,7 +7601,6 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // Whether this is a cut or added word drawn in a color the reader picked.
     function pickedInk(n) {
         const list = n && n.classList;
         if (!list)
@@ -9310,18 +7608,15 @@ export function setup(ctx, overrides) {
         const mine = (v) => /^#[0-9a-f]{6}$/i.test(String(v || ""));
         return (list.contains("arf-cut") && mine(cfg.cutColor)) || (list.contains("arf-add") && mine(cfg.addColor));
     }
-    // On a phone, Lumiverse takes a closed drawer off the page, and the panel
-    // can be drawn again there, such as when a reply is refined. A color read
-    // off the page is empty, so a pass there would take every repair off, the
-    // edges on buttons with them, and they would stay off until the next
-    // redraw. The pass waits instead. The observer sees the part come back,
-    // before that frame is painted, and the pass runs then.
+    // Lumiverse takes a closed drawer off the page, where colors read as empty
+    // and a pass would remove every repair. The pass waits for the observer to
+    // see the part return.
     function owedInk(root) {
         inkOwed.add(root);
         watchInk(root);
     }
-    // True once the part is watched. A part that is not on screen has no size,
-    // and the observer calls when it gets one.
+    // True once the part is watched. An off-screen part has no size, and the
+    // observer fires when it gets one.
     function watchInk(part) {
         try {
             if (!inkEye)
@@ -9365,11 +7660,9 @@ export function setup(ctx, overrides) {
         inkEye = null;
         inkOwed.clear();
     });
-    // Which buttons were given an edge, by their class, their state and the two
-    // boxes around them. The panel is built again at every tab, and an edge written after the
-    // styles are worked out makes the browser work out every button again. So
-    // each new button has its edge before the first color is read. The sweep
-    // still measures it, and puts right one that this theme does not need.
+    // Buttons given an edge, keyed by class, state and two ancestors. An edge
+    // written before styles are computed avoids recomputing every button after a
+    // rebuild; the sweep still measures it.
     const edged = new Set();
     function edgeKey(n) {
         const up = n.parentElement;
@@ -9382,21 +7675,17 @@ export function setup(ctx, overrides) {
         if (n.getAttribute("data-arf-painted") == null)
             n.setAttribute("data-arf-painted", "edge");
     }
-    // Everything the last panel needed goes on before the first color is read.
-    // Put on after, the browser works out those styles a second time.
+    // Written before the first color is read, to avoid a second style
+    // recalculation.
     function edgeAhead(part) {
         for (const n of Array.from(part.querySelectorAll("button")))
             if (edged.has(edgeKey(n)))
                 setEdge(n);
     }
-    // Walk the panel and repair only what genuinely fails. Elements with no text
-    // yet are included: a status line waiting for something to say has already
-    // been given its color, and it will not change when the text arrives.
-    //
-    // still is for a panel just built. Each part written to has its own fade held
-    // while it is, so a repair does not fade in, and is added to still for the
-    // caller to let go. Held on the whole panel instead, one repair made the
-    // browser work out every button again when the hold came off.
+    // Repair only the colors that fail contrast, including elements with no text
+    // yet. `still` is for a fresh panel: each written part has its fade held and
+    // is added to it for the caller to release, per part to avoid recalculating
+    // every button.
     function sweepReadable(root, still) {
         const hold = (n) => {
             if (!still || n.hasAttribute("data-arf-settling"))
@@ -9408,28 +7697,23 @@ export function setup(ctx, overrides) {
             owedInk(root);
             return;
         }
-        // Document order, so a parent is measured before its children and the
-        // cache is warm by the time they ask.
+        // Document order, so parents are cached before children.
         backdropSeen = new Map();
         try {
             let nodes = [root].concat(Array.prototype.slice.call(root.querySelectorAll("*")));
             const edges = [];
             const bare = [];
             let shut = null;
-            // Colors are written together, once every part is read. A read after a
-            // write makes the browser work out styles again, and a theme that needs
-            // many repairs froze a phone for a moment. Text inside a part to repaint
-            // can take its color from it, so that text is read after, on a pass of
-            // its own.
+            // Writes are batched after all reads, to avoid repeated style
+            // recalculation. Text inside a repainted part may inherit its color, so
+            // it is read on a later pass.
             while (nodes.length) {
                 const inks = [];
                 const inside = [];
                 let wet = null;
                 for (const n of nodes) {
-                    // A closed fold, or a row under a switch that is off, is measured when
-                    // it opens, before that frame is painted. Most of a long tab is closed
-                    // rows, and a closed row is slower to measure than one on the screen,
-                    // so a phone froze for a moment each time such a tab was opened.
+                    // A closed fold or row is measured when it opens, before the frame
+                    // paints. Measuring closed rows is slow.
                     if (shut && shut.contains(n))
                         continue;
                     if (n.hidden && n !== root && n.tagName === "DIV" && watchInk(n)) {
@@ -9437,9 +7721,7 @@ export function setup(ctx, overrides) {
                         shut = n;
                         continue;
                     }
-                    // A color the reader picked for cut or added words is shown as they
-                    // picked it, even where it is hard to read. Only the theme's own
-                    // color is repaired.
+                    // A picked diff color is kept even if hard to read.
                     if (pickedInk(n))
                         continue;
                     if (wet && wet.contains(n)) {
@@ -9456,33 +7738,21 @@ export function setup(ctx, overrides) {
                     const fg = parseColor(cs.color);
                     if (!fg)
                         continue;
-                    // From the element itself, not its parent. A filled button's label sits
-                    // on the button's own color, and measuring it against the card behind
-                    // instead is how white-on-lavender passed a contrast check and went out
-                    // as an unreadable button.
+                    // Measured from the element itself, since a filled button's label
+                    // sits on the button's color.
                     const back = backdropOf(n, cs);
                     const shown = blendColor(fg, back);
-                    // What this line has to reach depends on how big it is drawn, so it is
-                    // read off the line rather than being one number for the whole panel.
+                    // The contrast floor depends on text size.
                     const want = floorFor(cs);
                     if (contrastRatio(shown, back) < want) {
-                        // Prose keeps as much of its own color as it can: the panel says
-                        // things at three volumes on purpose, and repainting a quiet aside to
-                        // full white would put it level with the heading above it.
-                        //
-                        // A control has no such hierarchy to keep. A button label is one
-                        // thing at one volume, so the smallest step that scrapes the floor is
-                        // the wrong answer there: on a theme with a light accent it left
-                        // "Refine the latest reply" as mid-gray on lavender, which reads as
-                        // half-erased rather than as readable. Controls get the most readable
-                        // ink there is.
+                        // Prose keeps as much of its own color as it can; a control gets
+                        // the most readable ink.
                         const ink = isControl ? betterInk(back, want) : betterInk(back, want, fg);
                         inks.push([n, ink.color]);
                         wet = n;
                     }
-                    // A filled button whose fill is close to the surface behind it reads as
-                    // plain text, however legible the label is. It gets an edge instead of
-                    // having its label repainted, which would fix the wrong half.
+                    // A button whose fill is close to the surface behind it gets an edge;
+                    // its label is left alone.
                     if (tag === "button") {
                         const fill = surfaceOf(n, cs);
                         const behind = backdropOf((n.parentElement || root).parentElement || root);
@@ -9502,13 +7772,9 @@ export function setup(ctx, overrides) {
                 for (const [n, color] of inks) {
                     hold(n);
                     n.style.color = color;
-                    // Marked so the next repaint re-measures it. Without the mark an
-                    // element the sweep already fixed reads as healthy the second time
-                    // round, since what it is measuring is the repair. The two kinds of
-                    // repair are marked apart because they mean different things: ink
-                    // means a theme made its own text unreadable, edge means a fill sits
-                    // close to the surface behind it, which the stock theme does on
-                    // purpose.
+                    // Marked so the next repaint re-measures the original, not the
+                    // repair. Ink and edge are marked apart: an edge can be needed on the
+                    // stock theme.
                     try {
                         n.setAttribute("data-arf-painted", "ink");
                     }
@@ -9516,8 +7782,7 @@ export function setup(ctx, overrides) {
                 }
                 nodes = inside;
             }
-            // Written after everything is read. A read after a write makes the
-            // browser work out styles again, and a long tab has over a hundred.
+            // Writes after all reads, to avoid repeated style recalculation.
             for (const n of edges) {
                 hold(n);
                 setEdge(n);
@@ -9532,18 +7797,10 @@ export function setup(ctx, overrides) {
         catch (_) { }
         backdropSeen = null;
     }
-    // The sweep writes onto the elements themselves, and what it writes is only
-    // right for the theme it measured. A theme swapped underneath the panel, dark
-    // to light or back, leaves all of it behind: text repainted white to survive a
-    // dark card, still white once that card is white. Measured on the stock light
-    // theme after a switch, the worst line on the panel came out at 1.06 against
-    // its background, which is invisible.
-    //
-    // So the repairs are taken off and the panel measured again. Taking them off
-    // first is the whole point: leaving them on means the second measurement reads
-    // the first one's answer and finds nothing wrong.
+    // Repairs are only right for the theme they were measured on. On a theme
+    // change they are removed first and the panel measured again.
     function clearInk(root) {
-        // Taken off only where the pass can put them back. Off the page it waits.
+        // Off the page the pass cannot put repairs back, so leave them.
         if (root && root.isConnected === false)
             return;
         try {
@@ -9562,23 +7819,16 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // Whether the strip is being held at the top. At rest it sits one card gap
-    // below the search box. Held, the search box has scrolled away above it and
-    // the gap is larger.
-    //
-    // The shadow goes on once the search box has scrolled away and the strip is
-    // held, and not before. Where the browser can tell on its own that the strip
-    // is held, the stylesheet does this in the same frame as the scroll, and
-    // this is the fallback.
+    // The shadow goes on when the search box has scrolled away and the strip is
+    // held (lower gap than at rest). This is the fallback where CSS cannot detect
+    // that itself.
     function markStuck() {
         try {
             const root = tab && tab.root;
             const stick = root && root.querySelector("[data-arf-stick]");
-            // A strip that is not drawn, while another drawer tab is open, measures
-            // as nothing at the top of nothing. It is marked once it is shown again.
+            // A hidden strip measures as zero; it is marked once shown.
             if (!root || !stick || !stick.isConnected || !stick.offsetHeight)
                 return;
-            // The padding at the top of the box that scrolls the drawer.
             let box = stick.parentElement;
             while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY))
                 box = box.parentElement;
@@ -9594,8 +7844,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
     }
     let stuckSoon = 0;
-    // Scroll does not bubble, so it is caught on the way down, from whichever
-    // box the host scrolls the drawer with. One check per frame at most.
+    // Scroll does not bubble, so capture it. One check per frame.
     const onAnyScroll = () => {
         if (stuckSoon)
             return;
@@ -9613,10 +7862,8 @@ export function setup(ctx, overrides) {
         });
     }
     catch (_) { }
-    // Scrolling is not the only way the strip comes to be held at the top.
-    // Coming back from another drawer tab puts the scroll back with no scroll
-    // event, and a repaint while the tab was hidden measured nothing. Watching
-    // the strip and the box above it come into and out of view covers both.
+    // The strip can also become stuck without a scroll event, on returning from
+    // another drawer tab. Watching visibility covers that.
     let stuckEye = null;
     function watchStuck(stick) {
         try {
@@ -9638,12 +7885,9 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // Cut and added words take their color from the page, so a new color
-    // reaches every one of them at once. A word the readability pass repainted
-    // from the theme's color still holds that repair, so those are measured
-    // again: a color picked now is shown as it is, and the theme's color put
-    // back is repaired afresh. Once a frame at most, since a slider sends many
-    // changes.
+    // Diff words take color from the page, but ones the readability pass
+    // repainted hold that repair, so measure those again. At most once a frame,
+    // since a slider fires often.
     let wordsSoon = 0;
     function reInkWords() {
         if (wordsSoon)
@@ -9678,11 +7922,7 @@ export function setup(ctx, overrides) {
             setScheme(root);
             sweepReadable(root);
         }
-        // A pop-up open at the moment the theme or Glass effects change, such as
-        // a description or the refine card. Each hangs off the page rather than
-        // off the panel, so the walk above never reaches it, and it would sit
-        // there in the colors of the theme that has just gone. With Liquid glass
-        // on, what is behind its words is the page seen through it.
+        // Open pop-ups hang off the page, so the panel walk does not reach them.
         try {
             const pops = document.querySelectorAll("[data-arf-glass]");
             for (let i = 0; i < pops.length; i++) {
@@ -9693,14 +7933,11 @@ export function setup(ctx, overrides) {
             }
         }
         catch (_) { }
-        // The floating button is drawn against the page rather than the panel, and
-        // it is repaired the same way, so it moves with the theme too.
+        // The floating button is repaired the same way.
         paintFloat();
     }
-    // What the theme resolves to, as a string to compare against the last one.
-    // The variables the panel is drawn from, plus the two surfaces behind it: a
-    // theme that swaps only the page color and leaves the variables alone still
-    // changes every answer the sweep gives.
+    // The theme's resolved values as one string for change detection, including
+    // the surfaces behind the panel.
     const THEME_VARS = [
         "--lumiverse-bg",
         "--lumiverse-bg-elevated",
@@ -9709,10 +7946,8 @@ export function setup(ctx, overrides) {
         "--lumiverse-primary",
         "--lumiverse-secondary",
         "--lumiverse-border",
-        // The default colors of cut and added words.
         "--lumiverse-danger",
         "--lumiverse-success",
-        // The tint the pop-ups take while Liquid glass is on.
         "--lcs-liquid-tint",
     ];
     function themeMark() {
@@ -9739,8 +7974,8 @@ export function setup(ctx, overrides) {
             return;
         themeWas = now;
         reInk();
-        // A color row on the theme's color shows that color in its swatch, code,
-        // sliders and preview, and those were set when it was drawn.
+        // A color row on the theme's color drew its swatch, code, sliders and
+        // preview from it, so redraw them.
         for (const one of Array.from(colorPainters)) {
             if (!one.row.isConnected)
                 colorPainters.delete(one);
@@ -9751,19 +7986,12 @@ export function setup(ctx, overrides) {
                 catch (_) { }
         }
     }
-    // The color rows on the page, each with the function that shows its color.
     const colorPainters = new Set();
-    // The color editors that are open, by setting. The panel is drawn again
-    // after many changes, and an editor that was open is drawn open again, so a
-    // change somewhere else does not shut it.
+    // Open color editors by setting, so a redraw keeps them open.
     const openColorEditors = new Set();
-    // Three ways a theme changes and none of them covers the others. The reader
-    // switching their system between light and dark fires the media query and
-    // touches nothing in the page. Lumiverse's own switch writes a class or an
-    // attribute on the page, which the observer catches. A theme that rewrites the
-    // contents of a stylesheet does neither, so the mark is also read on a slow
-    // timer, which costs one computed style a second and is the only thing that
-    // catches that case at all.
+    // The media query catches a system light/dark switch, the observer catches
+    // class or attribute changes, and a slow timer catches a rewritten
+    // stylesheet.
     function watchTheme() {
         themeWas = themeMark();
         try {
@@ -9801,10 +8029,8 @@ export function setup(ctx, overrides) {
         const themeTick = setInterval(themeMoved, THEME_TICK_MS);
         disposers.push(() => clearInterval(themeTick));
     }
-    // A theme switch is several attribute writes in a row, and re-measuring the
-    // panel on each one is the same work three times over. Held until they stop,
-    // and the styles have to have resolved anyway before there is anything new to
-    // measure.
+    // Debounced, since a theme switch is several attribute writes and styles must
+    // resolve first.
     let themeTimer = null;
     function themeSoon() {
         if (themeTimer)
@@ -9820,20 +8046,12 @@ export function setup(ctx, overrides) {
         themeTimer = null;
     });
     // ---- a setting's description, behind a "?" ----
-    // Forty-eight settings each carrying a line of explanation under it made the
-    // panel a wall: every row was two rows tall whether or not you needed the
-    // second one, and scrolling past the ones you already know is the whole cost
-    // of finding the one you do not. The explanation moves behind a "?" beside the
-    // label, which is where Auto Retry keeps its own.
-    //
-    // Fixed position, parented to the page rather than to the row. The panel is a
-    // scroll box, and anything inside it would be clipped at the edge. Only ever
-    // one open, since there is only ever one of these.
+    // Fixed and parented to the page, since the panel's scroll box would clip it.
+    // Only one is open at a time.
     let hintPop = null;
     let hintAnchor = null;
-    // Read a field at a time rather than trusting the shape. This is a store a
-    // person can edit by hand, and half of it becoming NaN would put the button
-    // somewhere with no way back to it.
+    // Read field by field: the store can be edited by hand, and a NaN would lose
+    // the button.
     const layout = {};
     try {
         if (typeof localStorage !== "undefined") {
@@ -9846,7 +8064,7 @@ export function setup(ctx, overrides) {
         }
     }
     catch (_) {
-        /* no storage, or nonsense in it: the default corner is fine */
+        // no or bad storage: use the default corner
     }
     function saveLayout() {
         try {
@@ -9854,26 +8072,19 @@ export function setup(ctx, overrides) {
                 localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
         }
         catch (_) {
-            /* storage full or blocked: a position is not worth an error */
+            // full or blocked storage is ignored
         }
     }
     const vpW = () => (typeof window !== "undefined" && window.innerWidth) || 360;
     const vpH = () => (typeof window !== "undefined" && window.innerHeight) || 640;
-    // The screen's size in CSS pixels is vpW and vpH divided by this. The
-    // floating button is placed in CSS pixels.
-    // Lumiverse's UI Scale zooms the page's body, and it gives the scale in a
-    // variable of its own.
+    // Screen size in CSS pixels is vpW and vpH divided by this. Lumiverse's UI
+    // Scale zooms the body and exposes the scale in a CSS variable.
     const uiScale = () => {
         const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--lumiverse-ui-scale"));
         return z > 0 ? z : 1;
     };
-    // Put a fixed element at a viewport position and check it got there. Where it
-    // is told to go is not always where it lands: Lumiverse's UI Scale is applied
-    // as a zoom, and anything parented to the page is zoomed with it, so at 0.9 an
-    // element set to 800 arrives at 720. Rather than guess at how a host applies
-    // its scale, put it somewhere, ask the browser where it went, and correct by
-    // the difference. That holds for zooms, transforms, or anything else that
-    // moves it, because it is measured rather than assumed.
+    // Places a fixed element, measures where it landed and corrects by the
+    // difference, since UI Scale zoom (or a transform) shifts it.
     function placeFixed(el2, left, top) {
         el2.style.left = Math.round(left) + "px";
         el2.style.top = Math.round(top) + "px";
@@ -9886,19 +8097,15 @@ export function setup(ctx, overrides) {
             el2.style.top = Math.round(top + dy / scale) + "px";
         }
     }
-    // How long the description takes to arrive and to leave.
+    // In milliseconds.
     const HINT_FADE = 140;
-    // The ones still fading out. Cleared in the same disposer that closes the open
-    // one, straight after it, since teardown runs these in the order they were
-    // added: emptying this first and closing after would put a box back in and
-    // leave it there on a timer nothing is left to run.
+    // Boxes still fading out. The disposer that clears them must be added right
+    // after the one that closes the open box, since teardown runs in that order.
     const hintGoing = new Set();
     function hideHint() {
         const going = hintPop;
         const was = hintAnchor;
-        // Cleared first. What is on its way out is no longer the open description:
-        // a second press must open a new one rather than find this still standing
-        // and decide it is already open.
+        // Cleared first, so a second press opens a new one.
         hintPop = null;
         hintAnchor = null;
         if (was && was.setAttribute) {
@@ -9909,8 +8116,7 @@ export function setup(ctx, overrides) {
         }
         if (!going)
             return;
-        // And it stops being a tooltip to anything reading the page: a closed box
-        // waiting to be taken out is not something to announce.
+        // A closing box must not be announced as a tooltip.
         try {
             going.removeAttribute("role");
             going.removeAttribute("data-arf-open");
@@ -9933,86 +8139,58 @@ export function setup(ctx, overrides) {
         const box = el("div", "arf-hint", text);
         box.setAttribute("role", "tooltip");
         box.setAttribute("data-arf-glass", "");
-        // Off screen until it has been measured, so it is never seen in the wrong
-        // place for a frame.
+        // Off screen until measured.
         box.style.left = "0";
         box.style.top = "-9999px";
         (document.body || document.documentElement).appendChild(box);
         const vw = vpW();
         const vh = vpH();
-        // Measured from the whole row, not from the "?" inside it. The button is
-        // 18px tall and sits partway down a row that can be two lines high, so
-        // hanging the description off the button would cover the setting it is
-        // describing. The row's own rendered box also has any scaling the host
-        // applies already in it, since it is what was painted rather than a size
-        // assumed in advance.
+        // Measured from the whole row, so the description does not cover it, and
+        // the rendered box includes any host scaling.
         const row = (anchor.closest && anchor.closest("[data-arf-row]")) || anchor;
         const r = row.getBoundingClientRect();
-        // No wider than the setting it belongs to.
-        //
-        // Capped by the row, not the screen. The panel is narrower than the screen,
-        // so a cap based on the screen can come out wider than the panel. Sized to
-        // the row, it lines up with the setting it belongs to.
-        //
-        // The row is the whole width of the panel, so on a wide screen the 300
-        // cap is what decides.
-        //
-        // Falling back to the screen where no row was found, since without one the
-        // anchor is the "?" itself and a description eighteen pixels wide is not a
-        // description.
+        // Capped by the row's width, at most WIDEST. Falls back to the screen when
+        // there is no row, since the anchor is then only the "?".
         const WIDEST = 300;
         const roomW = row !== anchor && r.width > 180 ? Math.min(r.width, vw - 24) : vw - 24;
-        // Width is written in the element's own units, and under a host applying
-        // its UI Scale as a zoom those are not the screen units the row was
-        // measured in. At 1.5 a cap of 300 renders as 450, which runs off the side
-        // of a phone. So it is set once, measured, and set again against however
-        // much the host is scaling. Without a zoom the second pass divides by one
-        // and changes nothing.
+        // Width is in the element's own units, which differ from screen units under
+        // a zoomed UI Scale, so it is set, measured and set again.
         const want = Math.min(WIDEST, roomW);
         box.style.width = want + "px";
         const first = box.getBoundingClientRect();
         const zoom = zoomOf(box, first);
         if (zoom > 0.01 && Math.abs(zoom - 1) > 0.01)
             box.style.width = Math.floor(want / zoom) + "px";
-        // Measured as it lands on screen, in the same units as the row's rect.
         const got = box.getBoundingClientRect();
         const h = got.height || box.offsetHeight || 0;
         const w = got.width || box.offsetWidth || 0;
         const GAP = 6;
         const EDGE = 12;
-        // Lined up with the row's left edge rather than centered on the "?", which
-        // reads as belonging to the row, and nudged back inside a narrow screen.
+        // Aligned to the row's left edge, kept on screen.
         const left = Math.max(EDGE, Math.min(r.left, vw - w - EDGE));
-        // Above the row, the same as Auto Retry's. Below only when it does not fit
-        // above and there is more room below, which is a row near the top of the
-        // screen. Whichever side it lands on, a description too tall for the room
-        // there is capped and scrolls rather than moving over the row: covering
-        // the setting is the one thing this exists not to do.
+        // Above the row, or below when it does not fit and there is more room
+        // below. A tall one is capped and scrolls, never covering the row.
         const under = Math.max(0, vh - EDGE - (r.bottom + GAP));
         const over = Math.max(0, r.top - GAP - EDGE);
         const above = over >= Math.min(h, under);
         const room = above ? over : under;
         const top = above ? Math.max(EDGE, r.top - GAP - Math.min(h, room)) : r.bottom + GAP;
         if (h > room) {
-            // The same correction as the width above, for the same reason.
+            // The same zoom correction for height.
             const tall = box.offsetHeight > 0 ? h / box.offsetHeight : zoom;
             box.style.maxHeight = Math.floor(room / (tall > 0.01 ? tall : 1)) + "px";
             box.style.overflowY = "auto";
-            // Reaching the end of the description must not start scrolling the panel
-            // behind it, because a scroll out there is what closes it.
+            // Scrolling past the end must not scroll the panel, which would close
+            // this.
             box.style.overscrollBehavior = "contain";
         }
-        // With no room at all a capped description is a box of padding sitting over
-        // the row. Nothing is a better answer than an empty frame, and this only
-        // happens when the host has pushed the row off the top of the screen, where
-        // the "?" is half gone too.
+        // With no room, show nothing and not an empty frame.
         if (room <= 0)
             box.style.display = "none";
         placeFixed(box, left, top);
         try {
-            // Where the slide starts is read before the transition is turned on,
-            // and the transition is read before the box opens, so the browser moves
-            // it from the start to its place rather than from where it was placed.
+            // The start position is read before the transition is turned on, and the
+            // transition before the box opens, so it slides from the start.
             if (!noMotion()) {
                 box.setAttribute("data-arf-from", above ? "over" : "under");
                 void box.offsetWidth;
@@ -10022,8 +8200,6 @@ export function setup(ctx, overrides) {
             box.setAttribute("data-arf-open", "1");
         }
         catch (_) { }
-        // Tapping the description closes it. On a phone that is the easiest place
-        // to tap.
         box.addEventListener("click", () => hideHint());
         hintPop = box;
         hintAnchor = anchor;
@@ -10034,11 +8210,8 @@ export function setup(ctx, overrides) {
         setScheme(box);
         sweepReadable(box);
     }
-    // What last touched the page. Pointer events carry pointerType, which says
-    // "touch" for a finger whatever the screen claims about hovering, so this is
-    // the answer rather than the media query. Kept because mouseenter and click
-    // carry no pointerType of their own; each follows a pointer event from the
-    // same gesture, so the kind is already written down by the time one arrives.
+    // pointerType of the last pointer event, since mouseenter and click carry
+    // none. More reliable than the hover media query.
     let lastPointer = "";
     const canHover = () => {
         try {
@@ -10056,13 +8229,10 @@ export function setup(ctx, overrides) {
             return t === "mouse";
         if (lastPointer)
             return lastPointer === "mouse";
-        // Nothing has touched the page yet, so the screen is all there is to go on.
-        // One touch corrects it for good.
+        // Before any pointer event, go by the screen.
         return canHover();
     };
-    // A setting's "?", or nothing when the setting has no description. The button
-    // carries the text itself rather than looking it up, so a row cannot be built
-    // with a description that belongs to another one.
+    // A setting's "?", or null without a description.
     function hintButton(text, label) {
         const say = String(text || "").trim();
         if (!say)
@@ -10080,11 +8250,8 @@ export function setup(ctx, overrides) {
             if (mine())
                 hideHint();
         };
-        // Mice reveal on hover, keyboards on focus and fingers on tap. Which one
-        // is happening is read off each event rather than decided once from the
-        // screen: a phone showing the desktop site says it can hover, and taking
-        // that answer wires up the hover pair and switches the tap off, leaving a
-        // description that opens on a tap with nothing able to close it.
+        // Read the input type from each event: a phone showing the desktop site
+        // claims it can hover, which would disable tap.
         q.addEventListener("mouseenter", (e) => {
             if (fromMouse(e))
                 open();
@@ -10093,11 +8260,8 @@ export function setup(ctx, overrides) {
             if (fromMouse(e))
                 shut();
         });
-        // Focus opens it only when a key put you there. A tap focuses the button
-        // too, so opening from focus as well would open it twice. Blur closes
-        // only what focus opened: a finger reading a long description touches the
-        // popover, which takes focus off the button, and closing on that would shut
-        // the thing being read.
+        // Focus opens it only from the keyboard, since a tap also focuses. Blur
+        // closes only what focus opened, so touching the popover does not close it.
         let byFocus = false;
         q.addEventListener("focus", () => {
             let byKey = true;
@@ -10117,13 +8281,12 @@ export function setup(ctx, overrides) {
             shut();
         });
         q.addEventListener("click", (e) => {
-            // A tick's label wraps its box, so a press on the "?" inside one would
-            // otherwise flip the setting it is describing.
+            // The "?" can sit inside a tick's label, so stop the press from toggling
+            // the box.
             if (e) {
                 e.preventDefault();
                 e.stopPropagation();
             }
-            // On touch the press toggles. On a mouse, hover has it already.
             if (fromMouse(e))
                 return;
             if (mine())
@@ -10133,14 +8296,11 @@ export function setup(ctx, overrides) {
         });
         return q;
     }
-    // A name for one control on the panel, so the words beside it can say which
-    // one they belong to. Only ever has to be unique among what is on screen, and
-    // a repaint throws away everything that came before.
+    // Unique ids for labelling controls on screen.
     let idAt = 0;
     const nextId = () => "arf-i" + ++idAt;
-    // A label with its "?" beside it, which is every row that has a description.
-    // A setting's name with its "?" beside it. Takes only what it draws, so a
-    // row that is not a stored setting does not have to invent a key to get one.
+    // A setting's label with its "?". Takes only what it draws, so unstored rows
+    // can use it.
     function labelRow(f) {
         const row = el("div", "arf-labrow");
         row.appendChild(el("span", "arf-lab arf-grow", f.label));
@@ -10149,22 +8309,15 @@ export function setup(ctx, overrides) {
             row.appendChild(q);
         return row;
     }
-    // Anything meaning the row has moved, or attention has gone elsewhere, closes
-    // the description. Scroll is captured, since it is the panel that scrolls
-    // rather than the page.
+    // Close on anything that moves the row or shifts attention. Scroll is
+    // captured, since the panel scrolls, not the page.
     if (typeof document !== "undefined") {
         const noteKind = (e) => {
             if (e && e.pointerType)
                 lastPointer = String(e.pointerType);
         };
-        // The press that closes a description does only that.
-        //
-        // Closing happens on the way down, and the click that follows lands on
-        // whatever was under the finger, so dismissing a description by tapping the
-        // page also flipped whichever tick or button it happened to land on. The
-        // next click is blocked, once, and only when a description was open to close.
-        // A gesture that never produces one, a drag or a scroll, drops the guard on
-        // its own rather than leaving it armed for the next real press.
+        // The press that closes a description does only that: the following click
+        // is blocked once. A drag or scroll drops the guard.
         let eatClick = null;
         function blockNextClick() {
             const eat = (e) => {
@@ -10192,19 +8345,15 @@ export function setup(ctx, overrides) {
         }
         const onDown = (e) => {
             noteKind(e);
-            // A guard left over from a gesture that never produced a click, drag or
-            // scroll, goes now. Its click is not coming, and a press is the proof:
-            // the click for the gesture before this one would already have arrived.
-            // Left armed it would eat the next real press instead of the one it was
-            // put there for.
+            // Drop a guard left by a gesture that produced no click, before it eats
+            // the next real one.
             if (eatClick)
                 eatClick();
             if (!hintPop)
                 return;
             const t = e && e.target;
             try {
-                // The "?" itself is left alone so its own handler can close it, rather
-                // than this closing it and the press reopening it.
+                // The "?" handles itself, or the press would reopen it.
                 if (t && t.closest && (t === hintAnchor || t.closest("[data-arf-hint]")))
                     return;
                 if (t && hintPop.contains && hintPop.contains(t))
@@ -10212,8 +8361,7 @@ export function setup(ctx, overrides) {
             }
             catch (_) { }
             hideHint();
-            // A tap on another extension's part of the page closes the description
-            // and still goes through, so their button works the first time.
+            // A tap on another extension's UI closes this and still goes through.
             let theirs = false;
             try {
                 const mark = t && t.closest ? t.closest(OTHER_UI) : null;
@@ -10223,8 +8371,7 @@ export function setup(ctx, overrides) {
             if (!theirs)
                 blockNextClick();
         };
-        // A long description scrolls inside itself. That scroll is somebody reading
-        // it, not the row moving, so it is the one scroll that leaves it open.
+        // Scrolling inside the description does not close it.
         const onScroll = (e) => {
             if (!hintPop)
                 return;
@@ -10272,8 +8419,7 @@ export function setup(ctx, overrides) {
             if (eatClick)
                 eatClick();
             hideHint();
-            // Whatever is fading goes now rather than on its own timer, which teardown
-            // would never let run.
+            // Teardown would not let the fade timer run, so remove fading boxes now.
             hintGoing.forEach((one) => {
                 try {
                     clearTimeout(one.timer);
@@ -10288,8 +8434,6 @@ export function setup(ctx, overrides) {
         });
     }
     // ---- the tabs ----
-    // Six tabs, and every setting belongs in exactly one of them, so each tab
-    // shows where one subject ends and the next begins.
     const TABS = [
         { id: "prompt", label: "Prompt" },
         { id: "context", label: "Context" },
@@ -10299,8 +8443,7 @@ export function setup(ctx, overrides) {
         { id: "setup", label: "Setup" },
     ];
     const tabNow = () => (TABS.some((t) => t.id === cfg.tab) ? String(cfg.tab) : "prompt");
-    // A box with a title. Everything on a tab goes in one of these, so a group of
-    // settings has an edge around it rather than being told apart by spacing.
+    // A titled box. Everything on a tab goes in one.
     function card(title, hint, pill) {
         const c = el("div", "arf-card");
         if (title)
@@ -10316,24 +8459,19 @@ export function setup(ctx, overrides) {
             c.appendChild(helpNote(hint));
         return c;
     }
-    // A line of help: what a card or a part is for. It comes and goes with
-    // Show help, the same way a row under a switch does.
+    // A help line, shown or hidden with Show help.
     function helpNote(text) {
         const n = hangsOff(note(text), helpOn, "help:" + text.slice(0, 48));
         n.setAttribute("data-arf-help", "1");
         return n;
     }
-    // Which folds are open, by title, remembered while the page is open.
+    // Open folds by title.
     const openFolds = new Set();
     function fold(title, fill) {
         const wrap = el("div", "arf-col");
-        // Everything is open while a search is running. A setting folded away is
-        // still a setting somebody is looking for, and a search that cannot see
-        // into a fold answers "no" for half the panel.
+        // Everything is open while a search runs, so folded settings are searched.
         const open = openFolds.has(title) || !!hunt.trim();
-        // A real button, so the keyboard and a screen reader get it for free rather
-        // than from a role attribute and a keydown handler that has to remember
-        // Space as well as Enter.
+        // A real button, for keyboard and screen reader support.
         const head = document.createElement("button");
         head.type = "button";
         head.className = "arf-fold";
@@ -10342,10 +8480,7 @@ export function setup(ctx, overrides) {
         head.appendChild(caret);
         head.appendChild(el("span", "arf-grow", title));
         wrap.appendChild(head);
-        // Built either way and hidden while it is shut, so opening one is the body
-        // it already has being shown. Repainting the drawer for it would be a
-        // teardown and a rebuild to show rows that are already worked out, which
-        // is a flash on screen for nothing.
+        // Built even when shut and hidden, so opening does not repaint the drawer.
         const body = el("div", "arf-foldbody");
         fill(body);
         body.hidden = !open;
@@ -10356,13 +8491,8 @@ export function setup(ctx, overrides) {
                 openFolds.add(title);
             else
                 openFolds.delete(title);
-            // A search holds every fold open, so a click during one records what you
-            // wanted without closing anything in front of you.
+            // A search holds folds open, so a click only records the choice.
             const want = now || !!hunt.trim();
-            // Its height as well as its opacity, both ways. A fold's body is most of
-            // a screen on the longer cards, and appearing or going at full height
-            // moved everything under it that far in one frame. A press while it is
-            // still moving turns it round from where it is.
             if (want) {
                 const wasHidden = body.hidden;
                 body.hidden = false;
@@ -10380,9 +8510,8 @@ export function setup(ctx, overrides) {
         return wrap;
     }
     let hunt = "";
-    // Held out here rather than inside the search box, which is rebuilt on every
-    // repaint: a timer owned by a discarded box still fires, and a repaint after
-    // teardown is an error nobody can see the cause of.
+    // Outside the search box, which is rebuilt on repaint: a timer on a discarded
+    // box could repaint after teardown.
     let huntTimer = null;
     function buildSearch() {
         const wrap = el("div", "arf-col");
@@ -10394,18 +8523,8 @@ export function setup(ctx, overrides) {
         box.value = hunt;
         box.setAttribute("aria-label", "Search settings");
         box.setAttribute("data-arf-field", "hunt");
-        // Filters as you type. Held out of cfg because a search is about the next
-        // ten seconds, not a setting to carry between sessions.
-        // Waits for a gap in the typing rather than repainting per character.
-        //
-        // A repaint rebuilds the tab and then re-measures every line on it against
-        // the theme, which on the Prompt tab is about forty milliseconds. Per
-        // keystroke that is the whole word spent blocking the main thread, and it
-        // is felt as the field itself being slow to take letters. One repaint after
-        // the typing stops costs the same forty milliseconds once.
-        //
-        // Short enough that a reader who types a word and looks up sees the list
-        // already filtered, long enough to cover a normal typing rate.
+        // The search is not saved. Debounced, since a repaint re-measures the tab
+        // (about 40ms on Prompt).
         box.addEventListener("input", () => {
             hunt = box.value;
             if (huntTimer)
@@ -10415,10 +8534,8 @@ export function setup(ctx, overrides) {
                 paint();
             }, 120);
         });
-        // No Clear button beside it. A search field already carries one, drawn by
-        // the browser, and the rule above gives it a color that follows the theme
-        // instead of the white cross it came with. A second one is a button that
-        // appears and disappears next to a control that never moved.
+        // No Clear button: the browser draws one in a search field, colored by the
+        // rule above.
         row.appendChild(box);
         wrap.appendChild(row);
         const hits = el("div", "arf-note", searchSays());
@@ -10434,13 +8551,8 @@ export function setup(ctx, overrides) {
             ? lastHits + (lastHits === 1 ? " card" : " cards") + " across every tab, grouped by where they live."
             : "";
     }
-    // Whether a built card answers what was typed. Read off the card itself, so
-    // labels, hints and the text of blocks are all searchable without a second
-    // list of keywords to keep in step with the panel.
-    // What a card actually says. Rows that hang off a switch are built whether or
-    // not their switch is on, so textContent would let the search find a setting
-    // that is not on the card to be found, and hand back a card that looks like
-    // it does not hold what was searched for.
+    // The card's visible text, for search. textContent would include rows hidden
+    // under a switch that is off.
     function shownText(node) {
         if (!node)
             return "";
@@ -10448,9 +8560,7 @@ export function setup(ctx, overrides) {
             return String(node.nodeValue || "");
         if (node.nodeType !== 1 || node.hidden)
             return "";
-        // A row's description is behind its "?" rather than under it, so it is not
-        // among the children to walk. Read off the row, which is where fieldRow
-        // leaves it.
+        // A description sits behind its "?", so read it off the row.
         let out = String(node._arfHint || "") + " ";
         const kids = node.childNodes || [];
         for (let i = 0; i < kids.length; i++)
@@ -10468,9 +8578,8 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // Every card on one tab. One list, used by the tab itself and by the search,
-    // so the two cannot end up showing different things. Each is built when it is
-    // called, so a tab pressed can show the cards in sight first.
+    // Every card on a tab, shared by the tab and the search. Built lazily so
+    // visible cards can come first.
     function tabCards(id) {
         if (id === "prompt")
             return [buildBlocksCard, buildMacroCard, buildPresetCard];
@@ -10493,8 +8602,7 @@ export function setup(ctx, overrides) {
             buildTransferCard,
         ];
     }
-    // The tab with this id comes up from 2 pixels down, as from a press, with
-    // the spring of KEY_UP.
+    // Springs the tab up from 2px down, with KEY_UP.
     function springUp(id) {
         try {
             const at = TABS.findIndex((t) => t.id === id);
@@ -10506,20 +8614,17 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // A row of tabs whose names do not all fit on one line, as on a narrow
-    // phone or with a wider font, goes to two rows of equal columns, or more if
-    // two are still too tight. A name cut short with dots is hard to read.
-    // Each name is measured at its full width, from its text, so a tab that
-    // the row stretched wider than its name does not count as needing room.
+    // Tabs that do not fit on one line go to two or more rows of equal columns
+    // instead of truncating. Names are measured from their text, not the
+    // stretched tab width.
     let tabStripNow = null;
     let fitTabsNow = () => { };
     function fitTabs(strip) {
         tabStripNow = strip;
         const fit = () => {
             try {
-                // Out of the page while another drawer tab or Lumiverse's Settings is
-                // open, where UI Scale can change. It is measured again when it comes
-                // back. A row the panel has drawn again in its place is let go.
+                // Disconnected while another drawer tab or Settings is open, where UI
+                // Scale can change; measured again on return.
                 if (!strip.isConnected) {
                     if (strip !== tabStripNow && seen)
                         seen.disconnect();
@@ -10533,8 +8638,8 @@ export function setup(ctx, overrides) {
                 const room = strip.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
                 if (room <= 0)
                     return;
-                // Measured on the screen, which Lumiverse's UI Scale zooms, and
-                // compared in the strip's own pixels.
+                // UI Scale zooms the screen measurement, so convert to the strip's
+                // pixels.
                 const z = strip.getBoundingClientRect().width / (strip.offsetWidth || 1) || 1;
                 const need = tabs.map((t) => {
                     const r = document.createRange();
@@ -10582,9 +8687,8 @@ export function setup(ctx, overrides) {
     let markNow = null;
     let markStretch = 0;
     let markRun = 0;
-    // The row on screen now. The panel is drawn again at every tab, row and all.
     const tabRow = () => (tabStripNow && tabStripNow.isConnected ? tabStripNow : null);
-    // Where the open tab is, in the row's own pixels.
+    // In the row's own pixels.
     function markAt() {
         const strip = tabRow();
         const b = strip ? strip.querySelector('[aria-selected="true"]') : null;
@@ -10595,7 +8699,7 @@ export function setup(ctx, overrides) {
         if (!(box.width > 0) || !(r.width > 0))
             return null;
         const z = box.width / (strip.offsetWidth || 1) || 1;
-        // Where the tab rests, without the pixels a press holds it down by.
+        // The resting position, without the press offset.
         let down = 0;
         try {
             const how = getComputedStyle(b).transform;
@@ -10648,8 +8752,7 @@ export function setup(ctx, overrides) {
             const first = curveAt(TAB_FLOW_LEAD, Math.min(1, k / 0.75));
             const after = curveAt(TAB_FLOW_TRAIL, Math.max(0, (k - 0.12) / 0.88));
             const right = to.l > from.l;
-            // On another row it moves over whole. Stretched across both ways it
-            // would cover the tabs between.
+            // Across rows it jumps, or it would cover the tabs between.
             const level = Math.abs(to.t - from.t) < 2;
             markNow = {
                 l: mix(from.l, to.l, level && !right ? first : after),
@@ -10681,16 +8784,13 @@ export function setup(ctx, overrides) {
                 const from = cfg.tab !== t.id && !noMotion() ? markNow || markAt() : null;
                 cfg.tab = t.id;
                 persist(true);
-                // A tab pressed is shown at once, whatever is leaving.
                 tapped = !!e && e.detail > 0;
                 paintNow();
                 tapped = false;
                 if (from)
                     flowMark(from);
-                // The panel is drawn again, tabs and all, so the tab that was pressed
-                // is gone before it can come back up. The new one comes up in its
-                // place, with the same spring as a button let go. Only after a press
-                // by mouse or finger: a key leaves nothing held down to come back up.
+                // The pressed tab is rebuilt before it can spring back, so the new one
+                // does. Only after a pointer press.
                 if (e && e.detail > 0 && !noMotion())
                     springUp(t.id);
             });
@@ -10699,13 +8799,8 @@ export function setup(ctx, overrides) {
         fitTabs(strip);
         return strip;
     }
-    // Whatever is actually doing the scrolling. The drawer gives the tab a root
-    // to fill, and depending on the build the scrollbar is on that root, on
-    // something above it, or on the page.
-    // Every ancestor that can scroll, plus the window. One was not enough: the
-    // drawer nests, and which of the boxes actually holds the scrollbar depends
-    // on the build and on how tall the panel happens to be. Reading them all and
-    // putting them all back costs nothing and cannot pick the wrong one.
+    // Every scrollable ancestor plus the window, since which one scrolls depends
+    // on the build and panel height.
     function scrollers(root) {
         const out = [];
         try {
@@ -10727,27 +8822,21 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return out;
     }
-    // In the order they are worth holding on to. What you touched comes before
-    // what happens to be on screen, and a named card outlives the blocks inside it.
-    // The buttons on the preset and model setup cards go by their own marks,
-    // since Delete is also on every block and their count changes with a load.
+    // In priority order. Preset and setup buttons have their own marks, since
+    // Delete repeats on every block.
     const ANCHOR_MARKS = ["data-arf-field", "data-arf-preset", "data-arf-setup", "data-arf-btn", "data-arf-block", "data-arf-row", "data-arf-card"];
     function anchorSel(n) {
         for (const name of ANCHOR_MARKS) {
             const v = n && n.getAttribute && n.getAttribute(name);
-            // A value carrying a quote or a backslash would need escaping to go in a
-            // selector, and none of them do. Skipped rather than escaped.
+            // Values with a quote or backslash are skipped, not escaped.
             if (v != null && !/["\\]/.test(v))
                 return "[" + name + '="' + v + '"]';
         }
         return null;
     }
-    // Where an element sits on screen, without its own transform. A key that
-    // is pressed is drawn up to 2 pixels lower, and the key built in its place
-    // by the rebuild is not pressed. Read with the press, the scroll was moved
-    // by the press on every rebuild, and the panel crept down a pixel or two
-    // at each tap. The offset is in CSS pixels, so it is scaled to the screen,
-    // as UI Scale zooms the page.
+    // Screen position without the element's own transform. A pressed key is drawn
+    // up to 2px lower, and counting that made the scroll creep. The offset is
+    // scaled by UI Scale.
     function layoutTop(n) {
         const r = n.getBoundingClientRect();
         try {
@@ -10760,13 +8849,11 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return r.top;
     }
-    // One element written down as something findable again after the rebuild.
     function markOf(root, node) {
         const sel = node && anchorSel(node);
         if (!sel)
             return null;
-        // Which one, since Delete is on every block and Load is on more than one
-        // card.
+        // An index, since buttons such as Delete repeat.
         const all = root.querySelectorAll(sel);
         let nth = 0;
         for (let i = 0; i < all.length; i++)
@@ -10776,10 +8863,8 @@ export function setup(ctx, overrides) {
             }
         return { sel: sel, nth: nth, at: layoutTop(node) };
     }
-    // The nearest marked thing above the one being held, skipping anything inside
-    // it, since that goes with it. Only something named on its own is taken: a
-    // count that shifts when a block is removed would point at a different
-    // element after the rebuild, which is worse than not correcting at all.
+    // The nearest marked ancestor, skipping anything inside the held one. Only
+    // uniquely named marks, since counts shift when a block is removed.
     function backOf(root, node) {
         try {
             const all = root.querySelectorAll(ANCHOR_MARKS.map((m) => "[" + m + "]").join(","));
@@ -10802,10 +8887,8 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return null;
     }
-    // The button a question came from, while its yes is being carried out.
-    // Lumiverse's own window takes the focus as it opens, so by then nothing in
-    // the panel has it. Kept as a mark, since the panel can be rebuilt while the
-    // question is up.
+    // The button a confirm came from. Lumiverse's window takes focus, and the
+    // panel can be rebuilt meanwhile.
     let askedFrom = null;
     const markedAt = (root, node) => {
         while (node && node !== root && !anchorSel(node))
@@ -10816,18 +8899,15 @@ export function setup(ctx, overrides) {
         try {
             let node = null;
             const on = document.activeElement;
-            // The button you just pressed, or the box you are typing in, or the
-            // nearest thing above it with a name.
+            // The pressed button or focused box, or the nearest named ancestor.
             if (on && root.contains && root.contains(on)) {
                 node = markedAt(root, on);
             }
             if (!node && askedFrom)
                 node = root.querySelectorAll(askedFrom.sel)[askedFrom.nth] || null;
             if (!node) {
-                // Nothing touched, so the topmost card still on screen. A card and not
-                // whatever element happens to be highest: a block is given a new id by
-                // every preset load, so anchoring to one means anchoring to something
-                // that will not be there to find.
+                // Otherwise the topmost card on screen. Not a block, since preset loads
+                // give blocks new ids.
                 const marks = root.querySelectorAll("[data-arf-card]");
                 for (let i = 0; i < marks.length; i++) {
                     const m = marks[i];
@@ -10850,21 +8930,16 @@ export function setup(ctx, overrides) {
             return null;
         }
     }
-    // Moves whichever box is doing the scrolling until the anchor is back where
-    // it was. Which box that is depends on the build, so this tries them and
-    // keeps the one that helped, and writes the result back into held so the
-    // later attempts at putting the scroll back do not undo it.
+    // Scrolls whichever box moves the anchor back, and writes the result into
+    // held so later restores keep it.
     function reAnchor(root, a, held) {
         if (!a)
             return;
         try {
-            // The same one or nothing. Settling for a different match is worse than
-            // not correcting at all: the blocks are given new ids by a preset load,
-            // and the next Delete along is somewhere else entirely.
+            // The exact same match or nothing: preset loads give blocks new ids.
             let use = a;
             let n = root.querySelectorAll(a.sel)[a.nth];
-            // Gone, which is what happens when the thing being held is the thing that
-            // was just deleted. The nearest marked thing above it took its place.
+            // Deleted: fall back to the marked ancestor.
             if (!n && a.back) {
                 use = a.back;
                 n = root.querySelectorAll(use.sel)[use.nth];
@@ -10884,8 +8959,7 @@ export function setup(ctx, overrides) {
                     one.node.scrollTop = want;
                 const now = one.node === w ? w.scrollY : one.node.scrollTop;
                 if (Math.abs(layoutTop(n) - use.at) >= Math.abs(drift)) {
-                    // Moving this one did not bring the anchor closer, so it is not the
-                    // box the panel is scrolling in.
+                    // This box did not help, so undo.
                     if (one.node === w && one.node.scrollTo)
                         one.node.scrollTo(0, was);
                     else
@@ -10897,11 +8971,8 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // onlyShort is for the second and third attempts, a frame or two after the
-    // rebuild. By then the only thing worth correcting is a scroll that came up
-    // short because the panel was still growing when the first attempt ran.
-    // Anything else at that point is the reader moving the page themselves, and
-    // pulling them back is the jump this was written to stop.
+    // onlyShort is for the later attempts, which fix only a scroll that fell
+    // short while the panel grew. Anything else is the reader scrolling.
     function putBack(held, onlyShort) {
         const w = globalThis;
         for (const one of held) {
@@ -10922,24 +8993,17 @@ export function setup(ctx, overrides) {
             catch (_) { }
         }
     }
-    // A switch is the one control here that has to look like it moved. The knob
-    // slides because CSS is watching the box change, and a box taken out of the
-    // page loses whatever it was animating, so a rebuild landing on the same
-    // gesture turns the slide into a jump.
-    //
-    // So a switch does two things instead of one. The rows and notices hanging
-    // off it open and close where they stand, with no rebuild. The rebuild that
-    // catches everything else up, such as the count on a card or a grayed-out
-    // button, waits until the knob has arrived. Flicking three switches in a row
-    // is one rebuild rather than three.
+    // A rebuild would cut a switch's slide animation, so its dependent rows open
+    // and close in place and the rebuild waits until the knob arrives. Several
+    // flicks make one rebuild.
     let settleTimer = null;
     function settle(ms = SETTLE_MS) {
         if (settleTimer)
             clearTimeout(settleTimer);
         settleTimer = setTimeout(() => {
             settleTimer = null;
-            // Rows built as they stood, so a note that comes or goes with the
-            // change opens or closes rather than appearing with the rebuild.
+            // Rows built as they were, so a note opens or closes instead of
+            // appearing.
             paint(rowsShowing());
         }, ms);
     }
@@ -10948,33 +9012,19 @@ export function setup(ctx, overrides) {
             clearTimeout(settleTimer);
         settleTimer = null;
     });
-    // Every row that hangs off a switch, shown or hidden where it stands. The row
-    // carries the field it was built from, so this cannot go looking for a list
-    // of which switches have children and be wrong about it, which is the mistake
-    // that kept being made when it did.
-    // Marks an element built by hand as hanging off a switch, so reveal() takes
-    // it in with everything else. A row built from a field carries the field it
-    // came from; this gives one of these the same thing, with only the part
-    // reveal() reads filled in.
-    //
-    // The rows are built whether or not the switch is on, and hidden while it is
-    // off. Building them only while it is on would mean rebuilding the panel to
-    // show them, so they would appear all at once with no movement.
+    // Marks a hand-built element as hanging off a switch so reveal() handles it.
+    // It is built even when off and hidden, so it can animate.
     function hangsOff(node, on, name) {
-        // Its own attribute, not data-arf-row. That one means a settings row: one
-        // label, one control, its explanation behind the "?". These are containers
-        // holding several of those, and a container that answered to the same name
-        // read as a row carrying a "?" and a description under it at once, which is
-        // the one shape the panel does not allow.
+        // Not data-arf-row, which means one settings row with a "?"; these are
+        // containers of several.
         const test = typeof on === "function" ? on : () => !!cfg[on];
         node.setAttribute("data-arf-hangs", typeof on === "function" ? name || "test" : on);
         node._arfShows = test;
         node.hidden = !test();
         return node;
     }
-    // A note that comes and goes with what it says. It is built on every paint,
-    // shown or not, and hangs off its test, so it opens and closes the way a
-    // row under a switch does. Closing, it keeps the words it last said.
+    // A note built on every paint and hidden by its test. While closing it keeps
+    // its last words.
     const saidLast = new Map();
     function noteWhile(name, shows, words, make) {
         const on = shows();
@@ -10982,7 +9032,7 @@ export function setup(ctx, overrides) {
         if (on)
             saidLast.set(name, text);
         const node = hangsOff(make(text), shows, "note:" + name);
-        // Its words as they are now, for reveal() to put in with no rebuild.
+        // For reveal() to update the text without a rebuild.
         node._arfSay = () => {
             const now = words();
             saidLast.set(name, now);
@@ -10992,9 +9042,8 @@ export function setup(ctx, overrides) {
         };
         return node;
     }
-    // A part outside the panel's rows, such as in the instruction box, that
-    // comes and goes. It opens and closes the way a row under a switch does.
-    // The first time it is set is how it is built, so it is drawn as it is.
+    // Opens or closes a part outside the panel's rows. The first call draws it as
+    // is.
     function openShut(node, on) {
         if (!node)
             return;
@@ -11026,7 +9075,7 @@ export function setup(ctx, overrides) {
         if (!tab || !tab.root)
             return;
         try {
-            // A list with options that depend on another setting is drawn again.
+            // Options that depend on another setting are redrawn.
             const lists = tab.root.querySelectorAll("[data-arf-opts]");
             for (let i = 0; i < lists.length; i++) {
                 const fill = lists[i]._arfFill;
@@ -11043,9 +9092,8 @@ export function setup(ctx, overrides) {
                 const away = !shows();
                 if (!away && row._arfSay)
                     row._arfSay();
-                // What the row is on its way to, rather than what it is. A row halfway
-                // through closing is still shown, and asking again whether it is shown
-                // would start it closing a second time.
+                // The target state: a row halfway closed still counts as shown and
+                // would be closed twice.
                 const going = row._arfGoing === undefined ? row.hidden : row._arfGoing;
                 if (going === away)
                     continue;
@@ -11053,18 +9101,14 @@ export function setup(ctx, overrides) {
                 if (!away) {
                     const wasHidden = row.hidden;
                     row.hidden = false;
-                    // A close still running turns round from where it is.
+                    // A running close reverses from where it is.
                     runs.push(unfoldSteps(row, wasHidden, holdPaint()));
                     continue;
                 }
-                // Closing rather than vanishing. A switch turned off takes its rows
-                // with it, and the panel below jumps up by their whole height in one
-                // frame; this walks that height down instead, the same movement a
-                // deleted block makes.
+                // Closes with a height animation.
                 const free = holdPaint();
                 runs.push(foldSteps(row, () => {
-                    // Unless the switch went back on while it was closing, in which
-                    // case the row is wanted after all and the close is dropped.
+                    // If the switch went back on mid-close, keep the row.
                     if (row._arfGoing === true)
                         row.hidden = true;
                     free();
@@ -11074,11 +9118,8 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // Which rows are showing, or on their way to showing, keyed by what each row
-    // is. A change that rebuilds the card hands this to paint(), which builds
-    // each row the way it was and then lets reveal() open or close it, so those
-    // rows move the same way as rows shown and hidden without a rebuild. A key
-    // held by more than one row is left out, since it cannot say which is which.
+    // Which rows show, keyed by row, so a rebuild can restore them and let
+    // reveal() animate. A key shared by several rows is left out.
     function rowKey(row) {
         const r = row && row.getAttribute ? row.getAttribute("data-arf-row") : null;
         if (r)
@@ -11112,31 +9153,23 @@ export function setup(ctx, overrides) {
         }
         return out;
     }
-    // How many times the panel has been rebuilt. Anything holding a measurement
-    // from before a rebuild has nothing to say about the panel after one.
+    // Rebuild count; measurements from before a rebuild are stale.
     let paints = 0;
-    // `was` is what rowsShowing() said before the change that called for this
-    // rebuild. Without it every row is built as it should now be, with no
-    // movement.
-    // How solid the cards and the tab strip are over a pattern, set on the tab
-    // itself. Called on every repaint, and while How solid the boxes are is
-    // being typed, which repaints nothing.
+    // `was` is rowsShowing() from before the change; without it rows are built
+    // without movement.
+    // How solid the cards and tab strip are over a pattern. Called on every
+    // repaint and while the setting is typed.
     function showBoxSolid(v, on) {
         const el = on || (tab && tab.root);
         if (el && el.style)
             el.style.setProperty("--arf-box-layer", boxLayer(v));
     }
-    // Whether the swaps, filler or names box above the tabs shows, as of the
-    // last rebuild. Turning one of them on rebuilds the tab that holds its
-    // rows, and the box opens with them after the rebuild. Read at once, its
-    // opening held the rebuild back until it ended, and the new rows then
-    // came in at full height in one step.
+    // Whether the swaps, filler or names box showed at the last rebuild. It opens
+    // after the rebuild, since opening first held the rebuild and the new rows
+    // then appeared at once.
     let cutsAtPaint = false;
-    // A tab pressed by mouse or finger shows the cards in sight at once, and the
-    // ones below come after the tab's mark has arrived, one a frame. All built
-    // at once, a long tab such as Guardrails stayed on the old tab for a quarter
-    // of a second after the finger had left it. A rebuild from anything else, a
-    // key among them, builds every card at once.
+    // On a pointer tap, visible cards show at once and the rest one per frame
+    // after the mark arrives. Other rebuilds build all at once.
     let tapped = false;
     let laterRun = 0;
     let laterSoon = false;
@@ -11144,8 +9177,8 @@ export function setup(ctx, overrides) {
         body.appendChild(card);
         edgeAhead(card);
     }
-    // Whether what is built reaches half a screen past what can be seen, with
-    // the scroll where it will be put back to.
+    // Whether the built content reaches half a screen past view at the restored
+    // scroll.
     function pastSight(body, scrolled) {
         const box = scrollBoxOf(body);
         if (!box || box.clientHeight <= 0)
@@ -11173,7 +9206,6 @@ export function setup(ctx, overrides) {
         };
         laterRun = requestAnimationFrame(step);
     }
-    // A reader already on the way down does not wait for the mark.
     const hurry = () => {
         laterSoon = true;
     };
@@ -11182,13 +9214,11 @@ export function setup(ctx, overrides) {
         disposers.push(() => document.removeEventListener(kind, hurry, { capture: true }));
     }
     disposers.push(() => cancelAnimationFrame(laterRun));
-    // Whether it showed before a rebuild that changes it. It is built that way,
-    // and reveal() opens or closes it on the next frame, so it moves rather
-    // than appearing with the rebuild.
+    // Built as it showed before, so reveal() animates the change on the next
+    // frame.
     let cutsWas = null;
     function paint(was) {
-        // A rebuild while something is leaving would take it away in one step,
-        // so it waits, and runs once when the last one has gone.
+        // Wait while something is leaving, then rebuild once.
         if (leaving > 0) {
             paintOwed = true;
             return;
@@ -11200,40 +9230,28 @@ export function setup(ctx, overrides) {
         cutsWas = paints > 1 && cutsNow !== cutsAtPaint ? cutsAtPaint : null;
         cutsAtPaint = cutsNow;
         holdSide();
-        // A rebuild from any other cause has already done what the pending log
-        // repaint and the settle were waiting to do.
+        // This rebuild covers the pending log repaint and settle.
         if (logPaintSoon) {
             clearTimeout(logPaintSoon);
             logPaintSoon = null;
             logPaintedAt = Date.now();
         }
-        // A rebuild from any other cause has already done what the settle was
-        // waiting to do.
         if (settleTimer) {
             clearTimeout(settleTimer);
             settleTimer = null;
         }
-        // The buttons in the host's slots show the same state this panel does, so
-        // they are refreshed with it rather than on a timer of their own.
         paintSlots();
-        // And the floating button. Painting it only from the live clock is not
-        // enough: that clock runs while a refine runs, so walking out to the home
-        // screen would leave the button looking ready to refine something that is
-        // not on the page.
+        // The floating button too: the live clock only runs during a refine, so
+        // leaving a chat would otherwise not update it.
         paintFloat();
         if (!tab || !tab.root)
             return;
         const root = tab.root;
-        // Where you were reading. The panel is rebuilt from nothing on every
-        // repaint, which resets the scroll to the top, so saving a preset from the
-        // bottom of a long tab threw you back to the switch. Held and put back.
+        // A repaint resets scroll, so hold it.
         const held = scrollers(root);
-        // And what you were reading, so a panel that comes back a different height
-        // can be corrected by however far that moved rather than left where the
-        // pixel count lands.
+        // Also hold the anchor element, to correct for height changes.
         const held2 = anchorNow(root);
-        // The rule boxes are rebuilt with everything else, so a repaint while
-        // somebody is typing would take the cursor with it. Held and put back.
+        // Restore focus to the rule box being typed in.
         const focusKey = document.activeElement?.getAttribute?.("data-arf-field");
         const caret = document.activeElement?.selectionStart;
         root.innerHTML = "";
@@ -11246,18 +9264,13 @@ export function setup(ctx, overrides) {
         pinWallpaper(root);
         liveEls = null;
         root.appendChild(buildHeader());
-        // A refused permission that stops the whole thing is the answer to "why is
-        // nothing happening", and it belongs where that question gets asked rather
-        // than on a tab somebody has to go and find.
+        // A missing permission explains why nothing happens, so it shows on every
+        // tab.
         for (const p of missing())
             if (p.fatal)
                 root.appendChild(bad(p.label + " is refused, so nothing can be refined. " + p.without));
-        // A default that moved under somebody who was following it. Said on every
-        // tab rather than tucked into Setup, because it is about a number they are
-        // running right now and did not choose.
-        //
-        // Only reaches a reader still holding the old value. Anybody who set their
-        // own is told nothing, since nothing of theirs changed.
+        // Shown on every tab when a default changed under a reader still on the old
+        // value.
         const moved = movedForMe();
         if (moved.length) {
             const line = el("div", "arf-row arf-note");
@@ -11291,12 +9304,9 @@ export function setup(ctx, overrides) {
             line.appendChild(keep);
             root.appendChild(line);
         }
-        // First, above everything. A refine waiting on an answer is the one thing on
-        // this panel that is holding something up.
         if (pending)
             root.appendChild(buildPendingCard());
-        // Yours first when it is the newer of the two, so the top of the tab is
-        // whatever just happened rather than whichever kind it was.
+        // The newer first.
         const back = undoHere();
         const mine = draftBack();
         if (mine && (!back.length || mine.at >= back[0].at))
@@ -11306,35 +9316,27 @@ export function setup(ctx, overrides) {
         if (mine && back.length && mine.at < back[0].at)
             root.appendChild(buildLastDraft(mine));
         root.appendChild(buildSearch());
-        // The strip is not a way around while a search is on: what is below is
-        // everything that matched, from every tab, so a tab to stand on would be
-        // the wrong idea of where you are.
-        //
-        // It stays at the top of the drawer while the tab below it scrolls, and
-        // goes back to its own place when the tab is scrolled back up.
+        // Hidden tab selection while searching, since results span all tabs. The
+        // strip sticks to the top while scrolling.
         let stick = null;
         if (!hunt.trim()) {
             stick = el("div", "arf-stick");
             stick.setAttribute("data-arf-stick", "1");
             stick.appendChild(buildTabs());
             root.appendChild(stick);
-            // In as many rows as the names need before the scroll is put back. Fitted
-            // a frame later, a second row would move everything under it.
+            // Fit before restoring scroll, since a second row would shift everything.
             fitTabsNow();
-            // Drawn again while the mark is on its way: the new row carries it on.
             if (markRun)
                 drawMark();
         }
         const body = el("div", "arf-body");
-        // On the page from the start only for a tap, which measures the cards as
-        // they are added. Otherwise a card that reads the page while it is built
-        // makes the browser work out the ones before it on their own.
+        // In the page early only for a tap, which measures cards as they are added.
+        // Otherwise a card that reads the page while being built would force a
+        // layout of the earlier ones.
         if (tapped)
             root.appendChild(body);
         if (hunt.trim()) {
-            // Searching looks everywhere. A setting you cannot remember the home of
-            // is exactly the one you are searching for, so filtering only the tab you
-            // happen to be standing on would answer the wrong question.
+            // Search covers every tab.
             let hits = 0;
             for (const t of TABS) {
                 const found = tabCards(t.id).map((make) => make()).filter((c) => matches(c));
@@ -11362,17 +9364,14 @@ export function setup(ctx, overrides) {
         }
         if (!tapped)
             root.appendChild(body);
-        // Each row as it was before the change, for reveal() to move it from once
-        // the panel has settled. Before the scroll is put back, so the scroll is
-        // measured against the panel the reader was looking at.
+        // Capture rows for reveal() before restoring scroll, so scroll is measured
+        // against the panel as seen.
         if (from)
             for (const [k, row] of rowsByKey(root))
                 if (from.has(k))
                     row.hidden = !from.get(k);
-        // What the reader just added. Held out of the panel until the settle has
-        // ended, since the settle turns transitions off, and then opened alone, so
-        // nothing else on the panel moves but what is under it. With Reduce motion
-        // it is drawn in its place at once.
+        // A just-added item is held out until the settle ends, since the settle
+        // turns transitions off, then opened alone.
         let coming = null;
         if (arriving) {
             try {
@@ -11400,7 +9399,6 @@ export function setup(ctx, overrides) {
                 const at = root.querySelector(target);
                 if (!at)
                     return;
-                // Its top does not move as it opens, so the scroll can start now.
                 at.scrollIntoView({ block: "center", behavior: noMotion() ? "auto" : "smooth" });
                 const box = type ? at.querySelector("textarea") : null;
                 if (box)
@@ -11409,39 +9407,30 @@ export function setup(ctx, overrides) {
             catch (_) { }
         };
         edgeAhead(root);
-        // The parts whose fades are held still until the panel has settled. The
-        // strip is always one: its shadow comes with the scroll, put back below.
+        // Parts whose fades are held until settled. The strip always is, since its
+        // shadow comes with the scroll.
         const still = [];
         if (stick) {
             stick.setAttribute("data-arf-settling", "");
             still.push(stick);
         }
         setScheme(root);
-        // Before the frame is painted. The tree is already in the page, so asking
-        // for a computed color lays it out there and then and the repair lands on
-        // the first frame the reader sees. Running it a frame later instead painted
-        // the panel once in the theme's own colors and once in the repaired ones,
-        // which reads as a flicker on every press, and the tabs carry a color
-        // transition so theirs faded across it.
+        // Repair before paint: reading a computed color forces layout, and
+        // repairing a frame later would flicker.
         if (stick) {
             watchStuck(stick);
             onAnyScroll();
         }
         sweepReadable(root, still);
-        // Put back before the frame is painted, or the panel visibly jumps to the
-        // top and back down.
+        // Before paint, or the panel visibly jumps.
         putBack(held);
         reAnchor(root, held2, held);
-        // The strip is new and carries no shadow yet. Given one on the next frame
-        // instead, the shadow would fade in again on every repaint made while the
-        // strip is held at the top. Transitions are off while the panel settles,
-        // so it is there at once.
+        // Set the shadow now, with transitions off, or it fades in again on every
+        // repaint.
         if (stick)
             markStuck();
-        // The scroll is set again a frame later and once more after: a panel that
-        // grows taller between the frames clamps the earlier attempts to its old
-        // height. The colors are not read again. The first read already had the
-        // real layout, and by now the tab's mark is moving over the tabs.
+        // Scroll is set again over two frames, since a growing panel clamps the
+        // early attempts.
         try {
             requestAnimationFrame(() => {
                 putBack(held, true);
@@ -11451,8 +9440,7 @@ export function setup(ctx, overrides) {
                         n.removeAttribute("data-arf-settling");
                     putBack(held, true);
                     reAnchor(root, held2, held);
-                    // After the settle, because it turns transitions off and a row
-                    // folding away is a transition.
+                    // After the settle, which turns transitions off.
                     if (from)
                         reveal();
                     arrive();
@@ -11471,10 +9459,7 @@ export function setup(ctx, overrides) {
         if (focusKey) {
             const back = root.querySelector('[data-arf-field="' + focusKey + '"]');
             if (back && typeof back.focus === "function") {
-                // Without preventScroll the browser brings the box it just focused into
-                // view, which on a panel that has changed height is a scroll nobody
-                // asked for, landing after everything above has finished putting the
-                // page back where it was.
+                // preventScroll keeps the browser from moving the restored scroll.
                 try {
                     back.focus({ preventScroll: true });
                 }
@@ -11488,21 +9473,17 @@ export function setup(ctx, overrides) {
                 catch (_) { }
             }
         }
-        // Whatever this rebuild has just put on the screen, brought into line with
-        // whether a refine is running. A repaint draws fresh marks at rest, so
-        // changing tabs in the middle of a refine left the one on the panel shut
-        // among a set that was reading.
+        // A repaint draws eyes at rest, so set them to the refine state.
         paintEyes(busy);
     }
-    // The box for an instruction that goes with one refine started by hand. A
-    // fold, so it costs one line until it is wanted. Opening it never focuses
-    // the box: on a phone that would open the keyboard.
+    // Instruction box for one manual refine. Opening it does not focus, which
+    // would open a phone keyboard.
     const ONCE_TITLE = "An instruction for this refine";
     const ONCE_ROLES = [["block", "At {{instruction}}"], ["system", "System"], ["user", "User"], ["assistant", "Assistant"]];
     const ONCE_PLACES = [["end", "At the very end"], ["before_last", "Before the last message"], ["start", "At the very start"]];
     const ONCE_NOTE = "The default puts it where your prompt has {{instruction}}. An Assistant message at the very end is read as the start of the answer, and some models return an error for it.";
-    // What is said when the instruction would go at {{instruction}} and a
-    // prompt in use has no block with it, or an empty string.
+    // Message when a prompt in use has no {{instruction}} block to carry it, or
+    // empty.
     function onceMissing(forReplies, forMine) {
         if (cfg.instructionRole !== "block")
             return "";
@@ -11529,9 +9510,8 @@ export function setup(ctx, overrides) {
                 instruction = ta.value;
             });
             body.appendChild(ta);
-            // How it is sent: in the block that holds {{instruction}}, or as a
-            // message of its own with a role and a place. Saved at once, as any
-            // setting is.
+            // Sent in the {{instruction}} block, or as its own message with a role
+            // and place. Saved at once.
             const picks = el("div", "arf-oncepicks");
             const pickOne = (label, key, options, after) => {
                 const wrapRow = el("label", "arf-col");
@@ -11556,34 +9536,26 @@ export function setup(ctx, overrides) {
                 return wrapRow;
             };
             pickOne("Send it as", "instructionRole", ONCE_ROLES, () => reveal());
-            // Only for a message of its own, so it opens and closes with that choice.
             hangsOff(pickOne("Where it goes", "instructionPlace", ONCE_PLACES, () => { }), () => cfg.instructionRole !== "block", "instructionOwn");
             body.appendChild(picks);
             body.appendChild(note(ONCE_NOTE));
-            // A prompt with no block to carry it. The backend refuses such a
-            // refine rather than send it without the instruction, so it is said
-            // here before anything is pressed.
+            // The backend refuses a refine whose instruction has nowhere to go, so
+            // say it here.
             body.appendChild(noteWhile("onceMissing", () => !!onceMissing(refinesReplies(), refinesMine()), () => onceMissing(refinesReplies(), refinesMine()) || "", warn));
         });
         f.setAttribute("data-arf-once", "1");
         return f;
     }
     // ---- the control card, which never moves ----
-    // Above the tabs, because the switch and the button are what somebody came
-    // for. Looking through tabs for the master switch is slower than a single
-    // list would have been.
     function buildHeader() {
         headerHeldTurn = turnsHeld();
         const wrap = card();
-        // Findable, so it can be swapped on its own by something that has no reason
-        // to rebuild the rest of the panel.
+        // So it can be swapped on its own.
         wrap.setAttribute("data-arf-header", "1");
         const top = el("div", "arf-row");
         const mark = el("span", "arf-mark");
-        // Shut, and it stays shut. This header is rebuilt on every repaint, a tab
-        // switch included, and a fresh node replays a CSS animation from the start,
-        // so a waking eye here blinked every time somebody moved between tabs.
-        // Waking is for the marks that are drawn once and left alone.
+        // Kept shut: the header is rebuilt on every repaint, which would replay a
+        // wake animation.
         mark.innerHTML = eyeIcon("shut");
         const name = el("div", "arf-cardh arf-grow", "Auto Refine");
         const sw = document.createElement("input");
@@ -11597,8 +9569,7 @@ export function setup(ctx, overrides) {
             reveal();
             settle();
         });
-        // Always shown, help or not, so the answers are one tap away before
-        // anyone asks for help.
+        // Shown with help on or off.
         const ask = document.createElement("a");
         ask.className = "arf-askhelp";
         ask.setAttribute("data-arf-askhelp", "1");
@@ -11613,8 +9584,7 @@ export function setup(ctx, overrides) {
         top.appendChild(ask);
         top.appendChild(sw);
         wrap.appendChild(top);
-        // Built as the clock would write it, so a repaint in the middle of a refine
-        // does not throw the line back to what it said before the refine started.
+        // From the clock, so a repaint mid-refine keeps the line.
         const shown = liveNow();
         const line = el("div", "arf-row arf-note arf-statusline");
         const dot = el("span", shown.dot);
@@ -11622,30 +9592,24 @@ export function setup(ctx, overrides) {
         line.appendChild(dot);
         line.appendChild(words);
         wrap.appendChild(line);
-        // Held so the running clock can be written straight into it. Repainting the
-        // whole panel once a second to move one number would close every open
-        // select and lose the caret in whatever box was being typed in.
+        // Held so the clock can write into it without repainting, which would close
+        // selects and lose the caret.
         liveEls = { dot: dot, text: words };
-        // Two lines of 1.45 until the clock first measures it.
         if (!busy && !sweep)
             delete holds.status;
         else
             words.style.minHeight = holds.status ? holds.status + "px" : "2.9em";
         const row = el("div", "arf-row");
         const stop = whyNot();
-        // Your own messages are refined with their own prompt, so their buttons
-        // can be held up by something that does not hold up the ones for replies.
+        // Your own messages use their own prompt, so they can be blocked
+        // separately.
         const stopMine = whyNot(true);
-        // A run through the chat takes the place of the two buttons while it is
-        // going, rather than being reported somewhere else: what it is doing and
-        // the way to end it belong where the button that started it was.
+        // A running sweep replaces the two buttons.
         if (sweep) {
             const sweepWords = (at, saved, skipped) => (sweepMine ? "Going through your messages: message " : "Going through the chat: reply ") +
                 at + " of " + sweep.of + ", " + saved + " refined, " + skipped + " left alone.";
             const said = note(sweepWords(sweep.at, sweep.saved, sweep.skipped));
-            // Rebuilt for each message, and a count that gains a digit can take the
-            // words onto another line. Held at the height of the longest the counts
-            // can get, so the Stop button under it stays where it is.
+            // Held at the height of the longest counts, so the Stop button stays put.
             const top = Math.max(sweep.of, 1);
             if (holds.sweep)
                 said.style.minHeight = holds.sweep + "px";
@@ -11659,13 +9623,8 @@ export function setup(ctx, overrides) {
             wrap.appendChild(row);
             return wrap;
         }
-        // A refine that is running takes the place of the button that started it,
-        // the same way a run through the chat does.
-        //
-        // Stopping belongs here as well as on the floating button, since that
-        // button can be switched off and a panel that answers a running refine by
-        // graying its buttons out says wait rather than saying there is a way out
-        // of it.
+        // A running refine replaces its button with Stop, since the floating button
+        // can be off.
         if (busy) {
             const halt = button("Stop this refine", true);
             halt.setAttribute("data-arf-stop", "1");
@@ -11675,12 +9634,9 @@ export function setup(ctx, overrides) {
             wrap.appendChild(row);
             return wrap;
         }
-        // Two groups, each with a heading: what the model wrote, then what you
-        // wrote. A button that only shows sometimes spans both columns, so it does
-        // not leave a gap beside it when it is hidden.
-        //
-        // Both are built either way and hidden for a side you do not refine, so
-        // they open and close when What to refine on the Setup tab changes.
+        // Two groups, for replies and your messages. A button that shows only
+        // sometimes spans both columns. Both are built and hidden for a side you do
+        // not refine, so they can animate.
         const group = (title, shows, name) => {
             const box = el("div", "arf-btngroup");
             box.appendChild(el("div", "arf-btngroup-h", title));
@@ -11699,17 +9655,11 @@ export function setup(ctx, overrides) {
             now.title = stop;
         now.addEventListener("click", () => refineNow());
         replies.appendChild(now);
-        // The part you selected. Here as well as in the button's menu and the Extras
-        // row, because the panel is the one way in nobody can switch off: somebody
-        // with the floating button off and no Extras row could otherwise select part
-        // of a reply and have nothing anywhere to press.
-        //
-        // Built either way and hidden while there is no selection, the same as every
-        // other row that hangs off something, so it closes rather than vanishing.
+        // Also here since the floating button and Extras row can be off. Built
+        // either way and hidden without a selection.
         const part = button("Refine the part I selected", false);
         part.setAttribute("data-arf-part", "1");
         hangsOff(part, () => !!pickedHere(), "a selection");
-        // Held up by the prompt for whichever side the selection is on.
         const stopPart = whyNot(pickedIsMine());
         part.disabled = !!stopPart;
         part.style.opacity = part.disabled ? "0.5" : "1";
@@ -11717,10 +9667,6 @@ export function setup(ctx, overrides) {
         part.title = stopPart || "Rewrites what you highlighted and leaves the rest of the reply alone.";
         part.addEventListener("click", () => refinePicked());
         part.className += " arf-wide";
-        // The whole chat, next to the one reply, and the only place it appears. A
-        // chat written before the extension was installed is the ordinary reason
-        // somebody opens this panel at all, so the button belongs where they are
-        // already looking.
         const every = button("Refine every reply here", false);
         every.setAttribute("data-arf-sweep", "1");
         every.disabled = !!stop || lastChatId == null;
@@ -11730,9 +9676,9 @@ export function setup(ctx, overrides) {
             stop || "Goes through this chat oldest first, one model call per reply. It asks first.";
         every.addEventListener("click", () => askSweep());
         replies.appendChild(every);
-        // Word swaps, Cut filler and Fresh names on their own, with no refine.
-        // Shown while one of them is on. Fresh names never changes your own
-        // message, so it does not count for the button for your messages.
+        // Word swaps, Cut filler and Fresh names without a refine, shown while one
+        // is on. Fresh names never changes your own message, so it does not count
+        // there.
         const cutButton = (rest, attr, mine, title) => {
             const cutsStop = whyNoCuts(mine);
             const b = button("", false);
@@ -11748,9 +9694,6 @@ export function setup(ctx, overrides) {
             return hangsOff(b, () => cutsOn(mine), mine ? "word swaps or Cut filler on mine" : "word swaps, Cut filler or Fresh names");
         };
         replies.appendChild(cutButton(" on the latest reply", "data-arf-cuts", false, "Runs what is on out of Word swaps, Cut filler and Fresh names on the latest reply with no refine."));
-        // The same two for your own messages, in a group of their own under the
-        // ones for replies, so each way of refining a reply has one for your
-        // messages in the same place.
         const mine = group("Your messages", () => refinesMine(), "your message buttons");
         const mineNow = button("Refine my latest message", false);
         mineNow.setAttribute("data-arf-mine", "1");
@@ -11770,12 +9713,9 @@ export function setup(ctx, overrides) {
         mineAll.addEventListener("click", () => askSweep(true));
         mine.appendChild(mineAll);
         mine.appendChild(cutButton(" on my latest message", "data-arf-cuts-mine", true, "Runs what is on out of Word swaps and Cut filler on your latest message with no refine."));
-        // A selection can be in a reply or in one of your messages, so this one
-        // sits with whichever group is there, after the two that are always there.
+        // A selection can be on either side, so this goes in whichever group is
+        // there.
         (refinesReplies() ? replies : mine).appendChild(part);
-        // The third thing a refine can be pointed at, with your messages rather
-        // than only in a menu over the chat or a row inside Extras. Both of those
-        // take looking for. This one is already on screen while the panel is open.
         {
             const draft = button("Refine what I am typing", false);
             const noDraft = whyNotDraft();
@@ -11788,20 +9728,15 @@ export function setup(ctx, overrides) {
                 : noDraft ||
                     "Rewrites what is in the chat's input box before you send it. Nothing is written to the chat.";
             draft.addEventListener("click", () => refineInput());
-            // Built either way and hidden while the switch is off, so switching it on
-            // brings the button out where it stands.
             draft.className += " arf-wide";
             mine.appendChild(hangsOff(draft, "inputRefine"));
         }
         wrap.appendChild(buildInstruction());
-        // A row, not a label. Only the box switches the automatic pass. The words
-        // and the space beside it do nothing when pressed, so a stray press on the
-        // row cannot turn on refining every reply. The words still name the box
-        // for a screen reader.
+        // Not a label: only the box toggles the automatic pass, so a stray press on
+        // the row cannot. The words still name the box for screen readers.
         const auto = document.createElement("div");
         auto.className = "arf-row arf-note";
-        // The words stay beside the switch, and wrap there when the panel is
-        // narrow, rather than the row dropping them onto a line of their own.
+        // The words stay beside the switch and wrap there.
         auto.style.cssText = "display:inline-flex;align-self:flex-start;width:fit-content;max-width:100%;flex-wrap:nowrap";
         const autoWords = el("span", "", "Refine every new reply automatically");
         autoWords.id = nextId() + "-name";
@@ -11819,8 +9754,8 @@ export function setup(ctx, overrides) {
         });
         auto.appendChild(autoBox);
         auto.appendChild(autoWords);
-        // The same for the word swaps, Cut filler and Fresh names, which call no
-        // refine. Shown while any of them is on.
+        // The same for word swaps, Cut filler and Fresh names. Shown while any is
+        // on.
         const autoCuts = document.createElement("div");
         autoCuts.className = "arf-row arf-note";
         autoCuts.style.cssText = "display:inline-flex;align-self:flex-start;width:fit-content;max-width:100%;flex-wrap:nowrap";
@@ -11841,30 +9776,17 @@ export function setup(ctx, overrides) {
         });
         autoCuts.appendChild(autoCutsBox);
         autoCuts.appendChild(autoCutsWords);
-        // Its own line at the end of the Replies group, since it is about replies,
-        // rather than flowing after the buttons. As one more item in a row that
-        // wraps, where it landed depended on how much room the buttons before it
-        // had left, so it moved with the width of the panel. A switch that moves
-        // while you are reaching for it is one you press by accident.
-        // Only with replies: your own messages are never refined automatically.
-        // It is hidden with the Replies group.
+        // On its own line in the Replies group, so it does not move with panel
+        // width. Replies only, since your messages are never refined automatically.
         (replies.parentElement || wrap).appendChild(auto);
         (replies.parentElement || wrap).appendChild(hangsOff(autoCuts, () => cutsAtPaint, "swapAuto"));
         if (cutsWas !== null) {
             autoCuts.hidden = !cutsWas;
             requestAnimationFrame(() => reveal());
         }
-        // Why the button is grayed out, said once rather than left to a tooltip
-        // nobody sees on a phone. The master switch being off is not written out:
-        // the switch is right there saying it.
-        // So the reason is built with the switch off as well, hidden, and hangs
-        // off the switch. Turning it on or off opens or closes the notice where it
-        // stands, and the rebuild after the switch finds it already in place.
-        //
-        // Built whether or not there is a reason, so a reason that comes with a
-        // change, such as this chat being switched off, opens and fades in where
-        // it stands. Its words are read again each time it is asked whether it
-        // shows, and new words fade in. Closing, it keeps the words it last said.
+        // Why the button is grayed, written out since phones have no tooltip; the
+        // master switch needs no text. Always built, so it can open and close in
+        // place; while closing it keeps its last words.
         const headerWhy = () => (refinesReplies() && whyNot(false, true)) || (refinesMine() && whyNot(true, true)) || "";
         const said = headerWhy();
         if (said)
@@ -11882,7 +9804,6 @@ export function setup(ctx, overrides) {
             }
             return !!cfg.enabled && !!now;
         }, "headerWhy"));
-        // Built either way too, so it opens and closes on leaving or entering a chat.
         wrap.appendChild(hangsOff(note("Refining runs inside a chat. On the home screen or a character page there is nothing to refine yet, so the panel waits here."), () => outsideAnyChat(), "headerNoChat"));
         return wrap;
     }
@@ -11892,8 +9813,7 @@ export function setup(ctx, overrides) {
         const count = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Math.floor(Number(n)) : 0);
         return { kind: one.kind, mine: one.mine === true, words: count(one.words), cuts: count(one.cuts), names: count(one.names) };
     }
-    // The labels on a card, one for each part that changed the text, named as
-    // the panel names them.
+    // A label for each part that changed the text.
     function wroteParts(w) {
         if (!w)
             return [];
@@ -11910,7 +9830,6 @@ export function setup(ctx, overrides) {
             out.push("Fresh names");
         return out;
     }
-    // The card's title: what happened, and to whose message.
     function wroteTitle(w) {
         if (!w)
             return "Refined";
@@ -11921,8 +9840,7 @@ export function setup(ctx, overrides) {
             return w.cuts ? "Filler cut from " + whose : w.names && !w.words ? "New names in " + whose : "Words swapped in " + whose;
         return w.mine ? "Your message refined" : "Reply refined";
     }
-    // The notification says the title, then the other parts that ran, since it
-    // has no labels.
+    // The title plus the other parts, since a notification has no labels.
     function wroteSays(w) {
         const more = [];
         if (w && (w.kind === "refine" || w.kind === "swap")) {
@@ -11936,9 +9854,7 @@ export function setup(ctx, overrides) {
         }
         return wroteTitle(w) + (more.length ? " with " + listed(more) : "") + ".";
     }
-    // "a", "a and b", or "a, b and c".
     const listed = (all) => all.length < 2 ? all.join("") : all.slice(0, -1).join(", ") + " and " + all[all.length - 1];
-    // What a run with no refine did, for the Log.
     function wroteLog(w, whose) {
         const did = [];
         if (w.cuts)
@@ -11949,28 +9865,19 @@ export function setup(ctx, overrides) {
             did.push("gave new names");
         if (did.length > 1)
             return listed(did) + " in " + whose;
-        // Cut filler asks the Decision model, and Fresh names can, which its own
-        // lines say. Only word swaps never call a model.
+        // Cut filler asks the Decision model and Fresh names can; only word swaps
+        // never call a model.
         if (w.cuts)
             return "cut filler from " + whose + " with the Decision model";
         if (w.names)
             return "gave new names in " + whose;
         return "swapped words in " + whose + ", with no model call";
     }
-    // Every refine in this chat that can still be put back, newest first. It used
-    // to show one, which meant a second refine took away the way back from the
-    // first without saying so.
-    // A refine waiting on your yes. Held here so it exists whether or not the host
-    // can draw a modal: without this, a Lumiverse with no showModal dropped the
-    // whole refine on the floor and said nothing, which reads as the button not
-    // working.
-    // kind is swap for word swaps on their own, and swapped lists the swaps in
-    // the write, so the question can say what it is.
+    // A refine waiting on a yes, held here so it survives a host without
+    // showModal. kind "swap" is word swaps alone, and swapped lists them.
     let pending = null;
-    // What the question is about, in its own words.
     const pendingIsSwap = (one) => !!one && one.kind === "swap";
-    // How many word swaps a write holds. A backend from before it said so
-    // sends only the list, so the count is worked out from it.
+    // Counted from the list when an older backend sends no count.
     const swapCount = (one) => {
         if (!one)
             return 0;
@@ -11980,7 +9887,6 @@ export function setup(ctx, overrides) {
         return Math.max(0, (Array.isArray(one.swapped) ? one.swapped.length : 0) - cuts);
     };
     const pendingHasSwaps = (one) => !!one && (swapCount(one) > 0 || Number(one.cuts) > 0 || Number(one.names) > 0);
-    // Word swaps, filler cuts and new names, whichever it holds, for the question.
     const swapWhat = (one) => {
         const has = [];
         if (swapCount(one) > 0)
@@ -11991,7 +9897,6 @@ export function setup(ctx, overrides) {
             has.push("new names");
         return listed(has) || "word swaps";
     };
-    // The question's labels, the same as the card's once it is saved.
     const pendingParts = (one) => wroteParts({
         kind: one.kind === "swap" ? "swap" : "refine",
         mine: !!one.mine,
@@ -11999,33 +9904,26 @@ export function setup(ctx, overrides) {
         cuts: Number(one.cuts) || 0,
         names: Number(one.names) || 0,
     });
-    // The thinking held back at the front of the rewrite, which the box to edit
-    // in leaves out and puts back on Accept it.
+    // The held thinking at the front, left out of the edit box and put back on
+    // Accept it.
     const pendingHead = (one) => one.held && one.held.trim() && one.after.indexOf(one.held) === 0 ? one.held : "";
-    // The part of the rewrite the reader can edit: everything past that thinking.
     const pendingBody = (one) => one.after.slice(pendingHead(one).length);
-    // Whether the reader changed the rewrite.
     const pendingEdited = (one) => typeof one.edited === "string" && one.edited !== pendingBody(one);
-    // What Accept it saves: the rewrite, or the reader's edit of it.
     const pendingAfter = (one) => pendingEdited(one) ? pendingHead(one) + String(one.edited) : one.after;
     function takePending(yes) {
-        // An edit that took everything out is not saved over the message. The
-        // card stays, so the reader can type again or turn it down.
+        // An emptied edit is not saved; the card stays.
         if (yes && pending && pendingEdited(pending) && !String(pending.edited).trim()) {
             toast("The box is empty, so nothing was saved. Type the text to keep, or use the rewrite as it came.", true, "warning");
             return;
         }
         const one = pending;
         pending = null;
-        // The Waiting for you card leaves first. Nothing in between paints it
-        // again, since pending is already empty.
-        // The answer goes at once. The panel is painted again once the card has
-        // left.
+        // The card leaves first and the panel repaints after; nothing repaints it
+        // in between since pending is empty.
         leaveThen(onTab("[data-arf-pending-kind]"));
         answerPending(one, yes);
     }
     function answerPending(one, yes) {
-        // The question on screen is the same one, answered.
         if (popEl && popKey.indexOf("ask:") === 0)
             dropPop();
         if (!undoHere().length)
@@ -12039,10 +9937,8 @@ export function setup(ctx, overrides) {
                 requestId: newId(),
                 chatId: one.chatId,
                 messageId: one.messageId,
-                // What the rewrite was made from, so the save can tell whether the
-                // reply moved while this card was waiting for an answer.
+                // So the save can tell whether the reply changed while waiting.
                 before: one.before,
-                // The rewrite as the reader edited it, when they did.
                 after: pendingAfter(one),
             });
             log("answer", (pendingIsSwap(one) ? "accepted " + swapWhat(one) : "accepted a refine") + (changed ? ", as you edited it" : ""), true);
@@ -12063,13 +9959,8 @@ export function setup(ctx, overrides) {
         const parts = wrotePills(pendingParts(one));
         if (parts)
             wrap.appendChild(parts);
-        // Two views, both built, one shown: what changed, and the box to edit
-        // the rewrite in. Edit it and Show what changed move between them in
-        // place, so the rows below move with the change and nothing is rebuilt.
-        //
-        // What changed is marked the same way as every other before and after,
-        // with the switch between the two views. With an edit, it is marked
-        // against the edit, since that is what Accept it saves.
+        // Both views are built and one shown, so switching moves in place. With an
+        // edit, the diff is against the edit, which is what Accept it saves.
         const seen = el("div", "arf-col");
         seen.setAttribute("data-arf-pending-view", "changed");
         seen.appendChild(changedHead("What changed"));
@@ -12121,7 +10012,6 @@ export function setup(ctx, overrides) {
             const coming = one.editing ? seen : editor;
             one.editing = !one.editing;
             if (!one.editing) {
-                // Marked again against what the box holds now.
                 const after = pendingAfter(one);
                 fillDiff(well, one.before, after, one.held || "");
                 diffTexts.set(well, { before: one.before, after: after, held: one.held || "" });
@@ -12138,8 +10028,7 @@ export function setup(ctx, overrides) {
             });
             coming.hidden = false;
             unfold(coming, true);
-            // The cursor goes in the box with a mouse only. On a touch screen it
-            // would open the keyboard, which nobody asked for by pressing Edit it.
+            // Focus only with a mouse; on touch it would open the keyboard.
             if (one.editing && fromMouse(e) && lastPointer !== "touch")
                 try {
                     box.focus({ preventScroll: true });
@@ -12160,13 +10049,11 @@ export function setup(ctx, overrides) {
     function buildLastRefine(list) {
         const wrap = card(list.length === 1 ? "The last refine" : "Refines you can put back", undefined, list.length > 1 ? String(list.length) : undefined);
         wrap.setAttribute("data-arf-last", "1");
-        // What leaves when a refine is put back or dismissed: the whole card for
-        // the only one, and its own row or fold otherwise.
+        // The whole card for the only refine, else its own row or fold.
         if (list.length === 1)
             wrap.setAttribute("data-arf-undo-row", undoKey(list[0].chatId, list[0].messageId));
-        // The newest is open. The rest go in one fold, each in a fold of its own
-        // named by its time and first words, so the card stays one refine tall
-        // until you ask for more.
+        // The newest is open; the rest are in one fold, each in its own fold named
+        // by time and first words.
         const top = buildUndoRow(list[0]);
         if (list.length > 1)
             top.setAttribute("data-arf-undo-row", undoKey(list[0].chatId, list[0].messageId));
@@ -12176,8 +10063,8 @@ export function setup(ctx, overrides) {
                 outer.appendChild(helpNote("The last " + UNDO_PER_CHAT + " refines in a chat are kept here. The oldest goes when a new one comes in."));
                 for (let i = 1; i < list.length; i++) {
                     const one = list[i];
-                    // The words of the reply, past the thinking that was held back
-                    // and without tags, as the before and after shows them.
+                    // As the before and after shows them: without held thinking or
+                    // tags.
                     const held = one.held || "";
                     const reply = held.trim() && one.after.indexOf(held) === 0 ? one.after.slice(held.length) : one.after;
                     const first = forReading(reply).replace(/\s+/g, " ").trim();
@@ -12189,9 +10076,7 @@ export function setup(ctx, overrides) {
                     outer.appendChild(older);
                 }
             }));
-        // What a reload and an update do to this list, so nobody finds it empty
-        // and thinks a refine was lost. The refined reply is in the chat either
-        // way.
+        // Says what reload and update do to this list.
         const kept = note((cfg.keepPutBack
             ? "This list is kept through a reload and an update."
             : "This list is kept through a reload. An update or a restart clears it. To keep it then too, turn on Keep them through an update on the Guardrails tab.") +
@@ -12203,8 +10088,6 @@ export function setup(ctx, overrides) {
             const clear = button("Dismiss them all", false);
             clear.setAttribute("data-arf-undo-all", "dismiss");
             clear.addEventListener("click", () => {
-                // The whole card leaves, as it does when its only refine is
-                // dismissed.
                 leaveThen(onTab("[data-arf-last]"));
                 for (const one of list)
                     undoable.delete(undoKey(one.chatId, one.messageId));
@@ -12219,37 +10102,20 @@ export function setup(ctx, overrides) {
         return wrap;
     }
     // ---- what actually changed ----
-    // Two paragraphs side by side leave the reader to find the difference
-    // themselves, which on a rewrite of one sentence in six is most of the work.
-    // This marks it: taken out is struck through, put in is not, and everything
-    // the rewrite left alone is drawn as ordinary text, because that is nearly
-    // all of it and coloring it would drown the part that matters.
-    //
-    // By word, not by character. A character diff on prose finds the letters two
-    // different words happen to share and marks half of each, which reads as
-    // noise; a line diff on a paragraph marks the whole paragraph. Whitespace
-    // travels with the word before it so the text still reads as text once the
-    // pieces are put back together.
+    // Diffed by word: a character diff is noise and a line diff marks whole
+    // paragraphs. Whitespace stays with the word before it.
     function words(t) {
         return String(t == null ? "" : t).match(/\s*\S+\s*|\s+/g) || [];
     }
-    // The longest run of words the two have in common, which is what tells a
-    // rewrite from a replacement.
-    //
-    // The table holds one cell per pair of words, so its size is what decides
-    // the cost. Words are turned into numbers first, the start and end the two
-    // share are taken off before the table is built, and the table is one block
-    // of 16-bit cells. A long reply then marks in a few milliseconds. Past
-    // DIFF_CELLS the two are split into paragraphs, the paragraphs are matched,
-    // and only the paragraphs that changed are marked word by word.
-    //
-    // DIFF_MAX is the last guard, for text far longer than any reply. Past it
-    // both are shown whole.
+    // Longest common subsequence of words. Words become numbers, the shared start
+    // and end are trimmed, and the table is one block of 16-bit cells. Past
+    // DIFF_CELLS paragraphs are matched first and only changed ones diffed by
+    // word; past DIFF_MAX both are shown whole.
     const DIFF_MAX = 40000;
     const DIFF_CELLS = 4000000;
     function diffWords(a, b) {
-        // Each word as a number. A run of spaces alone is never a match, so each
-        // side gives those its own number, which the other side never has.
+        // A run of spaces alone never matches, so each side numbers them
+        // differently.
         const seen = new Map();
         const ids = (list, blank) => list.map((w) => {
             const k = w.trim();
@@ -12267,8 +10133,7 @@ export function setup(ctx, overrides) {
         const out = [];
         const add = (how, text) => {
             const last = out[out.length - 1];
-            // Runs, not words. One span per word would be hundreds of elements and
-            // would break the line wherever a word boundary fell.
+            // Runs, not one span per word.
             if (last && last.how === how)
                 last.text += text;
             else
@@ -12280,8 +10145,7 @@ export function setup(ctx, overrides) {
             for (let j = j0; j < j1; j++)
                 add(1, b[j]);
         };
-        // Word by word over a[i0..i1) and b[j0..j1), with a table built from the
-        // end back.
+        // The table is built from the end back.
         const table = (i0, i1, j0, j1) => {
             const n = i1 - i0;
             const m = j1 - j0;
@@ -12315,8 +10179,7 @@ export function setup(ctx, overrides) {
             while (j < m)
                 add(1, b[j0 + j++]);
         };
-        // Where each paragraph starts in a[i0..i1): a word that ends in a blank
-        // line closes one.
+        // A word ending in a blank line closes a paragraph.
         const paraStarts = (list, i0, i1) => {
             const at = [i0];
             for (let i = i0; i < i1 - 1; i++)
@@ -12349,8 +10212,6 @@ export function setup(ctx, overrides) {
             for (let k = 0; k < i1 - e; k++)
                 add(0, b[f + k]);
         };
-        // Paragraphs matched as whole units, then each stretch between two
-        // matches marked word by word.
         const paragraphs = (i0, i1, j0, j1) => {
             const pa = paraStarts(a, i0, i1);
             const pb = paraStarts(b, j0, j1);
@@ -12390,15 +10251,10 @@ export function setup(ctx, overrides) {
         range(0, x.length, 0, y.length, true);
         return out;
     }
-    // The two texts each before-and-after was drawn from, kept with the element
-    // so the switch can draw it again. Pressing the switch on one redraws all of
-    // them. Without this the card you pressed changes and the others stay as
-    // they were, which reads as a button that only half worked.
+    // The source texts of each diff, so the view switch can redraw all of them.
     const diffTexts = new WeakMap();
-    // Where a before-and-after can be: the page, and this tab's panel. Lumiverse
-    // takes the panel out of the page while the drawer is shut or on another
-    // tab, and puts the same panel back when it is opened, so a switch pressed
-    // on the page's card in that time has to reach the panel as well.
+    // The page and this tab's panel, which Lumiverse detaches while the drawer is
+    // shut and later reattaches.
     function diffScopes() {
         const out = [document];
         try {
@@ -12409,9 +10265,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return out;
     }
-    // The words are built again, so the readability pass runs on them again.
-    // Without it, a theme color too faint for the card, which the pass had made
-    // readable, came back at its own color each time the view was switched.
+    // Rebuilt words need the readability pass again.
     function redrawDiffs() {
         for (const scope of diffScopes()) {
             const all = scope.querySelectorAll("[data-arf-diff]");
@@ -12426,18 +10280,14 @@ export function setup(ctx, overrides) {
             }
         }
     }
-    // One column of the side by side view. The before column keeps what was taken
-    // out and leaves out what was put in; the after column does the opposite. Both
-    // keep everything that did not change, so each column reads as the whole text
-    // it stands for rather than a list of edits.
+    // One column of side by side: before keeps removals, after keeps additions,
+    // both keep unchanged text.
     function diffColumn(lab, whole, parts, keep) {
         const col = el("div", "arf-sbs-col");
         col.appendChild(el("div", "arf-sbs-lab", lab));
         const well = el("div", "arf-well arf-scroll");
         well.setAttribute("data-arf-side", keep === -1 ? "before" : "after");
-        // The heading above it is a line of text beside a box, which says nothing to
-        // a screen reader about which box it belongs to. Named here as well, so the
-        // column announces itself.
+        // Names the column for screen readers.
         well.setAttribute("aria-label", lab);
         if (!parts)
             well.appendChild(el("span", "", whole));
@@ -12451,21 +10301,18 @@ export function setup(ctx, overrides) {
         col.appendChild(well);
         return col;
     }
-    // The text as it reads in the chat, with markup tags such as <font> taken
-    // out and the words inside them kept. Only a tag shaped like one is taken,
-    // so a "<" in a sentence stays. A tag name is read as Lumiverse reads one: a
-    // letter, then letters, digits, "_", ":" or "-". Color markup that another extension draws
-    // as color is taken out the same way: [color=#hex] and [/color], and an
-    // escaped font or span tag that sets a color. Read it in full still shows
-    // the text as written.
+    // The text as the chat shows it: strips markup tags (a letter, then letters,
+    // digits, "_", ":" or "-", so a lone "<" stays) and another extension's color
+    // markup ([color=#hex], escaped font or span tags). Read it in full still
+    // shows raw text.
     function forReading(t) {
         return String(t == null ? "" : t)
             .replace(/<\/?[a-z][\w:-]*(?:\s[^<>]*)?\/?>/gi, "")
             .replace(/\[color\s*=\s*["']?#[0-9a-f]{3}(?:[0-9a-f]{3})?["']?\]|\[\/color\]/gi, "")
             .replace(/&lt;(?:font\b(?:(?!&gt;)[^<>\n])*?\bcolor(?:(?!&gt;)[^<>\n])*|span\b(?:(?!&gt;)[^<>\n])*?\bstyle\s*=(?:(?!&gt;)[^<>\n])*?\bcolor\s*:(?:(?!&gt;)[^<>\n])*)&gt;|&lt;\/(?:font|span)\s*&gt;/gi, "");
     }
-    // Tracker lines, by TRACKER_SHAPES, each as where its line starts and where
-    // the line ends with its line break, and the line's text to match by.
+    // Lines matching TRACKER_SHAPES, with range including the line break, and the
+    // text to match by.
     function trackerLines(text) {
         const found = [];
         for (const shape of TRACKER_SHAPES) {
@@ -12476,8 +10323,7 @@ export function setup(ctx, overrides) {
                     re.lastIndex++;
                     continue;
                 }
-                // Out to the whole line, so the line leaves with its line break and
-                // no gap is left where it was.
+                // The whole line with its break, so no gap is left.
                 let from = m.index;
                 while (from > 0 && (text[from - 1] === " " || text[from - 1] === "\t"))
                     from--;
@@ -12508,10 +10354,8 @@ export function setup(ctx, overrides) {
         }
         return out;
     }
-    // Tracker lines that read the same before and after are taken out of both.
-    // The refine model never sees them, so they never change, and What changed
-    // is there to show what did. A tracker line that did change stays on both
-    // sides, marked.
+    // Tracker lines identical before and after are removed from both, since the
+    // model never sees them. Changed ones stay.
     function withoutTrackers(before, after) {
         const a = trackerLines(before);
         const b = trackerLines(after);
@@ -12543,15 +10387,13 @@ export function setup(ctx, overrides) {
             return { before: before, after: after, left: false };
         return { before: ta.text, after: tb.text, left: true };
     }
-    // Blank lines left where lines were taken out, such as the gap above a
-    // tracker and the tags around it, closed to one blank line, and none at the
-    // end. Done to both sides alike, so it marks nothing as changed.
+    // Collapse blank lines left by removed lines, on both sides alike so nothing
+    // is marked changed.
     function closeGaps(t) {
         return t.replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, "\n\n").replace(/\s+$/, "");
     }
-    // The thinking at the front, which the refine held back and put back as it
-    // was, is left off both sides. Only when both start with it, so a card from
-    // a refine that did change it still shows the change.
+    // Leading thinking held back from the refine is left off, only when both
+    // start with it.
     function fillDiff(wrap, rawBefore, rawAfter, held = "") {
         wrap.innerHTML = "";
         const off = !!held.trim() && rawBefore.indexOf(held) === 0 && rawAfter.indexOf(held) === 0;
@@ -12569,8 +10411,7 @@ export function setup(ctx, overrides) {
         wrap.setAttribute("data-arf-diff-mode", side ? "side" : "inline");
         const a = words(before);
         const b = words(after);
-        // Too big to mark word by word without a visible pause. Both are shown
-        // whole, which is what this replaced, rather than nothing.
+        // Too big to diff without a pause, so show both whole.
         const big = a.length + b.length > DIFF_MAX;
         const parts = big ? null : diffWords(a, b);
         if (side) {
@@ -12591,11 +10432,9 @@ export function setup(ctx, overrides) {
             well.appendChild(el("span", "", after));
             return;
         }
-        // Nothing marked means the two are the same, which is worth saying rather
-        // than showing an unmarked paragraph that looks like a failed diff.
         if (!parts.some((p) => p.how !== 0)) {
             well.appendChild(el("span", "", after));
-            // The words are the same, but the markup around them may not be.
+            // Same words, but markup may differ.
             if (rawBefore !== rawAfter)
                 wrap.appendChild(el("div", "arf-note", "The words are the same. Only the markup around them changed, such as a color tag."));
             return;
@@ -12613,9 +10452,7 @@ export function setup(ctx, overrides) {
     function switchLabel() {
         return cfg.sideBySide ? "Read them together" : "Read them side by side";
     }
-    // The button that flips every before-and-after on the screen between the two
-    // views. It says what pressing it does rather than which view you are on, so
-    // there is nothing to work out before pressing it.
+    // Labelled with what pressing it does.
     function diffSwitch() {
         const b = button(switchLabel(), false);
         b.className = "arf-btn arf-mini2";
@@ -12635,19 +10472,14 @@ export function setup(ctx, overrides) {
         });
         return b;
     }
-    // The line above a before-and-after, with the switch on the end of it. The
-    // switch lives beside what it changes rather than in the settings, since the
-    // moment you want the other view is the moment you are looking at this one.
     function changedHead(label) {
         const row = el("div", "arf-between");
         row.appendChild(el("span", "arf-note arf-grow", label));
         row.appendChild(diffSwitch());
         return row;
     }
-    // The same card a reply's refine gets, for the one you asked for on your own
-    // draft. It is not in undoable with the replies, since a draft has no message
-    // to be keyed by, so it is drawn from its own record and the tab would
-    // otherwise have shown nothing at all for it.
+    // The draft's card. A draft has no message id, so it is not in undoable and
+    // has its own record.
     function buildLastDraft(one) {
         const wrap = card("Your draft, refined", "Only while the box still holds it. Type over it and there is nothing to put back.", new Date(one.at).toTimeString().slice(0, 5));
         wrap.setAttribute("data-arf-draft-undo", "1");
@@ -12689,7 +10521,7 @@ export function setup(ctx, overrides) {
                 hunkOf.push(-1);
                 continue;
             }
-            // A run of spaces alone between two changes does not part them.
+            // Spaces alone do not split two changes.
             if (p.how === 0) {
                 hunkOf.push(open ? list.length - 1 : -1);
                 continue;
@@ -12711,20 +10543,17 @@ export function setup(ctx, overrides) {
                 .join(""));
         return { list: list, texts: texts };
     }
-    // The longest change shown in full in the list. A longer one is cut short
-    // with "...", and Read it in full shows it.
+    // In characters. Longer ones are cut with "..."; Read it in full shows all.
     const CHANGE_SHOWN = 160;
     const CHANGES_SHOWN = 40;
     const clip = (t) => {
         const one = t.replace(/\s+/g, " ").trim();
         return one.length > CHANGE_SHOWN ? one.slice(0, CHANGE_SHOWN).trim() + "..." : one;
     };
-    // A change put back and not yet answered, by message, so a second press
-    // waits for the first.
+    // Pending put-backs by message, so a second press waits.
     const partAsked = new Map();
-    // The fold under a before and after with each change and a Put this back
-    // beside it. Null with fewer than two changes, where it would be the same
-    // as Put it back.
+    // Each change with Put this back. Null with fewer than two, where it equals
+    // Put it back.
     function changeFold(one) {
         const found = changesOf(one);
         if (!found || found.list.length < 2)
@@ -12765,11 +10594,10 @@ export function setup(ctx, overrides) {
     function askUndoPart(one, text) {
         const k = undoKey(one.chatId, one.messageId);
         const waiting = partAsked.get(k);
-        // A press while the one before is still on its way waits for it, since
-        // it was worked out from the text that is about to change.
+        // Wait for the pending one, since this was computed from text about to
+        // change.
         if (waiting && Date.now() - waiting.at < 20000)
             return;
-        // Every change put back is the whole message as it was.
         if (text === one.before) {
             askUndo(one.chatId, one.messageId);
             return;
@@ -12789,7 +10617,6 @@ export function setup(ctx, overrides) {
     }
     function buildUndoRow(one) {
         const box = el("div", "arf-col");
-        // What made it and whose message it was, the same as on the card.
         if (one.what) {
             box.appendChild(el("div", "arf-lab", wroteTitle(one.what)));
             const parts = wrotePills(wroteParts(one.what));
@@ -12818,7 +10645,6 @@ export function setup(ctx, overrides) {
                 setBadge(null);
             paint();
         });
-        // The before and after at the size of the screen.
         const big = button("Expand", false);
         big.setAttribute("aria-label", "Read this refine at full size");
         big.setAttribute("data-arf-btn", "Expand");
@@ -12833,24 +10659,16 @@ export function setup(ctx, overrides) {
         return box;
     }
     // ---- the card that comes up on the page ----
-    // A refine changes writing you were reading, and the panel is behind a tab.
-    // Somebody who has not opened that tab had no way to see what changed and no
-    // way back, other than a floating button that had turned into an undo
-    // button without saying so. This puts the before, the after and the way back
-    // in front of them, on the page, where the change happened.
     let popEl = null;
     let popShade = null;
-    // The element the working is written into while it is being written.
     let popKey = "";
-    // Every undo goes through here, and every one is written down against its
-    // request. Reading the message out of the answer alone is not enough, since
-    // an answer that does not name one leaves the panel's delete skipped: the
-    // reply comes back restored while the panel goes on offering to restore it.
+    // Every undo is recorded against its request, since an answer may not name
+    // the message.
     const undoAsked = new Map();
     function askUndo(chatId, messageId) {
         const id = newId();
         undoAsked.set(id, { chatId: chatId, messageId: messageId });
-        // Bounded: an answer that never comes must not pile up for the session.
+        // Bounded, since an answer may never come.
         while (undoAsked.size > 20)
             undoAsked.delete(undoAsked.keys().next().value);
         send({ type: "undo_refine", requestId: id, chatId: chatId, messageId: messageId });
@@ -12861,9 +10679,8 @@ export function setup(ctx, overrides) {
             paint();
         });
     }
-    // Takes a card or a dim off the page, fading it out first unless motion is
-    // off or `now` is set. The timer removes it even if the fade never reports
-    // its end, such as in a tab in the background.
+    // Fades a card or dim off the page unless motion is off or `now`. The timer
+    // covers a fade that never ends, as in a background tab.
     function leave(node, now) {
         if (!node)
             return;
@@ -12878,8 +10695,7 @@ export function setup(ctx, overrides) {
         try {
             node.classList.add("arf-leaving");
             node.setAttribute("aria-hidden", "true");
-            // What marks it as the open card or its dim comes off now, so nothing
-            // that looks for the open card finds the one on its way out.
+            // Unmarked at once, so nothing finds the leaving card as the open one.
             node.removeAttribute("data-arf-pop");
             node.removeAttribute("data-arf-shade");
             node.addEventListener("animationend", (e) => {
@@ -12899,17 +10715,13 @@ export function setup(ctx, overrides) {
         popShade = null;
         popKey = "";
     }
-    // Also handed to click listeners, which pass an event, so it takes nothing.
+    // Takes no arguments, since click listeners pass an event.
     function dropPop() {
         dropPopAt(false);
     }
     disposers.push(() => dropPopAt(true));
-    // Each change that animates has a timer that ends it on a page that does
-    // not animate. The timer starts when the styles are set, but a busy page,
-    // such as a phone saving a setting, starts the change late. The timer can
-    // then come due while the change still runs, and ending it there makes it
-    // jump the rest of the way in one frame. This waits for that run to end
-    // instead. It returns true when it waits.
+    // A busy page can start a transition late, so its fallback timer can fire
+    // mid-run. This waits for the run to end and returns true if it waits.
     function waitWhileMoving(node, prop, done) {
         try {
             const runs = node && typeof node.getAnimations === "function" ? node.getAnimations() : [];
@@ -12923,13 +10735,9 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // The card is pinned to the bottom of the screen, so a card that gets shorter
-    // moves its top edge down by the difference, all at once. Held at the height
-    // it had and let down to the one it wants, so the edge travels instead.
-    // Which run of this is the current one. Two refines close together resize the
-    // same card twice, and the first run's fallback timer coming due in the middle
-    // of the second would hand the card its own height back mid-travel, which is
-    // the jump this exists to avoid.
+    // The card is pinned at the bottom, so shrinking would jump its top edge;
+    // animate the height. settleTick marks the current run, so an older timer
+    // cannot reset it mid-travel.
     let settleTick = 0;
     function settleHeight(box, was) {
         try {
@@ -12941,8 +10749,7 @@ export function setup(ctx, overrides) {
             const mine = ++settleTick;
             box.style.height = was + "px";
             box.style.overflow = "hidden";
-            // Read the layout between the two, or the browser sees one value being
-            // set and nothing to travel between.
+            // Force a layout between the two so the transition runs.
             void box.offsetWidth;
             box.style.transition = "height var(--lumiverse-transition-fast,180ms) ease-out";
             box.style.height = now + "px";
@@ -12960,8 +10767,7 @@ export function setup(ctx, overrides) {
                 catch (_) { }
             };
             box.addEventListener("transitionend", done);
-            // A transition that never runs, on a page that will not animate, must
-            // still give the card its own height back.
+            // Restore the height even if no transition runs.
             setTimeout(() => {
                 if (!waitWhileMoving(box, "height", () => done()))
                     done();
@@ -12969,32 +10775,21 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // The other direction. Something arriving takes its full height in one frame
-    // and pushes everything below it down by that much, which reads as the panel
-    // losing its place under whatever you were reading. This opens its space
-    // smoothly instead, so what is below moves down with it. The row fades in a
-    // moment after its space starts to open, and slides 4px down into place.
-    //
-    // fromHidden is a box that was not on the panel, which opens from nothing.
-    // Otherwise the box is part way through closing, and turns round from the
-    // height it has reached.
+    // Opens a box's space smoothly, then fades its content in. fromHidden opens
+    // from nothing; otherwise a closing box reverses from its current height.
     function unfold(node, fromHidden, then, whole = false) {
         together([unfoldSteps(node, fromHidden, then, whole)]);
     }
-    // Boxes that open or close at the same time are started together. Each one
-    // reads the page, writes to it and reads it again. One box after another,
-    // every read made the browser lay the whole page out again, and a switch
-    // with many rows held a phone still for half a second. The steps of
-    // unfoldSteps, foldSteps and moveSteps stop at each yield, so every box has
-    // read before any writes. Both kinds stop the same number of times, with a
-    // read always beside a read.
+    // Runs unfoldSteps, foldSteps and moveSteps together so all reads happen
+    // before writes, avoiding repeated layout. Each yields the same number of
+    // times, reads beside reads.
     function together(runs) {
         let left = runs;
         while (left.length)
             left = left.filter((run) => !run.next().done);
     }
     function* unfoldSteps(node, fromHidden, then, whole = false) {
-        // then runs once, when it has opened, or at once when it does not move.
+        // `then` runs once when open, or at once if it does not move.
         let told = false;
         const tell = () => {
             if (told)
@@ -13009,7 +10804,6 @@ export function setup(ctx, overrides) {
             const fromH = fromHidden ? 0 : cssHeight(node);
             const fromO = fromHidden ? 0 : parseFloat(getComputedStyle(node).opacity) || 0;
             yield;
-            // A close still running is dropped, and its hand-over with it.
             node._arfFold = null;
             clearFold(node);
             if (noMotion())
@@ -13026,12 +10820,9 @@ export function setup(ctx, overrides) {
                 want[k] = cs[k];
                 edges += parseFloat(want[k]) || 0;
             }
-            // Height is written as the box-sizing reads it. A content-box row
-            // counts its padding and edge outside its height.
+            // Height as box-sizing reads it: content-box excludes padding and border.
             const goal = cs.boxSizing === "border-box" ? tall : Math.max(0, tall - edges);
-            // Read now. cs is live, and once the margin below is set it reads back
-            // that value instead, which held the gap shut until the end and then
-            // opened it in one step.
+            // Read now, since cs is live and would return the value set below.
             const margin = cs.marginBottom;
             const marginTop = cs.marginTop;
             let gap = 0;
@@ -13046,30 +10837,24 @@ export function setup(ctx, overrides) {
             holdOwnStyle(node);
             node.style.transition = "none";
             node.style.overflow = "hidden";
-            // Held at the height it is given. In a box that scrolls, a flex item
-            // with its overflow hidden may be shrunk to nothing, and it was: the
-            // height moved where it could not be seen, and the box opened in one
-            // step at the end.
+            // In a scrolling box a flex item with hidden overflow may be shrunk to
+            // nothing, hiding the animation.
             node.style.flexShrink = "0";
-            // A button keeps a minimum height for a finger, and that minimum would
-            // hold it at full size while its height opened from nothing.
+            // A button's min-height would hold it at full size.
             node.style.minHeight = "0px";
             node.setAttribute("data-arf-folding", "1");
             node.style.height = fromH + "px";
             node.style.opacity = String(fromO);
             if (fromHidden) {
-                // The gap its parent puts under it, and its own padding and edge,
-                // open with it, or they arrive in one step at the start.
+                // The gap below, padding and border open with it.
                 node.style.marginBottom = gap > 0 ? -gap + "px" : "0px";
-                // A margin above it, such as a button's in a grid, opens with it too.
+                // The top margin opens with it too.
                 node.style.marginTop = "0px";
                 for (const k of pads)
                     node.style[k] = "0px";
                 node.style.transform = "translateY(-4px)";
             }
-            // An even ease-out over 300 ms, so each frame moves about the same small
-            // step at the start and it slows at the end. The words come in over the
-            // last three quarters of the space, so the first of it opens before they show.
+            // Ease-out over 300ms; content fades in over the last three quarters.
             const moves = [["height", fromH, goal]];
             if (fromHidden) {
                 moves.push(["marginBottom", gap > 0 ? -gap : 0, parseFloat(margin) || 0]);
@@ -13081,12 +10866,11 @@ export function setup(ctx, overrides) {
             node._arfUnfold = token;
             yield* moveSteps(node, moves, [fromO, 1, fromHidden ? -4 : 0, 0, 0.25], 300, [0, 0, 0.58, 1], () => {
                 tell();
-                // A close started since then owns the styles now.
+                // A newer close owns the styles.
                 if (node._arfUnfold !== token)
                     return;
                 node._arfUnfold = null;
-                // Its own height back, or a block that grows as you type into it would
-                // be held at whatever it measured on arrival.
+                // Release the fixed height so a growing block can grow.
                 clearFold(node);
             }, whole);
         }
@@ -13094,29 +10878,10 @@ export function setup(ctx, overrides) {
             tell();
         }
     }
-    // Moves a box that opens or closes, one frame at a time, from the styles it
-    // has to the ones it is going to, and fades and slides its words with it.
-    // A CSS transition runs on the clock: when a busy page holds up the frames
-    // for a moment, the next frame shows where the clock says the box should
-    // be, which can be the end, and the box opens or shuts in one step. Each
-    // frame here moves the box by the time since the last frame, but never by
-    // more than FOLD_FRAME_MS, so a frame held up only pauses the move.
-    //
-    // moves is a list of style names with the pixels each goes from and to.
-    // The words go from fromO to toO in opacity and from fromY to toY in a
-    // slide, over the part of the travel after lead. curve is a cubic bezier
-    // curve. done runs once, at the end, unless another move takes the box
-    // first. whole moves all of it, for a part added, which can be scrolled
-    // to as it moves. A page that draws no frames, such as a tab in the background, is
-    // given the end at once.
-    // How much of a moving part can be seen, in CSS pixels. room is from its
-    // top down to the lowest edge it can be seen above: the bottom of the box
-    // that scrolls it, once that box has grown as far as its own maximum
-    // height lets it, or the bottom of the window. below is how far the box
-    // that scrolls it can still scroll down. A part taller than the room opens
-    // and closes out of sight for most of its travel, so stepFold moves only
-    // the part that can be seen, and the rest is set at once where nobody
-    // sees it. Null when the box that scrolls it has no height.
+    // stepFold moves a box one frame at a time, at most FOLD_FRAME_MS a frame,
+    // since a CSS transition can jump to the end on a busy page. seenRoom gives
+    // how much of the part can be seen, in CSS pixels, so only that much is
+    // moved. Null when the scroll box has no height.
     function seenRoom(node) {
         let sc = node.parentElement;
         while (sc && sc !== document.body && sc !== document.documentElement) {
@@ -13127,7 +10892,6 @@ export function setup(ctx, overrides) {
         }
         const top = node.getBoundingClientRect().top;
         if (!sc || sc === document.body || sc === document.documentElement) {
-            // The page itself scrolls it.
             const page = document.scrollingElement || document.documentElement;
             const pr = document.documentElement.getBoundingClientRect();
             const pz = document.documentElement.offsetHeight > 0 ? pr.height / document.documentElement.offsetHeight || 1 : 1;
@@ -13150,12 +10914,10 @@ export function setup(ctx, overrides) {
         const below = Math.max(0, sc.scrollHeight - sc.scrollTop - sc.clientHeight);
         return { room, below, box: sc };
     }
-    // A little more than the room is moved, so the edge of what is set at once
-    // is never in sight.
+    // Move slightly more than what is visible, so the jump is never seen.
     const SEEN_SPARE = 24;
-    // The heights moving right now, so a part can count the room that a part
-    // above it gives up, or takes, as both move. A row that opens as the rows
-    // above it close rides up into sight while it opens.
+    // Heights moving now, so a part can count room that one above gives up or
+    // takes.
     const moving = new Set();
     const FOLD_FRAME_MS = 34;
     function curveAt(c, x) {
@@ -13182,25 +10944,22 @@ export function setup(ctx, overrides) {
         const token = {};
         node._arfStep = token;
         const [fromO, toO, fromY, toY, lead] = fade;
-        // Only the part that can be seen is moved. Opening, the height stops at
-        // the edge of the room and is set to its own once the move ends. Closing,
-        // what is out of sight below is taken off first, as far as the box can
-        // still scroll, so nothing in sight moves when it goes.
+        // Only the visible part moves: opening stops at the visible edge and snaps
+        // to full at the end; closing removes what is below sight first.
         const tall = moves.find((m) => m[0] === "height");
         yield;
         let scroller = null;
-        // An opening held to the room in sight, with the height it is going to
-        // and where its box was scrolled to.
+        // For an opening capped to what is visible: its full height and its box's
+        // scroll.
         let capped = null;
         if (tall && !whole) {
             try {
                 const seen = seenRoom(node);
                 if (seen) {
                     scroller = seen.box;
-                    // What the parts above it in the same box give up, or take.
                     const top = node.getBoundingClientRect().top;
                     for (const m of moving) {
-                        // One that another move took over, or that left the page, is done.
+                        // Taken over by another move or gone from the page.
                         if (m.node._arfStep !== m.token || !m.node.isConnected) {
                             moving.delete(m);
                             continue;
@@ -13210,8 +10969,7 @@ export function setup(ctx, overrides) {
                         if (m.node.getBoundingClientRect().top < top)
                             seen.room += m.from - m.to;
                     }
-                    // Only a part mostly out of sight: a short one moves whole, the
-                    // same as it always did.
+                    // Only parts mostly out of sight; short ones move whole.
                     const edge = seen.room + SEEN_SPARE;
                     const travel = Math.abs(tall[2] - tall[1]);
                     if (edge < travel / 2) {
@@ -13226,21 +10984,16 @@ export function setup(ctx, overrides) {
             }
             catch (_) { }
         }
-        // A part that closes near the end of its scroll box shortens the box
-        // past where it is scrolled to. Left to the browser, the rows below
-        // would rise into sight first, and the rows above would then drop all at
-        // once when the box can scroll no further. The scroll is moved with the
-        // height instead, from the same step, so the rows above come down while
-        // the rows below come up. It stops at once if the reader scrolls.
+        // A part closing near the end of its scroll box shortens the box past the
+        // scroll position, so scroll is driven with the height. It stops if the
+        // reader scrolls.
         let drive = null;
         const put = (k) => {
             const e = curveAt(curve, k);
             if (drive && Math.abs(scroller.scrollTop - drive.last) > 2)
                 drive = null;
-            // The box scrolled while this opens, such as a phone's browser moving
-            // the rows to hold one in place. The room counted at the start is wrong
-            // then, and the rest of the height would arrive in sight in one step at
-            // the end. It goes on to its whole height from where it is instead.
+            // If the box scrolled while opening (such as a phone browser anchoring),
+            // the cap is wrong, so animate on to full height.
             if (capped && tall && e < 1 && Math.abs(scroller.scrollTop - capped.at) > 1) {
                 const now = tall[1] + (tall[2] - tall[1]) * e;
                 tall[1] = (now - capped.full * e) / (1 - e);
@@ -13287,9 +11040,7 @@ export function setup(ctx, overrides) {
                 last = now;
                 if (!node.isConnected)
                     return end();
-                // The last frame is drawn at the end itself, and let go on the next.
-                // Let go straight from the frame before, it would step the last pixel
-                // or two in a frame of its own.
+                // Draw the end frame before releasing, to avoid a last-pixel step.
                 if (spent >= ms) {
                     put(1);
                     requestAnimationFrame(end);
@@ -13323,8 +11074,7 @@ export function setup(ctx, overrides) {
             catch (_) { }
         }
         requestAnimationFrame(step);
-        // No frame at all for a long while means a page that does not draw. A
-        // page that is only busy draws again, and its frames carry on the move.
+        // No frame for a long while means a page that does not draw.
         let seen = -1;
         const watch = () => {
             if (ended || node._arfStep !== token)
@@ -13336,20 +11086,15 @@ export function setup(ctx, overrides) {
         };
         setTimeout(watch, 1500);
     }
-    // A box's height in its own CSS pixels. getBoundingClientRect gives screen
-    // pixels, and Lumiverse applies its UI Scale as a zoom, so the two differ.
-    // A height read in screen pixels and written back as CSS pixels opened a
-    // row too tall or too short, and it jumped to its real height at the end.
-    // The scale comes from zoomOf.
+    // Height in CSS pixels: getBoundingClientRect returns screen pixels, which UI
+    // Scale zoom changes.
     function cssHeight(node) {
         const r = node.getBoundingClientRect();
         return r.height / zoomOf(node, r);
     }
-    // What a fold or an open writes to a box.
     const FOLD_STYLES = ["height", "opacity", "overflow", "transition", "marginBottom", "marginTop", "paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth", "transform", "flexShrink", "minHeight"];
-    // A box can set some of these itself, such as a margin above it. They are
-    // read before a fold or an open first writes over them, and put back when
-    // it ends. Without that, the box loses them at the end and moves in one step.
+    // A box's own inline styles are saved before a fold or open overwrites them,
+    // and restored after.
     function holdOwnStyle(node) {
         try {
             if (node._ownStyle)
@@ -13361,12 +11106,8 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // Everything a fold or an open sets, taken back off, with the box's own
-    // styles put back. Called at the end of one, and by anything that wants the
-    // fold dropped rather than waited out: a row switched back on mid-close
-    // would otherwise sit at no height until a travel it no longer needs
-    // finished. With no fold running there is nothing of the fold's to take off,
-    // and the box's own styles are left as they are.
+    // Removes everything a fold or open set and restores the box's own styles.
+    // Also used to drop one early. No-op when none is running.
     function clearFold(node) {
         try {
             node._arfStep = null;
@@ -13380,18 +11121,10 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // A box let down to nothing and then handed over. done runs once, whether the
-    // travel finished, was cut short by a second one, or never started because the
-    // reader asked for no movement.
-    // Anything taken off the panel leaves through here: it fades, slides 4px
-    // and its space closes over several frames, so what is under it moves up
-    // with it. With Reduce motion it goes at once. done runs once, after every
-    // node has gone, and at once when there is nothing on screen to move.
-    //
-    // What the press does is done by the caller at once, after this starts:
-    // telling the backend, clearing, answering. Only the drawing waits. A paint
-    // asked for meanwhile runs once the last leave has ended, unless something
-    // new has to be shown, which paintNow draws at once.
+    // Removes things with a fade, slide and closing space; at once with Reduce
+    // motion. done runs once, after all have gone. The caller acts at once; only
+    // drawing waits, and paints queue until the last leave ends unless paintNow
+    // is needed.
     function leaveThen(nodes, done) {
         const list = (Array.isArray(nodes) ? nodes : [nodes]).filter((n) => n && n.isConnected);
         if (!list.length) {
@@ -13403,24 +11136,23 @@ export function setup(ctx, overrides) {
         const gen = leaveGen;
         leaving++;
         together(list.map((n) => foldSteps(n, () => {
-            // Out of sight until the panel is drawn again. The fold hands back the
-            // node's own size here, and the drawing comes two frames later.
+            // Hidden until redraw, since the fold restores size two frames before
+            // it.
             n.hidden = true;
             left--;
             if (left > 0)
                 return;
             if (done)
                 done();
-            // Cut short by paintNow, which has drawn the panel already.
+            // paintNow has already drawn.
             if (gen !== leaveGen)
                 return;
             leaving--;
             paintOwedSoon();
         })));
     }
-    // The part that takes the place of what a press cleared, such as the first
-    // line of an empty Log. It opens as the panel is drawn again, so the rows
-    // under it do not move down in one step.
+    // What replaces cleared content, such as an empty Log's first line; it opens
+    // on the redraw.
     let comesIn = "";
     function opensIn(node, part) {
         if (comesIn !== part)
@@ -13436,11 +11168,8 @@ export function setup(ctx, overrides) {
         });
         return node;
     }
-    // The paint held back by a move, once the last move has ended. Two frames
-    // later, so the move's last frame is drawn first. The rebuild can take a
-    // tenth of a second on a phone, and run in the same instant the move ends
-    // it held the rows at their last drawn height, a few pixels open, for that
-    // long, and then they went in one step.
+    // Run the held paint two frames after the last move, or a slow rebuild
+    // freezes rows partly open.
     function paintOwedSoon() {
         if (leaving > 0 || !paintOwed)
             return;
@@ -13452,14 +11181,10 @@ export function setup(ctx, overrides) {
             paint();
         }));
     }
-    // A paint that cannot wait for a leave to end: something new to show, or a
-    // tab the reader pressed. Any leave still running is cut short.
-    // A row opening or closing under a switch holds back a rebuild of the tab
-    // while it moves, as a leave does. A rebuild draws it at its end, so the
-    // rest of the move would happen in one frame. A phone that is busy just
-    // after the tap starts the move late, and the rebuild for the change often
-    // lands in the middle of it. The returned function lets the rebuild go.
-    // A move that never reports its end lets it go after three seconds.
+    // Forces a paint that cannot wait for a leave, cutting leaves short.
+    // holdPaint holds rebuilds while a row opens or closes, since a rebuild would
+    // finish the move in one frame. It returns the release; a move that never
+    // ends releases after 3s.
     function holdPaint() {
         leaving++;
         const gen = leaveGen;
@@ -13469,7 +11194,7 @@ export function setup(ctx, overrides) {
                 return;
             freed = true;
             clearTimeout(cap);
-            // Cut short by paintNow, which has drawn the panel already.
+            // paintNow has already drawn.
             if (gen !== leaveGen)
                 return;
             leaving--;
@@ -13486,10 +11211,9 @@ export function setup(ctx, overrides) {
         }
         paint(was);
     }
-    // A row on the tab found by its mark, or null.
     const onTab = (sel) => tab && tab.root ? tab.root.querySelector(sel) : null;
     const allOnTab = (sel) => tab && tab.root ? Array.from(tab.root.querySelectorAll(sel)) : [];
-    // cut runs instead of done when an open takes over before the close ends.
+    // cut runs instead of done when an open takes over.
     function foldAway(node, done, cut) {
         together([foldSteps(node, done, cut)]);
     }
@@ -13501,8 +11225,7 @@ export function setup(ctx, overrides) {
             if (ran)
                 return;
             ran = true;
-            // An open started since then owns the styles now, and the box is
-            // wanted after all.
+            // A later open owns the styles.
             if (node._arfFold !== token) {
                 if (cut)
                     cut();
@@ -13519,10 +11242,8 @@ export function setup(ctx, overrides) {
                 finish();
                 return;
             }
-            // The gap its parent puts under it, which is not the block's to shrink: a
-            // box at no height with its padding and edge gone was still a gap tall,
-            // and that last stretch went in one step at the end of the travel. Taken
-            // off as a negative margin, which cancels it.
+            // The parent's gap below cannot shrink, so cancel it with a negative
+            // margin.
             let gap = 0;
             try {
                 const owner = node.parentElement;
@@ -13531,7 +11252,7 @@ export function setup(ctx, overrides) {
                     gap = parseFloat(how.rowGap || how.gap || "0") || 0;
             }
             catch (_) { }
-            // An open still running stops where it is, and this closes from there.
+            // Close from wherever a running open stopped.
             node._arfUnfold = null;
             const cs = getComputedStyle(node);
             const was = cs.opacity;
@@ -13539,11 +11260,10 @@ export function setup(ctx, overrides) {
             const how = {};
             for (const k of sides.concat("marginTop", "marginBottom"))
                 how[k] = parseFloat(cs[k]) || 0;
-            // Written as the box-sizing reads it. A content-box box counts its
-            // padding and edge outside its height, so they come off first, or it
-            // grew by them before it started to close.
+            // As box-sizing reads it: content-box excludes padding and border, which
+            // come off first.
             const edges = cs.boxSizing === "border-box" ? 0 : sides.reduce((sum, k) => sum + how[k], 0);
-            // Level with the three an opening box has by here.
+            // Matches the three yields of an opening box.
             yield;
             yield;
             yield;
@@ -13551,32 +11271,15 @@ export function setup(ctx, overrides) {
             node.style.transition = "none";
             node.style.flexShrink = "0";
             node.style.height = Math.max(0, tall - edges) + "px";
-            // The same minimum would hold a button at full size while its height
-            // closed, and it would then go in one step at the end.
+            // A button's min-height would hold it at full size.
             node.style.minHeight = "0px";
             node.setAttribute("data-arf-folding", "1");
             node.style.overflow = "hidden";
             node.style.opacity = was;
-            // Ease-out, so it moves on the first frame and lands softly. At 45 frames
-            // a second each frame takes 16%, 15%, 14% and so on of the travel, and no
-            // step is much bigger than the one before it.
-            //
-            // A curve that also eases in holds still for its first few frames and
-            // then covers a quarter of the travel in one. On a phone that reads as
-            // the row sticking and then jumping shut. Longer than the panel's other
-            // movements because this one carries the page with it, and the same
-            // distance over more frames is a smaller step in each.
-            //
-            // The words fade and slide 4px up as the space closes, moved with it by
-            // stepFold, so they are seen until the end. A fade that ends first leaves
-            // a tall fold as an empty gap that is still closing, which reads as the
-            // fold being cut off partway.
-            //
-            // The gap under it closes too, or the last few pixels go all at once.
-            // So do a margin above it, such as a button's in a grid, and its own
-            // padding and edge. A height of nothing still leaves those standing, so
-            // a block let down to zero was thirty pixels tall and the last thirty
-            // went in one frame at the end of the travel.
+            // Ease-out only: ease-in holds still then jumps on a phone. Content fades
+            // and slides up as the space closes, so no empty gap remains. Margins,
+            // padding, border and the parent's gap close too, or the last pixels go
+            // at once.
             const moves = [
                 ["height", Math.max(0, tall - edges), 0],
                 ["marginBottom", how.marginBottom, gap > 0 ? -gap : 0],
@@ -13590,41 +11293,12 @@ export function setup(ctx, overrides) {
             finish();
         }
     }
-    // Anything that throws writing away asks first, in the host's own dialog, the
-    // same one the reset uses and the same one Auto Retry uses for its presets.
-    //
-    // A host without that dialog is not a reason to delete on one tap, so the
-    // button arms itself instead and says so. Keyed per button, because two
-    // Deletes on the same tab each delete their own thing and arming one must not
-    // arm the other. The arming lapses, or a second press somewhere else would
-    // land on a button that had been waiting since yesterday.
-    // The host's own dialog, with the reader's place in the panel held across it.
-    // Yes and no come back as true and false; null means there was no dialog to
-    // ask in, which is a different answer and has its own way out below.
-    //
-    // A dialog stops the page behind it scrolling, and the way that is done is to
-    // stop the page scrolling at all, which sets its scroll to zero. Letting go
-    // afterward does not put it back, because by then nothing is left saying
-    // where it was. So on a build where the page is what scrolls, and that is the
-    // phone, pressing Delete threw the panel from wherever you were reading to the
-    // top before the dialog had finished opening, and the deletion then landed
-    // somewhere else again. Measured at thirteen hundred pixels on a full-length
-    // prompt.
-    // Whether the page itself can scroll, which is what decides what a dialog
-    // costs.
-    //
-    // A dialog stops the page behind it scrolling, and the way that is done is to
-    // stop the page scrolling at all, which sets its scroll to zero and loses
-    // where the reader was. A panel in a scroll box of its own never notices; one
-    // the page carries is thrown to the top the moment the question appears and
-    // thrown back when it is answered. Measured at fourteen hundred pixels each
-    // way on a full-length prompt.
-    //
-    // Asked of the page rather than by hunting up the panel's ancestors for a
-    // scroll box. Which of them is the scroller is a judgment about somebody
-    // else's layout and it came out wrong on the first build it met; whether the
-    // page has a scroll to lose is the thing that actually decides the cost, and
-    // it is one measurement.
+    // Destructive actions ask first in the host's dialog; without one, the button
+    // arms itself per button and lapses.
+    // hostConfirm returns true or false, or null with no dialog. A dialog locks
+    // page scroll and resets it to zero, so where the page itself scrolls
+    // (phones) the question is asked in the panel. pageScrolls tests that
+    // directly.
     function pageScrolls() {
         try {
             const page = document.scrollingElement || document.documentElement;
@@ -13634,14 +11308,11 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // The notification the in-panel ask uses, in the same color as the dialog.
     const ASK_NOTE = { danger: "error", warning: "warning", default: "info" };
     async function askHost(spec) {
         if (!(ctx && ctx.ui && typeof ctx.ui.showConfirm === "function"))
             return null;
-        // Asked in the panel instead where the dialog would cost the reader their
-        // place. The question is worth asking either way; throwing somebody to the
-        // top of a long prompt and back to ask it is not worth the nicer box.
+        // Where the dialog would lose the reader's scroll, ask in the panel.
         if (pageScrolls())
             return null;
         const held = scrollers(tab && tab.root);
@@ -13657,16 +11328,9 @@ export function setup(ctx, overrides) {
         catch (_) {
             return null;
         }
-        // Before anything is thrown away, so the repaint that follows works out
-        // where you were from the right place. Twice more over the next two frames,
-        // since the dialog's hold on the page can outlast its answer.
-        //
-        // Those two stand down the moment the panel is rebuilt. What is held here
-        // is where the reader was in the panel as it stood before the dialog, and
-        // the answer to this question is usually something that changes the panel's
-        // height, such as deleting a block or putting a preset back. A rebuild works out where to
-        // put the reader from what is on screen after it, and writing a number from
-        // before it over that, a frame later, is the jump this was meant to stop.
+        // Restore scroll now and over two frames, since the dialog's scroll lock
+        // can outlast its answer. They stop once the panel is rebuilt, which
+        // computes its own position.
         const before = paints;
         putBack(held);
         try {
@@ -13695,8 +11359,7 @@ export function setup(ctx, overrides) {
         });
         armedFor.clear();
     });
-    // What a confirmed press does. A throw from it would go nowhere, since the
-    // press has already been answered, so it is caught here and said.
+    // The press is already answered, so catch and report throws.
     function doConfirmed(go) {
         try {
             go();
@@ -13742,8 +11405,7 @@ export function setup(ctx, overrides) {
             undo: one,
         });
     }
-    // The labels for the parts that changed the text, in a row that wraps, or
-    // null when there are none.
+    // Labels for the parts that changed the text, or null.
     function wrotePills(parts) {
         if (!parts || !parts.length)
             return null;
@@ -13753,11 +11415,8 @@ export function setup(ctx, overrides) {
             row.appendChild(el("span", "arf-pill", p));
         return row;
     }
-    // The same card for the draft in the input box. It is the same event from the
-    // reader's side, a piece of their writing replaced by a rewrite, so it is the
-    // same card: what changed, marked, with a way back on it. Putting this one
-    // back is writing the old text into the box rather than asking the backend,
-    // since the draft was never saved anywhere for the backend to hold.
+    // The card for the input box draft. Put back writes the old text into the
+    // box, since the backend holds no draft.
     function showDraftPop(before, after) {
         showCard({
             key: "draft:" + Date.now(),
@@ -13765,16 +11424,12 @@ export function setup(ctx, overrides) {
             parts: ["Prompt"],
             before: before,
             after: after,
-            // The same way back the widget uses, so putting it back from the card
-            // also takes the arrow off the button. Two of these drifted apart is how
-            // a button ends up offering to undo something already undone.
+            // The widget's put-back, so the button's arrow comes off too.
             back: putDraftBack,
         });
     }
-    // Set while Pick it for me waits for a press. A card that comes up then, such
-    // as a refine finishing, would put its dim over the page, and the press
-    // meant for the box or button would land on the dim and close the card. It
-    // waits in heldCard and comes up once the picker is done.
+    // Set while Pick it for me waits for a press. Cards wait in heldCard, since
+    // their dim would take that press.
     let pickingNow = false;
     let heldCard = null;
     function showCard(spec) {
@@ -13788,19 +11443,11 @@ export function setup(ctx, overrides) {
             if (typeof document === "undefined" || !document.body)
                 return;
             const key = spec.key;
-            // The same refine twice is one card. A repaint or a second message about
-            // a refine already on screen must not stack another one on top of it.
-            // The working card is not the same refine and is always replaced.
+            // The same refine is one card. The working card is always replaced.
             if (popEl && popKey === key)
                 return;
-            // Whatever card is up is this card, filled in rather than taken down and
-            // put back up. The automatic pass lands one refine after another, and
-            // both cards are pinned to the bottom of the screen at different heights:
-            // the working one runs to about 370 pixels and this one to about 220.
-            // Swapping the elements would make the tall one vanish and a shorter one
-            // appear a hundred and fifty pixels lower, which reads as a second card
-            // coming out from under the first. Keeping the box and the dim makes it
-            // one card whose contents changed.
+            // Fill the open card in place, since swapping elements of different
+            // heights looks like a second card.
             const held = popEl;
             if (!held)
                 dropPop();
@@ -13809,8 +11456,6 @@ export function setup(ctx, overrides) {
                 const shade = document.createElement("div");
                 shade.className = "arf-shade";
                 shade.setAttribute("data-arf-shade", "1");
-                // A tap on the dim is the same as closing it, the way every sheet
-                // works.
                 shade.addEventListener("click", dropPop);
                 document.body.appendChild(shade);
                 popShade = shade;
@@ -13842,15 +11487,13 @@ export function setup(ctx, overrides) {
             const one = spec.undo ? changeFold(spec.undo) : null;
             if (one)
                 body.appendChild(one);
-            // This card lands on top of the one that was showing the model's working,
-            // which is a second of reading for something worth more than that. Said
-            // rather than left to be missed twice.
+            // This replaces the working card, so say the notes are kept.
             if (keptNotes)
                 body.appendChild(helpNote("Its notes are on the Log tab under What the model said outside the rewrite."));
             box.appendChild(body);
             const row = el("div", "arf-row arf-pop-row");
-            // Keeping is not the same as forgetting: the refine stays in the Log,
-            // where it can still be put back later. Keep it only closes the card.
+            // Keep it only closes the card; the refine stays in the Log and can still
+            // be put back.
             const first = spec.first || { label: "Keep it", mark: "data-arf-pop-keep", act: () => { } };
             const second = spec.second || { label: "Put it back", mark: "data-arf-pop-undo", act: () => spec.back && spec.back() };
             const keep = button(first.label, true);
@@ -13873,16 +11516,14 @@ export function setup(ctx, overrides) {
             else
                 settleHeight(box, wasTall);
             popEl = box;
-            // The glow, again for each refine that lands on a card already up.
-            // Reading the layout between taking the class off and putting it back is
-            // what makes the browser start it over.
+            // Restart the glow: reading layout between removing and adding the class
+            // retriggers it.
             if (!noMotion() && !spec.quiet) {
                 box.classList.remove("arf-glow");
                 void box.offsetWidth;
                 box.classList.add("arf-glow");
             }
-            // Painted a frame later, once it is in the page and has a color behind
-            // it to measure against, the same as the panel.
+            // Painted a frame later, when it has a background to measure against.
             try {
                 requestAnimationFrame(() => {
                     setScheme(box);
@@ -13892,23 +11533,13 @@ export function setup(ctx, overrides) {
             catch (_) { }
         }
         catch (_) {
-            // A host that will not take an element is not a reason to lose the
-            // refine: it is still in the Log, and the tab's badge still counts it.
+            // If the host will not take an element, the refine is still in the Log.
             popEl = null;
             popKey = "";
         }
     }
-    // The free scan: what it found, and which ask it belongs to.
-    // No switch carries a list of what hangs off it. Every row is built whether
-    // or not its switch is on, hidden when it is off, and a switch re-reads all
-    // of them; the rebuild that catches up the rest of the card is behind
-    // settle() above.
-    //
-    // A list is the thing to avoid here. Kept by hand it goes stale, and derived
-    // from the field arrays it misses every row written inline in a card, which
-    // leaves a row sitting under a switch that is off, offering a setting that
-    // cannot do anything until you leave the tab and come back.
-    // Whether the setting a row or an option needs holds what it asks for.
+    // No switch keeps a list of its dependents. Every row is built, hidden when
+    // off, and re-read on any switch.
     function optionShows(needs) {
         if (typeof needs.test === "function")
             return needs.test(cfg);
@@ -13916,11 +11547,7 @@ export function setup(ctx, overrides) {
         const is = needs.is;
         return is === undefined ? !!held : Array.isArray(is) ? is.indexOf(held) >= 0 : held === is;
     }
-    // Whether a row has anything to do where it sits.
-    // A row also waits on whatever the row it hangs off waits on. What it
-    // compares hangs off Also compare with the reply before it, and that hangs
-    // off two models: checking only the switch left the box on screen with one
-    // model, for anybody who had once switched it on.
+    // A row also waits on whatever its parent row waits on.
     function fieldShows(f, depth) {
         if (f.also && !optionShows(f.also))
             return false;
@@ -13934,38 +11561,18 @@ export function setup(ctx, overrides) {
         return !parent || (depth || 0) > 8 || fieldShows(parent, (depth || 0) + 1);
     }
     function fieldRow(f) {
-        // A row that says what it hangs off does not get drawn when that thing is
-        // off, whoever asked for it. The lists filtered on the way in and the rows
-        // written straight into a card did not, so Show me the words as they arrive
-        // sat under Watch the rewrite arrive with the switch above it off, offering
-        // a setting that could not do anything. Deciding it here means a row cannot
-        // be added without its condition being read.
-        //
-        // Built either way and hidden when it has nothing to do, rather than left
-        // out. A card is still one row per field to anything counting, the gap
-        // between rows is not drawn around nothing, and the row is already standing
-        // there when its switch goes on, so it appears without the panel being
-        // rebuilt underneath the finger that switched it.
+        // Visibility is decided here so no row skips its condition. Built either
+        // way and hidden, so it can appear without a rebuild.
         const wrap = el("div", "arf-col" + (f.under ? " arf-under" : ""));
         wrap.setAttribute("data-arf-row", f.key);
-        // What decides whether this row is on the panel, carried by the row itself.
-        // One predicate per row and one pass that reads it: a list of which switches
-        // have children goes stale, and asking each card to work it out is how a
-        // row ends up built only while its switch is on, which is a row that cannot
-        // fade because it was not there a moment ago.
+        // Each row carries its own visibility test, read in one pass.
         wrap._arfField = f;
         wrap._arfShows = () => fieldShows(f);
         wrap.hidden = !fieldShows(f);
         if (f.type === "bool") {
-            // Only the switch flips the switch. The words beside it are not a second
-            // way to press it: a row of settings is read by running a finger or a
-            // pointer along it, and words that answered a press turned every stray
-            // tap on a name into a setting changed without meaning to. The "?" is the
-            // same, a press on it and nowhere else.
-            //
-            // The words still name the switch, for a screen reader, through
-            // aria-labelledby rather than a label element, because a label is the one
-            // thing that makes its words pressable.
+            // Only the switch flips, so a stray tap on the words changes nothing. The
+            // words name it through aria-labelledby, since a label would be
+            // pressable.
             const row = el("div", "arf-between");
             const left = el("div", "arf-labrow arf-grow");
             const id = nextId();
@@ -13988,14 +11595,11 @@ export function setup(ctx, overrides) {
             box.addEventListener("change", () => {
                 cfg[f.key] = !!box.checked;
                 persist(true);
-                // A description left open would stay over the panel with its "?" gone.
+                // Or the description would stay with its "?" gone.
                 if (f.key === "showHelp" && !box.checked)
                     hideHint();
-                // Switched on with nowhere to put its answer. Both, because they answer
-                // two different moments: the pop-up is seen now, on whichever tab the
-                // switch was flipped on, and the Log line is still there later when
-                // somebody wonders why nothing changed. Forced past the pop-up setting,
-                // since that setting is about refines rather than about this.
+                // Turned on with no block for it: pop-up now and a Log line for later,
+                // regardless of the pop-up setting.
                 if (f.key === "wornOn" && box.checked && noWornBlock()) {
                     const why = "No block in your prompt has {{overused}} in it, so there is nowhere to put " +
                         "the worn phrases. Add one under Prompt, or load one of the built-in prompts.";
@@ -14015,9 +11619,7 @@ export function setup(ctx, overrides) {
             box.setAttribute("data-arf-field", f.key);
             box.setAttribute("aria-label", f.label);
             box.className = "arf-field arf-mono";
-            // Off for all four. A selector is not prose, and a phone correcting one
-            // to a capital or a smart quote gives back something that matches
-            // nothing, with no sign of what went wrong.
+            // Off, since a phone's autocorrect would break a selector.
             box.setAttribute("autocapitalize", "off");
             box.setAttribute("autocorrect", "off");
             box.setAttribute("autocomplete", "off");
@@ -14047,17 +11649,13 @@ export function setup(ctx, overrides) {
             const example = typeof f.placeholder === "function" ? f.placeholder(cfg) : f.placeholder;
             if (example)
                 ta.placeholder = example;
-            // A setting whose default is a list is stored as one, one line per entry,
-            // since that is what the backend and the account copy read. Stored as the
-            // text in the box, it reached them as something that is not a list and
-            // was dropped, so the passes never ran and no phrase was left alone.
+            // A list setting is stored as a list, one line per entry, as the backend
+            // and account copy expect.
             const isList = Array.isArray(CONFIG[f.key]);
             const shown = cfg[f.key];
             ta.value = isList && Array.isArray(shown) ? shown.join("\n") : String(shown == null ? "" : shown);
             const take = () => (isList ? linesOf(ta.value) : ta.value);
-            // Under the passes, a line naming any pass that will not run and why.
-            // Nothing else on screen says so, and a pass that is skipped without a
-            // word reads as a pass that ran and changed nothing.
+            // Names any pass that will not run and why.
             const said = f.key === "passNames" || f.key === "passNamesYours" ? el("div", "arf-note") : null;
             const sayPasses = (moving) => {
                 if (!said)
@@ -14106,8 +11704,7 @@ export function setup(ctx, overrides) {
                 ? [
                     {
                         value: "",
-                        // With one connection, the chat can only be using that one,
-                        // so it is named here and not listed a second time below.
+                        // The only connection is named here, not listed again.
                         label: "The model I am chatting with" +
                             (connections.length === 1
                                 ? " (" + (connections[0].name || connections[0].model || connections[0].provider) + ")"
@@ -14122,18 +11719,11 @@ export function setup(ctx, overrides) {
                     label: (c.name || c.provider || "Connection") +
                         (c.model ? " (" + c.model + ")" : "") +
                         (c.isDefault ? " - default" : ""),
-                    // Sorted under whoever serves it. A list of profiles is a
-                    // list of one provider's models several times over, so the
-                    // provider is the thing that tells one run of them from the
-                    // next.
+                    // Grouped by provider.
                     group: String(c.provider || "Other"),
                 })))
-                    // A connection the settings name that the account does not have.
-                    // Kept in the list and said out loud, because a select given a
-                    // value none of its options carry shows nothing chosen at all:
-                    // the box read as though the default were picked while the
-                    // backend went on being handed the missing id, so every refine
-                    // went somewhere that was not there and the panel looked right.
+                    // A missing connection stays listed, or the select shows nothing
+                    // while the backend keeps getting the missing id.
                     .concat(lostConnection(f.key)
                     ? [
                         {
@@ -14147,34 +11737,27 @@ export function setup(ctx, overrides) {
                     ? [
                         {
                             value: "",
-                            // Named, so it is plain that it is the same connection as
-                            // the one marked default below.
                             label: "Your default Decision connection" + ((d) => (d ? " (" + (d.name || d.model) + ")" : ""))(decisions.list.find((c) => c.isDefault)),
                             group: "",
                         },
                     ]
                         .concat(decisions.list
-                        // One connection that is the default would be a second
-                        // choice that does the same as the first, so it is left
-                        // out unless it is the one picked.
+                        // Left out when the only connection is the default, unless
+                        // picked.
                         .filter((c) => !(decisions.list.length === 1 && c.isDefault && String(cfg.judgeConnection) !== c.id))
                         .map((c) => ({
                         value: c.id,
                         label: (c.name || c.provider || "Decision connection") + (c.model ? " (" + c.model + ")" : "") + (c.isDefault ? " - default" : ""),
-                        // Sorted under whoever serves it, as the chat
-                        // connections are.
+                        // Grouped by provider.
                         group: String(c.provider || "Other"),
                     })))
-                        // Kept and said out loud, for the same reason as a lost chat
-                        // connection above.
+                        // Kept listed, like a lost chat connection.
                         .concat(lostDecision() ? [{ value: String(cfg.judgeConnection), label: "A Decision connection that is gone", group: "" }] : [])
                     : (f.options || []).map((o) => ({ value: o.value, label: o.label, group: "", needs: o.needs }));
             const fill = () => {
                 sel.textContent = "";
                 const shown = opts.filter((o) => !o.needs || optionShows(o.needs));
-                // Under headings, but only where there is more than one heading to
-                // draw. A single one over the whole list names nothing the list does
-                // not already say, and is a row of chrome on a phone for no reason.
+                // Headings only when there is more than one.
                 const heads = [];
                 for (const o of shown)
                     if (o.group && heads.indexOf(o.group) < 0)
@@ -14198,9 +11781,8 @@ export function setup(ctx, overrides) {
                     boxes[o.group].appendChild(op);
                 }
                 const held = String(cfg[f.key] == null ? "" : cfg[f.key]);
-                // A held choice this host does not offer shows as the default, which
-                // is what the backend sends in its place. The setting is kept, so it
-                // comes back if the host that offers it is picked again.
+                // A held choice the host does not offer shows as the default, which the
+                // backend sends; the setting is kept.
                 const offered = shown.some((o) => o.value === held) || !opts.some((o) => o.value === held);
                 sel.value = offered ? held : String(CONFIG[f.key]);
             };
@@ -14212,11 +11794,8 @@ export function setup(ctx, overrides) {
             sel.addEventListener("change", () => {
                 cfg[f.key] = sel.value;
                 persist(true);
-                // The Decision connection's model names the second model in the rows
-                // around it, so changing it redraws the card rather than only showing
-                // and hiding rows. The rows start the rebuild as they were, so the
-                // ones that come or go still fade in and fold away like every other
-                // row.
+                // These change other rows' labels, so redraw the card, keeping rows as
+                // they were so they animate.
                 if (f.key === "judgeConnection" || f.key === "refineSide") {
                     paint(rowsShowing());
                     return;
@@ -14230,9 +11809,8 @@ export function setup(ctx, overrides) {
             wrap.appendChild(labelRow(f));
             const num = document.createElement("input");
             num.type = "number";
-            // A box with no step is one the browser holds to whole numbers, and
-            // "numeric" is the keypad with no decimal point on it, so a price could
-            // be neither typed on a phone nor accepted on a desktop.
+            // Without step "any" the browser allows only whole numbers and a keypad
+            // with no decimal point.
             num.step = f.int ? "1" : "any";
             num.inputMode = f.int ? "numeric" : "decimal";
             if (f.min != null)
@@ -14243,10 +11821,8 @@ export function setup(ctx, overrides) {
             num.setAttribute("data-arf-field", f.key);
             num.setAttribute("aria-label", f.label);
             num.className = "arf-field";
-            // A price is copied off a provider's own page, where it reads $5.00/M or
-            // $0.075/M. A number box takes none of that: the paste lands as nothing
-            // and the setting stays at its default, which reads as the
-            // feature being broken. The number is lifted out of whatever was pasted.
+            // Extract the number from a pasted price such as $0.075/M, which a number
+            // box rejects.
             num.addEventListener("paste", (e) => {
                 const raw = e && e.clipboardData && e.clipboardData.getData("text");
                 if (!raw)
@@ -14273,12 +11849,9 @@ export function setup(ctx, overrides) {
                 persist(true);
                 if (f.key === "boxSolid")
                     showBoxSolid(v);
-                // A note that hangs off a number, such as the one under the prices.
                 reveal();
             });
-            // The boxes change as the number is typed, the same as in Auto Retry,
-            // so the look can be judged before the box is left. It is saved when it
-            // is left, as every number here is.
+            // Previewed as typed, as in Auto Retry, and saved on leaving the box.
             if (f.key === "boxSolid")
                 num.addEventListener("input", () => {
                     if (String(num.value).trim() !== "")
@@ -14286,25 +11859,15 @@ export function setup(ctx, overrides) {
                 });
             wrap.appendChild(num);
         }
-        // The description is behind the "?", so it is not in the page for the
-        // search to read. It is stored on the row, where shownText picks it up, so
-        // searching for words in a description still finds the setting.
+        // Stored on the row so search (shownText) can find the description.
         if (f.hint)
             wrap._arfHint = f.hint;
         return wrap;
     }
     // ---- Prompt ----
-    // The stored list when there is one, the default otherwise, with the two
-    // locked blocks put back if a hand-edited or imported file has lost them.
-    // Everything that draws or edits the layout goes through here, so a bad
-    // stored value cannot take the section down with it.
-    // Nothing is forced back into the list. A block list is the reader's
-    // prompt, and putting a block back into somebody's prompt because this file
-    // thinks it belongs there is the wrong kind of help. What a missing piece
-    // costs is said out loud instead: no {{message}} anywhere is a warning on the
-    // card and a refusal to refine.
-    // Which of the two prompts the editor is showing. Held for the session
-    // rather than saved: it is where you are looking, not a setting.
+    // The stored blocks, else the default, with the two locked blocks restored if
+    // a hand-edited file lost them. Nothing else is forced back; a missing
+    // {{message}} warns and refuses to refine.
     function blockList(which) {
         const key = which || editing;
         const raw = Array.isArray(cfg[key]) ? cfg[key] : [];
@@ -14328,14 +11891,9 @@ export function setup(ctx, overrides) {
             paint();
     }
     const blockLabel = (b) => String(b.name || "").trim() || "Untitled block";
-    // Whether a block is folded shut, and the switch for it. Keyed by which list
-    // it is in, which preset the picker names, and the block's id. The list,
-    // because the two prompts use the same ids for the same jobs. The preset,
-    // because a preset saved from another keeps its block ids, and folding a
-    // block in one would otherwise fold it in every preset made from it.
-    //
-    // A line break sits between the scope and the id because nothing typed into
-    // the name box can hold one, so no preset's name can run into another's.
+    // Folded blocks, keyed by list, preset and block id, since lists and copied
+    // presets share ids. A line break separates scope and id, as a preset name
+    // cannot hold one.
     const FOLDS_MAX = 400;
     const foldScope = (which, preset) => which + (preset ? "@" + preset : "") + "\n";
     const shutKey = (b) => foldScope(editingYours() ? "userBlocks" : "blocks", currentPick()) + String(b.id);
@@ -14350,9 +11908,8 @@ export function setup(ctx, overrides) {
         persist();
         syncFoldAll();
     }
-    // What one preset has folded, handed to another name. Saving a copy keeps the
-    // folds you were looking at, and a rename takes them along. With no new name
-    // they are dropped, which is what deleting the preset wants.
+    // Moves a preset's folds to a new name on copy or rename; with none they are
+    // dropped.
     function carryFolds(from, to, keep) {
         const heads = ["blocks", "userBlocks"].map((w) => ({
             from: foldScope(w, from),
@@ -14369,9 +11926,7 @@ export function setup(ctx, overrides) {
         cfg.blocksShut = out.filter((k, i) => out.indexOf(k) === i).slice(-FOLDS_MAX);
         persist();
     }
-    // The fold bar's words follow the folds. A block folded by its own caret does
-    // not rebuild the list, so without this the bar kept offering to fold
-    // everything after the last one had been folded by hand.
+    // Blocks folded by their own caret do not rebuild, so sync the bar.
     function syncFoldAll(bar) {
         const at = bar || document.querySelector("[data-arf-foldbar]");
         if (!at)
@@ -14390,12 +11945,9 @@ export function setup(ctx, overrides) {
             sayFolded(count.lastElementChild, shut ? ", " + shut + " folded" : "");
         }
     }
-    // How many are folded, beside the count. It fades and slides in when the
-    // first block folds, and out when the last one opens. A new number fades in
-    // where the old one stood.
+    // The folded count, fading in and out.
     function sayFolded(node, words) {
-        // What it says, or is on its way to. On its way out it still holds the
-        // old words.
+        // On its way out it still holds the old words.
         const was = node.dataset.says || "";
         if (was === words)
             return;
@@ -14415,13 +11967,8 @@ export function setup(ctx, overrides) {
             clearFold(node);
         });
     }
-    // Folds or opens every block of the prompt. Only the blocks in sight move.
-    // Measuring and moving all of them made the browser work out the whole page
-    // several times for each block, and a phone stood still for up to a second.
-    //
-    // Folding, a block below the edge is folded at once, so it rises into sight
-    // already shut. Opening, a block that the ones above it push past the edge
-    // stays shut until they have opened. The rest then open out of sight, one a
+    // Fold or open all, animating only blocks in sight, since measuring all of
+    // them stalls a phone. Blocks pushed out of sight open afterward, one a
     // frame.
     let foldRun = 0;
     function foldEvery(wrap, shut) {
@@ -14434,7 +11981,7 @@ export function setup(ctx, overrides) {
                 row._arfFoldTo(shut, "still");
             return;
         }
-        // Every place is read before anything is written.
+        // Read all positions before writing.
         const first = rows[0].getBoundingClientRect();
         const zoom = zoomOf(rows[0], first) || 1;
         const seen = seenRoom(rows[0]);
@@ -14445,11 +11992,10 @@ export function setup(ctx, overrides) {
             rows.forEach((row, i) => tops[i] > edge || row._arfFoldTo(true));
             return;
         }
-        // What the blocks above it add to a block's place once they have opened.
         let grown = 0;
         const owed = [];
         rows.forEach((row, i) => {
-            // One still on its way shut turns round where it stands.
+            // One still closing reverses.
             const body = row.querySelector("[data-arf-blockbody]");
             if (tops[i] + grown > edge && body && body.hidden) {
                 row._arfFoldTo(false, "later");
@@ -14466,7 +12012,6 @@ export function setup(ctx, overrides) {
                 return;
             if (!wrap.querySelector("[data-arf-folding]")) {
                 const row = owed.shift();
-                // One the reader has scrolled to opens with movement.
                 const at = seenRoom(row);
                 row._arfFoldTo(null, at && at.room > 0 ? undefined : "still");
             }
@@ -14474,15 +12019,9 @@ export function setup(ctx, overrides) {
         };
         requestAnimationFrame(next);
     }
-    // Which saved prompt this one is, if it is one of them. The four that come with it
-    // with the extension are looked at first, so the one it starts on is named as
-    // itself rather than as whatever you later saved on top of it.
+    // Which saved or built-in prompt this is. Built-ins are checked first.
     function promptNamed(now, which) {
-        // Each built-in prompt is for one of the two lists, so only its own half is
-        // worth comparing against: the four for replies and the four for your own
-        // messages are different prompts and a match across the two would be
-        // wrong. Their shapes are worked out once, at the top of this file, rather
-        // than on every repaint.
+        // Compare only with the built-ins for this list.
         const mine = which === "userBlocks";
         for (const p of BUILT_IN_SHAPES)
             if (p.mine === mine && p.shape === now)
@@ -14496,11 +12035,8 @@ export function setup(ctx, overrides) {
         }
         return null;
     }
-    // What is loaded, said where the prompt is rather than left to be worked out.
-    // The picker on the card below says what you last chose there, which is a
-    // different thing: loading a preset and then changing one line leaves the
-    // picker naming a prompt this no longer is. Read off the blocks themselves,
-    // so it cannot drift from them.
+    // What is loaded, read from the blocks, since the picker can name an edited
+    // prompt.
     function whatThisIs() {
         const yours = editingYours();
         const now = promptShape(blockList());
@@ -14517,10 +12053,8 @@ export function setup(ctx, overrides) {
             (yours ? "the one it starts on" : DEFAULT_PROMPT_NAME) +
             " back.");
     }
-    // Whether this prompt asks the model to write down what it is doing. The two
-    // built-in prompts for a model that thinks do. Any other may not, and then the card
-    // that shows the working while it writes has nothing to show, and somebody
-    // waiting for it has no way of knowing why. Said here, where the prompt is.
+    // Whether the prompt asks the model to write down its working; if not, the
+    // working card has nothing to show.
     const asksForWorking = () => blockList().some((b) => b.on && NOTES_TAG.test(String(b.text || "")));
     function aboutWorking() {
         if (asksForWorking())
@@ -14529,22 +12063,9 @@ export function setup(ctx, overrides) {
                 : "It asks the model for its working, but Show the before and after on screen is off under When a refine finishes, and that card is where the working appears.";
         return "It does not ask the model for its working, so there is nothing to watch while it writes. The two for a model that thinks do.";
     }
-    // A block switched on or off, taken in where it stands.
-    //
-    // Rebuilding the tab for this meant tearing down every box of prompt on it
-    // and building them again, which is the flicker: the boxes hold thousands of
-    // characters and they are the tallest thing on the panel. Switching a block
-    // changes four things and nothing else, so those four are done by hand.
-    //
-    //   how the block is drawn      the switch does that itself
-    //   how many are on             the count on the card
-    //   whether the message is sent the warning under it, and with it whether a
-    //                               refine can happen at all, which is the header
-    //                               and the floating button
-    //   which prompt this now is    the line naming it, since a block switched
-    //                               off is a prompt no preset matches
-    // What the header was last built believing. Compared rather than assumed, so
-    // the header is left alone unless a block switch has actually changed it.
+    // A block toggle updates in place instead of rebuilding the tab: the count,
+    // the message warning (with header and floating button) and the line naming
+    // the prompt.
     let headerHeldTurn = "";
     const turnsHeld = () => JSON.stringify([!noTurn(), !noTurnMine()]);
     function refreshBlocks() {
@@ -14558,7 +12079,6 @@ export function setup(ctx, overrides) {
             if (pill)
                 pill.textContent = on + " of " + list.length + " on";
             const said = root.querySelector("[data-arf-noturn]");
-            // The warning opens and closes with the switch that changed it.
             if (said) {
                 const gone = holdsTurn(list);
                 if (!gone && (said.hidden || said._arfFold)) {
@@ -14576,19 +12096,15 @@ export function setup(ctx, overrides) {
             const line = root.querySelector("[data-arf-whatthisis]");
             if (line)
                 line.textContent = whatThisIs() + " " + aboutWorking();
-            // Only when the header would say something different. Switching a block
-            // can change one thing up there, whether a refine can happen at all, and
-            // swapping the header for every toggle takes the master switch down
-            // mid-slide and restarts the live dot's pulse.
+            // Swap the header only when it would differ, so the master switch is not
+            // interrupted mid-slide.
             if (turnsHeld() !== headerHeldTurn)
                 swapHeader();
             paintFloat();
         }
         catch (_) { }
     }
-    // The header on its own. It says whether a refine can happen and why not,
-    // which a block switched off can change, and it is the one part of the panel
-    // holding nothing anybody is part-way through typing into.
+    // The header on its own, which holds nothing being typed.
     function swapHeader() {
         if (!tab || !tab.root)
             return;
@@ -14606,14 +12122,11 @@ export function setup(ctx, overrides) {
         const list = blockList();
         const on = list.filter((b) => b.on).length;
         const wrap = card("Your prompt", "This is the whole request a refine sends. Blocks go top to bottom. Two blocks in a row with the same role become one message, and an empty block is left out.", on + " of " + list.length + " on");
-        // Marked so switching a block off can bring it up to date where it stands.
         const pillEl = wrap.querySelector(".arf-cardh .arf-pill");
         if (pillEl)
             pillEl.setAttribute("data-arf-blockcount", "1");
-        // Two prompts, because refining a reply and tidying your own message are
-        // different jobs. One prompt hedged to do both does neither well. With
-        // only one side refined, only its prompt is shown, and there is nothing to
-        // switch between.
+        // Replies and your own messages have separate prompts. With one side
+        // refined, only its prompt shows.
         const pick = el("div", "arf-seg");
         if (!refinesReplies() || !refinesMine())
             pick.hidden = true;
@@ -14640,14 +12153,8 @@ export function setup(ctx, overrides) {
         const isLine = note(whatThisIs() + " " + aboutWorking());
         isLine.setAttribute("data-arf-whatthisis", "1");
         wrap.appendChild(isLine);
-        // The prompts that come with the extension have changed since this reader
-        // last took one. Said once, here, where the prompt is, and only to somebody
-        // who has actually loaded one: a reader whose prompt is their own has
-        // nothing to act on and does not need telling.
-        //
-        // It says what to do and nothing else. Loading one is the reader's to
-        // decide, because it writes over whatever is in the list, and a line that
-        // offered to do it for them would be a button that throws work away.
+        // Built-ins changed since this reader loaded one. No button, since loading
+        // overwrites the list.
         if (builtInMoved()) {
             const moved = el("div", "arf-row arf-note");
             moved.setAttribute("data-arf-builtinmoved", "1");
@@ -14664,9 +12171,7 @@ export function setup(ctx, overrides) {
             moved.appendChild(gotIt);
             wrap.appendChild(moved);
         }
-        // Built either way and hidden while the prompt is fine, so switching the
-        // block that carries the message off can show it without the card being
-        // rebuilt around it.
+        // Built either way so a block switch can show it without a rebuild.
         {
             const noTurnSaid = bad("No block has " +
                 TURN_MACRO +
@@ -14675,17 +12180,8 @@ export function setup(ctx, overrides) {
             noTurnSaid.hidden = holdsTurn(list);
             wrap.appendChild(noTurnSaid);
         }
-        // One press for the whole list, since folding twenty blocks one at a time is
-        // the thing folding was meant to save.
-        //
-        // Above the list rather than in the row with Add a block and Back to the
-        // default. Those two change the prompt and this changes how much of it you
-        // are looking at, which is a different kind of thing; and standing it with
-        // them made that row wrap when this label grew by a word, which moved Back
-        // to the default onto a line of its own and back again on every press.
-        //
-        // A count on the left, so the row reads as the head of the list it acts on
-        // and says how much of it is folded away out of sight.
+        // Above the list, not beside Add a block, where a longer label made that
+        // row wrap.
         {
             const view = el("div", "arf-foldbar");
             view.setAttribute("data-arf-foldbar", "1");
@@ -14698,8 +12194,7 @@ export function setup(ctx, overrides) {
             foldAll.className += " arf-mini2 arf-foldall";
             foldAll.setAttribute("data-arf-foldall", "1");
             foldAll.addEventListener("click", () => {
-                // Read at the press rather than when the bar was drawn, since a caret
-                // on a block can have changed it in between.
+                // Read at press time, since a block's caret may have changed it.
                 const anyOpen = list.some((b) => !isShut(b));
                 const head = foldScope(editingYours() ? "userBlocks" : "blocks", currentPick());
                 const others = shutList().filter((k) => k.indexOf(head) !== 0);
@@ -14708,8 +12203,7 @@ export function setup(ctx, overrides) {
                     : others;
                 persist();
                 syncFoldAll(view);
-                // Each block folds where it stands, as its own caret does. A rebuild
-                // would put every block in its new place with no movement.
+                // Folds in place; a rebuild would not animate.
                 foldEvery(wrap, anyOpen);
             });
             view.appendChild(foldAll);
@@ -14719,9 +12213,7 @@ export function setup(ctx, overrides) {
         for (let i = 0; i < list.length; i++)
             wrap.appendChild(buildBlockRow(list, i));
         const acts = el("div", "arf-row");
-        // Said above the list, once, whenever the picker names a built-in prompt.
-        // The fields below are locked and this is the only place that explains why,
-        // so it does not wait for a change that can no longer be made.
+        // Explains the locked fields of a built-in.
         if (onBuiltInPrompt()) {
             const held = el("div", "arf-row arf-note");
             held.setAttribute("data-arf-promptlocked", "1");
@@ -14735,7 +12227,7 @@ export function setup(ctx, overrides) {
         const add = button("Add a block", false);
         if (onBuiltInPrompt())
             lockForBuiltIn(add);
-        // What pressed it, so a finger does not bring up the phone's keyboard.
+        // What pressed it, so touch does not open the keyboard.
         let addedWith = "";
         add.addEventListener("pointerdown", (e) => {
             addedWith = (e && e.pointerType) || "";
@@ -14747,13 +12239,10 @@ export function setup(ctx, overrides) {
                 name: "New block",
                 on: true,
                 role: "system",
-                // Empty. The prompts that come with it use XML tags because that is
-                // what works, but a tag is a style and not everybody writes that way.
-                // A new block is a blank page.
                 text: "",
             };
-            // Above the turn rather than at the end. Anything after the message reads
-            // as an instruction about it, which is rarely what a new rule is for.
+            // Before the turn block, since text after the message reads as an
+            // instruction about it.
             const turnAt = next.findIndex((b) => String(b.text || "").indexOf(TURN_MACRO) >= 0);
             next.splice(turnAt < 0 ? next.length : turnAt, 0, made);
             arriving = '[data-arf-block="' + made.id + '"]';
@@ -14767,14 +12256,8 @@ export function setup(ctx, overrides) {
         reset.addEventListener("click", () => {
             const yours = editingYours();
             const want = (yours ? YOURS_DEFAULT : DEFAULT_BLOCKS).map((b) => ({ ...b }));
-            // The default is one of the prompts that come with the extension, so the
-            // picker has to say so. It is what the lock reads, and without it these
-            // boxes held a prompt the panel would refuse to save over while every one
-            // of them stayed open to type in. Named from the blocks about to be put
-            // there rather than written down here, so the two cannot drift.
-            //
-            // Before setting them, not after: setting them draws the card again, and
-            // a picker changed after that draw is one the lock on screen never saw.
+            // Name the picker from the blocks being set, so the lock matches. Before
+            // setting them, since that redraws the card.
             const named = promptNamed(promptShape(want), yours ? "userBlocks" : "blocks");
             if (named && isBuiltIn(named)) {
                 pickPreset(named);
@@ -14788,31 +12271,17 @@ export function setup(ctx, overrides) {
         wrap.appendChild(acts);
         return wrap;
     }
-    // Whether the picker is on one of the built-in prompts.
-    //
-    // Those cannot be written over, so editing the blocks while one is named
-    // would be editing something the panel is about to refuse to save. Locking
-    // the fields says that before the typing rather than after it.
-    //
-    // A fresh install is not in this state: the picker starts on nothing and is
-    // only ever set by picking, so somebody who has never opened the list can
-    // still type into every block.
-    // Which of the prompts that come with the extension is loaded, or nothing.
-    //
-    // The picker and not the blocks. Two things hold the same words as a built-in
-    // prompt without being one: a copy saved under a name of your own, which is
-    // yours to edit, and a fresh install, which has chosen nothing yet and should
-    // not open locked. Only the picker tells those apart from having loaded one.
-    // What that leaves is every path that loads one without going through the
-    // picker, and those set it themselves.
+    // The built-in the picker names, or nothing. Built-ins cannot be saved over,
+    // so their fields lock. It reads the picker, not the blocks, since a renamed
+    // copy or fresh install can hold the same words; code that loads one directly
+    // must set the picker.
     function builtInNow() {
         return currentPick() && isBuiltIn(currentPick()) ? currentPick() : "";
     }
     function onBuiltInPrompt() {
         return !!builtInNow();
     }
-    // Turns a control off and says why, so a screen reader gets the reason and
-    // not just a dead field.
+    // Disables with a reason for screen readers.
     function lockForBuiltIn(node) {
         try {
             node.disabled = true;
@@ -14825,12 +12294,11 @@ export function setup(ctx, overrides) {
     }
     function buildBlockRow(list, i) {
         const b = list[i];
-        // Which prompt this block is in. Kept with the block, since the panel can
-        // be on the other prompt by the time a box of this one is left.
+        // Held per block, since the panel may be on the other prompt when a box is
+        // left.
         const side = editing;
-        // Changes this block in its own prompt, wherever it stands by now, and
-        // saves. Nothing is done when it is gone, as when a preset was loaded
-        // while the question before a delete was on screen.
+        // Changes this block in its own prompt and saves; nothing if the block is
+        // gone.
         const change = (fn, now = true) => {
             const next = blockList(side);
             const at = next[i] && next[i].id === b.id ? i : next.findIndex((x) => x.id === b.id);
@@ -14841,23 +12309,15 @@ export function setup(ctx, overrides) {
             persist(now);
             return next;
         };
-        // Every label that holds the block's name, so a new name is in all of them.
         const named = [];
         const label = (node, words, attr = "aria-label") => {
             const put = () => node.setAttribute(attr, words());
             named.push(put);
             put();
         };
-        // After the name or the text has changed and its box is left. What the
-        // card says is brought up to date at once. The rest, which can open a
-        // warning or change how tall the box is, waits until the press that left
-        // the box is over: done as the finger landed, it moved the button away
-        // from under it, and the press was lost. Left with no press, as with the
-        // Tab key, it is done once the focus has moved on.
-        //
-        // Never a rebuild. This tab holds the whole prompt, and rebuilding it held
-        // a phone still for half a second, with the edge of the next box appearing
-        // all at once. A search is the exception, since what it lists can change.
+        // On leaving a box, the card updates at once, but layout-changing updates
+        // wait until the press ends (or focus moves), or the pressed button moves
+        // and the press is lost. No rebuild, except during a search.
         let edited = false;
         const leftBox = () => {
             if (!edited)
@@ -14873,7 +12333,7 @@ export function setup(ctx, overrides) {
                     return paint();
                 for (const put of named)
                     put();
-                // The box the reader is in now stays where it is on screen.
+                // Keeps the focused box in place on screen.
                 const root = tab && tab.root;
                 const at = root && anchorNow(root);
                 ta.rows = rowsFor(ta.value);
@@ -14887,16 +12347,13 @@ export function setup(ctx, overrides) {
                 setTimeout(catchUp, 0);
         };
         const rowsFor = (text) => Math.min(12, Math.max(3, text.split("\n").length + 1));
-        // Reading one is why somebody picked it, so the fold stays live and every
-        // control that would change it does not.
+        // The fold stays live on a locked prompt so it can be read.
         const locked = onBuiltInPrompt();
         const wrap = el("div", "arf-block" + (b.on ? "" : " arf-hushed"));
         wrap.setAttribute("data-arf-block", b.id);
         const top = el("div", "arf-between");
         const left = el("div", "arf-row arf-grow");
-        // Folded shut, a block is its switch and its name and nothing else. A
-        // prompt of twenty is twenty text boxes to scroll past otherwise, and every
-        // one of them is a live textarea the browser is keeping up to date.
+        // A folded block shows only its switch and name.
         const shut = isShut(b);
         const fold2 = document.createElement("button");
         fold2.type = "button";
@@ -14904,19 +12361,14 @@ export function setup(ctx, overrides) {
         fold2.textContent = shut ? CARET_SHUT : CARET_OPEN;
         fold2.setAttribute("aria-expanded", shut ? "false" : "true");
         label(fold2, () => (isShut(b) ? "Open " : "Close ") + blockLabel(b));
-        // Fold all calls this too, so every block folds and opens the same way,
-        // whether by its own caret or all at once. It can ask for no movement,
-        // "still", or for the words alone, "later", for a block it opens once it
-        // is out of sight. Null is as the reader has it by then.
+        // Used by the caret and Fold all. "still": no movement; "later": words
+        // only, for a block opened once out of sight; null: as the reader has it.
         const foldTo = (want, how) => {
             const now = want === null ? isShut(b) : want;
             fold2.textContent = now ? CARET_SHUT : CARET_OPEN;
             fold2.setAttribute("aria-expanded", now ? "false" : "true");
             fold2.setAttribute("aria-label", (now ? "Open " : "Close ") + blockLabel(b));
-            // Where it stands, rather than through a rebuild. The card holds every
-            // box of prompt on the tab and tearing it down to hide one block is the
-            // heaviest thing a press here could ask for. Its space opens and closes
-            // over a moment, and a press while it moves turns it round.
+            // Folds in place without a rebuild.
             if (how === "later")
                 return;
             if (how) {
@@ -14927,7 +12379,6 @@ export function setup(ctx, overrides) {
                 return;
             }
             if (!now) {
-                // Open already, with nothing to turn round.
                 if (!rest.hidden && !rest.hasAttribute("data-arf-folding"))
                     return;
                 const wasHidden = rest.hidden;
@@ -14950,34 +12401,21 @@ export function setup(ctx, overrides) {
         left.appendChild(fold2);
         const box = document.createElement("input");
         box.type = "checkbox";
-        // The one control that stays live on a prompt that comes with the
-        // extension. Switching a block on or off chooses which of its parts go to
-        // the model; it does not rewrite a word of what they say, which is what
-        // cannot be written over. Locking it with the rest made the parts that come
-        // switched off unreachable: Memories is one of them, so anybody
-        // wanting their memories in the prompt had to save a copy under a name of
-        // their own before they could turn it on, for a switch that was right there.
-        //
-        // A prompt with a different set of parts switched on is no longer the one
-        // the picker names, and the line under the picker says so as soon as the
-        // two part company.
+        // The switch stays live on a built-in prompt, since it picks which parts
+        // are sent without changing text; some, such as Memories, are off by
+        // default. The line under the picker then shows it no longer matches.
         box.className = "arf-box";
         box.checked = b.on;
         label(box, () => "Send " + blockLabel(b));
         box.addEventListener("change", () => {
-            // Saved without a rebuild. This tab holds the whole prompt, several
-            // boxes of it, and tearing all of that down to gray one block out was
-            // the heaviest thing any switch on the panel did, and the flicker that
-            // came with it. The graying is done here and the rest by refreshBlocks,
-            // which brings the card's count, its warning, the line naming the prompt
-            // and the header up to date without touching a single box of prompt.
+            // No rebuild: gray the block here and let refreshBlocks update the count,
+            // warning, name line and header.
             change((next, at) => (next[at].on = !!box.checked));
             wrap.className = "arf-block" + (box.checked ? "" : " arf-hushed");
             refreshBlocks();
         });
         left.appendChild(box);
-        // On a built-in prompt the name is plain text. A grayed box there looked
-        // like a field to type in that refused the tap.
+        // Plain text, so it does not look like a field.
         if (locked) {
             const named = el("span", "arf-blockname arf-grow", blockLabel(b));
             named.setAttribute("data-arf-blockname", b.id);
@@ -14991,7 +12429,7 @@ export function setup(ctx, overrides) {
         nameIn.setAttribute("aria-label", "Name for this block");
         nameIn.setAttribute("data-arf-field", "blockname:" + b.id);
         nameIn.addEventListener("change", () => {
-            // On this copy too, which is what Delete and Expand name the block by.
+            // On this copy too, which Delete and Expand name the block by.
             b.name = nameIn.value;
             change((next, at) => (next[at].name = nameIn.value));
             edited = true;
@@ -15019,8 +12457,7 @@ export function setup(ctx, overrides) {
         moves.appendChild(move(i + 1, "Move down", "\u2193"));
         top.appendChild(moves);
         wrap.appendChild(top);
-        // One box holding everything the fold hides, so folding is one element
-        // going away rather than four.
+        // One box for everything the fold hides.
         const rest = el("div", "arf-blockbody");
         rest.setAttribute("data-arf-blockbody", "1");
         rest.hidden = shut;
@@ -15032,26 +12469,24 @@ export function setup(ctx, overrides) {
         ta.placeholder = "What do you want this block to tell the model?";
         label(ta, () => "Text for " + blockLabel(b));
         ta.setAttribute("data-arf-field", "blocktext:" + b.id);
-        // Readable rather than disabled, so the text can still be selected and
-        // copied out of a prompt somebody wants to borrow a line from.
-        // No blinking cursor in it: it cannot be typed in, and a cursor says it can.
+        // Read-only rather than disabled, so text can be selected and copied, with
+        // no caret.
         if (locked) {
             ta.readOnly = true;
             ta.style.setProperty("caret-color", "transparent", "important");
             ta.style.opacity = "0.75";
             ta.title = "Part of " + currentPick() + ", which cannot be changed. Save it as your own first.";
         }
-        // Saved as it is typed, so nothing is left to save when the box is left.
+        // Saved on input.
         ta.addEventListener("input", () => {
             edited = true;
             change((next, at) => (next[at].text = ta.value), false);
         });
-        // One edit can take {{message}} out of the whole prompt, which changes the
-        // warning on this card and grays out the refine button.
+        // An edit can remove the only {{message}}, which changes the warning and
+        // the refine button.
         ta.addEventListener("blur", leftBox);
         rest.appendChild(ta);
-        // One line at every UI Scale. A narrow drawer shrinks the role picker
-        // rather than wrapping, which put Delete on a line of its own.
+        // One line at every UI Scale: the role picker shrinks rather than wrapping.
         const foot = el("div", "arf-row");
         foot.style.flexWrap = "nowrap";
         const sentAs = el("span", "arf-note", "Sent as");
@@ -15060,8 +12495,7 @@ export function setup(ctx, overrides) {
         const sel = document.createElement("select");
         sel.className = "arf-field";
         label(sel, () => "Role for " + blockLabel(b));
-        // The Tab key comes here from the text box, and the rebuild after leaving
-        // that box puts the focus back by this name.
+        // So the rebuild after leaving the text box restores focus here.
         sel.setAttribute("data-arf-field", "blockrole:" + b.id);
         for (const o of ROLE_OPTIONS) {
             const op = document.createElement("option");
@@ -15073,7 +12507,6 @@ export function setup(ctx, overrides) {
         sel.addEventListener("change", () => {
             change((next, at) => (next[at].role = sel.value));
         });
-        // On a built-in prompt the role is plain text, the same as the name.
         if (locked) {
             const role = ROLE_OPTIONS.find((o) => o.value === b.role);
             const said = el("span", "arf-blockrole", role ? role.label : String(b.role || ""));
@@ -15082,13 +12515,9 @@ export function setup(ctx, overrides) {
         }
         else
             foot.appendChild(selectBox(sel, "flex:0 1 140px;min-width:0;max-width:140px"));
-        // A gap that takes whatever is left, so Delete sits at the far edge of the
-        // row rather than up against the picker.
         foot.appendChild(el("span", "arf-grow"));
-        // Expand opens the block's text at the size of the screen. A block of a
-        // built-in prompt opens to read and copy only, the same as its box. It is
-        // a mark with no word, so it fits beside Delete at every UI Scale and
-        // leaves the row with the name alone.
+        // Expand opens the text full screen, read-only for a built-in. Icon only,
+        // to fit beside Delete at every UI Scale.
         const big = button("", false);
         big.className = "arf-btn arf-mini arf-iconbtn";
         big.style.flex = "none";
@@ -15109,21 +12538,10 @@ export function setup(ctx, overrides) {
                 title: "Delete block",
                 message: "Delete " + blockLabel(b) + " from this prompt? There is no undo, and what it says goes with it.",
                 confirmLabel: "Delete",
-                // Deletes, so it is drawn as danger.
                 variant: "danger",
             }, "Press Delete again to remove this block.", () => {
-                // Let its space close rather than taking it away between two frames.
-                //
-                // A block removed makes the panel shorter by its own height, and a
-                // reader at the end of the list is then past the end of it, so the
-                // page is pulled back by exactly that much. Nothing about where the
-                // scroll is put can avoid that: the place they were looking at is not
-                // there any more. Measured deleting the lowest block from the bottom
-                // of the list, the panel moved 226 pixels in one frame while the
-                // block's own position in it did not change at all.
-                //
-                // So the height goes down over a few frames instead, and the pull
-                // back comes with it a few pixels at a time.
+                // Close the space over a few frames, or a reader at the end of the
+                // list is jumped up by the block's height at once.
                 foldAway(wrap, () => {
                     change((next, at) => next.splice(at, 1));
                     paint();
@@ -15132,24 +12550,17 @@ export function setup(ctx, overrides) {
         });
         foot.appendChild(drop);
         rest.appendChild(foot);
-        // Under the row rather than in it. This says something about the block, not
-        // something to press, and standing it between the picker and Delete put a
-        // label in the way of the two controls it has nothing to do with.
+        // Under the row, out from between the picker and Delete.
         const mark = el("div", "arf-row");
         mark.appendChild(el("span", "arf-pill", "holds the turn"));
         rest.appendChild(hangsOff(mark, () => ta.value.indexOf(TURN_MACRO) >= 0, "block turn"));
         return wrap;
     }
-    // What a block can say, and who answers it. On screen rather than in a
-    // document, because the block editor is for writing these, and a macro whose
-    // name you cannot remember is a macro you do not use.
+    // The macros a block can use.
     function buildMacroCard() {
         const wrap = card("Macros you can use", "Tap one to copy it, then paste it into a block. Ones marked Lumiverse come from Lumiverse, and the rest come from this extension. The Lumiverse ones listed are the ones recommended for a refine, but any Lumiverse macro works.");
         wrap.appendChild(fold("The list", (body) => {
-            // Behind a ? like every other description on the panel, rather than
-            // spelled out under each one. This is a list you scan for a name you
-            // half remember, and ten paragraphs is not a list: {{protect_notes}}
-            // alone runs longer than the other nine rows together.
+            // Descriptions are behind "?" so the list can be scanned.
             for (const m of MACROS) {
                 const row = el("div", "arf-row");
                 const tag = button(m.tag, false);
@@ -15164,15 +12575,10 @@ export function setup(ctx, overrides) {
                 const q = hintButton(m.what, m.tag);
                 if (q)
                     row.appendChild(q);
-                // Marked as a row like every other one carrying a ?, which is what
-                // the description anchors itself against. reveal() passes over it,
-                // since a macro row has no field to be shown or hidden by.
+                // The "?" anchors to the row. reveal() skips it, since it has no
+                // field.
                 row.setAttribute("data-arf-row", "macro:" + m.tag);
-                // The search reads a row's description off this, since a description
-                // behind a ? is not among the children to walk. Without it, moving
-                // these out of the row took them out of the search with them: a macro
-                // whose name you cannot remember is exactly the one you search for by
-                // what it does.
+                // Read by search, since the description is behind "?".
                 row._arfHint = m.what;
                 body.appendChild(row);
             }
@@ -15242,11 +12648,9 @@ export function setup(ctx, overrides) {
         wrap.appendChild(note("Counted with Lumiverse's own tokenizer where it will answer, and estimated at four characters a token where it will not."));
         return wrap;
     }
-    // The request a refine would send. Built by the backend with the same
-    // function a real refine uses, so this cannot become a nice description of
-    // something the extension does not actually send. What only a real refine
-    // can fill in, what the checks found and the passes after the first, is named on
-    // the card rather than shown.
+    // The request a refine would send, built by the backend with the real
+    // refine's function. What only a real refine knows (checks found, later
+    // passes) is named, not shown.
     function buildPreviewCard() {
         const wrap = card("See what gets sent", "Builds the request for the reply you are looking at and shows it, message by message, without calling a model. Nothing is sent and nothing is charged.");
         const row = el("div", "arf-row");
@@ -15264,7 +12668,6 @@ export function setup(ctx, overrides) {
                 requestId: id,
                 chatId: lastChatId,
                 messageId: lastMessageId,
-                // What the next refine by hand would send with it.
                 instruction: instruction.trim(),
             });
             whenNoAnswer(() => previewWaiting === id, () => {
@@ -15278,9 +12681,7 @@ export function setup(ctx, overrides) {
         });
         row.appendChild(go);
         if (preview && preview.ok) {
-            // Two ways to look at the same thing. Readable is the easy one to read, block
-            // by block. Raw is the JSON that goes over the wire, which is what you
-            // want when you are asking somebody else why a request did something.
+            // Readable is block by block; Raw is the JSON sent.
             const flip = button(previewRaw ? "Readable" : "Raw", false);
             flip.setAttribute("data-arf-preview", "flip");
             flip.setAttribute("aria-label", previewRaw ? "Show it readable" : "Show the raw request");
@@ -15293,12 +12694,9 @@ export function setup(ctx, overrides) {
         if (preview) {
             const copy = button("Copy it", false);
             copy.addEventListener("click", () => {
-                // Takes what is on screen, so the raw view copies the raw thing.
                 copyText(previewRaw ? previewAsRaw(preview) : previewAsText(preview));
             });
             row.appendChild(copy);
-            // A request is longer than a drawer is wide. This is the same text at the
-            // size of the screen, to read rather than to edit.
             const big = button("Expand", false);
             big.setAttribute("aria-label", "Read the request at full size");
             big.addEventListener("click", () => {
@@ -15317,15 +12715,10 @@ export function setup(ctx, overrides) {
             wrap.appendChild(bad(String(preview.why || "It could not be built.")));
             return wrap;
         }
-        // Which of the two prompt lists this was built from. The backend picks it
-        // off the message being previewed: your own turn is built from the prompt
-        // for your writing, a reply from the prompt for replies. Loading a preset
-        // writes to one list and leaves the other alone, so somebody who loads a
-        // reply preset while their own message is the newest one gets a preview of
-        // the prompt they did not touch, and nothing here said so.
+        // Which prompt list the preview used (own message or reply), since a preset
+        // writes to only one of them.
         const which = String(preview.which || "");
-        // Not with several passes on: then neither list on the Prompt tab is sent,
-        // and the line about passes below says what is.
+        // With several passes neither Prompt list is sent.
         if (which && !(Array.isArray(preview.passes) && preview.passes.length)) {
             const line = note(which === "yours"
                 ? "Built from your prompt for your own writing, because the message being previewed is yours. A preset loaded into the reply prompt will not show here."
@@ -15333,12 +12726,9 @@ export function setup(ctx, overrides) {
             line.setAttribute("data-arf-preview", "which");
             wrap.appendChild(line);
         }
-        // Said above the request in both views, the raw one included, since each
-        // names something the request below does not hold.
-        //
-        // With several passes, what is shown is the first pass. The rest are named,
-        // since each is sent the rewrite the pass before it wrote, and that does
-        // not exist until a refine runs.
+        // Shown in both views, since these name things the request lacks. With
+        // several passes only the first is shown; later ones need the earlier
+        // rewrite.
         const passNames = Array.isArray(preview.passes) ? preview.passes.map((x) => String(x)) : [];
         if (passNames.length) {
             const passLine = note(passNames.length === 1
@@ -15349,16 +12739,14 @@ export function setup(ctx, overrides) {
             passLine.setAttribute("data-arf-preview", "passes");
             wrap.appendChild(passLine);
         }
-        // The preview never asks the second model, so a block holding {{checks_found}} is empty
-        // here and left out. Without this line the card would show a request with
-        // no findings in it and call that what gets sent.
+        // The preview never asks the second model, so a {{checks_found}} block is
+        // empty and left out.
         if (preview.jevFoundLeftOut) {
             const left = note("What " + whoName() + " found is left out here. It is filled in only when " + whoName() + " reads the reply during a refine, and a preview does not ask it. The Log says when it was sent.");
             left.setAttribute("data-arf-preview", "jevfound");
             wrap.appendChild(left);
         }
-        // A block holding {{overused}} that came out empty is left out too, so the
-        // card says why it is not there.
+        // An empty {{overused}} block is left out; say why.
         const wornWhy = String(preview.wornLeftOut || "");
         if (wornWhy) {
             const said = wornWhy === "off"
@@ -15374,15 +12762,11 @@ export function setup(ctx, overrides) {
         let chars = 0;
         for (const m of msgs)
             chars += String((m && m.content) || "").length;
-        // Counted on the way here where the tokenizer is. An older panel, or a host
-        // whose tokenizer would not answer, leaves the estimate in place rather
-        // than leaving the line off.
+        // Exact count where the tokenizer answers, else the estimate.
         const tok = preview.tokens && typeof preview.tokens === "object" ? preview.tokens : null;
         const totalTokens = tok ? Number(tok.total) || 0 : Math.ceil(chars / 4);
         const counted = tok ? !!tok.counted : false;
-        // What each block came to, largest first. Which block is costing you is the
-        // question this card exists to answer, and a list in prompt order buries a
-        // lorebook the size of everything else halfway down it.
+        // Largest first.
         const parts = tok && Array.isArray(tok.parts)
             ? tok.parts
                 .map((x) => ({
@@ -15404,23 +12788,16 @@ export function setup(ctx, overrides) {
         }
         wrap.appendChild(note(size +
             (preview.real ? "" : ", with a stand-in where your reply would go, since no reply was found on screen")));
-        // What this one would cost, before it is spent. What comes back cannot be
-        // known until it arrives, so it is taken as the same size as the passage:
-        // a rewrite is the passage said better, and the length limits are what keep
-        // that true.
-        // A first pass on a model setup of its own is priced at that setup's
-        // prices, not the Model tab's.
+        // Estimated cost, taking the reply as the passage's size. A first pass with
+        // its own model setup uses that setup's prices.
         const own = preview.prices && typeof preview.prices === "object" ? preview.prices : null;
         const priceIn = own ? Number(own.in) || 0 : Number(cfg.costIn) || 0;
         const priceOut = own ? Number(own.out) || 0 : Number(cfg.costOut) || 0;
         if (priceIn > 0 || priceOut > 0) {
-            // The passage is counted on its own and comes down with the request, so
-            // this does not depend on where in the order the block holding it sits.
             const back = tok && Number(tok.passage) > 0 ? Number(tok.passage) : Math.ceil(chars / 4);
             const one = (totalTokens / 1e6) * priceIn + (back / 1e6) * priceOut;
-            // Which half of the sum is real. One price left at 0 is not a cost of
-            // nothing on that side, it is a price nobody has given, and a total that
-            // leaves half out is worse than one that says what it covers.
+            // A price left at 0 is unknown, not free, so say which half the total
+            // covers.
             const covers = priceIn <= 0
                 ? " Only what the model writes back is priced, since the input price is 0."
                 : priceOut <= 0
@@ -15435,9 +12812,6 @@ export function setup(ctx, overrides) {
                 "." +
                 covers));
         }
-        // Where the tokens are going, block by block. This is the part worth having
-        // before a change: a lorebook or a chat history that is two thirds of
-        // every request does not look like anything in the messages below.
         if (parts.length) {
             const box = el("div", "arf-block");
             box.appendChild(el("div", "arf-note", "Where the tokens go"));
@@ -15461,8 +12835,6 @@ export function setup(ctx, overrides) {
             one.appendChild(el("div", "arf-well arf-scroll arf-mono", body));
             wrap.appendChild(one);
         }
-        // The rest of the call, which is part of what gets sent and is otherwise
-        // spread across two other tabs.
         const extras = [];
         if (preview.setup)
             extras.push("Model setup: " + String(preview.setup) + ", for pass 1");
@@ -15486,7 +12858,6 @@ export function setup(ctx, overrides) {
         wrap.appendChild(el("div", "arf-well arf-dim arf-mono", extras.join("\n")));
         return wrap;
     }
-    // The request as JSON, which is what a provider is actually handed.
     function previewAsRaw(p) {
         try {
             const body = { messages: Array.isArray(p.messages) ? p.messages : [] };
@@ -15513,23 +12884,18 @@ export function setup(ctx, overrides) {
         const wrap = card("Which model refines", "A refine is a second model call on every reply, so these decide what it costs. They default to the cheap answer.");
         for (const f of COST_FIELDS)
             wrap.appendChild(fieldRow(f));
-        // Every cost on this panel is worked out here, so the one place to say what
-        // it is worth is under the boxes that set it. Left off when no price is
-        // typed, since nothing is being worked out to caveat.
+        // The cost caveat, only when a price is typed.
         wrap.appendChild(hangsOff(note("Every cost here is an estimate, not your bill. It prices every token at the full rate, so a provider discount, such as for cached tokens, makes the real cost lower. It is worked out from the prompt this extension builds, so anything your provider adds around it is left out. Lumiverse counts the tokens with its own tokenizer for the model, and your provider may count them differently."), () => hasPrices(), "note:prices"));
         wrap.appendChild(hangsOff(bad("The connection this is pointed at is not on your account any more, so nothing can be refined until you pick another one above."), () => lostConnection(), "note:lostConnection"));
         return wrap;
     }
-    // Two-model mode. The second model is asked through one of the reader's
-    // Decision connections in Lumiverse, which keeps the address and the key, so
-    // nothing secret passes through this panel.
+    // Two-model mode uses the reader's Decision connection in Lumiverse, which
+    // keeps the address and key, so no secret passes through the panel.
     let jevSaid = "";
     let jevAsk = "";
-    // When Test was pressed, so its notification can say how long the answer
-    // took. 0 when no test is waiting.
+    // When Test was pressed, for the reported duration; 0 when none waits.
     let jevTestAt = 0;
-    // While a test waits: the seconds are counted on the line under Test, and
-    // after JEV_TEST_WAIT_S it is given up.
+    // In seconds.
     const JEV_TEST_WAIT_S = 60;
     let jevTick = null;
     const jevAsking = () => "Asking " + whoName() + " one small question. " + Math.floor((Date.now() - jevTestAt) / 1000) + " s";
@@ -15545,10 +12911,8 @@ export function setup(ctx, overrides) {
             clearInterval(jevTick);
         jevTick = null;
     });
-    // What stops the second model being asked, in words, or "" when nothing
-    // does. Every one of these leaves each reply refined as it is with one model.
-    // What stops the Decision connection being asked, in plain words, or
-    // empty. `then` says what happens meanwhile, for the card it is shown on.
+    // Why the Decision connection cannot be asked, or empty. `then` says what
+    // happens meanwhile.
     function decisionProblem(then = " Until then, every reply is refined as it is with one model.") {
         if (decisions.state === "old")
             return "This Lumiverse has no Decision connections for extensions. Update Lumiverse to use them." + then;
@@ -15571,26 +12935,22 @@ export function setup(ctx, overrides) {
     }
     function buildJudgeCard() {
         const wrap = card("One model or two", "With two, a small second model reads each reply first. Only the replies it flags are sent to the refine model.", cfg.judgeMode === "two" ? "two" : "one");
-        // The answer to Test is about the connection picked in this card.
         wrap.setAttribute("data-arf-said-area", "");
         const checksAt = JUDGE_FIELDS.findIndex((f) => f.key === "judgeChecks");
         for (const f of JUDGE_FIELDS.slice(0, checksAt))
             wrap.appendChild(fieldRow(f));
-        // Always built, and hidden while nothing is wrong, so a pick or a new
-        // list that brings it up opens it like any other row rather than popping
-        // it in.
+        // Built always and hidden while fine, so it can animate in.
         const problem = decisionProblem();
         const n = bad(problem || " ");
         n.setAttribute("data-arf-decision", "problem");
         wrap.appendChild(hangsOff(n, () => cfg.judgeMode === "two" && !!decisionProblem(), "decision problem"));
-        // One small question with nothing from any chat in it, so the connection
-        // can be checked before a reply depends on it.
+        // Test sends no chat text.
         const testRow = el("div", "arf-col");
         testRow.setAttribute("data-arf-jevtest", "1");
         const acts = el("div", "arf-row");
         const test = button("Test", false);
         test.setAttribute("data-arf-jev", "test");
-        // Off while a test is waiting, so it cannot be asked twice at once.
+        // Off while a test waits.
         test.disabled = !!problem || decisions.state !== "ok" || !!jevTestAt;
         test.style.opacity = test.disabled ? "0.45" : "1";
         test.addEventListener("click", () => {
@@ -15599,7 +12959,6 @@ export function setup(ctx, overrides) {
             jevAsk = newId();
             jevTestAt = Date.now();
             jevSaid = jevAsking();
-            // The seconds count while it waits, so nothing takes the line away.
             sayLine("jev", null);
             send({ type: "jev_test", requestId: jevAsk });
             if (jevTick)
@@ -15624,8 +12983,7 @@ export function setup(ctx, overrides) {
         });
         acts.appendChild(test);
         testRow.appendChild(acts);
-        // An answer goes at the next press or edit in the card, and the line
-        // then says what Test does.
+        // The answer clears on the next press or edit in the card.
         const testSays = problem ? "" : "Test asks " + whoName() + " one small question with nothing from any chat in it.";
         const said = saidNote("jev", jevSaid || testSays);
         said.setAttribute("data-arf-jevsaid", "1");
@@ -15646,17 +13004,13 @@ export function setup(ctx, overrides) {
             if (f.key === "judgeFoundLead")
                 wrap.appendChild(builtInRow("judgeFoundLead", FOUND_LEAD, "What the refine model is told about the checks", "jevlead", () => cfg.judgeMode === "two"));
         }
-        // Where the findings go is a block on the Prompt tab, which is a long way
-        // from here. Shown only while nothing is set up to take them. Built either
-        // way, so it opens and closes with How many models.
+        // Shown while no prompt block takes the findings.
         const found = warn("What " + whoName() + " finds is not passed to the refine model. To pass it on, switch on Checks Found on the Prompt tab, or add a block with {{checks_found}} in it.");
         found.setAttribute("data-arf-jevfound", "off");
         wrap.appendChild(hangsOff(found, () => cfg.judgeMode === "two" && noJevFoundBlock(), "checks found note"));
         return wrap;
     }
-    // Named setups for the Model tab, so somebody running more than one custom
-    // connection can move between them in one go rather than resetting five
-    // fields by hand every time.
+    // Named Model tab setups, to switch custom connections in one go.
     function buildSetupCard() {
         const wrap = card("Saved model setups", "Saves everything on this tab under one name: the connection, thinking, wait time and samplers. Your prompt is not part of it.", setups.length ? String(setups.length) : undefined);
         const chosen = () => setups.find((x) => x.name === setupPick) || null;
@@ -15680,8 +13034,7 @@ export function setup(ctx, overrides) {
             setupPick = sel.value;
             setupName = sel.value;
             setupSaid = sayLine("setup", null);
-            // Picking loads it, the same as the presets above, so Update selected
-            // cannot save one setup over another.
+            // Picking loads, so Update selected cannot save one setup over another.
             const now = setups.find((x) => x.name === sel.value);
             const rows = rowsShowing();
             if (now)
@@ -15701,9 +13054,7 @@ export function setup(ctx, overrides) {
         });
         wrap.appendChild(nameIn);
         const row = el("div", "arf-row");
-        // Picking already loads, so this is for loading the one already picked a
-        // second time, which is how you throw away changes and get the saved
-        // numbers back.
+        // Reloads the picked one, discarding changes.
         const load = button("Load it again", false);
         load.setAttribute("data-arf-setup", "load");
         load.disabled = !chosen();
@@ -15803,8 +13154,7 @@ export function setup(ctx, overrides) {
             one.name = name;
             saveSetups();
             setupPick = name;
-            // The same as a preset: only the name changes, and the Model tab may
-            // hold more than the setup does.
+            // Only the name changes; the Model tab may hold more than the setup.
             const same = sameSettings(one.settings, setupFromNow());
             setupSaid = sayLine("setup", same ? "Renamed." : "Renamed. Only the name changed, so your changes are not saved in it yet.", same, () => (setupSaid = null));
             paint();
@@ -15822,7 +13172,6 @@ export function setup(ctx, overrides) {
                 title: "Delete setup",
                 message: "Delete the setup " + one.name + "? There is no undo.",
                 confirmLabel: "Delete",
-                // Deletes, so it is drawn as danger.
                 variant: "danger",
             }, "Press Delete again to remove " + one.name + ".", () => {
                 setups = setups.filter((x) => x !== one);
@@ -15835,7 +13184,6 @@ export function setup(ctx, overrides) {
         });
         if (setupUndo)
             row.appendChild(putBack);
-        // Split the same way as the preset card's buttons, for the same reason.
         row.appendChild(load);
         row.appendChild(heldTogether(update, drop));
         wrap.appendChild(row);
@@ -15843,8 +13191,6 @@ export function setup(ctx, overrides) {
         named.appendChild(asNew);
         named.appendChild(rename);
         wrap.appendChild(named);
-        // What the chosen one would actually do, since the fields below are what
-        // is loaded now and not what is about to be.
         const one = chosen();
         if (one) {
             const named = (id) => {
@@ -15891,8 +13237,6 @@ export function setup(ctx, overrides) {
     function samplerRow(s, key = "samplers") {
         const wrap = el("div", "arf-col");
         const tag = key === "samplers" ? "sampler:" : "backupsampler:";
-        // A sampler is a field like any other from here, so its description sits
-        // behind the same "?" and its row is findable by the same search.
         wrap.setAttribute("data-arf-row", tag + s.id);
         wrap.appendChild(labelRow({ label: s.label, hint: s.hint }));
         const box = document.createElement("input");
@@ -15909,8 +13253,8 @@ export function setup(ctx, overrides) {
         box.addEventListener("change", () => {
             const next = Object.assign({}, cfg[key] || {});
             const raw = String(box.value).trim();
-            // Cleared means handing it back to the connection, which is not the same
-            // as sending zero, so the key goes rather than being set to 0.
+            // Cleared deletes the key, which defers to the connection; 0 would be
+            // sent as zero.
             if (!raw)
                 delete next[s.id];
             else {
@@ -15933,9 +13277,7 @@ export function setup(ctx, overrides) {
             wrap._arfHint = s.hint;
         return wrap;
     }
-    // The way back to the built-in text of a box, beside the box. Resetting the
-    // whole part it belongs to would move every other setting in it too, which
-    // is more than somebody who mistyped a line wants.
+    // Restores one box's built-in text without resetting the rest.
     function builtInRow(key, list, label, tag, shows, what = "text") {
         const these = what === "checks" ? "the built-in checks" : "the built-in text";
         const row = el("div", "arf-row");
@@ -15954,10 +13296,8 @@ export function setup(ctx, overrides) {
                 title: "Use " + these,
                 message: "Replace what is in " + label + " with " + these + "? What you wrote there is not kept.",
                 confirmLabel: "Replace",
-                // What you wrote is lost, so it is drawn as danger.
                 variant: "danger",
             }, "Press Use " + these + " again to replace yours.", () => {
-                // The box shows the built-in text again, so no notification is sent.
                 cfg[key] = list;
                 persist(true);
                 paint();
@@ -15997,9 +13337,7 @@ export function setup(ctx, overrides) {
             type: "bool",
             hint: "On by default. Stops the refining model's own thinking from being saved into your chat with the rewrite.",
         }));
-        // Folded. Three lists of text that most readers never open, sitting in
-        // front of the switches everybody does. A search still reaches inside,
-        // because fold opens itself while one is running.
+        // Folded; search still opens it.
         wrap.appendChild(hangsOff(fold("Reasoning tag names your model uses", (body) => {
             body.appendChild(fieldRow({
                 key: "thinkTags",
@@ -16014,14 +13352,10 @@ export function setup(ctx, overrides) {
                 body.appendChild(fieldRow({ ...f, needs: undefined, under: false }));
         }), "protectOn"));
         wrap.appendChild(noteWhile("shieldBad", () => shieldBad.length > 0, () => "These patterns could not be read and are doing nothing: " + shieldBad.join("; "), bad));
-        // Built either way and hidden while protection is on, so the switch opens
-        // and closes it where it stands.
+        // Built either way so the switch can animate it.
         wrap.appendChild(hangsOff(warn("With this off, a rewrite can change or drop any formatting in your replies, and nothing warns you."), () => !cfg.protectOn, "protection off warning"));
         return wrap;
     }
-    // Reading the answer, and watching it arrive. These sat in the protection
-    // card, where they read as three more things being hidden from the model.
-    // Nothing here hides anything.
     function buildReadCard() {
         const wrap = card("Reading the answer", "How the rewrite is taken out of what comes back, and whether you can watch it arrive.");
         wrap.appendChild(fieldRow({
@@ -16046,9 +13380,7 @@ export function setup(ctx, overrides) {
         }));
         wrap.appendChild(fieldRow(EDITS_FORMAT_FIELD));
         wrap.appendChild(builtInRow("editsFormat", EDITS_FORMAT, "How the model is told to write its edits", "editsformat", () => !!cfg.answerEdits));
-        // A prompt with no block for the edits asks for the whole passage, and
-        // the switch would seem to do nothing. Built either way, so it opens and
-        // closes with the switch.
+        // Without an edits block the model returns the whole passage, so warn.
         const noEdits = warn("No block in your prompt has {{edits_format}} in it, so the model is still asked for the whole passage. Load a built-in prompt again, or add a block with {{edits_format}} in it.");
         noEdits.setAttribute("data-arf-editsblock", "missing");
         wrap.appendChild(hangsOff(noEdits, () => !!cfg.answerEdits && noEditsBlock(), "no edits block note"));
@@ -16060,9 +13392,8 @@ export function setup(ctx, overrides) {
         }));
         return wrap;
     }
-    // What goes under Send a note when it asks again: who the notes come from,
-    // then the four notes in one fold, each with a way back to its built-in
-    // text.
+    // Under Send a note when it asks again: who sends the notes, then the four in
+    // one fold, each resettable.
     function buildAskNotes() {
         const role = GUARD_FIELDS.find((f) => f.key === "askNoteRole");
         const texts = [
@@ -16085,11 +13416,8 @@ export function setup(ctx, overrides) {
         const wrap = card("What it refuses to save", "A rewrite that fails one of these checks is thrown away, and the reply stays as it was. The Log says which check stopped it. Each one can be switched off.");
         for (const f of LIMIT_FIELDS.filter((f) => f.key === "maxGrowthPct" || f.key === "minShrinkPct"))
             wrap.appendChild(fieldRow(f));
-        // The switches stay in front. What each one measures by is a number and a
-        // word list, which belong behind a fold with the rest of the tuning.
-        // Only the sanitizing check's tuning goes in the fold. Any other row that
-        // waits on a switch, such as How many at once, sits straight under that
-        // switch, where it shows as soon as the switch is on.
+        // Only the sanitizing check's tuning is folded; other dependent rows sit
+        // under their switch.
         const softens = (f) => !!f.under && !!f.needs && f.needs.key === "guardSoften";
         for (const f of GUARD_FIELDS) {
             if (f.under)
@@ -16101,8 +13429,6 @@ export function setup(ctx, overrides) {
                     if (c.key === "askNote")
                         for (const n of buildAskNotes())
                             wrap.appendChild(n);
-                    // The other connection's own samplers, under the switch that
-                    // gives it them.
                     if (c.key === "backupOwnSamplers")
                         wrap.appendChild(hangsOff(fold("Its sampler values", (body) => {
                             for (const sm of SAMPLER_FIELDS)
@@ -16110,27 +13436,20 @@ export function setup(ctx, overrides) {
                         }), () => fieldShows(c) && !!cfg.backupOwnSamplers, "backup samplers"));
                 }
         }
-        // Built whole and hidden as one, rather than built from whichever checks
-        // happen to be on. Filtering here meant switching a check rebuilt the card
-        // around its tuning, so the rows arrived and left between two frames with
-        // nothing to watch, and the fold itself came and went the same way.
+        // Built whole and hidden as one, so switches animate rather than rebuild.
         const tuning = GUARD_FIELDS.filter(softens);
         if (tuning.length)
             wrap.appendChild(hangsOff(fold("What counts as sanitizing", (body) => {
-                // Each keeps the switch it waits on, so one going off takes its own
-                // rows with it while the fold stays for the others.
+                // Each keeps the switch it waits on.
                 for (const f of tuning)
                     body.appendChild(fieldRow({ ...f, under: false }));
             }), () => tuning.some((f) => fieldShows(f)), "softening tuning"));
-        // Built either way, so turning the last of the three off opens it where
-        // it stands.
         wrap.appendChild(hangsOff(warn("Every check on what the answer says is off. A refusal written by the model can now be saved over your reply, and the length limits are all that is left."), () => !cfg.guardRefusal && !cfg.guardPreamble && !cfg.guardSoften, "answer checks off warning"));
         return wrap;
     }
-    // The phrases this chat keeps repeating, listed on a press. Each can become
-    // a word swap that takes out the sentence, or go on Phrases to leave alone.
-    // Read from the open chat with the same count as {{overused}}, and no model
-    // is asked.
+    // Phrases this chat repeats, listed on press, each can become a word swap or
+    // go on Phrases to leave alone. Uses the {{overused}} count; no model is
+    // asked.
     function askWorn() {
         if (lastChatId == null) {
             wornView = { state: "failed", id: "", chatId: null, list: [], found: 0, why: "No chat is open. Open a chat to see its phrases.", said: "" };
@@ -16210,8 +13529,7 @@ export function setup(ctx, overrides) {
             fine.setAttribute("data-arf-worn-fine", "1");
             fine.setAttribute("aria-label", "Leave " + row.phrase + " alone");
             fine.addEventListener("click", () => {
-                // The list is kept as a list, one phrase an entry. Read as text, the
-                // phrases already there would be joined with commas into one.
+                // Stored as a list, so read it as one, or existing phrases merge.
                 const now = Array.isArray(cfg.wornFine) ? cfg.wornFine.slice() : linesOf(String(cfg.wornFine || ""));
                 if (now.indexOf(row.phrase) < 0)
                     now.push(row.phrase);
@@ -16233,9 +13551,6 @@ export function setup(ctx, overrides) {
         const wrap = card("Before it writes");
         for (const f of LIMIT_FIELDS.filter((f) => f.key !== "maxGrowthPct" && f.key !== "minShrinkPct" && f.key !== "toast")) {
             wrap.appendChild(fieldRow(f));
-            // Straight under the switch it belongs to rather than at the foot of the
-            // card. A selector box three settings away from the thing it answers for
-            // is a box nobody connects to that thing.
             if (f.key === "asSwipe")
                 wrap.appendChild(buildSwipeChild());
             if (f.key === "wornFine")
@@ -16245,8 +13560,8 @@ export function setup(ctx, overrides) {
         }
         return wrap;
     }
-    // Cut filler: the Decision model is asked about each sentence of a reply,
-    // and the sentences it is sure enough are filler are taken out whole.
+    // Cut filler: sentences the Decision model is sure enough are filler are
+    // removed whole.
     function buildFillerCard() {
         const wrap = card("Cut filler", "Sentences your Decision model is sure are filler are taken out of a reply. Nothing is rewritten.");
         wrap.setAttribute("data-arf-filler", "1");
@@ -16257,9 +13572,7 @@ export function setup(ctx, overrides) {
             hint: "Off by default. On, a reply's sentences go to your Decision connection in one call, which costs one Decision call per reply.",
         }));
         wrap.appendChild(cutAlone("filler"));
-        // Its connection first, with what is wrong with it under it. Built
-        // either way and hidden while nothing is wrong, like the one on the
-        // Model tab.
+        // The connection first, with its problem line.
         wrap.appendChild(fieldRow(FILLER_CONNECTION));
         const fillerThen = " Until then, Cut filler cuts nothing.";
         const fillerProblem = bad(decisionProblem(fillerThen) || " ");
@@ -16267,7 +13580,6 @@ export function setup(ctx, overrides) {
         wrap.appendChild(hangsOff(fillerProblem, () => !!cfg.fillerOn && !!decisionProblem(fillerThen), "filler decision problem"));
         for (const f of FILLER_FIELDS) {
             wrap.appendChild(fieldRow(f));
-            // Each question's button for the built-in text sits straight under its box.
             if (f.key === "fillerCheck")
                 wrap.appendChild(builtInRow("fillerCheck", FILLER_CHECK, "What it asks about each sentence", "fillercheck", () => !!cfg.fillerOn));
             if (f.key === "fillerEndCheck")
@@ -16279,10 +13591,9 @@ export function setup(ctx, overrides) {
         wrap.appendChild(hangsOff(where, () => !!cfg.fillerOn && helpOn(), "filler connection note"));
         return wrap;
     }
-    // Fresh names: a stock name a reply gives someone or somewhere new is
-    // changed to a real name that fits. The Decision model says what kind of
-    // name it is and which naming tradition fits, and the name is picked from
-    // the backend's lists.
+    // Fresh names: swaps a stock name given to someone or somewhere new for one
+    // from the backend's lists. The Decision model picks the kind and naming
+    // tradition.
     function buildNamesCard() {
         const wrap = card("Fresh names", "Stock names a model gives the characters and places it makes up are changed to real names that fit. Names already in the story are kept.");
         wrap.setAttribute("data-arf-names", "1");
@@ -16303,7 +13614,6 @@ export function setup(ctx, overrides) {
         wrap.appendChild(hangsOff(namesProblem, () => asks() && !!decisionProblem(namesThen), "names decision problem"));
         for (const f of NAMES_FIELDS) {
             wrap.appendChild(fieldRow(f));
-            // Each box's button for the built-in text sits straight under it.
             if (f.key === "namesList")
                 wrap.appendChild(builtInRow("namesList", NAMES_LIST, "Stock names", "nameslist", () => !!cfg.namesOn));
             if (f.key === "namesWhat")
@@ -16320,8 +13630,6 @@ export function setup(ctx, overrides) {
         wrap.appendChild(hangsOff(where, () => !!cfg.namesOn && helpOn(), "names log note"));
         return wrap;
     }
-    // Word swaps: each one a box with what to find, what to put instead, and
-    // whether a chat keeps the same pick, under the switch for all of them.
     function buildSwapCard() {
         const wrap = card("Word swaps", "Words and phrases replaced in a reply with no model call, so they cost nothing.");
         wrap.appendChild(fieldRow({
@@ -16363,9 +13671,7 @@ export function setup(ctx, overrides) {
         const list = el("div", "arf-col");
         under.appendChild(list);
         const swaps = () => (Array.isArray(cfg.swaps) ? cfg.swaps : []);
-        // A long list of swaps is a long page to scroll. So each swap folds to
-        // one line, what it finds and what it puts, and a search box above the
-        // list shows only the swaps that hold what is typed.
+        // Each swap folds to one line, and a search shows matching swaps.
         const findBox = document.createElement("input");
         findBox.type = "search";
         findBox.className = "arf-field";
@@ -16381,7 +13687,6 @@ export function setup(ctx, overrides) {
         const swapText = (one) => (String(one.find || "") + "\n" + String(one.put || "")).toLowerCase();
         const filterSwaps = () => {
             const all = swaps();
-            // In the page only once the list is long enough to need it.
             const wanted = all.length >= SWAP_SEARCH_FROM;
             if (wanted && !searchRow.parentNode)
                 under.insertBefore(searchRow, list);
@@ -16432,7 +13737,6 @@ export function setup(ctx, overrides) {
                     const repaint = box._arfSwapHead;
                     if (repaint)
                         repaint();
-                    // What to take out shows only while there is nothing to put instead.
                     if (part === "put")
                         reveal();
                 });
@@ -16440,13 +13744,11 @@ export function setup(ctx, overrides) {
                     one[part] = ta.value;
                     save(true);
                 });
-                // A long list of words or choices is easier to read and edit at full
-                // size. What is typed there comes back through the box's own handlers.
+                // Typing there goes through the box's own handlers.
                 lab.appendChild(expandButton(label, ta));
                 col.appendChild(ta);
                 return col;
             };
-            // A tick box with its label and "?" on one row, at the foot of a swap.
             const tick = (label, hint, mark, read, write) => {
                 const row = el("div", "arf-between");
                 const left = el("div", "arf-labrow arf-grow");
@@ -16476,7 +13778,6 @@ export function setup(ctx, overrides) {
             };
             box.appendChild(area("Find", "One word or phrase per line. Each is matched as whole words with capitals ignored unless Match capitals is on.", "find", "data-arf-swap-find"));
             box.appendChild(area("Put instead", "One choice per line, picked at random. Leave it empty to take the words out.", "put", "data-arf-swap-put"));
-            // What goes when there is nothing to put instead. Shown only then.
             const cutCol = hangsOff(el("div", "arf-col"), () => !String(one.put || "").trim(), "swap-cut");
             cutCol.setAttribute("data-arf-swap-cut-row", "1");
             cutCol.appendChild(labelRow({
@@ -16554,7 +13855,6 @@ export function setup(ctx, overrides) {
                     title: "Delete swap",
                     message: "Delete " + named() + "? There is no undo.",
                     confirmLabel: "Delete",
-                    // Deletes, so it is drawn as danger.
                     variant: "danger",
                 }, "Press Delete again to remove this swap.", () => {
                     foldAway(box, () => {
@@ -16568,7 +13868,6 @@ export function setup(ctx, overrides) {
             });
             end.appendChild(drop);
             box.appendChild(end);
-            // Everything above goes under a line that opens and closes it.
             const rest = el("div", "arf-col");
             while (box.firstChild)
                 rest.appendChild(box.firstChild);
@@ -16625,7 +13924,6 @@ export function setup(ctx, overrides) {
         add.addEventListener("click", () => {
             const one = { find: "", put: "", same: true, cut: "words", noTalk: false, exactCase: false, habit: false };
             cfg.swaps = swaps().concat([one]);
-            // A new swap starts open, and the search is cleared so it can be seen.
             swapsOpen.add(one);
             if (findBox.value) {
                 findBox.value = "";
@@ -16638,9 +13936,7 @@ export function setup(ctx, overrides) {
             unfold(box, true, undefined, true);
             persist(true);
             filterSwaps();
-            // The new Find box gets the cursor with a mouse only. On a touch
-            // screen a box with the cursor in it opens the keyboard, which nobody
-            // asked for by adding a swap.
+            // Focus only with a mouse; on touch it opens the keyboard.
             let touchy = lastPointer === "touch";
             try {
                 if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches)
@@ -16660,25 +13956,17 @@ export function setup(ctx, overrides) {
         wrap.appendChild(under);
         return wrap;
     }
-    // Patterns the backend could not compile, named so a typo is visible instead
-    // of being a region somebody believes is shielded and is not.
+    // Patterns the backend could not compile.
     let shieldBad = [];
     let historyBad = [];
-    // Which try is running, for the line that says so.
     let retryAt = 0;
     let retryOf = 0;
-    // The wait in front of a retry, when the provider is busy.
-    // When it ends, and which of the allowed waits this is.
+    // When the busy-provider retry wait ends, and which wait this is.
     let waitUntil = 0;
     let waitAt = 0;
     let waitOf = 0;
-    // Whether the wait is the gap between automatic refines rather than a
-    // provider that turned the call down. The two count down the same way and
-    // mean different things.
+    // The gap between automatic refines, not a provider refusal.
     let waitGap = false;
-    // What is happening right now, which the panel could not say before: it knew
-    // it was busy and nothing else, so a refine that took forty seconds looked
-    // the same as one that had failed.
     function buildLiveCard() {
         const st = statusLine();
         const wrap = card("Right now", undefined, st.tone === "busy" ? "working" : st.text);
@@ -16692,12 +13980,9 @@ export function setup(ctx, overrides) {
                 "Last refine took",
                 (lastRun.ms / 1000).toFixed(1) + " seconds, " + (lastRun.ok ? "saved" : "dropped"),
             ]);
-        // What that one actually put through the model, rather than what a preview
-        // reckoned beforehand. A dropped rewrite is on this line too: the call was
-        // made and paid for whether or not anything was saved.
+        // Actual usage, including dropped rewrites, which were still paid for.
         if (lastUsed) {
-            // Input and output, the same two words the prices are named after, so a
-            // reader can put the one against the other without translating.
+            // The same words as the price names.
             rows.push([
                 "Last refine used",
                 tokenWord(lastUsed.sent, lastUsed.counted) +
@@ -16705,8 +13990,7 @@ export function setup(ctx, overrides) {
                     tokenWord(lastUsed.back, lastUsed.counted) +
                     " output",
             ]);
-            // The backend's figure where it sent one, since passes on different model
-            // setups are priced at what each of those models charges.
+            // The backend's cost when sent, since passes can use different prices.
             const spent = lastUsed.cost != null ? lastUsed.cost : costOf(lastUsed.sent, lastUsed.back);
             if (hasPrices() || spent > 0)
                 rows.push(["Last refine cost", "about " + money(spent)]);
@@ -16717,10 +14001,7 @@ export function setup(ctx, overrides) {
             r.appendChild(el("span", "arf-lab arf-mono", v));
             wrap.appendChild(r);
         }
-        // What each pass of the last chain did. One before and one after, with three
-        // calls somewhere in between, says a chain came out worse and never says
-        // which link did it. Folded, because most refines are one pass and this is
-        // only here when one was not.
+        // Per-pass results of the last chain, folded.
         if (lastSteps.length > 1) {
             wrap.appendChild(el("div", "arf-rule"));
             wrap.appendChild(fold("What each pass changed", (body) => {
@@ -16729,9 +14010,6 @@ export function setup(ctx, overrides) {
                     const one = lastSteps[i];
                     const head = el("div", "arf-between");
                     head.appendChild(el("span", "arf-lab arf-grow", i + 1 + ". " + one.name + (one.setup ? ", on " + one.setup : "")));
-                    // Measured rather than described. A pass that took a fifth out is
-                    // the thing a reader is looking for, and the number says it faster
-                    // than the marking does.
                     const by = one.after.length - one.before.length;
                     head.appendChild(el("span", "arf-pill arf-mono", by === 0 ? "no change in length" : (by > 0 ? "+" : "") + by + (Math.abs(by) === 1 ? " character" : " characters")));
                     body.appendChild(head);
@@ -16747,8 +14025,7 @@ export function setup(ctx, overrides) {
                 const r = el("div", "arf-between");
                 r.style.alignItems = "flex-start";
                 const why = el("span", "arf-note arf-grow", one.why);
-                // An error from a host can be one long unbroken run, such as an
-                // address, and has to wrap rather than run off a phone.
+                // A host error can be one unbroken string.
                 why.style.overflowWrap = "anywhere";
                 why.style.minWidth = "0";
                 r.appendChild(why);
@@ -16758,9 +14035,8 @@ export function setup(ctx, overrides) {
         }
         return wrap;
     }
-    // Each check the second model answered about the last reply it read, as a bar against the
-    // line, so somebody tuning the checks can see which one decided it and by
-    // how much. Kept for the session only, like the Log.
+    // The second model's answers on the last reply as bars against the line.
+    // Session only.
     function buildJevCard() {
         const last = jevLast;
         const wrap = card("What " + whoName() + " decided", undefined, last
@@ -16800,9 +14076,7 @@ export function setup(ctx, overrides) {
                 ? who + " could not decide at " + when + ": " + last.why + ". The reply was refined anyway."
                 : who + " read a reply at " + when + ". A check at " + last.over + "% or more means refine." +
                     (last.refine ? " At least one did, so the reply was refined." : " None did, so the reply was left alone.")));
-            // Said where somebody looks when a reply they wanted refined was not.
-            // The second model can miss a problem, and the way to refine this one
-            // anyway is on the message itself.
+            // A missed problem can still be refined from the message.
             if (!last.failed && !last.refine) {
                 const wrong = note(WhoName() + " can be wrong. To refine this reply anyway, press the refine button on the message. If it keeps missing one kind of problem, lower " +
                     "Refine when a check reaches or add an example to that check.");
@@ -16843,15 +14117,12 @@ export function setup(ctx, overrides) {
                 : "") +
             (t.cost > 0 ? " It cost " + t.cost.toFixed(6) + " in all." : ""));
         sum.setAttribute("data-arf-jevtally", "1");
-        // Only once a real reply is counted. A test alone would read as nothing
-        // counted at all.
+        // Only once a real reply is counted, not a test.
         if (t.read > 0)
             wrap.appendChild(sum);
         const rowB = el("div", "arf-row");
         const clear = button("Clear", false);
         clear.addEventListener("click", () => {
-            // Everything under the card's heading leaves, then the card says
-            // there is nothing yet.
             leaveThen(Array.from(wrap.children).filter((c) => !c.classList.contains("arf-cardh")));
             jevLast = null;
             jevTally.read = jevTally.spared = jevTally.failed = jevTally.cost = jevTally.rechecked = jevTally.again = 0;
@@ -16861,11 +14132,8 @@ export function setup(ctx, overrides) {
         wrap.appendChild(rowB);
         return wrap;
     }
-    // What the model wrote outside the rewrite in the last refine that finished.
-    //
-    // The card on the page shows this while it is being written and then the
-    // before and after lands on top of it, which is a second of reading for
-    // something worth more than a second. This is where it waits afterward.
+    // What the model wrote outside the last rewrite, kept after the before and
+    // after replaces it on the page.
     function buildNotesCard() {
         const wrap = card("What the model said outside the rewrite", undefined, keptNotes ? (keptNotes.ok ? "saved" : "dropped") : undefined);
         if (!keptNotes) {
@@ -16886,13 +14154,10 @@ export function setup(ctx, overrides) {
         wrap.appendChild(well);
         const row = el("div", "arf-row");
         const copy = button("Copy", false);
-        // What is on the screen. Copying the tags out of a card that does not show
-        // them would be handing over something else.
+        // Copy what is shown, without tags.
         copy.addEventListener("click", () => {
             copyText(keptNotes ? readable(keptNotes.text) : "");
         });
-        // Working runs long, and a drawer is narrow. This is the same text at the
-        // size of the screen, to read rather than to edit.
         const big = button("Expand", false);
         big.setAttribute("aria-label", "Read the working at full size");
         big.setAttribute("data-arf-btn", "Expand");
@@ -16916,8 +14181,8 @@ export function setup(ctx, overrides) {
         const shown = activity.filter(showsLine);
         const hidden = activity.length - shown.length;
         const wrap = card("What it has been doing", undefined, activity.length ? String(shown.length) + (hidden ? " shown, " + hidden + " hidden" : "") : undefined);
-        // Copy and Clear the log sit at the top of the Log, the same in all three
-        // extensions. Copy takes every line, shown or hidden.
+        // Copy takes every line, hidden ones too. Same layout in all three
+        // extensions.
         const top = el("div", "arf-row");
         const copyLog = button("Copy", false);
         copyLog.addEventListener("click", () => {
@@ -16947,9 +14212,7 @@ export function setup(ctx, overrides) {
             wrap.appendChild(note("Nothing yet."));
         else
             wrap.appendChild(hangsOff(note("Every line here is of a kind you hid."), () => !activity.some(showsLine), "every log line hidden"));
-        // Every line is built, and a line of a hidden kind is hidden, so a kind
-        // switched off below closes its lines and one switched on opens them.
-        // Each has a name of its own, so the card built again finds it as it was.
+        // Every line is built and hidden by kind, each named so a rebuild finds it.
         activity.forEach((a, i) => {
             const row = el("div", "arf-row arf-note arf-mono");
             row.setAttribute("data-arf-logline", a.kind || "other");
@@ -16958,26 +14221,21 @@ export function setup(ctx, overrides) {
             hangsOff(row, () => showsLine(a), "log line " + a.at + " " + i);
             wrap.appendChild(i ? row : opensIn(row, "log"));
         });
-        // What to show. Lines of a hidden kind are still kept, and a problem report
-        // still carries them.
+        // Hidden kinds are still kept and reported.
         wrap.appendChild(fold("Show in the Log", (body) => {
             body.appendChild(partsPicker("logShow", LOG_KINDS, true));
             body.appendChild(helpNote("Every kind is shown by default. Copy copies every line, shown or not."));
         }));
         return wrap;
     }
-    // Debug info is laid out the same in all three extensions: a control for
-    // each part, then Build preview, Expand and Copy, then the report in a box
-    // that can be edited, then a line that says how a press went. Each part
-    // here is a switch, as on the rest of this panel. The report is kept
-    // here, so a repaint while somebody edits it keeps their edit.
+    // Debug info, laid out the same in all three extensions. The report draft is
+    // kept so a repaint keeps edits.
     let debugDraft = "";
     let debugSaid = null;
     function buildDebugCard() {
         const wrap = card("Debug info", "Optional. Adding this to a bug report helps show exactly what went wrong. Nothing leaves your device until you paste it. It never includes what your blocks say, only their names, roles and macros.");
         const parts = el("div", "arf-col");
         for (const p of DEBUG_PARTS) {
-            // The switch and only the switch takes a press, as with every switch.
             const row = el("div", "arf-between");
             row.appendChild(el("span", "arf-lab arf-grow", p.label));
             const box = document.createElement("input");
@@ -16999,7 +14257,7 @@ export function setup(ctx, overrides) {
         area.placeholder = "Press Build preview to fill this, then edit out anything private before copying.";
         area.setAttribute("aria-label", "Debug info");
         area.setAttribute("data-arf-debug", "1");
-        // Marked as a field, so a repaint while it is typed in puts the cursor back.
+        // So a repaint restores the cursor.
         area.setAttribute("data-arf-field", "debug");
         area.addEventListener("input", () => {
             debugDraft = area.value;
@@ -17021,8 +14279,7 @@ export function setup(ctx, overrides) {
             fill();
             say("Built. Edit anything you want to remove, then Copy.", false);
         });
-        // The same report at the size of the screen, to read and edit. It opens
-        // what the box holds, empty or not: only Build preview builds a report.
+        // Opens what the box holds; only Build preview builds a report.
         const big = button("Expand", false);
         big.setAttribute("aria-label", "Open Debug info at full size");
         big.addEventListener("click", () => {
@@ -17051,8 +14308,7 @@ export function setup(ctx, overrides) {
         wrap.appendChild(said);
         return wrap;
     }
-    // A copy that answers whether it worked, for a part that says so on its
-    // own status line rather than with a notification.
+    // A copy that reports success, for parts with their own status line.
     function copyOk(text) {
         return new Promise((done) => {
             try {
@@ -17066,8 +14322,7 @@ export function setup(ctx, overrides) {
             done(fallbackCopy(text));
         });
     }
-    // Whether the page is a secure one, which some browser features need. Said
-    // as yes or no only, so the report carries no address or port.
+    // Yes or no only, so the report carries no address or port.
     function securePageLine() {
         let https = false;
         let secure = false;
@@ -17078,8 +14333,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return "secure page: " + (https ? "yes (https)" : secure ? "yes (Lumiverse is on this device)" : "no (plain http, reached over the network)");
     }
-    // Settings and counts, never your writing. A bug report should be safe to
-    // paste in public, and a block can hold anything.
+    // Settings and counts, never your writing, so it is safe to post.
     function debugText() {
         const on = (id) => partOn("debugParts", id);
         const lines = [];
@@ -17091,8 +14345,7 @@ export function setup(ctx, overrides) {
                     ? "the same version"
                     : backendVersion + ", which is not the version above"));
         lines.push("time: " + localStamp(new Date()));
-        // Lumiverse's own version, which a newer Lumiverse hands to extensions.
-        // Much of what goes wrong depends on how that version behaves.
+        // Lumiverse's version, where the host provides it.
         let host = "";
         try {
             host = String((ctx.host && ctx.host.lumiverseVersion) || "");
@@ -17177,9 +14430,7 @@ export function setup(ctx, overrides) {
                     ", worn phrases check: " + (cfg.judgeWorn ? "yes" : "no") +
                     ", on a button press too: " + (cfg.judgeByHand ? "yes" : "no"));
             }
-            // Every setting that is not at its default, by its name in the code,
-            // with the default beside it. The version line above says what every
-            // other setting is.
+            // Non-default settings by code name, with defaults.
             const changed = Object.keys(CONFIG).filter((k) => !sameAsWas(cfg[k], CONFIG[k]));
             lines.push("");
             lines.push("[changed from the default, " + changed.length + " of " + Object.keys(CONFIG).length + "]");
@@ -17198,8 +14449,7 @@ export function setup(ctx, overrides) {
                     ? yours.length + (yours.length === 1 ? " block of your own" : " blocks of your own")
                     : "the default"));
             for (const b of list) {
-                // Names, roles and macros. Never the text: a block can hold anything,
-                // and a bug report should be safe to paste where anyone can read it.
+                // Names, roles and macros only, never block text.
                 const found = String(b.text || "").match(/\{\{\s*[a-z_]+\s*\}\}/gi) || [];
                 lines.push("  " +
                     (b.on ? "on " : "off") +
@@ -17234,7 +14484,7 @@ export function setup(ctx, overrides) {
         }
         if (on("log") && activity.length) {
             lines.push("");
-            // Each line with its kind, the same names as LOG_KINDS.
+            // The same names as LOG_KINDS.
             lines.push("[recent, newest first]");
             for (const a of activity)
                 lines.push("  " + new Date(a.at).toTimeString().slice(0, 8) + " [" + a.kind + "] " + a.text);
@@ -17260,9 +14510,7 @@ export function setup(ctx, overrides) {
             lines.push("", "Nothing is switched on under Debug info.");
         return lines.join("\n");
     }
-    // A copy that works says nothing, since the phone or computer shows its own
-    // notice for that. A copy that fails is the one case the reader cannot see,
-    // so it is the only one with a notification.
+    // Only a failed copy notifies, since the OS reports success.
     function copyText(text) {
         const failed = () => {
             if (!fallbackCopy(text))
@@ -17278,14 +14526,13 @@ export function setup(ctx, overrides) {
         catch (_) { }
         failed();
     }
-    // For a page without the clipboard API, or one that refuses it because the
-    // click was not close enough to a user gesture.
+    // For no clipboard API, or a refusal for lack of a user gesture.
     function fallbackCopy(text) {
         try {
             const ta = document.createElement("textarea");
             ta.value = text;
             ta.style.cssText = "position:fixed;top:-1000px;left:-1000px;opacity:0";
-            // Read-only, so selecting it to copy does not raise a phone's keyboard.
+            // Read-only, so selecting does not raise a phone keyboard.
             ta.readOnly = true;
             document.body.appendChild(ta);
             ta.select();
@@ -17302,9 +14549,8 @@ export function setup(ctx, overrides) {
         }
     }
     // ---- Setup ----
-    // What the host is letting it do, and what each refusal costs. Refusing one
-    // is a choice somebody is allowed to make, so this names the cost once and
-    // does not nag: when everything is granted it says so in one line.
+    // Granted permissions say so in one line; each refused one names its cost
+    // once.
     function buildPermsCard() {
         const gone = missing();
         const wrap = card("What it is allowed to do", undefined, granted ? (gone.length ? gone.length + " refused" : "all granted") : "asking");
@@ -17316,8 +14562,7 @@ export function setup(ctx, overrides) {
             wrap.appendChild(notice("good", "Everything it asks for is granted, so nothing here is held back."));
             return wrap;
         }
-        // The two it cannot work without are said loudly. The rest are a cost
-        // rather than a fault, and are said plainly.
+        // The two required ones are shown as errors, the rest plainly.
         for (const p of gone)
             wrap.appendChild(p.fatal
                 ? bad(p.label + " is refused. " + p.without)
@@ -17329,16 +14574,13 @@ export function setup(ctx, overrides) {
                 row.appendChild(el("span", "arf-lab arf-grow", p.label));
                 row.appendChild(el("span", "arf-pill", hasPerm(p.id) ? "granted" : "refused"));
                 body.appendChild(row);
-                // Only the first letter, since the text can name a setting or run on
-                // into a second sentence.
+                // Lowercase only the first letter, since the text can name a setting.
                 body.appendChild(note(p.why + " Without it: " + p.without.charAt(0).toLowerCase() + p.without.slice(1)));
             }
         }));
         return wrap;
     }
-    // The card's own update, set while it is on the panel. A switch here
-    // changes its words where they stand, and the count under it opens or
-    // closes, before the rebuild catches the rest of the panel up.
+    // Updates the card in place on a switch, before the rebuild.
     let chatCardNow = null;
     function chatsChanged() {
         if (chatCardNow) {
@@ -17349,7 +14591,6 @@ export function setup(ctx, overrides) {
         }
         reveal();
         settle();
-        // The Extras entries for this chat say which way a press goes.
         syncExtrasSoon();
     }
     function buildChatCard() {
@@ -17365,9 +14606,8 @@ export function setup(ctx, overrides) {
         act.addEventListener("click", () => setChatOff(lastChatId, !chatIsOff(lastChatId)));
         top.appendChild(act);
         wrap.appendChild(top);
-        // A chat with no name to show says why. A chat id is not an answer to
-        // "which chat is this", and a card the characters permission was refused
-        // for is a different thing from a chat with no card on it.
+        // Say why there is no name: a refused characters permission differs from no
+        // card.
         if (known && !character) {
             const who = nameWithheld
                 ? "This chat has a character on it. Its name needs the characters permission, which is not granted."
@@ -17392,8 +14632,6 @@ export function setup(ctx, overrides) {
         };
         const said = note(words());
         wrap.appendChild(said);
-        // How many chats are switched off, with the way to turn them all back
-        // on. Built either way, so it opens and closes with the count.
         const count = (n) => n + " chat" + (n === 1 ? "" : "s") + " switched off";
         const row = hangsOff(el("div", "arf-between"), () => chatsOff.length > 0, "chats-off");
         row.setAttribute("data-arf-chats-off", "");
@@ -17414,11 +14652,9 @@ export function setup(ctx, overrides) {
             const now = words();
             if (said.textContent !== now) {
                 said.textContent = now;
-                // New words fade in, as they do on Auto Retry's line at the top.
                 if (!noMotion() && typeof said.animate === "function")
                     said.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
             }
-            // Closing, the count keeps the number it last said.
             if (chatsOff.length)
                 howMany.textContent = count(chatsOff.length);
         };
@@ -17432,9 +14668,7 @@ export function setup(ctx, overrides) {
             type: "bool",
             hint: "On by default. A card shows the reply before and after the refine, with a button to put it back.",
         }));
-        // A look at the card without refining anything. It is the real card, in
-        // the theme and in its place, filled with made-up text. Nothing is sent
-        // and nothing is changed, and its buttons only close it.
+        // The real card with made-up text; nothing is sent or changed.
         {
             const tryIt = hangsOff(el("div", "arf-row arf-under"), "popup");
             const show = button("Show me the pop-up", false);
@@ -17454,8 +14688,6 @@ export function setup(ctx, overrides) {
             tryIt.appendChild(helpNote("Made-up text. Nothing is refined or sent."));
             wrap.appendChild(tryIt);
         }
-        // The same field the Checks list holds, so the row and the line about its
-        // moved default use one label.
         wrap.appendChild(fieldRow(FIELD_BY_KEY.toast));
         wrap.appendChild(fieldRow({
             key: "soundOn",
@@ -17463,9 +14695,6 @@ export function setup(ctx, overrides) {
             type: "bool",
             hint: "Off by default. Plays a short built-in sound, or a sound file you add below.",
         }));
-        // Built either way and hidden while the sound is off, so switching it on
-        // brings these out where they stand rather than rebuilding the card around
-        // them. Everything under a switch on this panel works this way.
         const sound = hangsOff(el("div", "arf-col"), "soundOn");
         {
             if (!hasSound())
@@ -17553,8 +14782,7 @@ export function setup(ctx, overrides) {
                     paint();
                     return;
                 }
-                // Only a link a browser can actually load, and never one that runs
-                // something: a sound is fetched, not executed.
+                // Only loadable http(s) or audio data URLs.
                 if (!/^https?:\/\//i.test(v) && !/^data:audio\//i.test(v)) {
                     soundSaid = sayWrong("sound", "That does not look like a link. It has to start with http:// or https://.", () => (soundSaid = null));
                     paint();
@@ -17584,27 +14812,22 @@ export function setup(ctx, overrides) {
         wrap.appendChild(sound);
         return wrap;
     }
-    // Lets someone point at the input box or the next arrow instead of writing a
-    // selector. The drawer is closed through Lumiverse, so the chat behind it can
-    // be reached, a bar on the page says what to do, and a press held on the box
-    // or the arrow becomes the selector. The drawer then opens again on this tab,
-    // which shows what was picked.
-    //
-    // Held rather than tapped, so the page carries on working while the picker
-    // is up. The same as Auto Retry's picker.
+    // Point and hold picker for a selector. The drawer is closed through
+    // Lumiverse, the held box or arrow becomes the selector, and the drawer
+    // reopens on this tab. A hold, so the page keeps working, as in Auto Retry.
+    // HOLD_PICK_MS is in milliseconds.
     const HOLD_PICK_MS = 500;
-    // How far a finger may wander and still count as a hold rather than a drag.
+    // In pixels: further is a drag.
     const HOLD_PICK_SLIP = 10;
-    // The picker's own way out, so teardown can take it down.
+    // For teardown.
     let stopPicking = null;
     disposers.push(() => {
         if (stopPicking)
             stopPicking();
     });
-    // What the card says after a pick, kept until the next Test or pick, since
-    // the card is built again when the drawer opens.
+    // Kept until the next Test or pick, since the card is rebuilt when the drawer
+    // opens.
     let pickSaid = null;
-    // The ask to close the drawer that is waiting on an answer.
     let closeAsk = "";
     let pickBar = null;
     const PICK_CLOSE_FIRST = "Close this panel first, then press and hold ";
@@ -17641,8 +14864,7 @@ export function setup(ctx, overrides) {
             bar.remove();
     }
     disposers.push(() => hidePickBar());
-    // The answer to the ask to close the drawer. A Lumiverse that cannot close it
-    // leaves it to the reader, and the bar says so.
+    // If Lumiverse cannot close the drawer, the bar says so.
     function closeAnswered(msg) {
         if (!closeAsk || !msg || msg.requestId !== closeAsk)
             return;
@@ -17663,8 +14885,7 @@ export function setup(ctx, overrides) {
         pickSaid = null;
         let done = false;
         let held = null;
-        // A press on the bar, or on this panel while the drawer is still open, is
-        // not what is being pointed at.
+        // Presses on the bar or this panel are not picks.
         const ours = (t) => {
             try {
                 return !!(t && t.closest && t.closest(".arf-pickbar, .arf"));
@@ -17722,7 +14943,6 @@ export function setup(ctx, overrides) {
             done = true;
             stopPicking = null;
             unhook();
-            // A card that came up while the picker waited comes up now.
             pickingNow = false;
             const waiting = heldCard;
             heldCard = null;
@@ -17733,12 +14953,9 @@ export function setup(ctx, overrides) {
                 persist(true);
             }
             pickSaid = { key: key, text: text, good: good };
-            // Kept until the next press or edit in its box.
             sayLine(key === "inputSelector" ? "testinput" : "testswipe", text, false, () => (pickSaid = null), !good && text !== "Picking canceled.");
             paint();
-            // The tab opens again on its own card, which shows what was picked. A
-            // Lumiverse that cannot open it gets a notification in its place, since
-            // nothing else on screen would say.
+            // If the tab cannot be opened, notify instead.
             let opened = false;
             try {
                 if (tab && typeof tab.activate === "function") {
@@ -17752,11 +14969,9 @@ export function setup(ctx, overrides) {
             if (!opened)
                 toast(text, true, good ? "success" : "warning");
         };
-        // The press that picked is still down, so a click can come for whatever
-        // is under it. Eaten by a listener of its own, since the picker stands
-        // down the moment it has its answer. A phone that took the press away
-        // sends no click, so the next press ends the wait, and the tap after a
-        // pick is never the one eaten.
+        // Eat the click that follows the pick, with its own listener since the
+        // picker stands down first. A canceled press sends no click, so the next
+        // press ends the wait.
         const eatClick = () => {
             const stop = () => {
                 try {
@@ -17780,8 +14995,8 @@ export function setup(ctx, overrides) {
         const take = (node) => {
             held = null;
             eatClick();
-            // Nothing is ever written into or pressed in another extension's part of
-            // the page, so one picked there would never be used.
+            // Another extension's elements are never pressed or written, so picking
+            // one is useless.
             let other = false;
             try {
                 other = !!(node && node.closest && node.closest(OTHER_UI));
@@ -17795,8 +15010,7 @@ export function setup(ctx, overrides) {
                 finish(null, "That is not a text box. Hold " + what + " itself.", false);
                 return;
             }
-            // The box was focused by the press, which brings up the keyboard on a
-            // phone. It has done its job once it is picked.
+            // Blur, or the phone keyboard stays up.
             if (textField(node)) {
                 try {
                     node.blur();
@@ -17810,8 +15024,7 @@ export function setup(ctx, overrides) {
             }
             finish(sel, "Set to " + sel, true);
         };
-        // Nothing is stopped on the way down. A press that is not held does what
-        // it always does.
+        // Nothing is stopped on the way down.
         const onDown = (e) => {
             const t = e && e.target;
             if (ours(t))
@@ -17833,10 +15046,8 @@ export function setup(ctx, overrides) {
                 letGo();
         };
         const onUp = () => letGo();
-        // A text box is held differently. Holding one, a phone starts its own
-        // caret and paste menu, and takes the press away with no menu event to
-        // catch. So a press on a text box is not let go when it is taken away,
-        // only when the finger lifts, which the touch events still report.
+        // A phone takes a text box press away for its caret menu without a menu
+        // event, so cancel is ignored there and the touch events report the lift.
         const onCancel = () => {
             if (held && textField(held.node))
                 return;
@@ -17846,9 +15057,7 @@ export function setup(ctx, overrides) {
             if (held && textField(held.node))
                 letGo();
         };
-        // The browser raising its own menu on a long press is that same press,
-        // recognized by something else first. Taken as the pick rather than
-        // competed with, which also covers a right click on a desktop.
+        // A browser long-press menu or right click counts as the pick.
         const onMenu = (e) => {
             const node = held ? held.node : e && e.target;
             if (!node || ours(node))
@@ -17864,8 +15073,7 @@ export function setup(ctx, overrides) {
             if (e && e.key === "Escape")
                 finish(null, "Picking canceled.", false);
         };
-        // Canceled, not answered: teardown wants the listeners gone, not the tab
-        // opened over a page the extension is leaving.
+        // Teardown removes listeners without opening the tab.
         stopPicking = () => {
             if (done)
                 return;
@@ -17892,27 +15100,21 @@ export function setup(ctx, overrides) {
             (keys ? "Esc or Cancel to stop." : "Or press Cancel."), () => finish(null, "Picking canceled.", false));
         if (pickBar)
             pickBar.setAttribute("data-arf-pickbar-what", what);
-        // Lumiverse closes the drawer when the backend asks it to. No answer in a
-        // few seconds is taken as no.
+        // No answer in a few seconds is a no.
         const id = newId();
         closeAsk = id;
         send({ type: "close_drawer", requestId: id });
         setTimeout(() => closeAnswered({ requestId: id, ok: false }), 3000);
     }
-    // Use the built-in list asks first, the same as every other button that puts
-    // a built-in back over what the reader wrote. The box shows the list again,
-    // so no notification is sent.
+    // Asks first, like other resets.
     function askBuiltInList(key, label, go) {
         askFirst(key, {
             title: "Use the built-in list",
             message: "Replace what is in " + label + " with the built-in list? What you wrote there is not kept.",
             confirmLabel: "Replace",
-            // What you wrote is lost, so it is drawn as danger.
             variant: "danger",
         }, "Press Use the built-in list again to replace yours.", go);
     }
-    // The words under a selector box after a pick, until the next press or
-    // edit in its box.
     function sayPicked(key, said) {
         if (!pickSaid || pickSaid.key !== key)
             return;
@@ -17921,19 +15123,10 @@ export function setup(ctx, overrides) {
         dressSaid(said, key === "inputSelector" ? "testinput" : "testswipe");
         said.style.color = pickSaid.good ? "var(--lumiverse-success,#22c55e)" : "";
     }
-    // Where the next-swipe arrow is, under the switch that puts a refine in beside the
-    // reply rather than over it.
-    //
-    // A child of that switch rather than a card of its own: it answers for one
-    // setting and means nothing with that setting off, so it hangs under it and
-    // is out of the way until it is wanted. The card is built either way and
-    // hidden, so turning the switch on reveals something already standing there.
-    //
-    // Everything here is the same shape as Where the input box is, on purpose.
-    // Two boxes that do the same job and look different are two things to learn.
+    // The next-swipe arrow selector, under the switch that saves a refine as a
+    // swipe. Built either way. Same shape as Where the input box is.
     function buildSwipeChild() {
         const wrap = el("div", "arf-col arf-under");
-        // A line under Test answers for the box above it too.
         wrap.setAttribute("data-arf-said-area", "");
         wrap.style.cssText = "display:flex;flex-direction:column;gap:6px;margin-top:6px";
         hangsOff(wrap, "asSwipe");
@@ -17956,9 +15149,7 @@ export function setup(ctx, overrides) {
             invalid: "that is not a selector the browser can read",
             blank: "nothing here yet, so only the built-in list is used",
         };
-        // Read when it is pressed rather than on a timer, the same as the input
-        // box's. The arrows are only on a message that has swipes, so an answer
-        // from a minute ago is an answer about a different page.
+        // Tested on press, since arrows exist only on messages with swipes.
         const run = () => {
             pickSaid = null;
             const state = swipeSelectorState(String(cfg.swipeSelector || ""));
@@ -17999,10 +15190,8 @@ export function setup(ctx, overrides) {
         const list = el("div", "arf-col");
         list.setAttribute("data-arf-swipelist", "1");
         list.style.cssText = "display:flex;flex-direction:column;gap:4px;margin-top:8px";
-        // Every selector in the order it is tried, the reader's own marked so they
-        // can see theirs went in front. Whether each one matches is filled in after
-        // Test, since reading the page on every repaint would say no match while
-        // the drawer is over the message the arrows are on.
+        // Selectors in tried order, the reader's marked. Matches are filled after
+        // Test, since the drawer may cover the message.
         function paintList() {
             list.replaceChildren();
             const picks = swipePicks();
@@ -18059,23 +15248,10 @@ export function setup(ctx, overrides) {
         wrap.appendChild(list);
         return wrap;
     }
-    // Where the input box is, under the switch for refining the draft.
-    //
-    // Refining a draft is the one part that reads Lumiverse's own layout, so a
-    // release that moves the box stops that and nothing else. The selectors are
-    // listed in full rather than described, because anybody who needs this is
-    // reading their own page's markup and has to see what is already tried
-    // before writing anything.
-    //
-    // A child of that switch, the same as the next-swipe arrow setting is of Add the
-    // refine as a swipe: it answers for one setting and means nothing with that
-    // setting off. Built either way and hidden, so turning the switch on reveals
-    // something already standing there.
-    //
-    // Pick it for me closes the drawer and takes the box that is held next.
+    // The input box selector, under refine-the-draft. Drafts depend on
+    // Lumiverse's layout, so every selector is listed for readers to check.
     function buildInputChild() {
         const wrap = el("div", "arf-col arf-under");
-        // A line under Test answers for the box above it too.
         wrap.setAttribute("data-arf-said-area", "");
         wrap.style.cssText = "display:flex;flex-direction:column;gap:6px;margin-top:6px";
         wrap.setAttribute("data-arf-inputchild", "1");
@@ -18099,9 +15275,7 @@ export function setup(ctx, overrides) {
             invalid: "that is not a selector the browser can read",
             blank: "nothing here yet, so only the built-in list is used",
         };
-        // Reads the page at the moment it is pressed rather than on a timer. The
-        // answer is only true for what is on screen now, and a line that went stale
-        // while somebody read it would be worse than no line.
+        // Read on press, since it is only true for what is on screen now.
         const run = () => {
             pickSaid = null;
             const state = inputSelectorState(String(cfg.inputSelector || ""));
@@ -18121,9 +15295,7 @@ export function setup(ctx, overrides) {
         pick.setAttribute("data-arf-pickinput", "1");
         pick.addEventListener("click", () => startPicking("inputSelector"));
         row.appendChild(pick);
-        // The way back, beside the thing it puts back. Editing a selector is how
-        // somebody ends up with a box that finds nothing, so the reset is here
-        // rather than on another card.
+        // The reset, beside the selector it restores.
         const put = button("Use the built-in list", false);
         put.setAttribute("data-arf-resetinput", "1");
         put.addEventListener("click", () => {
@@ -18145,20 +15317,16 @@ export function setup(ctx, overrides) {
         const list = el("div", "arf-col");
         list.setAttribute("data-arf-inputlist", "1");
         list.style.cssText = "display:flex;flex-direction:column;gap:4px;margin-top:8px";
-        // Every selector in the order it is tried, with the reader's own marked so
-        // they can see theirs went in front. Whether each one matches is only
-        // filled in after Test, since reading the page on every repaint would say
-        // "no match" while the drawer is over the input box.
+        // Selectors in tried order, the reader's marked. Matches are filled after
+        // Test, since the drawer may cover the input box.
         function paintList() {
             list.replaceChildren();
             const picks = inputPicks();
             list.setAttribute("data-arf-mine", String(picks.length));
             const blank = !splitSelectorList(String(cfg.inputSelector || "")).length;
             list.appendChild(el("div", "arf-note", blank ? "The box is empty, so the built-in list is used." : "Tried in this order."));
-            // A selector the browser cannot read is a typo, and Test cannot point at
-            // it: that answers for the box as a whole, and one bad selector among
-            // several good ones leaves the whole box still reading as valid. So the
-            // line carries it.
+            // Each bad selector is marked on its line, since Test answers for the box
+            // as a whole.
             const bad = [];
             for (let i = 0; i < picks.length; i++) {
                 try {
@@ -18169,9 +15337,7 @@ export function setup(ctx, overrides) {
                     bad.push(true);
                 }
             }
-            // Only the first one that finds the box is doing anything, and saying so
-            // about one line is worth more than a state repeated down every line. The
-            // rest are shown plainly because the order is the point.
+            // Only the first match is used.
             let used = -1;
             for (let i = 0; i < picks.length && used < 0; i++) {
                 if (!bad[i] && boxUnder(picks[i]))
@@ -18186,9 +15352,7 @@ export function setup(ctx, overrides) {
                     line.className += " arf-pick-bad";
                     anyBad = true;
                 }
-                // Breaks at the spaces in a selector where it can, and inside one part
-                // only when that part is wider than the card, so a long selector stays
-                // readable on a phone instead of pushing the card sideways.
+                // Wraps at spaces, so long selectors do not push the card sideways.
                 line.textContent = picks[i];
                 line.setAttribute("data-arf-pick", i === used ? "on" : bad[i] ? "bad" : "off");
                 list.appendChild(line);
@@ -18206,10 +15370,7 @@ export function setup(ctx, overrides) {
         wrap.appendChild(list);
         return wrap;
     }
-    // Replies, your own messages, or both. Somebody who only ever tidies their
-    // own writing has no use for the reply buttons and the reply prompt, and the
-    // other way round, so the side not used is hidden rather than left to read
-    // past.
+    // The unused side's buttons and prompt are hidden.
     function buildSideCard() {
         const wrap = card("What to refine", "The side you do not refine is hidden: its buttons, its menu entries and its prompt.");
         wrap.appendChild(fieldRow({
@@ -18225,14 +15386,8 @@ export function setup(ctx, overrides) {
         }));
         return wrap;
     }
-    // A color for the words a before and after marks, with its own editor
-    // rather than the browser's color input, which on a phone often has no
-    // way to type a color code. The swatch opens the editor under the row: a
-    // box for a code such as #ff0040, sliders for hue, saturation and
-    // lightness, and a preview. Use the theme's color, beside the code, clears
-    // it. It sits in the editor so the row stays one line on a phone. A color
-    // picked here is shown exactly as it was picked, everywhere, so the
-    // preview matches what the card shows.
+    // A color for diff words, with its own editor since a phone's color input
+    // often cannot take a code. A picked color is shown exactly, everywhere.
     function colorRow(key, label, themeVar, fallback, cut) {
         const wrap = el("div", "arf-col");
         wrap.setAttribute("data-arf-row", key);
@@ -18245,7 +15400,7 @@ export function setup(ctx, overrides) {
         if (q)
             left.appendChild(q);
         row.appendChild(left);
-        // A theme color, read off the page as #rrggbb.
+        // As #rrggbb.
         const read = (name, backup) => {
             try {
                 const probe = document.createElement("span");
@@ -18274,7 +15429,6 @@ export function setup(ctx, overrides) {
         back.setAttribute("data-arf-colorback", key);
         row.appendChild(swatch);
         wrap.appendChild(row);
-        // The editor, built once and shown or hidden.
         const editor = el("div", "arf-col arf-under arf-coloredit");
         editor.hidden = true;
         const codeRow = el("div", "arf-row");
@@ -18290,9 +15444,8 @@ export function setup(ctx, overrides) {
         code.setAttribute("autocapitalize", "off");
         codeRow.appendChild(code);
         codeRow.appendChild(back);
-        // Says when the code typed is not a color. Not an arf-note: that class is
-        // a description under a row, and this row's description is behind its ?.
-        // It goes at the next press or edit in the editor.
+        // Not arf-note, which means a description under a row. Cleared by the next
+        // press or edit.
         const bad = el("span", "arf-colorbad", "");
         bad.setAttribute("data-arf-colorbad", key);
         bad.hidden = true;
@@ -18325,15 +15478,11 @@ export function setup(ctx, overrides) {
         sample.appendChild(document.createTextNode(" in it."));
         editor.appendChild(sample);
         wrap.appendChild(editor);
-        // The sliders keep their own hue, saturation and lightness. A color code
-        // holds less than they do: hue 360 is the same red as hue 0, and with no
-        // saturation there is no hue at all. Read back from the code, a slider at
-        // its far end would jump to 0, and the other two would move a step each
-        // time one of them was dragged. So the sliders set the code, and the code
-        // sets the sliders only when it comes from somewhere else.
+        // The sliders keep their own HSL, since a code loses information (hue 360
+        // is 0, no saturation has no hue). They are set from the code only when it
+        // comes from elsewhere.
         let hsl = hexHsl(now());
-        // Each track shows what its slider reaches from the color in use: every
-        // hue, gray to full color, and black through the color to white.
+        // Each track shows what its slider reaches from the current color.
         const showSliders = () => {
             const { h, s, l } = hsl;
             const hues = [0, 60, 120, 180, 240, 300, 360].map((x) => "hsl(" + x + "," + s + "%," + l + "%)").join(",");
@@ -18342,8 +15491,7 @@ export function setup(ctx, overrides) {
                 s: "linear-gradient(to right,hsl(" + h + ",0%," + l + "%),hsl(" + h + ",100%," + l + "%))",
                 l: "linear-gradient(to right,hsl(" + h + "," + s + "%,0%),hsl(" + h + "," + s + "%,50%),hsl(" + h + "," + s + "%,100%))",
             };
-            // The exact color in use. Built back from the rounded slider values it
-            // can be a step off.
+            // The exact color, since rounded slider values can be a step off.
             const thumb = now();
             for (const part of ["h", "s", "l"]) {
                 sliders[part].value = String(hsl[part]);
@@ -18352,7 +15500,6 @@ export function setup(ctx, overrides) {
                 shown[part].textContent = String(hsl[part]) + (part === "h" ? "" : "%");
             }
         };
-        // Every part shows the color in use.
         const paint = (fromSliders) => {
             const hex = now();
             swatch.style.background = hex;
@@ -18363,7 +15510,6 @@ export function setup(ctx, overrides) {
                 hsl = hexHsl(hex);
             showSliders();
         };
-        // A color taken from any part of the editor.
         function take(hex, save, fromSliders) {
             cfg[key] = hex.toLowerCase();
             sayIn(bad, "color:" + key, "");
@@ -18371,10 +15517,8 @@ export function setup(ctx, overrides) {
             persist(save);
             reInkWords();
         }
-        // While typing, only a whole six-digit code is shown. Partway through
-        // one, the first three digits are a short code for another color, and
-        // the swatch and preview would jump to it. The short form is taken when
-        // typing ends, on change.
+        // While typing, apply only six-digit codes, or the first three digits show
+        // another color. Short codes apply on change.
         code.addEventListener("input", () => {
             if (code.value.trim().replace(/^#/, "").length !== 6)
                 return;
@@ -18406,9 +15550,7 @@ export function setup(ctx, overrides) {
             persist(true);
             reInkWords();
         });
-        // Read off what the swatch says rather than off the editor, which is
-        // still shown while it closes. A press while it is closing opens it again
-        // from where it is.
+        // Read from the swatch, since a closing editor is still shown.
         swatch.addEventListener("click", () => {
             const open = swatch.getAttribute("aria-expanded") !== "true";
             swatch.setAttribute("aria-expanded", open ? "true" : "false");
@@ -18425,8 +15567,7 @@ export function setup(ctx, overrides) {
             else
                 foldAway(editor, () => (editor.hidden = swatch.getAttribute("aria-expanded") !== "true"));
         });
-        // Open again, with no movement, when it was open before the panel was
-        // drawn again.
+        // No movement when it was open before the redraw.
         if (openColorEditors.has(key)) {
             swatch.setAttribute("aria-expanded", "true");
             editor.hidden = false;
@@ -18435,8 +15576,7 @@ export function setup(ctx, overrides) {
         colorPainters.add({ row: wrap, paint: () => paint() });
         return wrap;
     }
-    // Ways in other than the drawer. Both are off until asked for, so a fresh
-    // install adds nothing to the screen.
+    // Other ways in, both off by default.
     function buildReachCard() {
         const wrap = card("Ways to reach it", "The drawer tab is always there. These are extra.");
         wrap.appendChild(fieldRow({
@@ -18446,9 +15586,7 @@ export function setup(ctx, overrides) {
             hint: "A round button over the chat. Tap it to refine the latest reply. Hold it, or right-click it, for the menu.",
         }));
         wrap.appendChild(hangsOff(bad("The floating button could not be created. Check that the UI panels permission (ui_panels) is granted."), () => !!cfg.widgetOn && widgetFailed, "note:widgetFailed"));
-        // Its own settings, which are only shown while it is on. Built either way,
-        // so switching the button on brings them out where they stand rather than
-        // waiting for the panel to be built again around them.
+        // Shown only while on, built either way.
         for (const f of WIDGET_FIELDS)
             wrap.appendChild(fieldRow(f));
         wrap.appendChild(fieldRow({
@@ -18457,7 +15595,6 @@ export function setup(ctx, overrides) {
             type: "bool",
             hint: "Off by default. Adds Refine what I am typing above the tabs and to the menus. It also puts Auto Refine's entries in the Extras menu.",
         }));
-        // Straight under the switch it belongs to, as the next-swipe arrow setting is.
         wrap.appendChild(buildInputChild());
         wrap.appendChild(fieldRow({
             key: "barButton",
@@ -18532,9 +15669,8 @@ export function setup(ctx, overrides) {
         return wrap;
     }
     // ---- carrying a setup somewhere else ----
-    // One file with everything in it: the rules, the layout, the samplers, the
-    // lot. Not the chats you switched off, which name chats that do not exist on
-    // the machine reading the file.
+    // One file with everything except switched-off chats, which name chats
+    // another machine lacks.
     function buildTransferCard() {
         const wrap = card("Your whole setup", "Save your settings to a file, or load them from one. Loading replaces what you have, so save a file first if you want a way back.");
         const row = el("div", "arf-row");
@@ -18551,8 +15687,6 @@ export function setup(ctx, overrides) {
                 extension: "auto-refine",
                 version: VERSION,
                 savedAt: new Date().toISOString(),
-                // What is in the file, named. A file that carries half your setup and
-                // does not say so is one somebody imports and then wonders about.
                 parts: transferParts()
                     .filter((p) => partOn("exportParts", p.id))
                     .map((p) => p.id),
@@ -18564,10 +15698,7 @@ export function setup(ctx, overrides) {
                 body.setups = setups;
             if (partOn("exportParts", PART_CHATS))
                 body.chatsOff = chatsOff.slice();
-            // What is actually going in, rather than what was ticked. A list with
-            // nothing in it counts as nothing: ticking a part you have never saved
-            // anything under would otherwise write a file holding an empty list and
-            // report it as exported.
+            // Parts that are empty count as not included.
             const holds = Object.keys(settings).length > 0 ||
                 (body.presets || []).length > 0 ||
                 (body.setups || []).length > 0 ||
@@ -18597,8 +15728,6 @@ export function setup(ctx, overrides) {
         picker.type = "file";
         picker.setAttribute("data-arf-file", "import");
         picker.accept = "application/json,.json";
-        // More than one at a time, because taking two files one after the other
-        // reports each on its own and leaves you adding the numbers up yourself.
         picker.multiple = true;
         picker.style.display = "none";
         picker.addEventListener("change", () => {
@@ -18611,9 +15740,8 @@ export function setup(ctx, overrides) {
                 for (let i = 0; i < texts.length; i++) {
                     const one = readOne(texts[i]);
                     if (one.error) {
-                        // Named, because with several picked at once "that file" leaves you
-                        // opening all of them to find out which. Nothing is taken from any
-                        // of them, so a bad file cannot leave half an import behind.
+                        // Name the bad file. Nothing is taken from any file, so there is no
+                        // half import.
                         transferSaid = sayWrong("transfer", files.length === 1
                             ? one.error
                             : one.error.replace(/^That file/, String(files[i].name)) +
@@ -18652,17 +15780,11 @@ export function setup(ctx, overrides) {
             body.appendChild(note("A file can hold more than you want back. Anything switched off here is skipped, whatever the file contains."));
             body.appendChild(partsPicker("importParts", transferParts()));
         }));
-        // The other half of the same subject: this card is about your setup as a
-        // whole, and throwing it away belongs next to carrying it somewhere.
         buildResetInto(wrap);
         return wrap;
     }
-    // Reads a file back into the settings. Every value is checked against what it
-    // is supposed to be rather than assigned: this is a file somebody was handed,
-    // and one bad field should not leave the panel in a state it cannot repaint.
-    // Two of these are the same when their name and everything they carry match.
-    // Compared as JSON with keys in order, since two objects built in a different
-    // order are still the same setup.
+    // Every value from a file is type checked. Two entries are the same when name
+    // and contents match, compared as JSON with sorted keys.
     function steady(v) {
         if (v === null || typeof v !== "object")
             return JSON.stringify(v) || "null";
@@ -18683,8 +15805,7 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // One file, read and checked. Either what it holds, laid out the same way
-    // every time, or the reason it cannot be used.
+    // One file read and checked: its contents in a fixed layout, or why not.
     function readOne(text) {
         if (!text)
             return { error: "That file could not be read." };
@@ -18695,9 +15816,7 @@ export function setup(ctx, overrides) {
         catch (_) {
             return { error: "That file is not settings JSON." };
         }
-        // A file is normally a wrapper with the settings inside it. One that is the
-        // settings on their own is read as those settings, which is what lets a
-        // hand written file work.
+        // A bare settings object, without the wrapper, is accepted.
         const s = raw && raw.settings && typeof raw.settings === "object" ? raw.settings : raw;
         if (!s || typeof s !== "object")
             return { error: "That file has no settings in it." };
@@ -18712,10 +15831,8 @@ export function setup(ctx, overrides) {
             },
         };
     }
-    // Several files handed over as one, so the count at the end is the real total
-    // rather than whatever the last file happened to carry. Later files win a
-    // settings key, and their presets and setups sit after the earlier ones, so
-    // where two files name the same thing the last one is what stands.
+    // Several files merged: later files win a settings key and their presets and
+    // setups follow.
     function mergeBodies(list) {
         const out = { settings: {}, presets: [], setups: [], chatsOff: [] };
         for (const one of list) {
@@ -18731,13 +15848,11 @@ export function setup(ctx, overrides) {
     }
     function applyImport(body) {
         const s = carryOldNames(body.settings);
-        // Only the keys the chosen parts cover. Everything else in the file is
-        // read past, so a file carrying somebody's whole setup can be used to take
-        // just their prompt.
+        // Only the chosen parts' keys.
         const wanted = keysFor("importParts");
         let took = 0;
-        // The prompt lists the file's own settings set. A replaced preset is not
-        // loaded over one of these: the file's prompt was asked for by name.
+        // Prompt lists the file's settings set; a replaced preset is not loaded
+        // over them.
         const tookLists = [];
         for (const key of Object.keys(CONFIG)) {
             if (wanted.indexOf(key) < 0)
@@ -18781,16 +15896,14 @@ export function setup(ctx, overrides) {
                 took++;
             }
             else if (key === "soundUrl") {
-                // A sound arrives as a data URL and could be anything. Only audio, and
-                // only up to the same cap the picker enforces.
+                // Only audio data URLs, up to the picker's cap.
                 if (typeof got !== "string")
                     continue;
                 cfg.soundUrl = /^data:audio\//.test(got) && got.length <= SOUND_MAX * 2 ? got : "";
                 took++;
             }
             else if (Array.isArray(want)) {
-                // A list of lines, such as the passes or the phrases to leave alone.
-                // A file from before they were lists has them as text, one a line.
+                // A list of lines. Older files hold them as text, one per line.
                 const list = Array.isArray(got) ? got : typeof got === "string" ? linesOf(got) : null;
                 if (!list)
                     continue;
@@ -18798,8 +15911,7 @@ export function setup(ctx, overrides) {
                 took++;
             }
             else if (want && typeof want === "object") {
-                // A set of ticks, such as where fresh names come from. Only yes or no
-                // is taken for each.
+                // Ticks: only booleans are taken.
                 if (!got || typeof got !== "object" || Array.isArray(got))
                     continue;
                 const clean = {};
@@ -18827,13 +15939,9 @@ export function setup(ctx, overrides) {
                 }
             }
         }
-        // The two that are not settings.
         const extra = [];
-        // Replaced presets that a list was using, and now loaded into it.
         const inUse = [];
-        // Anything in the file that matched what is already here. Importing the
-        // same file twice is a thing people do, and "nothing happened" is a worse
-        // answer than saying it was already in.
+        // Count matches, so a repeat import says they were already in.
         let alreadyHad = 0;
         if (partOn("importParts", PART_PRESETS) && Array.isArray(body.presets)) {
             const clean = body.presets
@@ -18845,14 +15953,8 @@ export function setup(ctx, overrides) {
                 setup: typeof x.setup === "string" ? x.setup : undefined,
             }));
             if (clean.length) {
-                // One name, one preset. A file is nearly always your own setup coming
-                // back from another device, where a second copy under a "(copy)" name
-                // leaves you two of everything and no way to tell which is current.
-                // Auto Retry has worked this way all along.
-                //
-                // An identical one is not a replacement, so it is counted apart and
-                // says so: importing the same file twice should read as nothing
-                // happening, because nothing did.
+                // One name, one preset: replaced, not copied, as in Auto Retry.
+                // Identical ones are counted apart.
                 let took = 0;
                 let over = 0;
                 let same = 0;
@@ -18881,11 +15983,9 @@ export function setup(ctx, overrides) {
                         extra.push(over + (over === 1 ? " preset replaced" : " presets replaced") + " by the same name");
                 }
                 alreadyHad += same;
-                // A replaced preset that a list's picker names is loaded into that
-                // list, as a pick would. Left alone, the list keeps the old prompt
-                // while the picker names the new one, and Update selected then saves
-                // the old prompt over what was just imported. The list on screen goes
-                // last, so the settings both lists share come from its preset.
+                // A replaced preset a list's picker names is loaded into it, or Update
+                // selected would save the old prompt over the import. The list on
+                // screen goes last, so shared settings come from its preset.
                 const lists = editing === "blocks" ? ["userBlocks", "blocks"] : ["blocks", "userBlocks"];
                 for (const list of lists) {
                     if (tookLists.indexOf(list) >= 0)
@@ -18903,7 +16003,7 @@ export function setup(ctx, overrides) {
         if (partOn("importParts", PART_SETUPS) && Array.isArray(body.setups)) {
             const clean = cleanSetups(body.setups);
             if (clean.length) {
-                // One name, one setup, the same as presets above.
+                // The same for setups.
                 let took = 0;
                 let over = 0;
                 for (const one of clean) {
@@ -18929,9 +16029,7 @@ export function setup(ctx, overrides) {
                 }
             }
         }
-        // Only when the file actually named a chat. Every file arrives with this
-        // list present and usually empty, so counting it as taken would put "the
-        // chats switched off" on the end of every import that never carried one.
+        // Only when the file named a chat; the list is usually present but empty.
         if (partOn("importParts", PART_CHATS) && body.chatsOff.length) {
             const ids = body.chatsOff.map((x) => String(x));
             let added = 0;
@@ -18965,9 +16063,7 @@ export function setup(ctx, overrides) {
             : "";
         return "Imported " + [said].concat(extra).filter(Boolean).join(", ") + "." + loaded + skipped;
     }
-    // Save text as a file. False if the browser refused, which some private
-    // windows do, and which is worth saying rather than looking like nothing
-    // happened.
+    // False if the browser refused, as some private windows do.
     function downloadText(filename, text) {
         try {
             const blob = new Blob([text], { type: "application/json" });
@@ -18990,10 +16086,7 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // Every file in a selection, read before any of them is applied, so one
-    // import covers the lot and its count is the real total rather than the last
-    // file's. Order is kept: where two files carry the same name, the later one
-    // is the one that stands.
+    // Reads every file before applying any, in order, so later ones win.
     function readAllAsText(files, cb) {
         const out = new Array(files.length);
         let left = files.length;
@@ -19033,18 +16126,11 @@ export function setup(ctx, overrides) {
         }
     }
     // ---- picking which parts ----
-    // One builder for all four lists, so the checkbox that says "Your prompt"
-    // means the same thing whether you are exporting it, importing it, resetting
-    // it, or deciding what a bug report carries.
-    //
-    // An empty record means everything is on. That way a fresh install and
-    // somebody who has never opened one of these behave the same, and the stored
-    // value only ever holds a choice somebody actually made.
-    // How long All and None hold the press before letting go, about as long
-    // as a quick tap.
+    // One builder for all four part lists. An empty record means all on, so only
+    // real choices are stored.
+    // NUDGE_MS is how long All and None hold the press, in milliseconds.
     const NUDGE_MS = 110;
-    // How long the knob takes to slide and spring back, as the switch's
-    // transition says.
+    // In milliseconds, as the switch's CSS transition.
     const KNOB_MS = 320;
     function motionStill() {
         try {
@@ -19088,10 +16174,8 @@ export function setup(ctx, overrides) {
             none.disabled = chosen === 0;
             none.style.opacity = none.disabled ? "0.45" : "1";
         };
-        // Every box is turned where it stands, with the same press a finger
-        // gives it: the knob stretches toward where it is going, then lets go and
-        // springs into place. The rebuild waits for the knobs, as it does for one.
-        // With Reduce motion on there is no stretch, so nothing waits for it.
+        // Each box gets a finger's press animation, and the rebuild waits for it,
+        // unless Reduce motion is on.
         const pickAll = (on) => {
             const next = {};
             for (const p of list)
@@ -19105,10 +16189,8 @@ export function setup(ctx, overrides) {
                     box.classList.remove("arf-nudge");
                 }
                 sayChosen();
-                // Anything that hangs off these parts opens or closes now.
                 reveal();
-                // Past the knob's whole slide, spring included, so the rebuild does
-                // not cut the spring short.
+                // Past the slide and spring, so the rebuild does not cut them.
                 if (repaintOnChange !== false)
                     settle(KNOB_MS + 60);
             };
@@ -19127,9 +16209,7 @@ export function setup(ctx, overrides) {
         wrap.appendChild(bar);
         for (const p of list) {
             const row = el("div", "arf-col");
-            // The box and only the box, the same as every switch on the panel. These
-            // lists include the reset one, where a stray press on a name would tick a
-            // part for putting back without anybody meaning it to.
+            // Only the box toggles, since this includes the reset list.
             const lab = el("div", "arf-between");
             lab.appendChild(el("span", "arf-lab arf-grow", p.label));
             const box = document.createElement("input");
@@ -19154,8 +16234,7 @@ export function setup(ctx, overrides) {
         }
         return wrap;
     }
-    // The settings parts plus the two that are not settings, which is the list
-    // import, export and reset all offer.
+    // The settings parts plus the two non-settings, for import, export and reset.
     function transferParts() {
         return PARTS.map((p) => ({ id: p.id, label: p.label, what: p.what })).concat([
             {
@@ -19175,7 +16254,6 @@ export function setup(ctx, overrides) {
             },
         ]);
     }
-    // Which settings keys a chosen set of parts covers.
     function keysFor(which) {
         const out = [];
         for (const p of PARTS)
@@ -19184,18 +16262,12 @@ export function setup(ctx, overrides) {
         return out;
     }
     // ---- the big editor ----
-    // A block's text is a paragraph or two, and a four-row box in a drawer is a
-    // letterbox to write one in. This opens the same text in something the size
-    // of the screen.
-    //
-    // It does not focus the box on the way in. Focusing a textarea is what raises
-    // the keyboard on a phone, which covers the thing you opened, and somebody
-    // who wants to type will tap it anyway.
+    // Edits a block full screen. It does not focus the textarea, which would
+    // raise a phone keyboard over it.
     let closeBig = null;
-    // The same, at once, for teardown, which leaves nothing behind to fade.
+    // At once, for teardown.
     let closeBigNow = null;
-    // done is left out for a viewer: something to read at full size rather than
-    // edit, which is what the preview wants.
+    // Without done it is a read-only viewer.
     function openBig(label, initial, done) {
         if (typeof document === "undefined")
             return;
@@ -19215,8 +16287,7 @@ export function setup(ctx, overrides) {
         ta.className = "arf-field arf-mono arf-bigta";
         ta.value = initial;
         ta.setAttribute("aria-label", label);
-        // A viewer, opened with no done, is read only. It has no cursor either,
-        // since a cursor says it can be typed in.
+        // Read only, with no cursor.
         if (!done) {
             ta.readOnly = true;
             ta.style.setProperty("caret-color", "transparent", "important");
@@ -19238,8 +16309,7 @@ export function setup(ctx, overrides) {
         }
         box.appendChild(row);
         over.appendChild(box);
-        // Keeps what was typed, as Done does. A tap outside the box, or Escape,
-        // does the same, so only Cancel throws an edit away.
+        // Done, a tap outside and Escape keep the edit; only Cancel discards.
         const keep = () => {
             const text = ta.value;
             shut();
@@ -19251,9 +16321,8 @@ export function setup(ctx, overrides) {
         if (save)
             save.addEventListener("click", keep);
     }
-    // An Expand button for a text box. It opens the box's text at full size,
-    // and Done writes it back through the box's own input and blur handlers,
-    // so it is saved the same way as typing. A read-only box opens read only.
+    // Opens a box's text full size; Done writes back through its input and blur
+    // handlers, so it saves as typing does.
     function expandButton(label, ta) {
         const big = button("Expand", false);
         big.className = "arf-btn arf-mini2";
@@ -19272,10 +16341,8 @@ export function setup(ctx, overrides) {
                 ta.dispatchEvent(new Event("blur"));
             });
     }
-    // Puts a full-size view on the page and answers the function that closes it.
-    // Escape and a tap on the dark part close it too, the way every sheet on a
-    // phone does, or call away in its place when one is given, such as a box
-    // that keeps what was typed. Only one is open at a time.
+    // Shows a full-size view and returns its closer. Escape and a tap on the dim
+    // close it, or call away instead. One at a time.
     function showOver(over, box, away) {
         const onKey = (e) => {
             if (e && e.key === "Escape")
@@ -19292,7 +16359,7 @@ export function setup(ctx, overrides) {
                 closeBigNow = null;
             }
         }
-        // Also a click listener, so it takes nothing.
+        // Takes no arguments, since it is also a click listener.
         function shut() {
             shutAt(false);
         }
@@ -19304,8 +16371,7 @@ export function setup(ctx, overrides) {
         document.body.appendChild(over);
         closeBig = shut;
         closeBigNow = () => shutAt(true);
-        // The scheme and the readability sweep apply here too: this is a panel of
-        // ours sitting on the page rather than inside the drawer.
+        // It sits on the page, so apply the scheme and readability sweep.
         setScheme(box);
         try {
             requestAnimationFrame(() => sweepReadable(box));
@@ -19313,9 +16379,6 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return shut;
     }
-    // A refine's before and after at the size of the screen, marked the same way
-    // as in its card, with the switch between the two views. The box in the card
-    // shows a few lines at a time, which is not enough to read a long reply by.
     function openDiffBig(label, before, after, held) {
         if (typeof document === "undefined")
             return;
@@ -19354,28 +16417,17 @@ export function setup(ctx, overrides) {
         }
     });
     // ---- presets ----
-    // A named copy of the refining setup, so somebody who writes one set of rules
-    // for prose and another for dialogue can move between them without keeping
-    // both in a text file somewhere.
-    // setup is the name of a saved model setup to load with it, when one is
-    // chosen. Held as a name rather than as the setup's values: a setup carries a
-    // connection id, which names nothing on anybody else's account, so a preset
-    // that carried the values could not be shared. A name that matches nothing on
-    // the machine reading it is simply not loaded, and the card says so.
+    // `setup` is the name of a model setup to load with a preset, not its values,
+    // since a setup holds an account's connection id. A name with no match is
+    // skipped and the card says so.
     let presetName = "";
-    // The setup the picker is showing. Follows whichever preset is selected, so
-    // choosing one in the list shows what that preset asks for rather than what
-    // was left in the box from the last one looked at.
+    // Follows the selected preset.
     let presetSetup = "";
-    // Which pick the two boxes were last filled for. Every way a preset comes to
-    // be picked passes through the card, so they are filled there and never hold
-    // what belongs to the one before: a pick, Back to the default, a delete, the
-    // other list, or the account's own pick arriving after the page has loaded.
-    // Left empty after a load, Update selected took the setup off the preset. A
-    // built-in prompt has no name to change and no setup, so both are empty.
+    // Which pick the two boxes were filled for. All ways of picking pass through
+    // the card. Left empty after a load, Update selected would drop the preset's
+    // setup. Built-ins have neither.
     let filledFor = null;
-    // The pick and the setup saved in it, so a preset that arrives later, or is
-    // changed on another device, fills them again.
+    // Includes the setup, so a late or synced preset refills the boxes.
     const pickHeld = () => JSON.stringify([pickKey(), currentPick(), (chosenPreset() || {}).setup || ""]);
     function followPick() {
         if (filledFor === pickHeld())
@@ -19387,29 +16439,16 @@ export function setup(ctx, overrides) {
         presetSetup = String((one && one.setup) || "");
     }
     let presetSaid = null;
-    // What the panel held before the last pick loaded a preset over it, so a pick
-    // made to see what is in a preset can be taken back. One step, not a history:
-    // anyone wanting the step before that has the preset itself to load again.
-    // Cleared by a save, since Put it back after saving would mean two different
-    // things at once.
+    // The state before the last pick loaded a preset, one step. Cleared by a
+    // save, where Put it back would be ambiguous.
     let presetUndo = null;
-    // The two that come with it, offered alongside your own. They are not stored
-    // and cannot be renamed or deleted, so they are always there to go back to.
+    // The built-in presets, never stored, renamed or deleted.
     function builtIn() {
         return BUILT_IN_PROMPTS.map((p) => ({
             name: p.name,
             at: 0,
-            // Into the list it was written for, and only that one. A prompt for your
-            // own turn loaded over the prompt for replies would be the wrong job
-            // asked of every reply in the chat.
-            //
-            // The prompt and nothing else. thinkingMode belongs to a model setup, not
-            // a preset, so applyPreset skips it. A preset keeps the prompt and a setup
-            // keeps what runs it, so loading a prompt never changes your model.
-            //
-            // Which model a prompt is written for is still said, in its name and in
-            // its description, because that is advice about what to pick rather than
-            // a switch to flip on somebody's behalf.
+            // Loads into only the list it was written for. Only the prompt:
+            // thinkingMode belongs to a model setup, so applyPreset skips it.
             settings: p.mine
                 ? { userBlocks: p.blocks.map((b) => ({ ...b })) }
                 : { blocks: p.blocks.map((b) => ({ ...b })) },
@@ -19438,8 +16477,7 @@ export function setup(ctx, overrides) {
         }
     }
     loadPresets();
-    // The id of the request for the account's presets while its answer is on
-    // the way, and empty once it came. Above savePresets, which reads it.
+    // Id of the pending request for account presets, else empty.
     let presetAsk = "";
     function savePresets() {
         try {
@@ -19447,10 +16485,8 @@ export function setup(ctx, overrides) {
                 localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
         }
         catch (_) { }
-        // And up to the account, so a preset saved on a phone is there on a laptop.
-        // Held and not written while the account's presets could not be read, or
-        // while their answer is still on the way. That answer decides, with
-        // oursIsNewer, whether this change goes up or the account's copy wins.
+        // Held, not written, while account presets are unread or pending;
+        // oursIsNewer decides which copy wins.
         if (unread.presets || presetAsk)
             sentUp("presets", "", null);
         else {
@@ -19460,9 +16496,8 @@ export function setup(ctx, overrides) {
         }
         passesMoved();
     }
-    // The passes are sent as the presets and setups they name, resolved. When
-    // either changes, the backend is handed the passes again, held and not
-    // written to the account, the same as when the panel opens.
+    // Passes are sent resolved from presets and setups, so resend them when
+    // either changes, without writing to the account.
     function passesMoved() {
         if (cfg.passMode !== "many")
             return;
@@ -19472,14 +16507,10 @@ export function setup(ctx, overrides) {
         catch (_) { }
     }
     // ---- model setups ----
-    // A named set of the Model tab: the connection, the thinking, the wait and
-    // the samplers. Presets keep the prompt; these keep what runs it, so the same
-    // prompt can be sent to a cheap model one minute and a good one the next
-    // without either of them being edited to do it.
+    // A named set of the Model tab: connection, thinking, wait and samplers.
     let setupPick = "";
     let setupName = "";
-    // The Model tab as it stood before the last pick loaded a setup over it. Same
-    // one step back the presets get, for the same reason.
+    // The Model tab before the last pick loaded a setup, one step.
     let setupUndo = null;
     let setupSaid = null;
     function cleanSetups(list) {
@@ -19503,8 +16534,7 @@ export function setup(ctx, overrides) {
         }
     }
     loadSetups();
-    // The id of the request for the account's model setups while its answer is
-    // on the way, and empty once it came. Above saveSetups, which reads it.
+    // Id of the pending request for account model setups, else empty.
     let setupAsk = "";
     function saveSetups() {
         try {
@@ -19512,7 +16542,6 @@ export function setup(ctx, overrides) {
                 localStorage.setItem(SETUPS_KEY, JSON.stringify(setups));
         }
         catch (_) { }
-        // Held the same way as the presets.
         if (unread["model setups"] || setupAsk)
             sentUp("model setups", "", null);
         else {
@@ -19536,7 +16565,6 @@ export function setup(ctx, overrides) {
         if (msg.failed)
             return readFailed("model setups", loadSetupsFromAccount, msg.why);
         readWorked("model setups");
-        // Another account's model setups in this browser are not used or sent up.
         const mine = copyIsTheirs("setups", msg.who);
         if (!mine)
             dropUnsent("model setups");
@@ -19571,17 +16599,14 @@ export function setup(ctx, overrides) {
             log("setup", "sent " + setups.length + (setups.length === 1 ? " model setup" : " model setups") + " up to your account", true);
         }
     }
-    // What the Model tab says right now, copied rather than referenced so that
-    // changing a sampler afterward does not edit the setup it came from.
+    // A copy, so later edits do not change the saved setup.
     function setupFromNow() {
         const out = {};
         for (const k of SETUP_KEYS)
             out[k] = k === "samplers" ? Object.assign({}, cfg.samplers || {}) : cfg[k];
         return out;
     }
-    // A setup, put on. Every value is checked on the way in the same way the
-    // fields themselves check it, so a hand-edited or out-of-date one cannot put
-    // the panel into a state its own controls could not reach.
+    // Values are checked as the fields check them.
     function applySetup(one) {
         let took = 0;
         for (const k of SETUP_KEYS) {
@@ -19609,9 +16634,7 @@ export function setup(ctx, overrides) {
                 took++;
             }
             else if (k === "costIn" || k === "costOut") {
-                // Held to the same range the box is, and to a real number: a price is
-                // the one setting here where a wrong value is not visible as a wrong
-                // value, it is a plausible figure on the panel.
+                // Range checked, since a wrong price looks plausible.
                 const v = Number(got);
                 if (!Number.isFinite(v))
                     continue;
@@ -19620,11 +16643,8 @@ export function setup(ctx, overrides) {
                 took++;
             }
             else if (typeof got === "string") {
-                // A pick can only be given something it offers. A connection is the
-                // exception: the list is the account's, not this file's, and a setup
-                // saved before a connection was deleted still names it. That is said on
-                // the card rather than corrected with no message, since the alternative is
-                // refining with the wrong model.
+                // Picks must be offered values, except a connection: a deleted one is
+                // kept and flagged on the card, not silently replaced.
                 const field = COST_FIELDS.find((f) => f.key === k);
                 const opts = field && field.options;
                 if (k !== "connectionId" && opts && !opts.some((o) => o.value === got))
@@ -19637,17 +16657,13 @@ export function setup(ctx, overrides) {
             persist(true);
         return took;
     }
-    // Whether the connection a setting is pointed at, Refine using or the other
-    // connection asked after a refusal, is one the account still has. Not asked
-    // before the list has arrived, since not knowing yet and knowing it is gone
-    // are different things to say.
+    // Whether the chosen connection is gone. False until the list arrives.
     function lostConnection(key = "connectionId") {
         const id = String(cfg[key] || "");
         if (!id || !connections.length)
             return false;
         return !connections.some((c) => c.id === id);
     }
-    // Whether a saved setup names a connection this account no longer has.
     function setupLost(one) {
         const id = String(one.settings.connectionId || "");
         if (!id)
@@ -19656,9 +16672,8 @@ export function setup(ctx, overrides) {
             return false;
         return !connections.some((c) => c.id === id);
     }
-    // The account's presets on load. The account wins when it has any; when it
-    // has none and this browser does, this browser's go up. Same rule the
-    // settings use, so the two cannot disagree about which copy is the real one.
+    // The account wins when it has presets; otherwise this browser's go up, as
+    // with settings.
     function loadPresetsFromAccount() {
         presetAsk = "arf-presets-" + newId();
         send({ type: "load_presets", requestId: presetAsk });
@@ -19672,7 +16687,6 @@ export function setup(ctx, overrides) {
             return readFailed("presets", loadPresetsFromAccount, msg.why);
         readWorked("presets");
         presetsHeard = true;
-        // Another account's presets in this browser are not used or sent up.
         const mine = copyIsTheirs("presets", msg.who);
         if (!mine)
             dropUnsent("presets");
@@ -19717,8 +16731,7 @@ export function setup(ctx, overrides) {
             log("setup", "sent " + presets.length + (presets.length === 1 ? " preset" : " presets") + " up to your account", true);
         }
     }
-    // Only the keys a preset owns, and each one copied rather than referenced, or
-    // editing your rules would edit the preset you saved them from.
+    // Only preset-owned keys, copied.
     function presetFromNow() {
         const out = {};
         for (const k of PRESET_KEYS) {
@@ -19733,9 +16746,7 @@ export function setup(ctx, overrides) {
         }
         return out;
     }
-    // Presets of yours that a list's picker names and that the panel has moved
-    // away from since. An export writes a preset as it was last saved, so these
-    // go into the file without the changes in use.
+    // Picked presets changed since saving; an export writes the saved version.
     function presetsWithUnsavedChanges() {
         const out = [];
         const now = presetFromNow();
@@ -19758,10 +16769,7 @@ export function setup(ctx, overrides) {
         }
         return out;
     }
-    // list is the prompt the load is for. A preset of yours holds both prompts,
-    // as they were when it was saved, and only the one for the list it is loaded
-    // into is taken. Taking both would put the other list back to how it stood
-    // on the day the preset was saved, over whatever it holds now.
+    // Only the prompt for `list` is taken, so the other list is not rolled back.
     function applyPreset(p, list = editing) {
         let took = 0;
         for (const k of PRESET_KEYS) {
@@ -19805,7 +16813,6 @@ export function setup(ctx, overrides) {
                 }
             }
             else if (k === "maxHistoryTokens" || k === "maxLoreTokens") {
-                // Held to the same range as their boxes on the Context tab.
                 const v = Number(got);
                 if (Number.isFinite(v)) {
                     cfg[k] = Math.min(200000, Math.max(0, Math.round(v)));
@@ -19821,16 +16828,8 @@ export function setup(ctx, overrides) {
             persist(true);
         return took;
     }
-    // Loading a preset, from a pick or from the button. One function, because a
-    // pick that did a different thing from the button is how the panel and the
-    // picker come apart in the first place.
-    //
-    // The state it replaces is kept first, so a pick made to look inside a preset
-    // is not a one-way door.
-    //
-    // wasPick is the picker's value before the caller changed it. The change
-    // handler sets the pick first, so reading it here would snapshot the preset
-    // being loaded and leave Put it back pointing at the thing it just undid.
+    // Shared by picking and the button, and keeps the replaced state. wasPick is
+    // the picker value before the change handler set it.
     function loadPreset(p, wasPick) {
         const before = {
             settings: presetFromNow(),
@@ -19839,9 +16838,8 @@ export function setup(ctx, overrides) {
             list: editing,
         };
         const took = applyPreset(p, editing);
-        // Taking one of the eight marks them as seen. Changing them later is then
-        // worth a line, and changing them for somebody who has never touched one
-        // is not.
+        // Loading a built-in marks them seen, so later changes to them are
+        // announced.
         if (took && isBuiltIn(p.name))
             markBuiltInSeen();
         let alsoSaid = "";
@@ -19854,23 +16852,17 @@ export function setup(ctx, overrides) {
                 log("setup", "loaded the model setup " + wants + " with the preset", true);
             }
             else {
-                // Named but not here, which is what a shared preset looks like. Said
-                // out loud rather than passed over: the reader picked a preset that
-                // expects a particular model, and is now running it on whatever was
-                // already set.
+                // A shared preset may name a setup that is not here; say so.
                 alsoSaid =
                     " It asks for the model setup " + wants + ", which is not saved on this device.";
             }
         }
-        // Nothing changed means nothing to put back, and an offer to undo a load
-        // that did nothing reads as though something happened.
+        // No change, so no undo.
         presetUndo = took ? before : null;
-        // A short word, unless it also says something about the model setup.
         presetSaid = sayLine("preset", took ? "Loaded " + p.name + "." + alsoSaid : "There was nothing in that preset to load." + alsoSaid, !alsoSaid, () => (presetSaid = null));
         log("setup", "loaded the preset " + p.name, true);
     }
-    // Loading a model setup, from a pick or from the button, keeping what it
-    // replaces so the pick can be taken back.
+    // Keeps the replaced state so the pick can be undone.
     function loadSetup(one, wasPick) {
         const before = { settings: setupFromNow(), pick: wasPick === undefined ? setupPick : wasPick };
         const took = applySetup(one);
@@ -19878,11 +16870,8 @@ export function setup(ctx, overrides) {
         setupSaid = sayLine("setup", took ? "Loaded " + one.name + "." : "There was nothing in that setup to load.", true, () => (setupSaid = null));
         log("setup", "loaded the model setup " + one.name, true);
     }
-    // A preset of yours is about to go. Each list that has it picked takes the
-    // first built-in prompt written for that list, so the picker always names
-    // the prompt on screen. Left alone, the deleted prompt would stay in use
-    // with nothing picked. The deleted preset's folds go with it, so the blocks
-    // come open, except any the reader has folded in the built-in one.
+    // Lists picking a deleted preset take their first built-in, so the picker
+    // always names what is on screen. Its folds are deleted too.
     const builtInFor = (list) => builtIn().find((x) => list in x.settings);
     const pickedOn = (name) => ["blocks", "userBlocks"].filter((l) => cfg[l === "blocks" ? "presetPick" : "presetPickYours"] === name);
     function leavePreset(name) {
@@ -19895,8 +16884,6 @@ export function setup(ctx, overrides) {
         carryFolds(name, null, false);
         persist(true);
     }
-    // The preset the box names, whether it comes with the extension or is one of
-    // yours. Read in two places, so it is named once.
     function chosenPreset() {
         return allPresets().find((p) => p.name === currentPick()) || null;
     }
@@ -19910,14 +16897,8 @@ export function setup(ctx, overrides) {
         none.value = "";
         none.textContent = "Pick a preset";
         sel.appendChild(none);
-        // Under headings, because four that come with it and however many of your
-        // own is a column nobody can read. A heading is not an option: the browser
-        // draws it grayed and will not let it be picked, which is what makes it a
-        // heading rather than an entry that does nothing.
-        //
-        // The two halves are told apart by which prompt they carry, not by name, so
-        // one of yours goes under the heading it belongs to whichever list you were
-        // editing when you saved it.
+        // Grouped under headings (disabled options), by which prompt each carries,
+        // not by name.
         const builtIns = new Map(BUILT_IN_PROMPTS.map((p) => [p.name, p]));
         const groups = [
             { head: "For replies", of: [] },
@@ -19926,14 +16907,8 @@ export function setup(ctx, overrides) {
         ];
         for (const one of allPresets()) {
             const known = builtIns.get(one.name);
-            // A built-in preset is written for one list or the other and carries only
-            // that list, so loading the wrong one changes the prompt you are not
-            // looking at and leaves the one you are looking at as it was. The list
-            // you are not editing is left out rather than offered.
-            //
-            // Yours are not filtered. One of them can carry either list, or both, and
-            // you are the one who saved it, so which tab you happen to be on is not
-            // this menu's business.
+            // Built-ins for the other list are hidden. Yours always show, since one
+            // can carry either or both.
             if (known && known.mine !== editingYours())
                 continue;
             if (known)
@@ -19949,45 +16924,29 @@ export function setup(ctx, overrides) {
             for (const one of group.of) {
                 const op = document.createElement("option");
                 op.value = one.name;
-                // The heading says which prompt it is for, so the entry under it does
-                // not have to say it again.
+                // The heading already says which prompt.
                 const known = builtIns.get(one.name);
                 op.textContent = known ? known.label : one.name;
                 head.appendChild(op);
             }
             sel.appendChild(head);
         }
-        // Switching lists can take the chosen one out of the menu. Left as it was,
-        // the box shows blank while every button beside it still acts on a preset
-        // that is no longer on screen.
+        // Or the box would show blank while buttons still act on the hidden preset.
         if (presetsHeard && currentPick() && !groups.some((g) => g.of.some((x) => x.name === currentPick()))) {
             pickPreset("");
             presetSaid = sayLine("preset", null);
         }
         followPick();
         sel.value = currentPick();
-        // Whether what is on screen still matches the preset the box names.
-        //
-        // Loading one sets the box, and changing a setting afterward does not
-        // clear it, so this is what lets the panel say the two differ. A built-in
-        // preset's blocks are locked, but the thinking setting it carries is not,
-        // so a built-in one can differ too.
+        // Whether the screen differs from the picked preset. Built-ins can differ
+        // by their thinking setting.
         const driftedFromPick = () => {
             const p = chosenPreset();
             if (!p || !p.settings)
                 return false;
             try {
-                // Only the keys the preset actually carries. A built-in one holds the
-                // block list it was written for and the thinking setting, and nothing
-                // else, so measuring it against every setting on the panel would call
-                // it changed the moment it loaded.
-                // steady rather than JSON.stringify: loading a preset rebuilds every
-                // block as id, on, role, text, name, and the built-in ones are written
-                // id, name, on, role, text. Same values, different order, and a plain
-                // stringify called them different the moment one was loaded.
-                //
-                // The other list's prompt is left out. A load never takes it, so it
-                // can differ from the preset without anything on this list changing.
+                // Compare only keys the preset carries, with steady since key order
+                // differs, and skip the other list's prompt.
                 const now = presetFromNow();
                 const other = editingYours() ? "blocks" : "userBlocks";
                 for (const k of Object.keys(p.settings)) {
@@ -20007,8 +16966,7 @@ export function setup(ctx, overrides) {
             pickPreset(sel.value);
             const now = allPresets().find((p) => p.name === sel.value);
             presetSaid = sayLine("preset", null);
-            // Picking loads it, so the prompt on screen is always the preset the
-            // picker names, and Update selected cannot save one over another.
+            // Picking loads, so Update selected cannot save one preset over another.
             if (now)
                 loadPreset(now, was);
             paint();
@@ -20027,9 +16985,8 @@ export function setup(ctx, overrides) {
         wrap.appendChild(nameIn);
         const chosen = () => chosenPreset();
         const chosenIsYours = () => !!currentPick() && !isBuiltIn(currentPick());
-        // Which saved model setup, if any, loads with this preset. Sits above the
-        // buttons because it is part of what Save as new and Update selected write
-        // down, not a thing you do to the preset afterward.
+        // The setup that loads with this preset, part of what Save and Update
+        // write.
         const withSetup = el("div", "arf-col arf-under");
         withSetup.setAttribute("data-arf-row", "presetSetup");
         withSetup.appendChild(labelRow({
@@ -20050,20 +17007,16 @@ export function setup(ctx, overrides) {
             o.textContent = one.name;
             setupSel.appendChild(o);
         }
-        // A preset saved on another machine can name a setup this one has never
-        // had. Kept in the list rather than reset to none with no message, so updating the
-        // preset here does not throw the link away.
+        // A setup not on this machine stays listed, so updating does not drop the
+        // link.
         if (presetSetup && !setups.some((x) => x.name === presetSetup)) {
             const o = document.createElement("option");
             o.value = presetSetup;
             o.textContent = presetSetup + " (not on this device)";
             setupSel.appendChild(o);
         }
-        // The prompts that come with the extension cannot hold this. Picking one
-        // here still works, because Save as new writes it onto the copy, but Update
-        // selected is grayed out on a built-in prompt and switching the picker puts
-        // the box back to what the next preset carries. Without this line the pick
-        // looks like it took and then goes without a word.
+        // Built-ins cannot store a setup, so warn that only Save as new keeps the
+        // pick.
         const builtInSaid = warn("A built-in prompt cannot hold this. Press Save as new and the copy keeps it.");
         builtInSaid.setAttribute("data-arf-builtin-setup", "1");
         hangsOff(builtInSaid, () => !!presetSetup && isBuiltIn(currentPick()), "note:builtInSetup");
@@ -20075,10 +17028,7 @@ export function setup(ctx, overrides) {
         withSetup.appendChild(selectBox(setupSel));
         withSetup.appendChild(builtInSaid);
         wrap.appendChild(withSetup);
-        // Said once the prompt stops matching the preset the box names. A built-in
-        // preset cannot be written over, so the way to keep a change is to save it
-        // under a name of your own, and this is where somebody is told that while
-        // it still matters.
+        // A built-in cannot be overwritten, so say to save under your own name.
         {
             const drift = noteWhile("presetDrift", () => driftedFromPick(), () => isBuiltIn(currentPick())
                 ? "You have changed the prompt since loading " +
@@ -20091,10 +17041,8 @@ export function setup(ctx, overrides) {
             wrap.appendChild(drift);
         }
         const row = el("div", "arf-row");
-        // Picking already loads, so this is only for loading the one already picked
-        // a second time, which is how you throw away edits and get the saved
-        // wording back. Named for that, because "Load" next to a picker that loads
-        // reads as the thing you have to press to make the pick happen.
+        // Reloads the picked one, discarding edits. Labelled so it does not read as
+        // needed to apply a pick.
         const load = button("Load it again", false);
         load.setAttribute("data-arf-preset", "load");
         load.disabled = !chosen();
@@ -20106,8 +17054,7 @@ export function setup(ctx, overrides) {
             loadPreset(p);
             paint();
         });
-        // Only there when a load has something behind it. A button offering to put
-        // back nothing is worse than no button.
+        // Only when a load can be undone.
         const putBack = button("Put it back", false);
         putBack.setAttribute("data-arf-preset", "undo");
         putBack.addEventListener("click", () => {
@@ -20124,8 +17071,7 @@ export function setup(ctx, overrides) {
             }
             applyPreset({ name: "", at: 0, settings: back.settings }, back.list);
             applySetup({ name: "", at: 0, settings: back.setup });
-            // The picker goes back with it. Leaving it on the preset that was just
-            // undone is the same mismatch this whole change is here to stop.
+            // The picker goes back too.
             pickPreset(back.pick);
             presetUndo = null;
             presetSaid = sayLine("preset", "Put back what was here before.", true, () => (presetSaid = null));
@@ -20207,12 +17153,10 @@ export function setup(ctx, overrides) {
             carryFolds(p.name, name, false);
             repick(p.name, name);
             p.name = name;
-            // A setup picked and not saved yet stays in its box.
+            // An unsaved setup pick stays in its box.
             filledFor = pickHeld();
             savePresets();
-            // A rename keeps what the preset holds. Changes made since it was loaded
-            // stay on the panel and are not in it, which a rename alone could hide,
-            // so it says so.
+            // A rename does not save panel changes, so say so.
             const drifted = driftedFromPick();
             presetSaid = sayLine("preset", drifted ? "Renamed. Only the name changed, so your changes are not saved in it yet." : "Renamed.", !drifted, () => (presetSaid = null));
             paint();
@@ -20232,7 +17176,6 @@ export function setup(ctx, overrides) {
                     pickedOn(p.name).map((l) => builtInFor(l).name).join(" and ") +
                     (pickedOn(p.name).length > 1 ? " are" : " is") + " loaded in its place.",
                 confirmLabel: "Delete",
-                // Deletes, so it is drawn as danger.
                 variant: "danger",
             }, "Press Delete again to remove " + p.name + ".", () => {
                 presets = presets.filter((x) => x !== p);
@@ -20243,14 +17186,11 @@ export function setup(ctx, overrides) {
                 paint();
             });
         });
-        // Only on the list the load changed. The picker it puts back belongs to
-        // that list, and from the other one it would name the wrong prompt.
+        // Only on the list the load changed, since the picker belongs to it.
         if (presetUndo && presetUndo.list === editing)
             row.appendChild(putBack);
-        // The picked preset's own buttons on this row, and the two that use the
-        // name box on the next, the same split Auto Retry's preset bar uses.
-        // Update selected and Delete are held together, so a drawer narrowed by
-        // UI Scale never leaves Delete on a line of its own.
+        // Update selected and Delete are held together, as in Auto Retry, so Delete
+        // is not left alone on a line.
         row.appendChild(load);
         row.appendChild(heldTogether(update, drop));
         wrap.appendChild(row);
@@ -20273,8 +17213,7 @@ export function setup(ctx, overrides) {
     function buildResetInto(wrap) {
         wrap.appendChild(el("div", "arf-rule"));
         const head = el("div", "arf-row");
-        // No mark on the heading. The warning under it carries one, and the same
-        // mark twice in one card reads as two separate warnings.
+        // No mark on the heading, since the warning below has one.
         head.appendChild(el("span", "arf-lab arf-grow", "Start again"));
         wrap.appendChild(head);
         wrap.appendChild(bad("This cannot be undone. If your prompt is among the parts below, every block you wrote and every rule in them is gone. Export first if there is any chance you want it back."));
@@ -20293,7 +17232,6 @@ export function setup(ctx, overrides) {
         wrap.appendChild(row);
         if (resetSaid) {
             const said = resetArmed ? bad(resetSaid) : note(resetSaid);
-            // Press it again waits on its own timer.
             if (!resetArmed)
                 said.setAttribute("data-arf-said", "reset");
             wrap.appendChild(said);
@@ -20308,8 +17246,7 @@ export function setup(ctx, overrides) {
         const chosen = transferParts().filter((p) => partOn("resetParts", p.id));
         if (!chosen.length)
             return;
-        // A confirmation, because this is the one control here that throws work
-        // away. Everything else on the panel is a switch or a box you can put back.
+        // Confirmed, since this discards work.
         const names = chosen.map((p) => p.label.toLowerCase()).join(", ");
         const title = "Reset " + (chosen.length === transferParts().length ? "everything" : "these?");
         const message = "This puts back the defaults for: " +
@@ -20319,10 +17256,8 @@ export function setup(ctx, overrides) {
         const asked = said !== null;
         let yes = said === true;
         if (!asked) {
-            // A host with no confirm dialog, or one that refused. Asked in the panel
-            // rather than resetting on a single tap. The same window as every other
-            // "press it again" in the panel, so the wait never depends on which
-            // button you are looking at.
+            // With no confirm dialog, ask in the panel with the shared press-again
+            // window.
             if (!resetArmed) {
                 resetArmed = true;
                 sayLine("reset", null);
@@ -20345,9 +17280,7 @@ export function setup(ctx, overrides) {
             return;
         }
         resetArmed = false;
-        // Only the keys the chosen parts cover. Which tab you were looking at is
-        // never among them: putting that back would throw you off the page you
-        // pressed the button on, which reads as the panel breaking.
+        // Never the open tab.
         for (const k of keysFor("resetParts"))
             cfg[k] = CONFIG[k];
         if (partOn("resetParts", PART_PRESETS)) {
@@ -20376,9 +17309,8 @@ export function setup(ctx, overrides) {
     }
     let resetArmed = false;
     // ---- the sound ----
-    // A short two-note blip when nothing else is chosen, synthesized rather than
-    // built in so the repository holds no audio file and the switch still makes a
-    // sound on its own. A file you attach or a link you paste replaces it.
+    // A synthesized two-note blip, so the repository holds no audio file. A file
+    // or link replaces it.
     const hasSound = () => !!String(cfg.soundUrl || "").trim();
     function beep(vol) {
         try {
@@ -20390,7 +17322,7 @@ export function setup(ctx, overrides) {
             const at = ac.currentTime;
             const gain = ac.createGain();
             gain.connect(ac.destination);
-            // Ramped rather than switched, or it clicks going in and out.
+            // Ramped, or it clicks.
             gain.gain.setValueAtTime(0.0001, at);
             gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * 0.2), at + 0.02);
             gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.32);
@@ -20426,17 +17358,14 @@ export function setup(ctx, overrides) {
             const a = new globalThis.Audio(url);
             a.volume = Number.isFinite(vol) ? vol : 0.6;
             a.addEventListener("error", () => {
-                // A link that does not load. Worth saying, and worth still making a
-                // sound: the point of the switch is to hear something.
+                // A bad link still plays the built-in sound.
                 soundSaid = sayWrong("sound", "That sound could not be played, so the built-in one was used instead.", () => (soundSaid = null));
                 beep(Number.isFinite(vol) ? vol : 0.6);
                 if (force)
                     paint();
             });
             const p = a.play();
-            // A browser that has not seen a gesture on this page refuses to play.
-            // That is a refusal rather than a fault, so it is only reported when you
-            // pressed Play yourself and are waiting to hear something.
+            // Autoplay refusal is reported only when Play was pressed.
             if (p && typeof p.catch === "function")
                 p.catch((e) => {
                     if (!force)
@@ -20457,12 +17386,10 @@ export function setup(ctx, overrides) {
         }
     }
     // ---- refining what you are typing ----
-    // The one part of this extension that reaches into the page. Everything else
-    // goes through the host's own APIs; there is none for the input box, so this
-    // finds it, and this is what breaks if Lumiverse ever moves it.
-    // Something a person can type in. Asked of every candidate, because a
-    // selector matches whatever it matches and a button or a checkbox is no place
-    // to write a message.
+    // The host has no API for the input box, so it is found in the page; this
+    // breaks if Lumiverse moves it.
+    // Whether it can be typed in, since a selector can match buttons or
+    // checkboxes.
     function typeable(node) {
         if (!node)
             return false;
@@ -20471,8 +17398,6 @@ export function setup(ctx, overrides) {
             return true;
         if (tag === "input") {
             const kind = String(node.type || "text").toLowerCase();
-            // The ones that hold writing. A checkbox, a file field and a button are
-            // all inputs and none of them is a box to type a message in.
             return (kind === "text" ||
                 kind === "search" ||
                 kind === "url" ||
@@ -20488,8 +17413,7 @@ export function setup(ctx, overrides) {
         }
     }
     // ---- the next / swipe button on a message ----
-    // Every selector that button is looked for under, the reader's first, the
-    // same shape and for the same reason as the input box list.
+    // The next-swipe button selectors, the reader's first.
     function swipePicks() {
         const out = [];
         for (const pick of splitSelectorList(String(cfg.swipeSelector || "")).concat(SWIPE_PICKS))
@@ -20497,10 +17421,8 @@ export function setup(ctx, overrides) {
                 out.push(pick);
         return out;
     }
-    // The one match that can actually be pressed. A control this extension drew
-    // is never it, and neither is one switched off or laid out at no size:
-    // pressing either does nothing, and a card saying it found the button when
-    // that is what it found would be worse than one saying it found nothing.
+    // The first match that can be pressed: not this extension's, not disabled,
+    // not zero-size.
     function pressableIn(found, within) {
         if (!found)
             return null;
@@ -20526,9 +17448,7 @@ export function setup(ctx, overrides) {
         }
         return null;
     }
-    // The button itself, looked for inside one message where one is named. The
-    // arrows belong to a message, and the one to press is the one on the message
-    // the refine went into rather than whichever is first on the page.
+    // Looked for inside one message when named: the one the refine went into.
     function swipeButton(within) {
         for (const pick of swipePicks()) {
             let found = null;
@@ -20544,9 +17464,7 @@ export function setup(ctx, overrides) {
         }
         return null;
     }
-    // Whether a selector finds that button right now, in the words the card
-    // shows. Split from the finder for the same reason the input box's is: the
-    // card has to say why nothing matched.
+    // Whether a selector finds the button, in the card's words, to say why not.
     function swipeSelectorState(sel) {
         const raw = String(sel || "").trim();
         if (!raw)
@@ -20574,11 +17492,9 @@ export function setup(ctx, overrides) {
             return "invalid";
         return anyFound ? "found, not usable" : "no match";
     }
-    // The message with this id, however this build marks one. The bubble names it
-    // outright and the other mode does not, so the mount's own scope is the way
-    // in there: it is the host's label and it is on every message in both.
-    // A message drawn inside another extension's part of the page is passed
-    // over: that extension can draw its own chat with the same ids.
+    // The message by id: the bubble mode names it, the other only by the mount
+    // scope. Copies inside another extension's UI are skipped, since it can reuse
+    // ids.
     function messageNode(id) {
         const want = String(id == null ? "" : id);
         if (!want)
@@ -20603,22 +17519,14 @@ export function setup(ctx, overrides) {
         return null;
     }
     // ---- The new text fades in ----
-    // The backend says "landing" just before it writes a message's text. What
-    // the message shows then is copied. When Lumiverse draws the new text, the
-    // copy is laid over it and fades out while the new text fades in.
-    //
-    // The height is not moved. The message takes its new height at once, as it
-    // does with no fade. Lumiverse keeps the bottom of its chat in place while
-    // a message changes height, then puts the scroll back, so a height moved
-    // over several frames would slide the chat down and back up by the
-    // difference.
+    // On "landing", the shown text is copied; when Lumiverse draws the new text
+    // the copy fades out over it. Height is not animated, since Lumiverse pins
+    // the chat bottom while a height changes, which would slide the chat.
     const FADE_MS = 420;
-    // How long a copy waits for the new text before it is dropped, such as when
-    // the write fails or the chat was left.
+    // A copy is dropped if no new text arrives in this time (milliseconds).
     const LANDING_WAIT_MS = 4000;
     const landings = new Map();
     const fading = new Set();
-    // The box Lumiverse draws a message's text in, in its own chat.
     function textBoxOf(id) {
         const row = messageNode(id);
         if (!row)
@@ -20628,10 +17536,8 @@ export function setup(ctx, overrides) {
             return null;
         return box;
     }
-    // A box that can be copied and faded. Another extension's part inside it is
-    // never copied, and frames, videos and drawings would start again or show
-    // blank in a copy, so a box holding one changes at once. So does a box that
-    // is off screen or being edited.
+    // Excluded: boxes holding another extension's parts, frames, video or
+    // drawings (they restart or go blank in a copy), off screen or being edited.
     function canFade(box) {
         if (typeof box.animate !== "function")
             return false;
@@ -20649,7 +17555,7 @@ export function setup(ctx, overrides) {
             return false;
         return true;
     }
-    // What Lumiverse put in the box, without a copy of this extension's.
+    // Lumiverse's children, without our copies.
     function ownChildren(box) {
         return Array.from(box.children).filter((c) => !c.hasAttribute("data-arf-landing"));
     }
@@ -20658,19 +17564,15 @@ export function setup(ctx, overrides) {
             .map((c) => c.outerHTML)
             .join("");
     }
-    // Lumiverse marks a message whose display it is still building, such as
-    // while display regex scripts run on new text. Until it is built, Lumiverse
-    // hides the box, or empties it and hides the whole row.
+    // Lumiverse hides or empties a box (and hides the row) while display regex
+    // scripts run on new text.
     function rebuilding(box) {
         return box.hasAttribute("data-display-pending") || !!box.querySelector("[data-display-pending]");
     }
-    // The new text is on screen once the piece of it the backend sent is there.
-    // Any other change, such as the end of a reply still being drawn, is not the
-    // write. A display regex script can change a word or two of what is drawn,
-    // so a shorter piece is enough, as long as it holds the first letter that
-    // differs and the letter before it. The old text never has those two
-    // together. When the write took the end off, the new text ends with the
-    // mark, and the old text, which went on past it, does not.
+    // Built once the piece the backend sent is on screen; other changes are not
+    // the write. A display regex can change words, so a short piece holding the
+    // first differing letter and the one before suffices. If the end was removed,
+    // the new text ends with the mark.
     const MARK_PIECE = 16;
     function showsMark(box, mark) {
         if (!mark.text)
@@ -20703,8 +17605,7 @@ export function setup(ctx, overrides) {
         }
         return copy;
     }
-    // The copy goes where the box's own text starts, inside its padding, so the
-    // old words sit where they were drawn.
+    // Inside the box's padding, so old words sit where drawn.
     function placeCopy(copy, box) {
         let top = "0px";
         let left = "0px";
@@ -20719,7 +17620,6 @@ export function setup(ctx, overrides) {
         copy.style.cssText =
             "position:absolute;top:" + top + ";left:" + left + ";right:" + right + ";margin:0;pointer-events:none";
     }
-    // The height the box's min-height has to be for the box to stay as tall.
     function innerTall(box) {
         let tall = box.offsetHeight;
         try {
@@ -20771,13 +17671,12 @@ export function setup(ctx, overrides) {
         if (!key)
             return;
         dropLanding(key);
-        // With Reduce motion on, the old text is still held over Lumiverse's
-        // rebuild, since a message that blinks out and back is a flash. The new
-        // text then shows at once.
+        // With Reduce motion the old text is still held over the rebuild, then
+        // swaps at once.
         const box = textBoxOf(key);
         if (!box)
             return;
-        // A fade still running in this box ends first, so its copy is not copied.
+        // End a running fade first, so its copy is not copied.
         for (const item of Array.from(fading))
             if (item.copy.parentElement === box)
                 endFade(item);
@@ -20806,9 +17705,7 @@ export function setup(ctx, overrides) {
             held: null,
         });
     }
-    // The old text stays on screen while Lumiverse builds the new one. The row
-    // is kept shown at its height, with the copy in its box, so the message
-    // does not blink out and the chat does not jump while it is built.
+    // Keeps the old text, at its height, while Lumiverse builds the new one.
     function hold(key, was, box) {
         const copy = was.copy;
         if (copy.parentElement !== box) {
@@ -20832,8 +17729,7 @@ export function setup(ctx, overrides) {
         catch (_) { }
         was.held = { rows: rows, size: size };
     }
-    // Runs as soon as the message changes, before the browser draws it, so the
-    // new text never shows at full strength first.
+    // Runs on mutation, before paint, so the new text never flashes first.
     function land(key) {
         const was = landings.get(key);
         if (!was)
@@ -20846,10 +17742,8 @@ export function setup(ctx, overrides) {
         if (ownHTML(box) === was.html)
             return;
         if (!showsMark(box, was.mark)) {
-            // A change that is not the write. The copy is made again from it, so
-            // the fade starts from what was on screen last. A message held over a
-            // build that drew something else is let go, so the old text does not
-            // stay over it.
+            // Not the write: recopy so the fade starts from what was last shown, and
+            // release a held message.
             if (was.held) {
                 letGo(was);
                 try {
@@ -20907,11 +17801,8 @@ export function setup(ctx, overrides) {
         for (const item of Array.from(fading))
             endFade(item);
     });
-    // Two pieces of writing reduced to something that survives being drawn. What
-    // is on screen went through Lumiverse's own markdown, so the asterisks and
-    // underscores around a word are gone from it and still in what was sent. The
-    // letters and digits are in both, in the same order, so those are what the
-    // two are compared on.
+    // Letters and digits only, since markdown rendering removes characters such
+    // as asterisks and underscores from the screen text.
     function textKey(raw) {
         return keyOf(raw).slice(0, 240);
     }
@@ -20920,8 +17811,7 @@ export function setup(ctx, overrides) {
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, "");
     }
-    // Anything another extension put inside the reply, such as a card under it,
-    // is left out. It is not the reply's words.
+    // Other extensions' parts are not the reply's words.
     function bodyKey(msg) {
         try {
             const body = msg && msg.querySelector ? msg.querySelector('[data-component="MessageContent"]') : null;
@@ -20933,7 +17823,6 @@ export function setup(ctx, overrides) {
             return "";
         }
     }
-    // The text in a node, leaving out every part another extension marked.
     function textOutsideOthers(root) {
         const out = [];
         const walk = document.createTreeWalker(root, 4 /* text */, {
@@ -20945,25 +17834,12 @@ export function setup(ctx, overrides) {
             out.push(String(n.nodeValue || ""));
         return out.join("");
     }
-    // Bringing the swipe that was just written into view.
-    //
-    // The rewrite goes in beside the reply and the message is told that new swipe
-    // is the one showing. A build that reads that back draws it on its own and
-    // there is nothing here to do. A build that does not leaves you looking at
-    // the reply you already had, with the refine one arrow away and nothing on
-    // screen saying so, and that arrow is what this presses.
-    //
-    // Pressed only while the old writing is still on screen. On the last swipe
-    // that button asks Lumiverse for a fresh reply, which costs a call and would
-    // land on top of the refine, so it is never pressed on the chance that it
-    // helps: the swipe being moved to is one this extension has just written, and
-    // the reading of the message is what proves it is still ahead.
+    // Brings a new swipe into view on builds that do not show it themselves, by
+    // pressing next. Pressed only while the old text is on screen: on the last
+    // swipe the button requests a paid new reply.
     const SWIPE_LOOK_MS = 320;
     const SWIPE_LOOKS = 6;
-    // One wait per message rather than one for the panel. A sweep refines several
-    // replies one after another, and a single slot meant each new one called off
-    // the wait belonging to the reply before it: every message but the last was
-    // left sitting on its old writing with nothing coming back for it.
+    // One wait per message, since a sweep refines several in a row.
     const swipeWaits = new Map();
     disposers.push(() => {
         swipeWaits.forEach((t) => clearTimeout(t));
@@ -20985,22 +17861,18 @@ export function setup(ctx, overrides) {
             swipeWaits.delete(key);
             try {
                 const msg = messageNode(messageId);
-                // No message on screen to read is no answer either way, so it waits for
-                // one rather than pressing into the dark.
+                // With no message on screen, wait.
                 if (!msg) {
                     showSwipe(messageId, before, after, togo - 1);
                     return;
                 }
                 const now = bodyKey(msg);
                 const want = textKey(after);
-                // Already there. Either Lumiverse followed the write on its own or the
-                // reader has swiped to it, and both of those are done.
+                // Already showing.
                 if (want && now.indexOf(want) >= 0)
                     return;
                 const was = textKey(before);
-                // Anything other than the writing that was replaced, and this has no
-                // business pressing: the message has moved on to something neither of
-                // these knows about.
+                // The message moved to other text; do not press.
                 if (!was || now.indexOf(was) < 0) {
                     showSwipe(messageId, before, after, togo - 1);
                     return;
@@ -21012,25 +17884,14 @@ export function setup(ctx, overrides) {
                 }
                 btn.click();
                 log("refine", "moved the reply on to the swipe the refine went into");
-                // Once, and then it stands down whatever happens next. Looking again
-                // would find the old writing still on screen wherever the press did not
-                // take, and press a second time, and by then the swipe this was moving
-                // to is the one showing: the next press is a fresh reply asked for by
-                // nobody, paid for by the reader.
+                // Press once: a second press could request a paid new reply.
             }
             catch (_) { }
         }, SWIPE_LOOK_MS));
     }
-    // Every selector the box is looked for under, the reader's first. Duplicates
-    // are dropped so a selector already in the built-in list is not tried twice
-    // and does not appear twice on the card that lists them.
-    //
-    // The built-in list stands behind whatever was typed, as it does in Auto
-    // Retry. A saved list is a copy of the defaults as they were when it was
-    // saved, or one selector from Pick it for me, and either one alone would
-    // stop finding the box the day Lumiverse renames it. An empty box is not an
-    // instruction to stop looking either: it is what somebody clearing the box
-    // leaves behind.
+    // The reader's selectors, then the built-ins (deduplicated), so a saved or
+    // picked selector does not break when Lumiverse renames the box. An empty box
+    // still uses the built-ins.
     function inputPicks() {
         const out = [];
         for (const pick of splitSelectorList(String(cfg.inputSelector || "")).concat(INPUT_PICKS))
@@ -21038,9 +17899,7 @@ export function setup(ctx, overrides) {
                 out.push(pick);
         return out;
     }
-    // Whether a selector finds the input box right now, in the words the card
-    // shows. Split from the finder because the card has to say why nothing
-    // matched, and the finder only has to return the box or nothing.
+    // Whether a selector finds the input box, in the card's words.
     function inputSelectorState(sel) {
         const raw = String(sel || "").trim();
         if (!raw)
@@ -21068,13 +17927,12 @@ export function setup(ctx, overrides) {
             return "invalid";
         return anyFound ? "found, not usable" : "no match";
     }
-    // The one box in a list of matches that can actually be written into. Shared
-    // so the card cannot say a selector is in use while the writer skips it.
+    // The writable match, shared so the card and the writer agree.
     function boxIn(found) {
         if (!found)
             return null;
-        // The last on the page, since our own panel holds a textarea too and the
-        // chat input sits below anything it could be confused with.
+        // The last on the page: the panel has a textarea too, and the chat input
+        // sits lowest.
         for (let i = found.length - 1; i >= 0; i--) {
             const node = found[i];
             if (!node || node.disabled || node.readOnly)
@@ -21092,7 +17950,6 @@ export function setup(ctx, overrides) {
         }
         return null;
     }
-    // The box one selector finds, or nothing.
     function boxUnder(pick) {
         try {
             return boxIn(document.querySelectorAll(pick));
@@ -21101,8 +17958,8 @@ export function setup(ctx, overrides) {
             return null;
         }
     }
-    // The box to write into. Each selector is asked separately so the list keeps
-    // its order: one query holding all of them answers in page order instead.
+    // Selectors are queried one at a time, since a combined query returns page
+    // order.
     function composer() {
         for (const pick of inputPicks()) {
             const node = boxUnder(pick);
@@ -21111,9 +17968,8 @@ export function setup(ctx, overrides) {
         }
         return null;
     }
-    // Written through the native setter, then announced as an input event. A
-    // plain assignment sets the DOM value and leaves the framework holding the
-    // old one, so the box shows the new text and sends the old.
+    // Use the native setter plus an input event, or the framework keeps the old
+    // value and sends it.
     function setComposer(node, text) {
         try {
             const proto = Object.getPrototypeOf(node);
@@ -21131,9 +17987,8 @@ export function setup(ctx, overrides) {
     }
     let inputWaiting = null;
     let inputNode = null;
-    // The draft as it stood before the refine, so the card can put it back. It is
-    // held here and nowhere else: a draft is not a saved message, so the backend
-    // has no copy of it and there is nothing to ask for.
+    // The draft before the refine, for putting back. Only held here, since drafts
+    // are not saved.
     let inputBefore = "";
     function refineInput() {
         const node = composer();
@@ -21151,11 +18006,7 @@ export function setup(ctx, overrides) {
             toast("The prompt for your messages has no {{message}} block, so there is nothing to rewrite.", true, "warning");
             return;
         }
-        // One at a time, the same rule the reply button follows. Two model calls at
-        // once cost twice over, and everything on screen that says a refine is
-        // running is one state, so a second refine
-        // ending would clear it out from under the first while that one was still
-        // going, taking the live line, the countdown and both watchdogs with it.
+        // One at a time, since all running state is shared.
         if (busy) {
             toast("A refine is already running. Wait for it, or stop it first.", true, "warning");
             return;
@@ -21167,34 +18018,24 @@ export function setup(ctx, overrides) {
         const id = newId();
         inputWaiting = id;
         log("refine", "refining what you are typing");
-        // Nothing is saved to the chat: the answer comes back and this puts it in
-        // the box. The prompt used is the one for your own writing, since that is
-        // what a draft is.
+        // Nothing is saved to the chat. Uses the prompt for your own writing.
         send({ type: "try_refine", requestId: id, text: text, instruction: instructionFor(id) });
-        // Running, from this moment, rather than from whenever the backend's first
-        // progress message happens to land. Everything that shows a refine in
-        // flight reads this: the status line, the clock, and the widget, which is
-        // often the only part of the extension on screen. Setting it here rather
-        // than there is the difference between the widget turning while the model
-        // is working and it starting to turn as the answer arrives.
+        // Mark busy now rather than at the first progress message.
         markBusy(true, "asking");
         paint();
     }
     // ---- the floating button and the input bar row ----
     let widget = null;
-    // Runs the listeners off the last button that was built. Null when there is
-    // none to take down.
+    // Removes the last button's listeners; null when none.
     let widgetOff = null;
     function dropWidget() {
-        // The listeners first: destroy can throw, and a button that is gone with
-        // its listeners still on the window is the shape of the leak this avoids.
+        // Listeners first, since destroy can throw.
         try {
             widgetOff && widgetOff();
         }
         catch (_) { }
         widgetOff = null;
-        // A read still pending would land after the button has gone and write
-        // whatever it found over a position that is already correct.
+        // A pending read would overwrite the position after the button is gone.
         if (widgetSettle) {
             clearTimeout(widgetSettle);
             widgetSettle = null;
@@ -21206,38 +18047,26 @@ export function setup(ctx, overrides) {
         widget = null;
         floatBtn = null;
     }
-    // Where this extension last put the button. A size change rebuilds the widget,
-    // and the rebuild is handed this figure rather than a reading off the screen.
-    // Measuring would make every resize depend on the host reporting a rect the
-    // size of the button, and a host whose root does not carry that size reports a
-    // middle that is too high, so each resize would nudge the button upward until
-    // it reached the top. Nothing here is measured, so a hundred resizes land
-    // where one does.
+    // Where the button was last placed; a size change rebuilds from this, not a
+    // measured rect, which drifted it upward.
     let widgetPlaced = null;
-    // The delayed read after a drag. Held out here so dropWidget can call it off:
-    // it would otherwise fire against a button that has gone and write its last
-    // position over a newer one.
+    // The delayed read after a drag, so dropWidget can cancel it.
     let widgetSettle = null;
-    // Whether the eye on the button was reading last time it was painted, so the
-    // moment a refine ends can be told from every other repaint that finds
-    // nothing running.
+    // Tells a refine ending from other idle repaints.
     let eyeWasWorking = false;
     let eyeDoneTimer = null;
-    // Whether the refine now ending was called off rather than finished.
+    // Whether the ending refine was stopped.
     let eyeStopped = false;
-    // Which of the three is running, so the floating button can show the mark for
-    // the thing it is actually doing. Empty means a plain refine, which is the
-    // eye. Refining a selection and taking one out have marks of their own, and a
-    // button showing an eye while it cuts is a button describing something else.
+    // Which kind of refine is running, for the floating button's mark. Empty
+    // means plain.
     let runKind = "";
     disposers.push(() => {
         if (eyeDoneTimer)
             clearTimeout(eyeDoneTimer);
         eyeDoneTimer = null;
     });
-    // Only the corner is taken from here, never the size: the size is widgetAt,
-    // which is what this extension asked for. A box with nothing in any of the
-    // four is a root that is not on screen and has nothing to say.
+    // Only the position, never the size (widgetAt). All zeros means the button is
+    // off screen.
     function widgetPos() {
         try {
             const root = widget && widget.root;
@@ -21246,7 +18075,7 @@ export function setup(ctx, overrides) {
                 return null;
             if (!r.width && !r.height && !r.left && !r.top)
                 return null;
-            // Read in screen pixels, and kept in the CSS pixels it is placed in.
+            // Screen pixels converted to CSS pixels.
             return { x: Math.round(r.left / uiScale()), y: Math.round(r.top / uiScale()) };
         }
         catch (_) {
@@ -21257,27 +18086,19 @@ export function setup(ctx, overrides) {
         if (widget)
             return;
         try {
-            // Square, and the button fills it. The host sizes the container, so a
-            // button drawing its own 50% radius against whatever shape that turns out
-            // to be comes out as a squashed oval.
+            // Square, since the host's container may not be, giving an oval.
             const d = widgetWanted();
-            // Nothing asked for means where it was left last time, if it was ever
-            // moved. An explicit position wins, since that is a rebuild carrying the
-            // button across a size change.
+            // Without an explicit position (a rebuild), use the remembered one.
             if (!at && layout.float)
                 at = layout.float;
-            // Whatever is asked for, the whole button has to land on screen: a
-            // position carried over from a smaller button, or saved on a wider window,
-            // can sit past the edge otherwise.
+            // Clamp so the whole button is on screen.
             const start = at
                 ? {
                     x: Math.max(8, Math.min(at.x, vpW() / uiScale() - d - 8)),
                     y: Math.max(8, Math.min(at.y, vpH() / uiScale() - d - 8)),
                 }
                 : { x: 16, y: Math.max(16, Math.min(160, vpH() / uiScale() - d - 8)) };
-            // Remembered as asked for, before the host has a say. Snapping moves the
-            // button afterward, and this is only ever used to work out where the next
-            // size should sit, which is a question about where it was put.
+            // The requested position, before the host snaps it.
             widgetPlaced = { x: start.x, y: start.y };
             widget = ctx.ui.createFloatWidget({
                 width: d,
@@ -21289,9 +18110,8 @@ export function setup(ctx, overrides) {
             });
         }
         catch (_) {
-            // ui_panels is not granted. The extension is fine without it; the button
-            // is the only thing missing, and the panel says so rather than the
-            // switch doing nothing with no message.
+            // ui_panels not granted: only the button is missing, and the panel says
+            // so.
             widget = null;
             widgetFailed = true;
             log("problem", "could not create the floating button. Check that the UI panels permission (ui_panels) is granted.");
@@ -21300,29 +18120,23 @@ export function setup(ctx, overrides) {
         widgetFailed = false;
         widgetAt = widgetWanted();
         try {
-            // The host's container is whatever shape it is, so this squares itself
-            // rather than trusting it, and the icon is centered in a fixed box.
+            // Squared here, since the host container may not be.
             const root = widget.root;
             root.style.cssText = "width:100%;height:100%;display:flex;align-items:center;justify-content:center";
             const b = document.createElement("button");
             b.type = "button";
             b.className = "arf-float";
             b.setAttribute("aria-label", "Auto Refine");
-            // The mark sits in its own holder and the ring sits over the whole button.
-            // Separated so repainting the mark does not throw the ring away mid-hold.
+            // The mark and ring are separate, so repainting the mark keeps a hold's
+            // ring.
             const glyphBox = document.createElement("span");
             glyphBox.className = "arf-glyph";
             b.appendChild(glyphBox);
             b.insertAdjacentHTML("beforeend", holdRingSvg());
             paintFloat(b);
-            // One tap does the main thing. A press and hold, or a right click, opens
-            // the menu.
-            //
-            // The disarm listens on the window, in the capture phase, and a drag of
-            // more than a few pixels cancels it too. Waiting for the button's own
-            // pointerup does not work: the host captures the pointer to drag the
-            // widget, so that pointerup never arrives, every tap becomes a hold, and
-            // the click behind it is blocked by a flag nothing clears.
+            // Tap acts; hold or right click opens the menu. Disarm listens on the
+            // window in capture, since the host captures the pointer to drag and
+            // pointerup never reaches the button.
             let held = null;
             let downAt = null;
             let menuOpened = false;
@@ -21341,21 +18155,14 @@ export function setup(ctx, overrides) {
                     return;
                 const dx = Math.abs((e.clientX || 0) - downAt.x);
                 const dy = Math.abs((e.clientY || 0) - downAt.y);
-                // Moved: this is the host dragging the widget, not a hold. Ten pixels
-                // rather than six, because a thumb resting on glass drifts further than
-                // six and every one of those was a hold that did nothing. Auto
-                // Retry allows the same.
+                // More than HOLD_SLOP (10px, as in Auto Retry) is a drag.
                 if (dx > HOLD_SLOP || dy > HOLD_SLOP)
                     disarm();
             };
-            // The host does the dragging and does not report where it finished, so the
-            // only way to know is to look. Read after a delay rather than straight
-            // away, because the button snaps to the nearest edge once it is let go and
-            // the position wanted is the one it settles on, not the one your finger
-            // left.
+            // The host does not report where a drag ended, so read after a delay,
+            // once it has snapped to an edge.
             const rememberWidget = () => {
-                // Only ever one pending. Both events this is on can land from the same
-                // gesture, and an untracked timer is one dropWidget cannot call off.
+                // Only one pending, so dropWidget can cancel it.
                 if (widgetSettle)
                     clearTimeout(widgetSettle);
                 widgetSettle = setTimeout(() => {
@@ -21363,9 +18170,7 @@ export function setup(ctx, overrides) {
                     const at = widgetPos();
                     if (!at)
                         return;
-                    // Dragging is the other thing that moves the button, so the next size
-                    // change has to grow it around where the drag left it rather than
-                    // where this extension last placed it.
+                    // A size change grows around where the drag left it.
                     widgetPlaced = at;
                     if (layout.float && layout.float.x === at.x && layout.float.y === at.y)
                         return;
@@ -21373,8 +18178,7 @@ export function setup(ctx, overrides) {
                     saveLayout();
                 }, 400);
             };
-            // Capture phase and on the window, so a pointer the host has captured
-            // still gets here.
+            // Capture on the window, so a captured pointer still arrives.
             const onUp = () => {
                 disarm();
                 rememberWidget();
@@ -21383,11 +18187,7 @@ export function setup(ctx, overrides) {
                 globalThis.addEventListener("pointerup", onUp, true);
                 globalThis.addEventListener("pointercancel", onUp, true);
                 globalThis.addEventListener("pointermove", onMove, true);
-                // Held against this button rather than the session. It is rebuilt every
-                // time its size changes and every time it is switched off and on, and
-                // dropping these only at teardown would leave three more window
-                // listeners per rebuild, each holding a button that is off screen, all
-                // of them running on every pointermove across the page.
+                // Removed per rebuild, not only at teardown, or listeners pile up.
                 widgetOff = () => {
                     try {
                         globalThis.removeEventListener("pointerup", onUp, true);
@@ -21400,17 +18200,14 @@ export function setup(ctx, overrides) {
             }
             catch (_) { }
             b.addEventListener("pointerdown", (e) => {
-                // A button left after shutdown starts no hold, so it opens no menu. A
-                // tap on it takes it away, below.
+                // After shutdown no hold starts.
                 if (tornDown)
                     return;
                 menuOpened = false;
                 downAt = { x: (e && e.clientX) || 0, y: (e && e.clientY) || 0 };
                 if (held)
                     clearTimeout(held);
-                // The ring starts filling now and closes exactly as the menu opens, so
-                // the wait is something you watch rather than sit through. Letting go
-                // early wipes it back in a fraction of the time.
+                // The ring fills as the hold runs and clears on early release.
                 b.setAttribute("data-arf-holding", "1");
                 held = setTimeout(() => {
                     held = null;
@@ -21423,9 +18220,7 @@ export function setup(ctx, overrides) {
                 }, HOLD_MS);
             });
             b.addEventListener("click", (e) => {
-                // A button left on the page after this copy was shut down. It has
-                // nothing behind it, so it takes itself away instead of
-                // starting a refine the running copy does not know about.
+                // A button left after shutdown removes itself.
                 if (tornDown) {
                     try {
                         b.remove();
@@ -21434,8 +18229,7 @@ export function setup(ctx, overrides) {
                     return;
                 }
                 disarm();
-                // Only suppressed when the menu actually opened, rather than by a flag
-                // that could be left set.
+                // Suppress only if the menu opened, not by a flag that could stick.
                 if (menuOpened) {
                     menuOpened = false;
                     return;
@@ -21468,13 +18262,8 @@ export function setup(ctx, overrides) {
     let widgetAt = 0;
     const widgetWanted = () => Math.min(96, Math.max(28, Math.round(Number(cfg.widgetSize) || 44)));
     const widgetUp = () => !!widget && !!floatBtn;
-    // Whether the floating button can actually take over the entries that hide
-    // for it. Its menu is Lumiverse's, not ours: a host without showContextMenu
-    // has no menu to put them in, and an entry that hid for a button with nowhere
-    // to hold it would simply be gone.
-    // Where the host should draw the menu: under the middle of the button that
-    // opened it, or in the middle of the screen when it cannot be measured. The
-    // host draws nothing for a menu with no position.
+    // Where the host draws the menu: under the button, or screen center. The host
+    // draws nothing without a position.
     function anchorOf(btn) {
         try {
             const r = btn.getBoundingClientRect();
@@ -21492,19 +18281,14 @@ export function setup(ctx, overrides) {
             return false;
         }
     };
-    // What one tap does: put the last refine back when there is one and you asked
-    // for that, otherwise refine.
+    // One tap: put back the last refine if chosen and there is one, else refine.
     function widgetTap() {
-        // A refine is running, so the tap stops it. The button is showing a
-        // spinner, and tapping the spinner to call it off is the thing anybody
-        // tries first. Starting a second refine on top of the first is not.
+        // While busy, a tap stops.
         if (busy) {
             cancelRefine();
             return;
         }
-        // A refine is holding for an answer. The tap opens the tab where both
-        // versions are, since accepting a rewrite of somebody's writing on a stray
-        // tap is the one thing this button must never do.
+        // A pending refine: open the tab, never accept on a tap.
         if (pending) {
             try {
                 tab && tab.activate && tab.activate();
@@ -21520,54 +18304,31 @@ export function setup(ctx, overrides) {
         else
             refineMineNow();
     }
-    // What the floating button shows, which is the same three states the message
-    // button has: working, something to put back, or ready.
+    // Working, something to put back, or ready, like the message button.
     function paintFloat(b) {
         const el2 = b || floatBtn;
         if (!el2)
             return;
-        // The stylesheet that draws the button's states lives in the page. An
-        // update made while the page stays open can leave the button without it.
-        // The button then still works, but shows none of its states. It is put
-        // back here when it has gone.
+        // An in-page update can drop the stylesheet, so restore it.
         if (styleEl && !styleEl.isConnected)
             styleEl = null;
         injectStyle();
         try {
             const working = busy;
-            // Why a tap would do nothing, when that is the answer. On the home screen
-            // there is no chat to refine, and the button was still drawn ready for
-            // one: the tap explained itself in a toast, but only after you had
-            // pressed a button that looked willing.
+            // Why a tap would do nothing, such as on the home screen.
             const stuck = working ? "" : cfg.askPreset ? whyNotHere() : whyNot(!refinesReplies());
-            // The icons are written at a fixed 20px, which is most of a 28px button
-            // and lost inside a 96px one. Just over half the button leaves the ring
-            // around it looking even at either end of the range.
+            // Icon at 52% of the button.
             const mark = String(Math.round(widgetWanted() * 0.52));
-            // Written once, and only when the size changes. The eye is one shape that
-            // moves between its states, so throwing it away and drawing a fresh one
-            // leaves nothing old enough to move from: the lid would pop open rather
-            // than open. This runs from the clock, two and a half times a second
-            // while a refine is in flight, so that is every state change lost.
-            // Which mark this button is showing. The eye at rest and for a plain
-            // refine, and the selection mark while it refines a selection, which is a
-            // model call and takes as long as one. Taking a selection out is not on
-            // this list: it is over the moment it is pressed, so a mark for it would
-            // be put up and taken down inside a frame.
-            //
-            // Held past the end of the refine, until the closing has played out.
-            // Keyed on whether a refine is running, the mark was swapped back the
-            // instant one stopped, so the selection mark vanished and a plain eye
-            // appeared to do the closing. The mark you were watching has to be the
-            // one that closes, and it can: it is the same eye underneath, with the
-            // same lid and the same pupil, drawn narrower with a bracket either side.
+            // The mark is swapped only on size or kind change, so the eye can animate
+            // between states (this runs 2.5 times a second while busy). The selection
+            // mark is for refining a selection, and stays until the closing animation
+            // ends.
             const doingNow = runKind === "part" ? "part" : "eye";
             const box = el2.querySelector && el2.querySelector(".arf-glyph");
             if (box && el2.getAttribute("data-arf-icon") !== mark + ":" + doingNow) {
                 el2.setAttribute("data-arf-icon", mark + ":" + doingNow);
-                // Shut from the first frame. Drawn without a state it would carry the
-                // waking animation, and the button would open itself every time it was
-                // resized while nothing was running.
+                // Shut from the first frame, or it would play the wake animation on
+                // resize.
                 box.innerHTML =
                     doingNow === "part" ? partIcon("read") : eyeIcon("shut", Number(mark));
                 const drawn = box.querySelector("svg");
@@ -21576,16 +18337,9 @@ export function setup(ctx, overrides) {
                     drawn.setAttribute("height", mark);
                 }
             }
-            // Shut while nothing is running, open and reading while a refine is. The
-            // state is a class on the eye rather than a different icon, which is what
-            // lets the lid open rather than appear.
-            //
-            // A refine ending gets a state of its own on the way through: one long
-            // blink, then shut. Dropping the lid the instant the answer lands says
-            // nothing to anybody who was not already looking, and this is the one
-            // moment the button has something to tell them. It is left alone while it
-            // plays, because this runs from the clock two and a half times a second
-            // and rewriting the class would restart the blink on every tick.
+            // State is a class so the lid animates. On finishing, a done state plays
+            // once; do not rewrite the class while it plays, since this runs from the
+            // clock.
             const eye = el2.querySelector ? el2.querySelector(".arf-eye") : null;
             if (eye) {
                 const now = String(eye.getAttribute("class") || "");
@@ -21596,8 +18350,7 @@ export function setup(ctx, overrides) {
                 else if (eyeWasWorking) {
                     eyeWasWorking = false;
                     const how = eyeStopped ? "arf-eye-stop" : "arf-eye-done";
-                    // Held before the flag is cleared, since the wait to settle has to
-                    // match whichever of the two is actually playing.
+                    // Read before the flag clears, to match the playing animation.
                     const overIn = eyeStopped ? EYE_STOP_MS : EYE_DONE_MS;
                     eyeStopped = false;
                     eye.setAttribute("class", "arf-eye " + how);
@@ -21611,8 +18364,7 @@ export function setup(ctx, overrides) {
                                 eye.setAttribute("class", "arf-eye arf-eye-shut");
                         }
                         catch (_) { }
-                        // Only now does the selection mark hand back to the plain one. Any
-                        // earlier and it would be taken off the screen mid-close.
+                        // Back to the plain mark only after the close.
                         if (runKind) {
                             runKind = "";
                             paintFloat();
@@ -21640,14 +18392,10 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // One menu at a time. Android raises contextmenu on a long press as well as
-    // running the hold timer, so this is asked for twice on the way to one
-    // gesture. The host's menu cannot be taken down and rebuilt, so the second
-    // ask is dropped rather than stacked on the first.
+    // One menu at a time: Android raises contextmenu on a long press as well as
+    // the hold timer.
     let menuToken = null;
-    // One menu, opened and answered: the key of what was tapped, or null when it
-    // closed with nothing picked. Groups are drawn with a line between one and
-    // the next, never above the first or below the last.
+    // Resolves to the tapped key or null. Lines go between groups only.
     async function hostMenu(groups, from) {
         if (menuToken)
             return null;
@@ -21676,13 +18424,11 @@ export function setup(ctx, overrides) {
                 menuToken = null;
         }
     }
-    // Refine with a preset: a list of the presets that fit, then one refine with
-    // the one tapped. The prompt on the Prompt tab and its picker stay as they
-    // are. No id means the latest reply, or with mine set your latest message.
+    // One refine with a chosen preset; the Prompt tab is unchanged. No id means
+    // the latest reply, or with mine your latest message.
     const PRESET_LABEL = "Refine with a preset";
-    // When the list last closed with nothing picked, and what it was opened
-    // from. A tap on that button while the list is open closes it as the finger
-    // lands, and the click that follows would open it again.
+    // When the list last closed empty and from where, since the click that closes
+    // it would reopen it.
     let presetShut = { at: 0, from: null };
     async function askPreset(from, messageId, mine) {
         if (tornDown || menuToken)
@@ -21722,71 +18468,47 @@ export function setup(ctx, overrides) {
         }
         const at = Number(got.replace(/\D/g, ""));
         const p = got.indexOf("yours") === 0 ? yours[at] : built[at];
-        // The chat can change while the list is open.
         if (p && String(lastChatId) === String(chat))
             refineOne(messageId, mine, p);
     }
-    // Held, or right clicked. Everything the button could do that one tap cannot,
-    // drawn by Lumiverse rather than by us: a menu of ours over the chat would be
-    // a second menu style on the same screen, and would have to guess at what a
-    // pointer meant on a phone.
+    // The hold or right-click menu, drawn by Lumiverse.
     async function widgetMenu() {
         if (tornDown)
             return;
         const menu = ctx && ctx.ui && ctx.ui.showContextMenu;
         if (typeof menu !== "function") {
-            // A Lumiverse without the API. Say where everything is rather than
-            // opening nothing and looking broken. The Extras row is still registered
-            // in this case, because widgetCarriesEntries answers no.
+            // Without the menu API, say where things are; Extras stays registered.
             log("problem", "this version of Lumiverse cannot open the button's menu");
             toast("Everything is in the Auto Refine tab in the drawer.", true);
             return;
         }
         if (menuToken)
             return;
-        // Nothing that is a setting, apart from the switch for the chat on screen.
-        // The automatic pass is not here: it belongs on the tab with its
-        // explanation next to it, not in a menu opened over the chat where the
-        // label is all you get. The chat switch is, because it is asked for in the
-        // middle of a scene, and its label says the whole of what it does.
-        //
-        // Starting a refine is here, though a tap does it too. The row on a message
-        // holds only the way back, so this menu and the Extras rows are where a
-        // refine is asked for, and a tap is not a label anybody can read.
-        //
-        // Built in groups, with a line drawn between them. A menu of eight things
-        // in one column is eight things to read; the same eight in three groups is
-        // a decision to make, some things to do, and a way to put it away.
+        // No settings except the chat switch. Refine actions are here since the
+        // message row only holds put back. Grouped with dividers.
         const groups = [];
-        // A refine holding for an answer comes before everything, because nothing
-        // else is going to happen until it is settled.
+        // A pending refine comes first.
         if (pending)
             groups.push([
                 { key: "accept", label: "Accept the refine that is waiting" },
                 { key: "decline", label: "Turn it down and keep the reply" },
             ]);
-        // The panel. It is what somebody holding the button is most likely after,
-        // and everything taken out of this list is in it.
         groups.push([{ key: "open", label: "Open the Auto Refine tab" }]);
         const doing = [];
-        // While it is running, stopping it is the only thing anybody opens this
-        // menu for, and starting another is not offered at all.
+        // While running, only Stop is offered.
         if (busy)
             doing.push({ key: "stop", label: "Stop this refine" });
-        // Refining the latest reply is not in here: that is what a tap on the
-        // button does, and a menu entry for the thing the button already does is
-        // the same action twice with a hold in front of one of them.
+        // No "refine latest reply" entry: a tap does that.
         else {
-            // It opens a box first, so nothing is refined by choosing it.
+            // Opens a box first; nothing refines on choosing it.
             if (refinesReplies())
                 doing.push({ key: "instruction", label: ONCE_LABEL });
-            // With Ask which preset to use on, a tap on the button does this.
+            // With Ask which preset on, a tap already does this.
             if (!cfg.askPreset)
                 doing.push({ key: "preset", label: PRESET_LABEL });
             if (refinesReplies())
                 doing.push({ key: "all", label: "Refine every reply in this chat" });
-            // With only your messages refined, a tap on the button already refines
-            // your latest message, so the menu does not offer it twice.
+            // With only your messages refined, a tap already does this.
             if (refinesMine() && refinesReplies())
                 doing.push({ key: "mine", label: "Refine my latest message" });
             if (refinesMine())
@@ -21798,27 +18520,17 @@ export function setup(ctx, overrides) {
                 key: "undo",
                 label: back.kind === "draft" ? "Put your draft back" : "Put the last refine back",
             });
-        // On the same terms as the Extras rows: their setting puts them there, and
-        // this menu takes them over while the button is on screen.
-        // Only while something is selected. An entry that is always there and
-        // usually does nothing is an entry somebody presses once and stops trusting.
+        // Only while text is selected.
         if (!busy && pickedHere()) {
             doing.push({ key: "part", label: "Refine the part I selected" });
-            // Beside it, on the same terms, so taking a selection out is offered
-            // everywhere refining one is, even with the message button switched off.
             doing.push({ key: "snip", label: "Take out what I selected" });
         }
-        // On the same terms as the panel button beside it: no chat means no input
-        // box, and an entry that is always there and sometimes does nothing is one
-        // people press once and stop trusting.
-        // Your draft is one of your messages, so it follows What to refine.
+        // Needs a chat and What to refine to include your messages.
         if (cfg.inputRefine && refinesMine() && !outsideAnyChat())
             doing.push({ key: "draft", label: "Refine what I am typing" });
         groups.push(doing);
-        // Word swaps, Cut filler and Fresh names, all that are on and then each
-        // one alone, in a group of their own under the refines, so the way to put
-        // a refine back stays near the top of a long menu. With only one of them
-        // on, the first entry is that one, so it is not listed a second time.
+        // All that are on, then each; with one on, listed once. Own group, so put
+        // back stays near the top.
         const cuts = [];
         if (!busy)
             for (const mine of [false, true]) {
@@ -21832,11 +18544,9 @@ export function setup(ctx, overrides) {
                         cuts.push({ key: (mine ? "alonemine-" : "alone-") + k, label: CUT_NAMES[k] + where });
             }
         groups.push(cuts);
-        // The switch for the chat on screen, as on the Setup tab.
         if (lastChatId != null && !outsideAnyChat())
             groups.push([{ key: "chat", label: chatIsOff(lastChatId) ? "Turn on in this chat" : "Turn off in this chat" }]);
-        // Last, under everything else, because these two are the only entries that
-        // take the button off the screen.
+        // Last: the only entries that remove the button.
         groups.push([
             { key: "hide", label: "Hide this button" },
             { key: "off", label: "Turn Auto Refine off" },
@@ -21857,8 +18567,7 @@ export function setup(ctx, overrides) {
             takePending(false);
         else if (picked === "stop")
             cancelRefine();
-        // Through askSweep, the same as the panel's button, so the menu asks first
-        // too and says so when a refine is running or no chat is open.
+        // Through askSweep, which confirms and reports why it cannot run.
         else if (picked === "all")
             askSweep();
         else if (picked === "mine")
@@ -21905,16 +18614,8 @@ export function setup(ctx, overrides) {
         }
     }
     function syncExtras() {
-        // The floating button. Rebuilt when the size changes: the host sizes the
-        // container when it is made and there is no asking it to resize.
-        //
-        // The place it was last put is carried across in widgetPlaced rather than
-        // read back off the screen, or a size change would drop the button at the
-        // default corner and lose wherever it had been dragged to. Worked out from
-        // the middle, because the position a host is given is a top-left: carrying
-        // that across unchanged pins the corner and lets the button grow away from
-        // it, down and to the right. raiseWidget still clamps, so a button against
-        // an edge that gets bigger comes back on screen.
+        // Rebuilt on size change, since the host cannot resize it. The position
+        // carries over from widgetPlaced, centered; raiseWidget clamps.
         let moveTo = null;
         if (widget && widgetWanted() !== widgetAt) {
             const was = widgetPlaced;
@@ -21930,59 +18631,35 @@ export function setup(ctx, overrides) {
             raiseWidget(moveTo);
         else
             dropWidget();
-        // The button is settled before the Extras row is decided, because that
-        // decision is "is there a button to hold this instead".
-        // The Extras row.
-        //
-        // In one place at a time. While the floating button is on screen its menu
-        // holds these, and Extras holds them only when there is no button to. One
-        // way in at a time keeps a menu opened for something else short. With the
-        // button off, or refused because ui_panels was not granted, Extras is the
-        // only way to reach them on a phone, so they come back.
-        //
-        // Refining the latest reply comes with the row and has no switch of its
-        // own. The row on a message holds only the way back, so somebody without
-        // the floating button needs this to be somewhere, and anybody who has asked
-        // for a row in Extras has asked for the whole row. Nothing appears on a
-        // fresh install either way.
+        // Decided before the Extras row, which depends on whether a button exists.
+        // Extras holds the menu entries only when there is no floating button (off
+        // or ui_panels refused). Includes refining the latest reply, since the
+        // message row only holds put back.
         const inExtras = !!cfg.enabled && !!cfg.inputRefine && !widgetCarriesEntries();
         extra("auto-refine-now", "Refine the latest reply", inExtras && refinesReplies(), () => refineNow());
         extra("auto-refine-instruction", ONCE_LABEL, inExtras && refinesReplies(), () => openInstructionRefine(), instructionIcon);
-        // Opened over the input box, which is under the Extras menu.
         extra("auto-refine-preset", PRESET_LABEL, inExtras, () => askPreset(composer(), null, !refinesReplies()), presetIcon);
         extra("auto-refine-mine", "Refine my latest message", inExtras && refinesMine(), () => refineMineNow(), mineIcon);
         extra("auto-refine-input", "Refine what I am typing", inExtras && refinesMine(), () => refineInput(), typingIcon);
-        // On the row's terms, not its own. Somebody who switched the row off wants an
-        // empty Extras menu, and letting one entry back in would undo that for them.
-        // Nobody is shut out by it either: the panel offers this whatever the row and
-        // the floating button are doing, which is the point of it being there.
-        //
-        // Only while there is a selection, so it is never an entry that does nothing.
-        // The same marks as the buttons on the message.
+        // Only with the Extras row on and a selection. The panel always offers it.
         extra("auto-refine-part", "Refine the part I selected", inExtras && !!pickedHere(), () => refinePicked(), partIcon);
         extra("auto-refine-snip", "Take out what I selected", inExtras && !!pickedHere(), () => snipPicked(), snipIcon);
-        // The switch for the chat on screen. Two entries, one for each way, so
-        // the words always say what a press does: Lumiverse cannot change an
-        // entry's words once it is up.
+        // Two entries, one per direction, since Lumiverse cannot rename an entry.
         const here = lastChatId != null && !outsideAnyChat();
         const offHere = here && chatIsOff(lastChatId);
         extra("auto-refine-chat-off", "Turn Auto Refine off in this chat", inExtras && here && !offHere, () => switchHere(true), chatSwitchIcon(false));
         extra("auto-refine-chat-on", "Turn Auto Refine on in this chat", inExtras && here && offHere, () => switchHere(false), chatSwitchIcon(true));
-        // The two that live in the host's own slots. Last, because putting them up
-        // means starting to watch the page, and that is the one thing here worth
-        // not doing for somebody who has them off.
+        // Last, since these start watching the page.
         watchSlots();
     }
-    // From a menu, where nothing on screen shows the change once the menu
-    // closes, so it is said in a notification.
+    // Notified, since nothing visible changes after a menu closes.
     function switchHere(off) {
         if (lastChatId == null)
             return;
         setChatOff(lastChatId, off);
         toast(off ? "Auto Refine is off in this chat. Every other chat carries on as it is." : "Auto Refine is on again in this chat.", true);
     }
-    // One Extras entry, put up or taken down to match. Registered by id, so the
-    // host is never handed two of the same one.
+    // Registered by id, so never twice.
     const extras = new Map();
     function extra(id, label, want, run, art) {
         const had = extras.get(id);
@@ -22018,29 +18695,17 @@ export function setup(ctx, overrides) {
         extras.clear();
     });
     // ---- buttons in Lumiverse's own slots ----
-    // The host leaves empty mount points in its chrome for extensions to fill,
-    // each carrying the chat or the message it belongs to in its scope. That is
-    // the supported way in. Finding a row by class name would break, because those
-    // names carry a build hash that changes when Lumiverse rebuilds its CSS.
-    //
-    // The message one goes in the footer slot, which the host puts inside the
-    // message. Where either of them lands on screen is not this file's to state:
-    // a theme is CSS and can move anything, so nothing here says above or below.
+    // Extensions fill the host's mount points, which carry the chat or message in
+    // scope. Class names carry a build hash, so do not match them. The message
+    // footer slot is inside the message; themes can move either.
     const BAR_SLOT = '[data-spindle-mount="chat_actions"]';
-    // Two mounts, because a message carries two and which one it carries depends
-    // on the display mode. The row of actions is the one to join: it is where the
-    // host already puts everything you can do to a message, and standing in it
-    // means one row of buttons rather than a second row under the first. The
-    // footer is the fallback for a mode that lays no row out.
+    // The action row mount is preferred; the footer is the fallback where a
+    // display mode has no row.
     const MSG_ACTIONS = '[data-spindle-mount="message_actions"]';
     const MSG_FOOT = '[data-spindle-mount="message_footer"]';
     const MSG_SLOT = MSG_ACTIONS + "," + MSG_FOOT;
-    // The row the host puts a message's own buttons in. There is one in every
-    // display mode and it is found differently in each: the bubble marks its row
-    // with a component name, and the row in the other mode carries nothing but
-    // hashed classes, so it is found from a button that is in it either way.
-    // Whichever it turns out to be, the buttons belong in it, so that a message
-    // has one row of things you can do to it rather than two.
+    // The message's button row, found by component name in bubble mode and from a
+    // button in it otherwise.
     function actionBar(msg) {
         try {
             const pill = msg.querySelector('[data-component="BubbleActions"]');
@@ -22053,25 +18718,14 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return null;
     }
-    // Whether the host has opened this message for editing. While it is open the
-    // row of actions is gone, swapped for a box to type in with its own two
-    // buttons under it, and the footer mount stays where it was. A button falling
-    // back to that mount therefore landed on its own under the editor, in a spot
-    // nothing else on the page uses, which is where it was reported from. There
-    // is nothing for it to do there either: what it would work on is the text as
-    // it stands saved, not the text being typed over it.
+    // While editing, the row is gone and only the footer mount remains, so add no
+    // button there.
     function beingEdited(msg) {
         try {
-            // The host's own mark on an open editor comes first: it is there to say
-            // exactly this, and it says it whatever the editor is made of. The box to
-            // type in is the fallback, for a build that lays the editor out without
-            // offering anything to hang a mount on.
+            // The host's editor mount first; the textarea is the fallback.
             if (msg.querySelector('[data-spindle-mount="message_edit_actions"],textarea[name="message-edit-content"]'))
                 return true;
-            // A box another extension draws in the message, such as a card under
-            // the reply, is not the host's editor, and neither is one of this
-            // extension's own. Counting those took the buttons off a message that
-            // was not being edited.
+            // Another extension's box, or our own, is not the host's editor.
             const boxes = msg.querySelectorAll('textarea,[contenteditable="true"]');
             for (let i = 0; i < boxes.length; i++) {
                 const box = boxes[i];
@@ -22083,17 +18737,14 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return false;
     }
-    // The button the host put in a row, for the next one to be made in its image.
-    // The first, because the last is often a delete carrying a warning color of
-    // its own and the one before the end of the input bar is a gear with a class
-    // of its own, and neither is what the rest of the row looks like.
+    // The first button: the last is often a colored delete and the one before the
+    // input bar's end a gear.
     function hostButton(bar) {
         try {
             const all = bar.querySelectorAll("button");
             for (let i = 0; i < all.length; i++) {
                 const one = all[i];
-                // Not one of this extension's, and not another extension's, which
-                // may not look like the host's own.
+                // Not ours or another extension's.
                 if (!one.hasAttribute("data-arf-slot") && !one.closest(OTHER_UI))
                     return one;
             }
@@ -22101,29 +18752,13 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return null;
     }
-    // How a button in one of the host's rows looks, taken off the button beside
-    // it rather than written down in here.
-    //
-    // The host's classes carry a build hash, so they cannot be written into this
-    // file: read off the live button they are on, they are right on every build,
-    // and a build that changes them is followed rather than broken by. It also
-    // means a theme, or CSS somebody wrote themselves, reaches these buttons the
-    // same way it reaches the host's own, because to a stylesheet they are the
-    // host's own. Matching the look by hand instead was four numbers guessed from
-    // one screenshot, and it was only ever going to be right on that theme.
-    //
-    // The mark is sized and weighted from the host's too. It is drawn with a
-    // finer stroke than the host uses, which is right where it is drawn large and
-    // reads as the faint one in a row of heavier marks.
+    // Copy the host button's classes (hashed per build) so themes and user CSS
+    // apply; size and weight the mark from it too.
     function dressLikeHost(b, like) {
         if (!like)
             return false;
         try {
-            // Only when there is something to wear. The host's own buttons in one of
-            // the display modes carry no class at all, because the row styles the
-            // buttons in it, and a button of ours carrying an empty class attribute
-            // where the host's carry none is one more thing that is not quite the
-            // same as the rest of the row.
+            // Some host buttons have no class; add no empty attribute.
             const worn = String(like.className || "");
             if (worn)
                 b.className = worn;
@@ -22142,14 +18777,11 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return false;
     }
-    // Set while this is writing into the page, so the watcher below does not
-    // answer its own insertions.
+    // So the watcher ignores our own writes.
     let filling = false;
-    // The messages the last pass found open for editing, kept so the watcher can
-    // tell the moment one of them closes.
+    // Messages open for editing, so the watcher sees one close.
     let openEditors = [];
-    // Whether any message that had its button taken off has since closed its
-    // editor, or been thrown away and redrawn, which is the same thing to answer.
+    // Whether an edited message closed or was redrawn.
     function editorClosed() {
         for (let i = 0; i < openEditors.length; i++) {
             const msg = openEditors[i];
@@ -22165,11 +18797,7 @@ export function setup(ctx, overrides) {
     }
     let slotEye = null;
     let slotTimer = null;
-    // A button in one of the host's own slots. The two refine buttons turn into
-    // a stop while one is running, which is what the spinner on them was already
-    // promising: a reader who can see it is working expects pressing it again to
-    // call it off, and the panel saying "press it again to stop" was only ever
-    // true of the panel's own button.
+    // A button in a host slot; while running it stops the refine.
     function slotButton(kind, title, run, art, like) {
         const b = document.createElement("button");
         b.type = "button";
@@ -22177,17 +18805,10 @@ export function setup(ctx, overrides) {
         b.title = title;
         b.setAttribute("aria-label", title);
         b.innerHTML = art ? art() : eyeIcon();
-        // Dressed as one of the host's own where there is one to copy, and left to
-        // this extension's own look only where there is not.
         if (!dressLikeHost(b, like || null))
             b.className = "arf-slot";
-        // Marked as already drawn for the pass that keeps these in step with
-        // whether a refine is running. Without it that pass found no mark on a
-        // button it had just been handed, decided the icon was out of date and
-        // wrote a fresh one over it, which threw away the waking eye before the
-        // animation had a frame to play. The wake was dead on every button in the
-        // chat and nothing said so, because a mark that never moves looks exactly
-        // like a mark that has finished moving.
+        // Marked as drawn, or the repaint pass would replace the icon and cut off
+        // its wake animation.
         if (!art)
             b.setAttribute("data-arf-icon", "ready");
         b.addEventListener("click", (e) => {
@@ -22196,9 +18817,8 @@ export function setup(ctx, overrides) {
                 e.stopPropagation();
             }
             catch (_) { }
-            // Stopping comes first, and only on the buttons that start a refine.
-            // The two selection buttons keep doing their own thing, since neither of
-            // them is what is running.
+            // Stopping comes first, and only on the buttons that start a refine, not
+            // the two selection buttons.
             if (busy && !art) {
                 cancelRefine();
                 return;
@@ -22207,34 +18827,29 @@ export function setup(ctx, overrides) {
         });
         return b;
     }
-    // The id the host wrote into the slot, which is the second field of a scope
-    // shaped "message:<id>:...". Read from there rather than from anything around
-    // it, for the same reason the selection code does: it is the host's own
-    // label and it is not going to move.
+    // The second field of a slot scope shaped "message:<id>:...", which is the
+    // host's own stable label.
     function slotId(node) {
         const parts = String(node.getAttribute("data-spindle-scope") || "").split(":");
         return parts.length > 1 && parts[1] ? String(parts[1]) : "";
     }
-    // Whose each message is, for the chat on screen, so the button on a message
-    // can follow What to refine. The page does not say, so the backend reads it
-    // from the chat. Asked again when a message turns up that it has not seen.
+    // Whose each message is, for the chat on screen, so its button can follow
+    // What to refine. The page does not say, so the backend reads it from the
+    // chat.
     let roleChat = "";
     let roleById = {};
     let roleAsk = "";
     let roleSoon = null;
-    // Each message asked about, when, and how many times. A message the answer
-    // left out is asked about again after ROLE_WAIT_MS, so one the chat had not
-    // saved yet when it was asked is not left without its buttons. After
-    // ROLE_ASKS_MAX asks it is left as it is until the chat changes or the
-    // backend says it is ready, so a message the page shows and the chat does
-    // not have cannot keep the asking going.
+    // Each message asked about, when, and how many times. One the answer left
+    // out, such as one not saved yet, is asked again after ROLE_WAIT_MS, up to
+    // ROLE_ASKS_MAX times, until the chat changes or the backend says it is
+    // ready.
     let roleAsked = new Map();
     const ROLE_ASKS_MAX = 3;
     // When the ask waiting on an answer went out.
     let roleSentAt = 0;
-    // An ask the backend never answers, because it was sent before the backend
-    // was listening, is given up after a few seconds, so the next look at the
-    // messages can ask again. The backend saying it is ready asks again at once.
+    // An ask sent before the backend was listening is never answered, so it is
+    // given up after this many milliseconds.
     const ROLE_WAIT_MS = 5000;
     let roleGiveUp = null;
     function askRoles() {
@@ -22261,10 +18876,8 @@ export function setup(ctx, overrides) {
             }, ROLE_WAIT_MS);
         }, 150);
     }
-    // A message that has just finished, such as a new reply. While it was
-    // being written the chat had not saved it, so the asks made then left it
-    // out, and after three of them it was no longer asked about. Once it ends
-    // it is saved, so whose it is can be read now.
+    // A message that has just finished is saved in the chat, so it is asked about
+    // again even if the asks made while it was being written were used up.
     function messageLanded(id) {
         if (refinesReplies() && refinesMine() && !cfg.askPreset)
             return;
@@ -22293,14 +18906,14 @@ export function setup(ctx, overrides) {
             return;
         }
         const chat = String(msg.chatId == null ? "" : msg.chatId);
-        // Cleared for another chat only. The first answer in this chat keeps what
-        // was asked while it was out, so the count of asks carries on.
+        // Cleared for another chat only, so the count of asks carries on in this
+        // one.
         if (chat !== roleChat && chat !== String(lastChatId))
             roleAsked = new Map();
         roleChat = chat;
         roleById = msg.roles && typeof msg.roles === "object" ? msg.roles : {};
-        // A message first seen while this ask was out was not asked about, so
-        // it is asked about now if the answer left it out.
+        // A message first seen while this ask was out is asked about now if the
+        // answer left it out.
         let missed = false;
         roleAsked.forEach((one, id) => {
             if (one.at >= roleSentAt && !roleById[id] && one.n < ROLE_ASKS_MAX) {
@@ -22311,8 +18924,8 @@ export function setup(ctx, overrides) {
         if (missed)
             askRoles();
         fillSlots();
-        // A selection made before this answer waited on it to know whose message
-        // it is in, so the ways to refine it are brought into line now.
+        // A selection made before this answer waited on it to know whose message it
+        // is in.
         if (pickedRun) {
             reveal();
             syncExtrasSoon();
@@ -22327,11 +18940,9 @@ export function setup(ctx, overrides) {
             clearTimeout(roleGiveUp);
         roleGiveUp = null;
     });
-    // Whether the button belongs on this message. With both sides refined it is
-    // on every message. With one side off it waits until the backend has said
-    // whose the message is, so it never shows on a message it would refuse.
-    // With Ask which preset to use on, whose it is decides which presets are
-    // listed, so it is asked for with both sides refined too.
+    // With one side off, a button waits until the backend has said whose the
+    // message is. With Ask which preset to use on, whose it is decides which
+    // presets are listed, so it is asked with both sides on too.
     function buttonFor(id) {
         const both = refinesReplies() && refinesMine();
         if (both && !cfg.askPreset)
@@ -22354,28 +18965,25 @@ export function setup(ctx, overrides) {
         }
         return roleById[id] === "user" ? refinesMine() : refinesReplies();
     }
-    // Both buttons, brought into line with the settings and with whatever the
-    // host has just redrawn. Cheap to call: it is two queries and a walk over
-    // what is already there.
+    // Puts both buttons in line with the settings and with what the host has
+    // redrawn. Cheap to call.
     function fillSlots() {
         if (typeof document === "undefined")
             return;
-        // The button in the chat's own row refines the latest reply, so it is only
-        // there while replies are refined.
+        // The button in the chat's own row refines the latest reply, so it shows
+        // only while replies are refined.
         const wantBar = !!cfg.enabled && !!cfg.barButton && refinesReplies();
         const wantMsg = !!cfg.enabled && !!cfg.messageButton;
         filling = true;
         try {
-            // Anything not wanted any more comes out first, including the rows the
-            // message buttons sit in. A button whose slot the host has thrown away
-            // went with it, so there is nothing to clean up for those.
+            // Unwanted buttons and the rows made for message buttons come out first.
             if (!wantBar || !wantMsg) {
                 const stale = document.querySelectorAll("[data-arf-slot]");
                 for (let i = 0; i < stale.length; i++) {
                     const one = stale[i];
                     const kind = String(one.getAttribute("data-arf-slot") || "");
                     // The toolbar carries three of these, so which setting a button
-                    // answers to is read from where it sits rather than from one name.
+                    // follows is read from where it sits.
                     if (kind.indexOf("bar") === 0 ? wantBar : wantMsg)
                         continue;
                     const row = one.parentElement;
@@ -22387,26 +18995,19 @@ export function setup(ctx, overrides) {
                     catch (_) { }
                 }
             }
-            // Read once for both sets of buttons. The toolbar and the row under a
-            // message are answering the same question, so they should be answering it
-            // off the same reading of it.
+            // Read once, so the toolbar and the row under a message agree.
             const holding = pickedHere();
             const editors = [];
             if (wantBar) {
                 const bar = document.querySelector(BAR_SLOT);
                 if (bar && !bar.closest(OTHER_UI)) {
-                    // The host leaves this mount inside its own row of controls rather
-                    // than beside it, so what goes in it is laid out by that row. The
-                    // button to copy is therefore one of that row's, not one of the
-                    // mount's, which holds only ours.
+                    // The host puts this mount inside its row of controls, so the button
+                    // to copy is one of that row's.
                     const like = hostButton(bar.parentElement || bar);
                     if (!bar.querySelector('[data-arf-slot="bar"]'))
                         bar.appendChild(slotButton("bar", "Refine the latest reply", (from) => (cfg.askPreset ? askPreset(from, null, false) : refineNow()), undefined, like));
-                    // The toolbar answers a selection the same way the row under a
-                    // message does. Somebody who would rather not have a button under
-                    // every reply can keep those switched off and still reach the two
-                    // that work on a selection, and what the marks mean does not change
-                    // between the two places they appear.
+                    // The toolbar handles a selection the same way the row under a
+                    // message does.
                     const whole = bar.querySelector('[data-arf-slot="bar"]');
                     if (whole)
                         whole.style.display = holding ? "none" : "";
@@ -22429,13 +19030,9 @@ export function setup(ctx, overrides) {
             }
             if (wantMsg) {
                 const slots = document.querySelectorAll(MSG_SLOT);
-                // One message can offer both mounts, and only one of them gets the
-                // buttons. Picked per message rather than once for the page, because a
-                // mode change redraws the messages one at a time and a page holding
-                // both for a moment would otherwise draw the buttons twice on one.
-                // One message per id, whichever of its mounts was found first. The
-                // mount is only how a message and its id are come by; where the buttons
-                // actually go is decided from the message itself, below.
+                // One message can offer both mounts, and a mode change can leave both
+                // on the page for a moment, so one is picked per message id. Where the
+                // buttons go is decided from the message, below.
                 const picked = {};
                 for (let i = 0; i < slots.length; i++) {
                     const slot = slots[i];
@@ -22450,14 +19047,13 @@ export function setup(ctx, overrides) {
                 for (const id in picked) {
                     const slot = picked[id];
                     // The message this mount belongs to, and the row of buttons the host
-                    // drew on it. Only one display mode leaves a mount inside that row,
-                    // and the row is there in both, so the row is what is looked for.
+                    // drew on it. Only one display mode puts a mount inside that row, but
+                    // the row is there in both.
                     const msg = slot.closest
                         ? slot.closest("[data-message-id]") || slot.parentElement
                         : slot.parentElement;
-                    // Open for editing: nothing of this extension's belongs on it until
-                    // the editor closes, and anything left over from before it opened
-                    // comes off now rather than waiting for the host to redraw.
+                    // A message open for editing carries none of this extension's
+                    // buttons.
                     if (msg && beingEdited(msg)) {
                         editors.push(msg);
                         try {
@@ -22472,7 +19068,7 @@ export function setup(ctx, overrides) {
                         continue;
                     }
                     // A message on the side What to refine has off carries none of this
-                    // extension's buttons, and anything left from before comes off.
+                    // extension's buttons.
                     if (!buttonFor(id)) {
                         if (msg)
                             try {
@@ -22487,12 +19083,9 @@ export function setup(ctx, overrides) {
                         continue;
                     }
                     const bar = msg ? actionBar(msg) : null;
-                    // Inside the row: the host's own mount when it left one there, and
-                    // the row itself when it did not. Either way the buttons end up laid
-                    // out by that row, beside the host's own.
-                    //
-                    // With no row at all, a row of this extension's own under the
-                    // message, which is what that row was always for.
+                    // Buttons go in the host's mount inside its row, else in the row
+                    // itself. With no row, in a row of this extension's own under the
+                    // message.
                     let into;
                     let like = null;
                     if (bar) {
@@ -22509,10 +19102,8 @@ export function setup(ctx, overrides) {
                         }
                         into = row;
                     }
-                    // Anything this message is holding anywhere else, which is what a
-                    // change of display mode leaves behind: a row under a message that
-                    // has since grown one of its own, or buttons in a row that has since
-                    // gone away.
+                    // Removes what a change of display mode leaves elsewhere in the
+                    // message.
                     if (msg)
                         try {
                             const stale2 = msg.querySelectorAll("[data-arf-slot]");
@@ -22530,9 +19121,7 @@ export function setup(ctx, overrides) {
                         }
                         catch (_) { }
                     // Lumiverse can reuse a message's row for another message, such as
-                    // after a delete. A button left from the message that was there
-                    // before would refine that one, so the buttons for another id are
-                    // replaced.
+                    // after a delete, so buttons for another id are replaced.
                     const had = into.querySelector('[data-arf-slot="message"]');
                     if (had && had.getAttribute("data-arf-message") !== id) {
                         try {
@@ -22545,20 +19134,14 @@ export function setup(ctx, overrides) {
                         made.setAttribute("data-arf-message", id);
                         into.appendChild(made);
                     }
-                    // The two that only make sense against a selection, and only on the
-                    // message the selection is in. A button that is always there and
-                    // usually does nothing is one people press once and stop trusting,
-                    // which is the same rule the menu entry follows.
-                    // Left as they are while a selection is still being dragged, as
-                    // a button added or taken away moves the text under the finger.
+                    // The selection buttons, only on the message the selection is in.
+                    // Left alone while a selection is being dragged, since adding or
+                    // removing a button moves the text under the finger.
                     if (!pickSettled)
                         continue;
                     const mine = !!holding && String(holding.messageId) === id;
-                    // While something is selected in this message, the button that
-                    // refines the whole of it steps aside. Three marks sat in a row, two
-                    // of them eyes, and the one that ignored the selection looked exactly
-                    // like the one that used it. What you are being offered while you
-                    // have text selected is what to do with that text.
+                    // While text is selected in this message, the button that refines all
+                    // of it is hidden.
                     const whole = into.querySelector('[data-arf-slot="message"]');
                     if (whole)
                         whole.style.display = mine ? "none" : "";
@@ -22581,9 +19164,7 @@ export function setup(ctx, overrides) {
             }
             openEditors = editors;
             paintSlots();
-            // Any mark this pass has just put on the page starts at rest, so one
-            // drawn while a refine is already running would sit shut among a set that
-            // is reading. A message arriving mid-refine is exactly when that happens.
+            // A mark added during a running refine has to be painted as running too.
             paintEyes(busy);
         }
         catch (_) {
@@ -22600,9 +19181,8 @@ export function setup(ctx, overrides) {
             fillSlots();
         }, SETTLE_MS);
     }
-    // What the buttons show while a refine is running. The icon is swapped only
-    // when it would draw something different, or the spinner starts from the top
-    // on every repaint and stutters instead of turning.
+    // The icon is swapped only when it would draw differently, or the spinner
+    // restarts on every repaint.
     function paintSlots() {
         if (typeof document === "undefined")
             return;
@@ -22616,9 +19196,7 @@ export function setup(ctx, overrides) {
         for (let i = 0; i < found.length; i++) {
             const one = found[i];
             const slot = String(one.getAttribute("data-arf-slot") || "");
-            // The selection buttons draw their own mark and never spin: neither of
-            // them is the thing that is running. Both places they sit in are read the
-            // same way here, so a toolbar pair behaves like the pair under a message.
+            // The selection buttons draw their own mark and never spin.
             const cuts = slot === "snip" || slot === "bar-snip";
             if (cuts || slot === "part" || slot === "bar-part") {
                 const off = cuts ? snipping || busy : busy;
@@ -22631,11 +19209,9 @@ export function setup(ctx, overrides) {
             const kind = busy ? "working" : "ready";
             if (one.getAttribute("data-arf-icon") !== kind) {
                 one.setAttribute("data-arf-icon", kind);
-                // The mark itself is left alone. Swapping in a different drawing would
-                // replace the element and stop any animation part way. Whether the eye
-                // is reading is a class on it, set for every mark at once.
-                // Named for what pressing it does now, so the label a screen reader
-                // reads matches the mark beside it.
+                // The mark is not replaced, which would stop its animation; the reading
+                // state is a class set on every mark at once. The label names what
+                // pressing does now, for screen readers.
                 const said = busy
                     ? "Stop this refine"
                     : slot === "bar"
@@ -22650,10 +19226,8 @@ export function setup(ctx, overrides) {
                 one.removeAttribute("aria-busy");
         }
     }
-    // The host redraws this chrome on its own terms: new replies, swipes, chat
-    // changes, or re-renders with no visible cause. Watched only while a button is wanted,
-    // because a chat that is streaming mutates constantly and there is no reason
-    // to answer any of it for somebody who has both of these switched off.
+    // The host redraws this area often, and a streaming chat mutates constantly,
+    // so it is watched only while a button is wanted.
     function watchSlots() {
         const want = !!cfg.enabled && (!!cfg.barButton || !!cfg.messageButton);
         if (want && !slotEye) {
@@ -22661,13 +19235,8 @@ export function setup(ctx, overrides) {
                 slotEye = new MutationObserver(() => {
                     if (filling)
                         return;
-                    // An editor closing is answered on the spot rather than after the
-                    // settle. The host puts its own buttons back with the row they live
-                    // in, so one of this extension's arriving a quarter of a second later
-                    // appeared beside controls that were already sitting there, which is
-                    // the one thing a button in somebody else's row must not do. Every
-                    // other change keeps the settle: a chat that is streaming mutates
-                    // constantly and none of it is worth answering that quickly.
+                    // An editor closing is handled at once, so these buttons return
+                    // together with the host's own. Other changes wait for the settle.
                     if (openEditors.length && editorClosed()) {
                         if (slotTimer) {
                             clearTimeout(slotTimer);
@@ -22715,31 +19284,25 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     });
-    // Calls off whatever is running. Safe to press when nothing is: the backend
-    // answers with how many it stopped, and the panel says so either way.
-    //
-    // A sweep counts as running even between two messages, where nothing is in
-    // flight and busy is false. Without that, Stop on a sweep did nothing at the
-    // one moment it was most likely to be pressed.
+    // Cancels whatever is running; safe when nothing is. A sweep counts as
+    // running between two messages, where busy is false.
     function cancelRefine() {
         if (!busy && !sweep)
             return;
-        // Noted before the answer comes back, so the eye shows a stopped refine
-        // differently from a finished one. The same blink for both would say the
-        // refine finished when it did not.
+        // Set before the answer comes, so a stopped refine does not blink like a
+        // finished one.
         eyeStopped = true;
         send({ type: "cancel_refine", requestId: newId() });
         log("refine", "asked it to stop");
     }
     const stopRefine = cancelRefine;
     // ---- every reply in the chat ----
-    // What a sweep is doing, or null when none is running. Held rather than
-    // written into the card, because the card is rebuilt on every repaint and the
-    // progress has to survive that.
+    // The running sweep, or null. Held here because the card is rebuilt on every
+    // repaint.
     let sweep = null;
     let sweepAsk = null;
-    // Whether the run is over your own messages rather than the replies, for
-    // what the card and the ending say.
+    // Whether the sweep is over your own messages, for the wording of the card
+    // and the ending.
     let sweepMine = false;
     function askSweep(mine = false) {
         const why = whyNot(mine);
@@ -22755,19 +19318,16 @@ export function setup(ctx, overrides) {
             toast("No chat is open, so there is nothing to go through.", true, "warning");
             return;
         }
-        // Asked first, always. This is the one action in the extension that writes
-        // over a whole chat, and it costs a model call per reply. A button that did
-        // that on one press would be a button somebody presses once by accident and
-        // then has to undo forty times.
+        // Always confirmed first: this writes over a whole chat and costs a model
+        // call per reply.
         confirmSweep(mine);
     }
     function startSweep(mine = false) {
         sweep = { at: 0, of: 0, saved: 0, skipped: 0 };
         sweepMine = mine;
         sweepAsk = newId();
-        // The same five-second watchdog every other request gets. A backend that is
-        // not running answers nothing at all, and without this the card would sit
-        // there counting nothing for the rest of the session.
+        // The same watchdog as other requests, since a backend that is not running
+        // answers nothing.
         armAck();
         log("refine", mine ? "going through your messages in this chat" : "going through every reply in this chat");
         send({ type: "refine_all", requestId: sweepAsk, chatId: lastChatId, mine: mine });
@@ -22775,30 +19335,21 @@ export function setup(ctx, overrides) {
     }
     // ---- refining part of a reply ----
     //
-    // The last run of text selected inside a message. Remembered rather than read
-    // when the refine is asked for, because asking for it means pressing
-    // something, and pressing anything clears the selection: by the time a menu
-    // entry runs there is nothing on screen to read.
-    //
-    // ahead is the text between the start of the message and the start of the
-    // selection. The backend counts through it to work out which of several
-    // identical runs was picked, so the counting and the finding use one set of
-    // rules rather than two that can drift.
+    // The last run of text selected inside a message, kept because pressing
+    // anything to ask for the refine clears the selection. ahead is the text from
+    // the start of the message to the selection; the backend counts through it to
+    // tell identical runs apart.
     let pickedRun = null;
-    // The host's own mount points carry the message id, in a scope shaped
-    // "message:<id>:...". Read from those rather than from a class name, because
-    // the host's classes carry a build hash that changes when it rebuilds its CSS,
-    // and rather than from another extension's attributes, which are not there for
-    // somebody who does not have that extension.
+    // Reads the message id from the host's mount scope, "message:<id>:...". Class
+    // names carry a build hash, and another extension's attributes may be absent.
     function messageUnder(node) {
         try {
             const el = node && node.nodeType === 3 ? node.parentElement : node;
             const body = el && el.closest ? el.closest('[data-component="MessageContent"]') : null;
             if (!body || !body.parentElement)
                 return null;
-            // A chat message drawn inside another extension's part is that
-            // extension's copy, not the message in the chat. A card another
-            // extension put inside a reply is not part of the reply either.
+            // A message drawn inside another extension's part is a copy, and a card
+            // another extension put inside a reply is not part of the reply.
             if (body.closest(OTHER_UI) || (el.closest && el.closest(OTHER_UI)))
                 return null;
             const mount = body.parentElement.querySelector('[data-spindle-scope^="message:"]');
@@ -22813,14 +19364,9 @@ export function setup(ctx, overrides) {
             return null;
         }
     }
-    // The part of the selection that is in one reply, or null. The reply's text
-    // is the element Lumiverse marks MessageContent. The name, the line with the
-    // number and date, the thinking and the buttons are all outside it.
-    //
-    // A drag often runs a little past the text, into blank space above or
-    // below it, in either direction. That blank part is trimmed off. A drag
-    // that takes in any words outside the reply, or reaches into two replies,
-    // gives null, so selecting a name or a date never brings up the bar.
+    // The part of the selection inside one reply's MessageContent element, or
+    // null. Blank space dragged past either end is trimmed; any words outside the
+    // reply, or a second reply, give null.
     function pickedRange(sel) {
         try {
             if (!sel || !sel.rangeCount || sel.isCollapsed)
@@ -22851,9 +19397,7 @@ export function setup(ctx, overrides) {
                     range.setStart(found.body, 0);
                 if (cutEnd)
                     range.setEnd(found.body, found.body.childNodes.length);
-                // Only blank space may be trimmed off. A drag that takes in words
-                // outside the reply, such as the character's name or the line with the
-                // message's number and date, is somebody selecting those, not the reply.
+                // Only blank space may be trimmed off.
                 const outside = document.createRange();
                 outside.setStart(whole.startContainer, whole.startOffset);
                 outside.setEnd(range.startContainer, range.startOffset);
@@ -22864,12 +19408,9 @@ export function setup(ctx, overrides) {
                 if (String(outside.toString()).trim())
                     return null;
             }
-            // The selection's own text, with the spacing the page shows, which is
-            // what the backend matches against the reply. A range's text has the
-            // markup's spacing instead. What was trimmed off is blank, so only the
-            // blank at that side is taken off.
-            // Words in another extension's card inside the reply are outside the
-            // reply, the same as the name or the date.
+            // The selection's own text, with the page's spacing, which the backend
+            // matches against the reply (a range's text has the markup's spacing).
+            // Words in another extension's card inside the reply are left out.
             for (const part of Array.from(found.body.querySelectorAll(OTHER_UI)))
                 if (range.intersectsNode(part) && String(part.textContent || "").trim())
                     return null;
@@ -22886,8 +19427,7 @@ export function setup(ctx, overrides) {
             return null;
         }
     }
-    // Whether the selection was made from its end back to its start, so the end
-    // being moved is the first one on the page.
+    // Whether the selection was made from its end back to its start.
     function pickedBackward(sel) {
         try {
             if (!sel || !sel.anchorNode || !sel.focusNode)
@@ -22903,16 +19443,11 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // Read after the gesture rather than during it. A drag across a paragraph
-    // fires many times on the way and only the end of it is a selection anybody
-    // meant to make.
-    // settled is false while a selection is still being dragged. The bar
-    // follows it then, but the panel and the message's own buttons wait:
-    // adding buttons to the message mid-drag moves the text under the finger
-    // and the selection jumps. Whatever they owe is done once it settles.
+    // settled is false while a selection is being dragged. Only the bar follows
+    // then: adding buttons to the message mid-drag moves the text and the
+    // selection jumps.
     let pickOwed = false;
-    // False from the first change of a drag until it settles. The message's
-    // own selection buttons are left exactly as they are while it is false.
+    // False from the first change of a drag until it settles.
     let pickSettled = true;
     function pickRedraw(settled) {
         if (!settled) {
@@ -22920,10 +19455,8 @@ export function setup(ctx, overrides) {
             return;
         }
         pickOwed = false;
-        // Three different surfaces: paint redraws the panel's own button,
-        // syncExtras puts the row in the chat input's menu up or takes it
-        // down, and fillSlots does the same for the two buttons in the
-        // toolbar and the two that sit on the message itself.
+        // Redraws the panel's button, the chat input menu row, and the toolbar and
+        // message buttons.
         paint();
         syncExtrasSoon();
         fillSlotsSoon();
@@ -22934,11 +19467,8 @@ export function setup(ctx, overrides) {
             if (settled && pickOwed)
                 pickRedraw(true);
             const sel = typeof getSelection === "function" ? getSelection() : null;
-            // The part in one reply. Nothing, which is a click putting a selection
-            // away, a selection outside every reply, or one across two replies,
-            // clears the last one, so a way in is never offered for text that is no
-            // longer selected. Outside a reply includes the model's own working: the
-            // host draws that in a box of its own, outside the body.
+            // Null for a click, a selection outside every reply or one across two
+            // replies, which clears the last one.
             const got = pickedRange(sel);
             if (!got) {
                 if (pickedRun) {
@@ -22952,27 +19482,23 @@ export function setup(ctx, overrides) {
             const text = got.text;
             let ahead = "";
             try {
-                // Measured to where the selection starts on the page. The anchor is
-                // where the drag began, which is the end of a selection made from its
-                // end back to its start, as dragging the start handle on a phone
-                // makes. Measured to that, the text in front held the selection
-                // itself, and the backend went looking for a second copy of it.
+                // Measured to where the selection starts on the page. The anchor is its
+                // end when it was made backwards, which would put the selection itself
+                // in ahead.
                 const run = document.createRange();
                 run.selectNodeContents(found.body);
                 run.setEnd(got.range.startContainer, got.range.startOffset);
                 ahead = String(run.toString());
             }
             catch (_) {
-                // No readable range means no count, which the backend reads as the first
-                // run. Worth sending: the common case is one occurrence.
+                // With no readable range the count is empty, which the backend reads as
+                // the first run.
                 ahead = "";
             }
             const was = pickedRun;
             pickedRun = { chatId: lastChatId, messageId: found.id, text: text, ahead: ahead };
-            // Only when the ways in have to change: the first selection, or a selection
-            // moving to another reply. This runs on every selection anybody makes
-            // anywhere on the page, and redrawing the panel for each one would be a
-            // repaint per drag.
+            // Redraws only on a first selection or a move to another reply, not on
+            // every selection change.
             if (!was || was.messageId !== pickedRun.messageId)
                 pickRedraw(settled);
             syncSelBarSoon(settled);
@@ -22981,10 +19507,9 @@ export function setup(ctx, overrides) {
     }
     // ---- hold to select text in messages ----
     // With the switch on, a hold on message text selects it. Lumiverse opens its
-    // own menu after a hold, and on Android its handler also cancels the
-    // device's selection, so the menu event is kept from reaching it while the
-    // hold is on message text. A hold anywhere else on the message still opens
-    // the menu, and a right-click with a mouse is left alone.
+    // own menu after a hold, and on Android its handler cancels the selection, so
+    // the menu event is kept from it. Holds elsewhere on the message and mouse
+    // right-clicks are left alone.
     let touchAt = 0;
     const HOLD_WINDOW_MS = 2500;
     function onMessageText(t) {
@@ -22994,10 +19519,8 @@ export function setup(ctx, overrides) {
                 return false;
             if (!el.closest('[data-component="MessageContent"]'))
                 return false;
-            // Another extension's card inside a reply keeps what a hold does to it.
             if (el.closest(OTHER_UI))
                 return false;
-            // Links, buttons, fields and pictures keep what a hold does to them.
             return !el.closest("a,button,input,textarea,select,summary,img,video,[role=button]");
         }
         catch (_) {
@@ -23014,9 +19537,8 @@ export function setup(ctx, overrides) {
                     return;
                 if (!onMessageText(e && e.target))
                     return;
-                // Stopped before it reaches the page. The device's own event is not
-                // canceled, so the selection it starts goes ahead. Lumiverse's own
-                // event, sent to open its menu, is canceled as well.
+                // Stopped, not canceled, so the device's selection goes ahead.
+                // Lumiverse's own menu event is canceled as well.
                 e.stopPropagation();
                 if (!e.isTrusted)
                     e.preventDefault();
@@ -23034,19 +19556,14 @@ export function setup(ctx, overrides) {
     }
     catch (_) { }
     // The bar by a selection, kept inside the screen. Positions are read in
-    // screen pixels and written in CSS pixels, as Lumiverse's UI Scale zooms the
-    // page.
-    //
-    // It sits by the end being moved: below the last line for a selection made
-    // forwards, above the first line for one made backwards, and across from
-    // that end. On a touch screen, once the drag stops, it settles below the
-    // selection, clear of the phone's own copy menu, which comes up above it.
+    // screen pixels and written in CSS pixels, since Lumiverse's UI Scale zooms
+    // the page. It sits by the end being moved, and on a touch screen settles
+    // below the selection, clear of the phone's copy menu above it.
     let selBar = null;
     let selBarFrame = 0;
     let selBarSnap = null;
-    // Whether the selection was still moving at the last update. While it is,
-    // the bar glides after it and lets touches through, so it can never be
-    // what a dragging finger lands on.
+    // While the selection is moving, the bar lets touches through so a dragging
+    // finger cannot land on it.
     let selMoving = false;
     function syncSelBarSoon(settled = true) {
         selMoving = !settled;
@@ -23072,8 +19589,8 @@ export function setup(ctx, overrides) {
         bar.setAttribute("data-arf-glass", "");
         bar.setAttribute("role", "toolbar");
         bar.setAttribute("aria-label", "Auto Refine, for the text you selected");
-        // A press on the bar keeps the selection, which a tap would otherwise put
-        // away before the button heard it.
+        // Keeps a tap on the bar from clearing the selection before the button
+        // hears it.
         const keep = (e) => {
             selBarSnap = pickedRun;
             try {
@@ -23135,8 +19652,8 @@ export function setup(ctx, overrides) {
             const z = zoomOf(bar, box);
             const first = rects[0];
             const last = rects[rects.length - 1];
-            // On a touch screen the selection's drag handles hang below the text,
-            // so the bar sits further off, clear of them.
+            // Further off on a touch screen, clear of the selection handles below the
+            // text.
             let coarse = false;
             try {
                 coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
@@ -23145,10 +19662,9 @@ export function setup(ctx, overrides) {
             const gap = coarse ? 30 : 10;
             const h = box.height;
             const w = box.width;
-            // The window's size and the selection's place are both screen pixels.
+            // Screen pixels, like the selection's rects.
             const screenH = window.innerHeight;
             const screenW = window.innerWidth;
-            // Scrolled out of sight, the selection has nothing on screen to sit by.
             if (last.bottom < 0 || first.top > screenH)
                 return hideSelBar();
             const backward = pickedBackward(sel);
@@ -23162,14 +19678,11 @@ export function setup(ctx, overrides) {
                 top = over();
             if (top < 8)
                 top = Math.min(screenH - h - 8, below());
-            // Across from the end being moved: the end of the last line, or the
-            // start of the first.
             const x = backward ? first.left : last.right;
             let left = x - w / 2;
             left = Math.max(8, Math.min(left, screenW - w - 8));
-            // Placed with a transform, so it glides from one place to the next.
-            // The first time it comes up it is put in place first and then faded
-            // in, rather than sliding over from wherever it last was.
+            // Placed with a transform so it glides. The first time, it is placed
+            // before fading in so it does not slide from its old spot.
             const shownBefore = bar.hasAttribute("data-arf-on");
             if (!shownBefore)
                 bar.setAttribute("data-arf-place", "1");
@@ -23219,11 +19732,8 @@ export function setup(ctx, overrides) {
         }
     }
     catch (_) { }
-    // What is on screen to refine, if anything. A selection made in another chat
-    // is not offered: the reply it was made in is not the one in front of you.
-    // Whether the selection is in one of your own messages, as far as the
-    // backend has said. Unknown counts as a reply, and the backend checks again
-    // with the message itself.
+    // Whether the selection is in one of your own messages, as far as the backend
+    // has said. Unknown counts as a reply; the backend checks again.
     function pickedIsMine() {
         const one = pickedHere();
         if (!one || roleChat !== String(lastChatId))
@@ -23235,22 +19745,17 @@ export function setup(ctx, overrides) {
             return null;
         if (lastChatId != null && pickedRun.chatId != null && pickedRun.chatId !== lastChatId)
             return null;
-        // Only in a message on a side this panel refines. With only replies
-        // refined, a selection in one of your own messages has nothing that would
-        // act on it, so no way in is offered for it.
+        // Offered only in a message on a side this panel refines.
         if (!buttonFor(String(pickedRun.messageId)))
             return null;
         return pickedRun;
     }
-    // Taking the selection out, with no model call. Guarded on its own rather
-    // than on busy: a snip is a write and a refine is a write, so two at once
-    // would race, but a snip is quick enough that it never needs the running
-    // state a refine puts on screen.
+    // Removes the selection with no model call. Guarded apart from busy, since it
+    // is too quick to need the running state.
     let snipping = false;
     let snipTimer = null;
-    // The flag is what stops two snips overlapping, and nothing else clears it.
-    // A backend that never answers would leave the button dead for the rest of
-    // the session, so it is given the same five seconds every other request gets.
+    // Only this clears the flag, so a timeout covers a backend that never
+    // answers.
     function snipDone() {
         snipping = false;
         if (snipTimer) {
@@ -23333,14 +19838,13 @@ export function setup(ctx, overrides) {
             instruction: instructionFor(ask),
         });
     }
-    // No id, so the backend names the latest reply as the chat holds it now.
-    // The id of the last reply the panel saw finish goes stale when that reply
-    // is deleted, and a refine sent with it was refused as not in the chat.
+    // No id, so the backend picks the latest reply as the chat holds it; the
+    // panel's last seen id goes stale after a delete.
     function refineNow() {
         refineOne(null);
     }
-    // The list of presets for one message, once it is known whose it is, since
-    // your own messages have a prompt of their own.
+    // Your own messages have their own prompt, so the preset list waits to know
+    // whose the message is.
     function askPresetFor(from, id) {
         const whose = roleChat === String(lastChatId) ? roleById[id] : "";
         if (whose) {
@@ -23350,15 +19854,11 @@ export function setup(ctx, overrides) {
         toast("Auto Refine is still finding out whose message this is. Try again in a moment.", true, "warning");
         reaskRoles();
     }
-    // One message, by id. No id means the latest reply, which is what the backend
-    // works out: it holds the messages and the panel only knows what it happened
-    // to watch arrive.
-    //
-    // With a preset, that preset's prompt is sent for this refine alone, once,
-    // with its reading limits and the model setup linked to it.
+    // Refines one message by id; no id means the latest reply, which the backend
+    // finds. A preset sends its prompt, reading limits and linked model setup for
+    // this refine only.
     function refineOne(messageId, mine = false, preset) {
-        // One at a time. Two against the same reply means whichever finishes last
-        // wins, and which one that is cannot be predicted.
+        // Two refines of one reply would race.
         if (busy) {
             toast("A refine is already running. Stop it first, or wait for it to finish.", true, "warning");
             return;
@@ -23396,8 +19896,7 @@ export function setup(ctx, overrides) {
             preset: picked || undefined,
         });
     }
-    // A preset as the backend needs it for one refine: the prompt for this side,
-    // how much of the chat it reads, and its model setup. Null when none of its
+    // A preset as the backend needs it for one refine. Null when none of its
     // blocks shows the model the message.
     function pickedForOne(p, mine) {
         const blocks = promptIn(p, mine);
@@ -23409,8 +19908,7 @@ export function setup(ctx, overrides) {
                 reads[as] = p.settings[k];
         return { name: p.name, blocks: blocks, model: setupValues(p.setup), reads: reads };
     }
-    // Your latest message. The backend finds it, the same way it finds the
-    // latest reply, since it holds the messages.
+    // The backend finds your latest message.
     function refineMineNow() {
         refineOne(null, true);
     }
@@ -23420,10 +19918,8 @@ export function setup(ctx, overrides) {
         const on = { swaps: !!cfg.swapOn && usable, filler: !!cfg.fillerOn, names: !mine && !!cfg.namesOn };
         return only ? on[only] : on.swaps || on.filler || on.names;
     }
-    // The three by name, only the ones that are on, for the box and the buttons
-    // that run them: "Word swaps", "Swaps and names" or "Swaps, filler and
-    // names". Empty while all are off. Fresh names never changes your own
-    // message, so it is left out for those.
+    // The names of the ones that are on, such as "Swaps and names", or empty.
+    // Fresh names is left out with mine set.
     function cutsName(mine = false) {
         const on = [cfg.swapOn && "swaps", cfg.fillerOn && "filler", !mine && cfg.namesOn && "names"].filter(Boolean);
         if (on.length === 1)
@@ -23431,10 +19927,9 @@ export function setup(ctx, overrides) {
         const said = on.slice(0, -1).join(", ") + " and " + on[on.length - 1];
         return on.length ? said[0].toUpperCase() + said.slice(1) : "";
     }
-    // The words of that box or one of those buttons, in a span of their own.
-    // The panel is built again after a switch, so what each one said last is
-    // kept: one that was in sight is built with its old words, and the new ones
-    // fade in on the next frame. One that is closing keeps the words it has.
+    // The words go in their own span. The panel is rebuilt after a switch, so the
+    // last words are kept: a visible one fades from old to new, and a closing one
+    // keeps its words.
     const cutsSaid = new Map();
     function cutsWords(key, mine, rest, shows) {
         const node = el("span", "", "");
@@ -23449,8 +19944,8 @@ export function setup(ctx, overrides) {
         }
         else
             node.textContent = words;
-        // A switch opens a button before the panel is built again, so reveal()
-        // gives a button about to open its words first.
+        // reveal() gives a button about to open its words before the panel is
+        // rebuilt.
         node.setAttribute("data-arf-opts", "1");
         node._arfFill = () => {
             const one = cutsSaid.get(key);
@@ -23462,8 +19957,8 @@ export function setup(ctx, overrides) {
         };
         return node;
     }
-    // Why the swaps by hand cannot run now, or "" when they can. The prompt
-    // does not matter to them, since they write nothing of a model's own.
+    // Why the swaps by hand cannot run now, or "". The prompt does not matter to
+    // them.
     function whyNoCuts(mine = false, only) {
         if (!cfg.enabled)
             return "Auto Refine is switched off.";
@@ -23479,9 +19974,9 @@ export function setup(ctx, overrides) {
             return mine ? "Word swaps and Cut filler are both switched off." : "Word swaps, Cut filler and Fresh names are all switched off.";
         return "";
     }
-    // Word swaps, Cut filler and Fresh names on one message, with no refine. No id means
-    // the latest reply, or with mine set your latest message, which the backend
-    // finds. With only set, that one of the three runs and the others do not.
+    // Word swaps, Cut filler and Fresh names on one message, with no refine. No
+    // id means the latest reply, or with mine set your latest message. only runs
+    // just that one.
     function swapOne(messageId, mine = false, only) {
         if (busy) {
             toast("A refine is already running. Stop it first, or wait for it to finish.", true, "warning");
@@ -23497,9 +19992,8 @@ export function setup(ctx, overrides) {
         paint();
         send({ type: "swap_now", requestId: newId(), chatId: lastChatId, messageId: messageId, mine: mine, only: only });
     }
-    // The buttons in a card on the Guardrails tab that run that card's one of
-    // the three by hand, for the latest reply and for your latest message. Each
-    // shows on the same terms as the one above the tabs that runs all of them.
+    // A guardrail card's buttons that run its one cut by hand on the latest reply
+    // or your latest message.
     function cutAlone(only) {
         const row = el("div", "arf-row");
         row.setAttribute("data-arf-alone", only);
@@ -23517,22 +20011,16 @@ export function setup(ctx, overrides) {
         }
         return hangsOff(row, () => cutsOn(false, only) && (only !== "names" || refinesReplies()), CUT_NAMES[only] + " by hand");
     }
-    // Both, because neither covers the other. A drag ends with pointerup and never
-    // fires selectionchange on some builds; selecting with shift and the arrow keys
-    // fires selectionchange and no pointer event at all.
-    //
-    // A selection still being dragged is read at once for the bar, which
-    // follows it, and settled after it stops changing for everything else (see
-    // notePicked). A pointerup is the end of a drag with a mouse, so it is
-    // settled at once.
+    // Both events are needed: some builds fire no selectionchange after a drag,
+    // and keyboard selection fires no pointer event. A drag updates the bar at
+    // once and settles after this many milliseconds without change; a pointerup
+    // settles at once.
     const PICK_SETTLE_MS = 450;
     let pickTimer = null;
     try {
         if (typeof document !== "undefined") {
-            // Where the selection's two ends were at the last change. A redraw of
-            // the panel or the message's buttons fires selectionchange with the
-            // selection where it was. Treating that as a drag would start the
-            // settle over again each time it finished.
+            // The selection's ends at the last change. A redraw fires selectionchange
+            // with nothing moved, which would restart the settle.
             let lastEnds = "";
             const endsNow = () => {
                 try {
@@ -23548,9 +20036,8 @@ export function setup(ctx, overrides) {
                     return "";
                 }
             };
-            // A release records where the ends are, so the selectionchange the
-            // browser sends just after it, with nothing moved, is not read as the
-            // start of another drag.
+            // Records the ends, so the selectionchange sent just after a release is
+            // not read as a new drag.
             const onUp = () => {
                 if (pickTimer)
                     clearTimeout(pickTimer);
@@ -23569,8 +20056,6 @@ export function setup(ctx, overrides) {
                 pickTimer = setTimeout(() => {
                     pickTimer = null;
                     notePicked(true);
-                    // Settled, so the bar stops letting touches through, whatever
-                    // notePicked found.
                     syncSelBarSoon(true);
                 }, PICK_SETTLE_MS);
             };
@@ -23590,13 +20075,10 @@ export function setup(ctx, overrides) {
         }
     }
     catch (_) { }
-    // A reroll Auto Retry added with Several tries at once, or a new reply it
-    // added after a turn that saved none. Either is written to the chat
-    // directly, so Lumiverse raises no end event for it, and Auto Retry says so
-    // in the page instead. The automatic pass then treats it like any reply
-    // that ended. It is always handed over: the backend decides, as for any
-    // reply that ended, whether it gets a refine, only the word swaps and Cut
-    // filler, or nothing, and it clears the retry it was holding the chat for.
+    // A reroll or new reply that Auto Retry wrote straight to the chat raises no
+    // end event, so Auto Retry announces it in the page. It is always handed to
+    // the backend, which decides what to run and clears the retry it was holding
+    // the chat for.
     try {
         if (typeof window !== "undefined") {
             const onReroll = (e) => {
@@ -23604,9 +20086,8 @@ export function setup(ctx, overrides) {
                     const d = e && e.detail;
                     if (!d || !d.chatId || !d.messageId)
                         return;
-                    // Only for the automatic pass, as for a reply that ends. With only
-                    // the word swaps on, the backend answers that the pass is off, which
-                    // the panel does not wait on, so the spinner had no answer coming.
+                    // The panel only waits for an answer when the automatic pass is on;
+                    // with only word swaps on, none comes.
                     if (cfg.enabled && cfg.refineOn && refinesReplies() && !chatIsOff(d.chatId)) {
                         markBusy(true);
                         paint();
@@ -23622,10 +20103,9 @@ export function setup(ctx, overrides) {
                 }
                 catch (_) { }
             });
-            // Handed over whatever the settings say, since the backend only holds a
-            // note of it, and the automatic pass asks its own settings.
-            // A retry can be a continue of a reply that was cut off, which Auto
-            // Retry 5.30.0 and later marks with continue. Handed on as it came.
+            // Handed over whatever the settings, since the backend only notes it.
+            // continue marks a retry that continues a cut-off reply (Auto Retry
+            // 5.30.0 and later).
             const onRetry = (type) => (e) => {
                 try {
                     const d = e && e.detail;
@@ -23669,17 +20149,15 @@ export function setup(ctx, overrides) {
             ctx.events.on("CHAT_CHANGED", (p) => {
                 if (!p)
                     return;
-                // A chat whose settings were saved, such as after a reply ends or a
-                // message is edited. Lumiverse names it in p.chat, not p.chatId, and
-                // sends it for chats you are not in too. It says nothing about where
-                // you are.
+                // Sent when a chat's settings are saved, including for chats you are
+                // not in. The chat id is in p.chat, not p.chatId.
                 if (p.chat && typeof p.chat === "object") {
                     if (lastChatId != null && String(p.chat.id) === String(lastChatId))
                         paint();
                     return;
                 }
-                // A null id is the build saying you walked out: the only event that
-                // reports it directly.
+                // A null chatId means you left the chat; no other event reports it
+                // directly.
                 if (p.chatId === null)
                     leftTheChat();
                 else if (p.chatId) {
@@ -23717,9 +20195,8 @@ export function setup(ctx, overrides) {
             ctx.events.on("GENERATION_ENDED", (p) => {
                 if (!p)
                     return;
-                // An impersonation writes your side, and the automatic pass leaves it
-                // alone, so it does not show as working on one. It is still in this
-                // chat, but it is not a reply to take note of.
+                // An impersonation writes your side, so the automatic pass skips it and
+                // it is not noted as a reply.
                 const impersonation = String(p.generationType || "").toLowerCase() === "impersonate" || !!p.impersonateDraft;
                 if (!elsewhere(p.chatId)) {
                     sawChat(p.chatId, impersonation ? undefined : p.messageId);
@@ -23739,15 +20216,12 @@ export function setup(ctx, overrides) {
         log("problem", "could not listen for replies. Check that the generation permission is granted.");
     }
     // ---- backend messages ----
-    // The function that takes a message from the backend, kept so a message
-    // missed while the tab was in the background can be taken late.
+    // The backend message handler, kept so a message missed in the background can
+    // be handled late.
     let takeMessage = null;
     let runCheck = "";
-    // Back from the background with a run still showing. A phone pauses a tab
-    // there, and the message that ended the run can be lost on the way, which
-    // left the status at thinking until the wait ran out. The backend is asked
-    // whether anything is still running, and for the messages that ended a run
-    // lately.
+    // A phone pauses a background tab and can lose the message that ended a run,
+    // so the backend is asked what is running and what ended lately.
     function checkRun() {
         if (!busy || (runCheck && Date.now() - checkAskedAt < CHECK_WAIT_MS))
             return;
@@ -23761,8 +20235,8 @@ export function setup(ctx, overrides) {
         runCheck = "";
         if (!busy)
             return;
-        // Only messages sent since this run started. The two clocks can differ,
-        // so the age is worked out on the backend's clock.
+        // The two clocks can differ, so the age is sent and the backend applies it
+        // to its own clock.
         const since = Date.now() - runStartedAt + 2000;
         const ended = Array.isArray(msg.ended) ? msg.ended : [];
         for (const e of ended) {
@@ -23782,14 +20256,13 @@ export function setup(ctx, overrides) {
         // Nothing is running and nothing ended it: it is not coming back.
         if (busy && !msg.running)
             giveUpWaiting();
-        // Still running: the backend is there, which counts as hearing from it.
         else if (busy) {
             awayInRun = awayInRun && lookingAway();
             armDeadman(0, false, true);
         }
     }
-    // The marks of the messages that ended a run, so one taken when it came is
-    // not taken again from a run check.
+    // Marks of run-ending messages already handled, so a run check does not
+    // handle them twice.
     const endsTaken = [];
     try {
         if (ctx && typeof ctx.onBackendMessage === "function") {
@@ -23821,16 +20294,14 @@ export function setup(ctx, overrides) {
                     }
                     if (msg.type === "message_roles") {
                         takeRoles(msg);
-                        // A selection made before the answer came has a bar to show now.
                         syncSelBarSoon();
                         return;
                     }
                     if (msg.type === "backend_ready") {
                         armBackend();
-                        // An ask sent before the backend was listening is never answered.
-                        // Without asking again, the panel would run on this browser's copy
-                        // for the whole visit, and its next save would write that copy over
-                        // the account's.
+                        // An ask sent before the backend was listening is never answered,
+                        // and without a retry the next save would write this browser's copy
+                        // over the account's.
                         if (accountAsk || unread.settings)
                             loadFromAccount();
                         if (presetAsk || unread.presets)
@@ -23846,17 +20317,14 @@ export function setup(ctx, overrides) {
                         send({ type: "list_decision_connections", requestId: newId() });
                         return;
                     }
-                    // What the second model found went into the request. A real request
-                    // is not shown anywhere, so this line is how somebody can tell it was
-                    // sent.
+                    // A real request is not shown anywhere, so this line is how to tell
+                    // it was sent.
                     if (msg.type === "instruction_sent") {
                         const told = Math.max(0, Number(msg.chars) || 0);
                         log("refine", "your instruction for this refine went to the refine model: " + told + (told === 1 ? " character" : " characters"), true);
                         return;
                     }
-                    // What the edits in an answer came to. Each edit that could not be
-                    // made gets its own line, so a rewrite saved without one of them
-                    // says so.
+                    // Each edit that could not be made gets its own line.
                     if (msg.type === "name_put_back") {
                         const put = String(msg.put == null ? "" : msg.put).slice(0, 80);
                         const from = String(msg.from == null ? "" : msg.from).slice(0, 80);
@@ -23889,9 +20357,7 @@ export function setup(ctx, overrides) {
                             : "what " + whoName() + " found went to the refine model: " + checks, true);
                         return;
                     }
-                    // The backend is still waiting or working on a refine. The panel's
-                    // give-up timer starts again, so it only gives up on a backend that
-                    // has gone quiet.
+                    // Restarts the give-up timer, so it fires only on a silent backend.
                     if (msg.type === "refine_working") {
                         if (busy)
                             armDeadman(0, false, true);
@@ -23899,8 +20365,8 @@ export function setup(ctx, overrides) {
                             armSweepWatch();
                         return;
                     }
-                    // The refine connection refused, sent nothing or was cut off, and
-                    // the other connection is being asked. Done says it has answered.
+                    // The refine connection refused, sent nothing or was cut off, and the
+                    // backup is being asked. done means it answered.
                     if (msg.type === "refine_backup") {
                         if (msg.done) {
                             onBackup = false;
@@ -23912,16 +20378,14 @@ export function setup(ctx, overrides) {
                         tickLive();
                         return;
                     }
-                    // A second refine after the second model read the rewrite, turned
-                    // down by a check. The first rewrite is what gets saved, and the Log
-                    // says why.
+                    // A second refine after the second model failed a check, so the first
+                    // rewrite is saved.
                     if (msg.type === "refine_again_dropped") {
                         log("recheck", "the second refine was not used (" + String(msg.why || "no reason given") + "), so the first rewrite is kept", true);
                         return;
                     }
-                    // The second model's answer on one reply, for the Log. Each check
-                    // with its percentage, so a reply left alone can be read back and the
-                    // line moved if it is letting too much through or too little.
+                    // Each check is logged with its percentage, to help set the
+                    // threshold.
                     if (msg.type === "judge_said") {
                         const list = Array.isArray(msg.scores) ? msg.scores : [];
                         jevLast = {
@@ -24038,62 +20502,44 @@ export function setup(ctx, overrides) {
                             : WhoName() + " did not answer: " + String(msg.why || "no reason given") + ".";
                         sayLine("jev", jevSaid, false, () => (jevSaid = ""), !msg.ok);
                         log("judge", msg.ok ? WhoName() + " answered a test question" : "The test of " + whoName() + " failed: " + String(msg.why || ""), true);
-                        // A notification as well, so the answer is seen without looking
-                        // for it on the panel: green with the model and the time when the
-                        // key works, red with the reason when it does not.
+                        // Also a notification, so the test result is seen away from the
+                        // panel: green when the key works, red with the reason when not.
                         const took = jevTestAt ? Date.now() - jevTestAt : 0;
                         jevTestDone();
                         toast(msg.ok
                             ? WhoName() + (msg.model ? " (" + String(msg.model) + ")" : "") +
                                 " answered" + (took ? " in " + took + (took === 1 ? " millisecond" : " milliseconds") : "") + ". The Decision connection works."
                             : WhoName() + " did not answer: " + String(msg.why || "no reason given") + ".", true, msg.ok ? "success" : "error");
-                        // A new result is shown at once, whatever is leaving.
                         paintNow();
                         return;
                     }
                     if (msg.type === "backend_version") {
                         const said = typeof msg.version === "string" ? msg.version : "";
                         // Logged only on a change, since this arrives on every panel load
-                        // and on every backend restart, and a line saying the halves agree
-                        // is one the reader has no use for.
+                        // and backend restart.
                         if (said && said !== backendVersion && said !== VERSION)
                             log("problem", "the backend is running " + said + ", this panel is " + VERSION);
                         backendVersion = said;
                         return;
                     }
-                    // Progress from the backend. A model that streams reports as it
-                    // goes; one that does not says asking and then checking, which is
-                    // still two states rather than one long silence.
                     if (msg.type === "refine_progress") {
-                        // First, because this is what starts a run, and what starts a run
-                        // clears the counter and the working left over from the last one.
-                        // Reading them first meant the first progress message of a refine
-                        // wrote its working down and then wiped it a line later, so the
-                        // Log only ever kept what the second one carried.
+                        // This goes first: starting a run clears the count and working of
+                        // the last one, which would wipe what this message carries.
                         markBusy(true, msg.stage);
-                        // A backend reporting its progress is a backend that is answering,
-                        // which is the whole question the ack watchdog asks. It has to be
-                        // said here as well as on the ack, because markBusy arms the
-                        // watchdog whenever it turns busy on, and this is the line that
-                        // turns it on for a refine the panel did not start itself, which
-                        // is the draft in the input box. Its ack arrives and is cleared
-                        // before there is anything to clear, so without this the watchdog
-                        // armed here has nothing left to answer it, and fires five seconds
-                        // later calling a refine that is running perfectly well a backend
-                        // that is not installed.
+                        // Progress counts as an answer to the ack watchdog. markBusy arms
+                        // it for a draft refine, whose ack has already arrived, so it must
+                        // be cleared here too.
                         clearAck();
                         if (msg.stage === "writing" && typeof msg.chars === "number")
                             streamed = msg.chars;
                         if (msg.stage === "asking" || msg.stage === "thinking")
                             manyAtOnce = Math.max(0, Number(msg.atOnce) || 0);
-                        // Time spent waiting its turn is not time the backend has gone
-                        // missing for, so each of these gives the give-up timer more room.
+                        // A queued wait extends the give-up timer.
                         if (msg.stage === "queued")
                             armDeadman(Number(msg.waitMs) || 8000);
-                        // A new call to the refine model has the whole wait again in the
-                        // backend, so the countdown and the give-up timer start again too.
-                        // The second model has its own shorter limit, and is given room
-                        // for it.
+                        // The backend gives each new call to the refine model the whole
+                        // wait, so the countdown and give-up timer restart. The second
+                        // model has its own shorter limit.
                         if (msg.stage === "asking" || msg.stage === "thinking") {
                             callFrom = Date.now();
                             calls++;
@@ -24101,9 +20547,8 @@ export function setup(ctx, overrides) {
                             armDeadman(0, true);
                             if (sweep)
                                 armSweepWatch();
-                            // The backend gave this call longer than the wait, and says why.
-                            // Said once for each reason in a run, since every new call to
-                            // the same model would say it again.
+                            // Why the backend gave this call a longer wait, said once per
+                            // reason in a run.
                             const why = typeof msg.waitWhy === "string" ? msg.waitWhy.trim() : "";
                             if (why && why !== waitWhySaid) {
                                 waitWhySaid = why;
@@ -24112,13 +20557,8 @@ export function setup(ctx, overrides) {
                         }
                         if (msg.stage === "judging" || msg.stage === "rechecking")
                             armDeadman(JUDGE_ROOM_MS, true);
-                        // The working, as it is written. Empty on a prompt that does not
-                        // ask for any, which is most of them, and then nothing opens.
-                        // The working as it is written, already cut out of its tags by the
-                        // backend, kept for the Log rather than put on the page. A card of
-                        // its own would have to be handed over to the card saying what the
-                        // refine did, and a hand-over between two cards reads as a second
-                        // one popping up. The Log holds it at whatever pace suits.
+                        // The working as written, already cut out of its tags by the
+                        // backend, kept for the Log. Empty when the prompt asks for none.
                         if (typeof msg.notes === "string" && msg.notes.trim())
                             liveNotes = msg.notes;
                         if (msg.stage === "retrying") {
@@ -24133,11 +20573,7 @@ export function setup(ctx, overrides) {
                             waitAt = Number(msg.attempt) || 0;
                             waitOf = Number(msg.of) || 0;
                             waitGap = !!msg.gap;
-                            // The wait is the backend doing as it was told, so the panel's
-                            // own giving-up timer has to make room for it. Without this a
-                            // two-minute wait on a free tier fired the deadman and the panel
-                            // reported a refine that never came back while it was sitting
-                            // there waiting on purpose.
+                            // A deliberate backend wait extends the give-up timer.
                             armDeadman(ms);
                             log("refine", waitGap
                                 ? "a reply came before the seconds between automatic refines had passed, waiting " + Math.round(ms / 1000) + "s"
@@ -24145,13 +20581,8 @@ export function setup(ctx, overrides) {
                                     Math.round(ms / 1000) +
                                     "s before trying again");
                         }
-                        // Written again now everything this message carried has been read.
-                        // markBusy above writes the line as its last act, which is before
-                        // the count, the working and the try number have been taken off the
-                        // message, so the line showed the numbers from the message before
-                        // this one until the clock came round four hundred milliseconds
-                        // later. On a model that reports once rather than streaming, that
-                        // was the whole of what the reader saw.
+                        // markBusy wrote the line before the count, working and try number
+                        // were read from this message, so write it again.
                         tickLive();
                         return;
                     }
@@ -24164,64 +20595,44 @@ export function setup(ctx, overrides) {
                         return;
                     }
                     if (msg.type === "permissions_changed") {
-                        // A grant given or taken away while the page is open. Nothing
-                        // restarts, so the panel asks again rather than going stale.
+                        // A permission can be granted or removed while the page is open,
+                        // with no restart.
                         askPermissions();
                         return;
                     }
                     if (msg.type === "active_chat") {
-                        // An answer for a question asked before the last chat change is
-                        // about a chat nobody is looking at any more.
+                        // An answer asked before the last chat change is stale.
                         if (chatAsk && msg.requestId !== chatAsk)
                             return;
                         chatAsk = null;
                         const shapeWas = chatShape();
                         if (msg.resolved && !msg.chatId) {
-                            // It could look, and there is nothing open. The home screen, or a
-                            // character page with no chat started yet.
-                            //
-                            // Only the question of where you are takes that answer. Asked
-                            // who is in a chat we were already told about, "nothing is open"
-                            // is about the server's idea of the active chat and not about
-                            // that one, and believing it was what put the panel back on "No
-                            // chat open" the instant a character was tapped: on Lumiverse
-                            // that is the move that creates a chat, and a chat made a moment
-                            // ago is not the active one yet.
+                            // No chat is open. Only a "where" question takes that answer: for
+                            // a known chat it is about the server's active chat, and on
+                            // Lumiverse a chat just created by tapping a character is not
+                            // active yet.
                             if (chatAskWhy === "where")
                                 leftTheChat();
                             return;
                         }
                         if (msg.chatId) {
-                            // An id read out of the address is not a chat until the backend
-                            // has found one under it. Without this, an address that happens
-                            // to carry something id-shaped in the remembered place would put
-                            // the panel in a chat that does not exist, which is worse than
-                            // the fault this is here to fix.
+                            // An id read from the address is not a chat until the backend has
+                            // found one under it.
                             if (chatAskWhy === "guess" && !msg.found)
                                 return;
-                            // The one stale answer worth dropping: the chat you just walked
-                            // out of, which the backend goes on naming while you stand on the
-                            // home screen. Anything else is taken, because a chat opened by
-                            // tapping a character can be named here a moment before its id
-                            // reaches the address bar, and refusing that answer was half of
-                            // why the panel sat there saying no chat was open.
+                            // Only the chat just left is dropped, since the backend keeps
+                            // naming it on the home screen. A new chat can be named here
+                            // before its id reaches the address bar, so other answers are
+                            // taken.
                             if (urlNamesChats &&
                                 leftBehind != null &&
                                 String(msg.chatId) === String(leftBehind) &&
                                 !urlHolds(msg.chatId))
                                 return;
-                            // The same answer with nothing walked out of yet, which is where
-                            // the panel stands the moment it is set up: the extension being
-                            // updated rebuilds it in place, and it comes back knowing
-                            // nothing. Asked which chat is open, the backend answers with the
-                            // account's most recent one, and on the home screen that is the
-                            // chat you left before the update. leftBehind is empty, so the
-                            // check above has nothing to recognize it by, and the panel came
-                            // back saying it was ready to refine in a chat nobody was in.
-                            //
-                            // The address settles it on any build whose addresses name chats.
-                            // One that names none has only the backend to go on and cannot
-                            // tell the two apart; the asking below is what it has instead.
+                            // After an update rebuilds the panel, leftBehind is empty and the
+                            // backend answers with the account's most recent chat, even on
+                            // the home screen. The address settles it on builds whose
+                            // addresses name chats.
                             if (chatAskWhy === "where" && urlSlot != null && !addressHas(msg.chatId)) {
                                 if (idInUrl() == null)
                                     leftTheChat();
@@ -24229,14 +20640,11 @@ export function setup(ctx, overrides) {
                             }
                             sawChat(msg.chatId);
                             character = msg.character ? String(msg.character) : null;
-                            // A chat with a card whose name did not come back is a chat the
-                            // characters permission was refused for, which is worth telling
-                            // apart from a chat that has no card.
+                            // A card with no name means the characters permission was
+                            // refused, which differs from having no card.
                             nameWithheld = !!msg.hasCharacter && !msg.character;
-                            // Only an answer from a backend that could actually look counts.
-                            // One from a backend that could not is not evidence of no card,
-                            // and treating it as such would call every chat temporary for the
-                            // rest of the page.
+                            // A backend that could not look is not evidence of no card, and
+                            // would mark every chat temporary.
                             if (msg.resolved) {
                                 if (msg.hasCharacter)
                                     cardless.delete(String(msg.chatId));
@@ -24244,7 +20652,6 @@ export function setup(ctx, overrides) {
                                     cardless.add(String(msg.chatId));
                             }
                         }
-                        // Only when the answer said something the panel is showing.
                         if (chatShape() !== shapeWas)
                             paint();
                         return;
@@ -24264,16 +20671,12 @@ export function setup(ctx, overrides) {
                         return;
                     }
                     if (msg.type === "refined") {
-                        // A snip and a swap call no model, so they are not a refine for
-                        // the counts or the running state.
+                        // A snip or swap calls no model, so it does not count as a refine.
                         const wasSwap = msg.kind === "swap";
                         const wasSnip = msg.kind === "snip" || wasSwap;
                         const swapSaid = Array.isArray(msg.swapped) ? msg.swapped.map((x) => String(x)).join("; ") : "";
-                        // Cut filler's cuts, of a whole sentence or of its end. Each one
-                        // ends the same way in the list of what changed.
+                        // Cut filler's cuts, of a whole sentence or its end.
                         const filled = Array.isArray(msg.swapped) ? msg.swapped.filter((x) => / as filler, \d+% sure$/.test(String(x))).length : 0;
-                        // What made it and whose message it was, for the card, the
-                        // notification and the Log.
                         const what = readWrote(msg.what) || {
                             kind: wasSwap ? "swap" : msg.kind === "snip" ? "snip" : "refine",
                             mine: false,
@@ -24281,8 +20684,8 @@ export function setup(ctx, overrides) {
                             cuts: filled,
                             names: 0,
                         };
-                        // This write alone. The card also holds an earlier write that
-                        // Put it back takes back with it.
+                        // This write alone; what also covers an earlier write that Put it
+                        // back takes back with it.
                         const did = readWrote(msg.did) || what;
                         const whose = what.mine ? "your message" : "a reply";
                         if (!wasSnip) {
@@ -24292,11 +20695,9 @@ export function setup(ctx, overrides) {
                             tally.saved++;
                             lastRun = { ms: lastRunMs, ok: true, why: "" };
                         }
-                        // A refine is usually in the chat the reader is in, so this is
-                        // taken as the chat when nothing else has said so yet, or the
-                        // panel would hold a refine it could not show anybody. Not while
-                        // the address shows no chat: then the refine finished somewhere
-                        // else, such as another tab.
+                        // Taken as the current chat when none is known yet, or the panel
+                        // could not show the refine. Not while the address shows no chat:
+                        // the refine then ran elsewhere, such as another tab.
                         if (msg.chatId != null && lastChatId == null && !elsewhere(msg.chatId))
                             lastChatId = msg.chatId;
                         if (msg.chatId != null && msg.canUndo) {
@@ -24313,8 +20714,8 @@ export function setup(ctx, overrides) {
                             });
                             while (undoable.size > UNDO_MAX)
                                 undoable.delete(undoable.keys().next().value);
-                            // Newest last in the map, so the first ones met for this chat
-                            // are its oldest.
+                            // The map is newest last, so the first met for this chat are
+                            // its oldest.
                             const here = [];
                             undoable.forEach((v, key) => {
                                 if (String(v.chatId) === String(msg.chatId))
@@ -24322,44 +20723,37 @@ export function setup(ctx, overrides) {
                             });
                             for (let i = 0; i < here.length - UNDO_PER_CHAT; i++)
                                 undoable.delete(here[i]);
-                            // Word swaps on their own come with every reply that has one,
-                            // so they are not brought up on a card. Put it back and what
-                            // changed are on the tab. Cut filler can take out whole
-                            // sentences, so a write with a filler cut in it has the card.
+                            // Word swaps alone come with every reply, so they get no card.
+                            // A filler cut can remove whole sentences, so it does.
                             if (!wasSwap || did.cuts > 0)
                                 showPop(undoable.get(k));
                         }
-                        // The badge is the point of the tab being closable: something
-                        // happened to your writing and you can see that without opening it.
                         setBadge(String(undoHere().length || 1));
                         if (wasSwap) {
                             log("refine", wroteLog(did, whose) + ": " + (swapSaid || "nothing"), true);
-                            // Cut filler can take out whole sentences, so it is said the
-                            // same way a refine is. Word swaps alone come with every reply
-                            // and are not.
+                            // A filler cut is announced like a refine; word swaps alone are
+                            // not.
                             if (did.cuts && !sweep)
                                 toast(wroteSays(did));
                         }
                         else if (wasSnip) {
                             const gone = String(msg.before || "").length - String(msg.after || "").length;
-                            // Said each time, because a snip sits among buttons that do call
-                            // the model, and nothing else on screen says this one does not.
+                            // The Log says a snip calls no model, since the buttons around it
+                            // do.
                             log("refine", "took " + (gone > 0 ? gone : 0) + (gone === 1 ? " character" : " characters") + " out of " + whose + ", with no model call", true);
                             toast("Taken out. No model was asked, so it cost nothing. Put it back is on the card.");
                         }
                         else {
-                            // The Log line would paint the panel at once. The paint after
-                            // the frame, below, covers it, so the card is drawn first.
+                            // Holds off the Log line's immediate paint, so the card is drawn
+                            // first; the paint after the frame below covers it.
                             logPaintedAt = Date.now();
                             log("refine", "refined " + whose + " in " + (lastRunMs / 1000).toFixed(1) + "s" + (swapSaid ? ", and swapped " + swapSaid : ""), true);
-                            // Not for each reply of a run through the chat, which says how it
-                            // went once when it ends. One per reply would be a notification
-                            // for every reply, and Lumiverse drops all but five in ten seconds.
+                            // A sweep reports once at its end. Lumiverse drops all but five
+                            // notifications in ten seconds.
                             if (!sweep)
                                 toast(wroteSays(what));
                         }
-                        // The write went in beside the reply rather than over it, so the
-                        // reply on screen may still be the one it was written beside.
+                        // A write added as a new swipe may leave the old reply on screen.
                         if (!wasSnip && msg.swiped)
                             showSwipe(msg.messageId, String(msg.before || ""), String(msg.after || ""));
                         ping();
@@ -24382,8 +20776,6 @@ export function setup(ctx, overrides) {
                         tookAccountState(msg);
                         return;
                     }
-                    // Word swaps that could not be made or kept. Nothing else on screen
-                    // says so.
                     if (msg.type === "swap_trouble") {
                         const why = String(msg.why || "your word swaps ran into a problem");
                         log("problem", why);
@@ -24404,14 +20796,11 @@ export function setup(ctx, overrides) {
                     }
                     if (msg.type === "snip_result") {
                         snipDone();
-                        // The selection is not cleared from here. What is selected on the
-                        // page is the only thing that decides whether those two buttons are
-                        // up, and the host redrawing the message it came out of is what
-                        // ends it. Clearing it here as well would be undone by the next
-                        // selectionchange while the old text is still on screen.
-                        // The write itself arrives as "refined" with kind snip, which is
-                        // what registers the way back. This only has to report a refusal
-                        // and let the panel go again.
+                        // The selection is not cleared here: the page's selection alone
+                        // decides the two buttons, and the next selectionchange would undo
+                        // it.
+                        // The write arrives as "refined" with kind snip, which registers
+                        // the way back. This only reports a refusal and frees the panel.
                         if (!msg.ok) {
                             const why = String(msg.why || "it could not be taken out");
                             log("left", "nothing taken out: " + why);
@@ -24421,21 +20810,19 @@ export function setup(ctx, overrides) {
                         return;
                     }
                     if (msg.type === "refine_ack") {
-                        // The backend is there. From here on the deadman is the one
-                        // watching, because how long the model takes is its business.
+                        // The backend answered; from here only the give-up timer watches,
+                        // since the model may take long.
                         clearAck();
                         return;
                     }
                     if (msg.type === "refine_stopped") {
-                        // Nothing was running, so nothing is claimed. The busy flag is
-                        // cleared regardless: if the panel thought something was running
-                        // and the backend says otherwise, the panel is the one that is
-                        // wrong, and leaving it spinning is the worse half of that.
+                        // The busy flag is cleared even if nothing was stopped, since the
+                        // backend is right about what is running.
                         if (!msg.stopped)
                             log("refine", "there was nothing running to stop");
                         markBusy(false);
-                        // Half-written working for a refine that will not finish. The Log
-                        // keeps what the last finished one worked out, untouched.
+                        // Drops the half-written working. The Log keeps what the last
+                        // finished refine worked out.
                         liveNotes = "";
                         paint();
                         return;
@@ -24461,9 +20848,8 @@ export function setup(ctx, overrides) {
                         return;
                     }
                     if (msg.type === "refine_steps") {
-                        // Only the last chain is kept. Two chains back is not a thing
-                        // anybody is comparing, and holding every one of them would grow
-                        // without a ceiling on a run through a long chat.
+                        // Only the last chain is kept, so a long sweep does not grow
+                        // without limit.
                         const got = Array.isArray(msg.steps) ? msg.steps : [];
                         lastSteps = got
                             .map((one) => ({
@@ -24477,8 +20863,8 @@ export function setup(ctx, overrides) {
                         return;
                     }
                     if (msg.type === "refine_used") {
-                        // Counted after the answer landed, so this arrives a moment behind
-                        // the refine itself and simply replaces the figure on the Log tab.
+                        // Counted after the answer, so it arrives after the refine and
+                        // replaces the figure on the Log tab.
                         const sent = Number(msg.sent);
                         const back = Number(msg.back);
                         const cost = Number(msg.cost);
@@ -24488,29 +20874,18 @@ export function setup(ctx, overrides) {
                         return;
                     }
                     if (msg.type === "refine_notes") {
-                        // The whole of it, from the backend, rather than the tail the
-                        // stream was trimmed to. This lands just after the refine did, so
-                        // it replaces what was kept a moment ago rather than waiting for
-                        // the next one.
+                        // The whole working, which replaces the trimmed tail kept from the
+                        // stream.
                         tookNotes(msg);
                         keepNotes({ chatId: msg.chatId, messageId: msg.messageId, ok: true });
                         paint();
                         return;
                     }
                     if (msg.type === "refine_stood_down") {
-                        // The pass looked at a reply and decided it was not its turn.
-                        // Nothing reached a model, so nothing is counted and nothing pops
-                        // up: the panel's spinner goes out and a line says why.
-                        //
-                        // This is what the spinner is waiting on. It goes on the moment a
-                        // reply lands rather than when this side answers, so every way the
-                        // backend can decide against a refine has to come back here.
-                        //
-                        // Only when the panel said a refine was coming. With the automatic
-                        // pass off it never did, so there is nothing to explain: a line on
-                        // every reply saying it was left alone read as the extension having
-                        // tried, and turning the spinner off here stopped the one for a
-                        // refine started by hand that was still running.
+                        // The pass left the reply alone, so the spinner goes out and a line
+                        // says why. Only when the panel expected a refine: with the
+                        // automatic pass off, this would stop the spinner of a manual
+                        // refine.
                         if (!(cfg.enabled && cfg.refineOn && !chatIsOff(msg.chatId)))
                             return;
                         markBusy(false);
@@ -24524,9 +20899,8 @@ export function setup(ctx, overrides) {
                         const why = String(msg.why || "no reason given");
                         tookNotes(msg);
                         keepNotes({ chatId: msg.chatId, messageId: msg.messageId, ok: false, why: why });
-                        // An answer that came back word for word the same is the prompt
-                        // being followed, not a refusal, so it is said plainly and left out
-                        // of the count of the ones that were turned down.
+                        // The same text back is the prompt being followed, not a refusal,
+                        // so it is not counted as one.
                         if (!msg.same) {
                             tally.dropped++;
                             countDrop(why);
@@ -24538,17 +20912,14 @@ export function setup(ctx, overrides) {
                     }
                     if (msg.type === "refine_result") {
                         markBusy(false);
-                        // The instruction was used once the refine is saved or waits for
-                        // a yes, so the box empties. A refine that failed keeps it, to
-                        // press again.
+                        // The box empties once the refine is saved or waits for a yes; a
+                        // failed refine keeps the instruction.
                         if (instructionAsk && msg.requestId === instructionAsk) {
                             if (msg.ok || msg.waiting)
                                 instruction = "";
                             instructionAsk = "";
                         }
                         previewBusy = false;
-                        // A refine you asked for by hand ends here, and its working is
-                        // finished with it whichever way it went.
                         tookNotes(msg);
                         keepNotes({
                             chatId: msg.chatId,
@@ -24558,12 +20929,8 @@ export function setup(ctx, overrides) {
                         });
                         if (msg.ok) {
                             lastRun = { ms: lastRunMs, ok: true, why: "" };
-                            // A saved refine is said once. The save itself already wrote the
-                            // Log line for this reply a moment ago, and the notification too
-                            // when notifications are on. With them off, the card and the
-                            // panel show the refine, so nothing more is sent. Both are still
-                            // said when the save was not heard, since then nothing on screen
-                            // shows it.
+                            // A saved refine was already logged and notified by the save
+                            // message. Both are said here only if that message was not heard.
                             const key = String(msg.chatId) + ":" + String(msg.messageId);
                             if (!(announced && announced.key === key && Date.now() - announced.at < 10000)) {
                                 log("refine", "refined a reply on request in " + (lastRunMs / 1000).toFixed(1) + "s", true);
@@ -24572,9 +20939,8 @@ export function setup(ctx, overrides) {
                         }
                         else {
                             const why = String(msg.why || "no reason given");
-                            // Nothing was sent, so nothing is counted as turned down. It is
-                            // still said out loud: this one was asked for by hand, and a
-                            // button that does nothing without a word is the complaint.
+                            // Nothing was sent, so it is not counted, but a manual refine
+                            // still says why.
                             if (!msg.same && !msg.stood) {
                                 tally.dropped++;
                                 countDrop(why);
@@ -24588,8 +20954,8 @@ export function setup(ctx, overrides) {
                     }
                     if (msg.type === "swap_result") {
                         markBusy(false);
-                        // A write that went through shows in the chat, and a cut by Cut
-                        // filler brings up its card, so only the other endings are said.
+                        // A write shows in the chat and a filler cut brings up its card, so
+                        // only other endings are said.
                         const one = CUT_NAMES[msg.only] || "";
                         if (msg.ok)
                             log("refine", one ? one + " ran on request" : "made word swaps and Cut filler on request", true);
@@ -24604,22 +20970,17 @@ export function setup(ctx, overrides) {
                         return;
                     }
                     if (msg.type === "try_result" && !msg.requestId) {
-                        // Same: an answer from the net rather than from the handler.
                         markBusy(false);
                         inputWaiting = null;
                         paint();
                         return;
                     }
                     if (msg.type === "try_result") {
-                        // The run is over. Nothing else clears this for a draft: the
-                        // endings that do belong to a refine of a saved reply, so without
-                        // this the widget would turn on and keep turning until the deadman
-                        // timer came due a minute and a half later.
+                        // A draft gets none of the saved-reply endings, so the busy state
+                        // is cleared here.
                         markBusy(false);
                         if (inputWaiting === msg.requestId) {
                             inputWaiting = null;
-                            // The box empties once the draft came back rewritten, the same
-                            // as for a refine of a message.
                             if (instructionAsk && msg.requestId === instructionAsk) {
                                 if (msg.ok)
                                     instruction = "";
@@ -24627,12 +20988,7 @@ export function setup(ctx, overrides) {
                             }
                             const node = inputNode || composer();
                             inputNode = null;
-                            // The working, kept the same way a reply's is. The backend sends
-                            // it on this message as well as on the progress messages, and
-                            // without keeping it here a draft refine is the one kind whose
-                            // working reaches the panel and never reaches the Log. Kept
-                            // whether the rewrite was saved or not, since the
-                            // working is most worth reading on the one that was refused.
+                            // A draft's working also goes to the Log, saved or not.
                             tookNotes(msg);
                             keepNotes({ chatId: lastChatId, ok: !!msg.ok, why: String(msg.why || ""), mine: true });
                             if (!msg.ok) {
@@ -24668,10 +21024,9 @@ export function setup(ctx, overrides) {
                         }
                         return;
                     }
-                    // The refines the backend still holds, after a reload or a backend
-                    // restart. Each one already here stays as it is. The rest join in
-                    // order, kept to the same limits, with no card and no toast: they
-                    // are what was already there before the page went away.
+                    // The refines the backend still holds after a reload or restart. Ones
+                    // already here are kept; the rest join in order, within the same
+                    // limits, with no card or toast.
                     if (msg.type === "undoable_list") {
                         const list = Array.isArray(msg.list) ? msg.list : [];
                         let added = 0;
@@ -24729,7 +21084,6 @@ export function setup(ctx, overrides) {
                         if (msg.ok && one && typeof msg.after === "string") {
                             one.after = msg.after;
                             log("answer", "put one change back and kept the rest of the refine", true);
-                            // The card on the page is filled in again where it is.
                             if (popKey === k) {
                                 popKey = "";
                                 showPop(one, true);
@@ -24754,25 +21108,21 @@ export function setup(ctx, overrides) {
                         return;
                     }
                     if (msg.type === "undo_result") {
-                        // What was asked about, which the panel wrote down when it asked.
-                        // The answer says so too now, and either will do; taking ours
-                        // first means a host that drops fields on the way through cannot
-                        // leave the panel unable to tell which message came back.
+                        // The panel's own note of what was asked comes first, in case the
+                        // host drops fields from the answer.
                         const about = undoAsked.get(String(msg.requestId)) ||
                             (msg.messageId != null ? { chatId: msg.chatId, messageId: msg.messageId } : null);
                         undoAsked.delete(String(msg.requestId));
-                        // A row that goes leaves first, and the panel changes after, since
-                        // anything that paints would take the row away in one step.
+                        // A row that goes animates out before the panel repaints, which
+                        // would remove it in one step.
                         const goes = !!about && (msg.ok || !!msg.gone);
                         leaveThen(goes ? onTab('[data-arf-undo-row="' + undoKey(about.chatId, about.messageId) + '"]') : null);
                         {
                             if (msg.ok) {
                                 if (about)
                                     undoable.delete(undoKey(about.chatId, about.messageId));
-                                // The card on the page is about this refine, and this refine is
-                                // gone. Closed whichever way the undo was asked for, so putting
-                                // one back from the Log does not leave the card offering to do
-                                // it again.
+                                // Closes the card for this refine, however the undo was asked
+                                // for.
                                 if (about && popKey === undoKey(about.chatId, about.messageId))
                                     dropPop();
                                 if (!undoHere().length)
@@ -24784,10 +21134,8 @@ export function setup(ctx, overrides) {
                             else {
                                 const why = String(msg.why || "no reason given");
                                 log("problem", "could not put it back: " + why);
-                                // Nothing to try again. The message was deleted, or swiped or
-                                // edited since the refine, so the text this was holding does not
-                                // belong in it any more. The row goes rather than staying on the
-                                // tab offering a button that cannot work.
+                                // The message was deleted, swiped or edited since the refine, so
+                                // the row is removed.
                                 if (msg.gone && about) {
                                     undoable.delete(undoKey(about.chatId, about.messageId));
                                     if (popKey === undoKey(about.chatId, about.messageId))
@@ -24805,9 +21153,8 @@ export function setup(ctx, overrides) {
                     }
                     if (msg.type === "confirm_refine") {
                         markBusy(false);
-                        // The model has finished and is waiting on your yes, so its working
-                        // is finished with it and belongs in the Log whichever way you
-                        // answer.
+                        // The working goes to the Log now, whichever way the question is
+                        // answered.
                         keepNotes({ chatId: msg.chatId, messageId: msg.messageId, ok: true });
                         pending = {
                             chatId: msg.chatId,
@@ -24826,11 +21173,9 @@ export function setup(ctx, overrides) {
                         setBadge("1");
                         log("answer", msg.kind === "swap" ? swapWhat(msg) + " are waiting for you" : "a refine is waiting for you", true);
                         ping();
-                        // A new question is shown at once, whatever is leaving.
                         paintNow();
-                        // And as a modal where the host can draw one, since this is a
-                        // question holding something up. The card is the same decision and
-                        // stays until one of them is answered.
+                        // Also a modal where the host can draw one; the card stays until
+                        // either is answered.
                         askToSave(msg);
                         return;
                     }
@@ -24843,20 +21188,11 @@ export function setup(ctx, overrides) {
                             saved: Number(msg.saved) || 0,
                             skipped: Number(msg.skipped) || 0,
                         };
-                        // Each message proves the sweep is alive, so the watchdog is set
-                        // again from here. One that never fires is one message going
-                        // missing rather than the whole run, which is the case the panel
-                        // could not otherwise tell from a very slow model.
+                        // Each message re-arms the sweep watchdog.
                         armSweepWatch(true);
-                        // No stage passed, so whatever the refine in flight last reported
-                        // stands. Naming one here would write "Refining" over "Thinking"
-                        // on every message and read as the run starting again.
-                        // And the deadman with it, per message rather than per sweep. It is
-                        // armed when busy turns on, and a sweep turns busy on once at the
-                        // first message and leaves it on to the end, so a run through forty
-                        // replies had one timer covering the lot: it came due partway and
-                        // reported a refine that never came back while the sweep was
-                        // working perfectly well.
+                        // No stage, so the last reported one stands. The give-up timer is
+                        // re-armed per message, since busy turns on only once in a sweep
+                        // and one timer would cover the whole run.
                         markBusy(true);
                         armDeadman(0, true);
                         clearAck();
@@ -24869,21 +21205,13 @@ export function setup(ctx, overrides) {
                         sweepAsk = null;
                         sweep = null;
                         clearSweepWatch();
-                        // The sweep is over, so the spinner goes out here.
-                        //
-                        // Nothing else was clearing it. A message refined inside a sweep
-                        // sends its own ending and that cleared it; a message left alone
-                        // sends nothing, because the sweep counts those itself rather than
-                        // reporting each one. So a run whose last reply was left alone
-                        // ended with the panel still marked busy, and with the wait
-                        // switched off there was no timer left to notice: the spinner
-                        // turned until the page was reloaded.
+                        // A message the sweep leaves alone sends no ending, so the spinner
+                        // is cleared here.
                         markBusy(false);
                         const saved = Number(msg.saved) || 0;
                         const left = Number(msg.skipped) || 0;
-                        // Every ending says what happened to the chat, including the ones
-                        // where nothing happened. A sweep that finds nothing to do and says
-                        // nothing reads exactly like a button that did not work.
+                        // Every ending says what happened to the chat, even when nothing
+                        // did.
                         const mine = sweepMine;
                         sweepMine = false;
                         const count = saved + left === 0
@@ -24904,8 +21232,8 @@ export function setup(ctx, overrides) {
                         return;
                     }
                     if (msg.type === "prompt_preview") {
-                        // A failure answered by the outer net carries no requestId, and it
-                        // still has to clear the spinner.
+                        // A failure from the outer catch has no requestId and still clears
+                        // the spinner.
                         if (msg.requestId && previewWaiting !== msg.requestId)
                             return;
                         previewWaiting = null;
@@ -24922,13 +21250,8 @@ export function setup(ctx, overrides) {
         }
     }
     catch (_) { }
-    // The second question worth a modal, for the same reason as the first: it is
-    // asked before anything is written and the answer decides whether a whole
-    // chat gets rewritten.
-    //
-    // A host with no modal is not a reason to skip the question. It falls back to
-    // the browser's own confirm, and if there is not one of those either the
-    // sweep does not run: going ahead unasked is the one answer that is wrong.
+    // Confirms a sweep before anything is written. Without a host modal the
+    // browser's confirm is used, and with neither the sweep does not run.
     function confirmSweep(mine = false) {
         const many = mine
             ? "This rewrites every message of yours in this chat, one model call each, with the prompt for your messages."
@@ -24972,13 +21295,10 @@ export function setup(ctx, overrides) {
         catch (_) { }
         toast("Auto Refine could not show a question to ask you first, so Refine every reply here did not start.", true, "warning");
     }
-    // Refine with an instruction: a box for an instruction, then one refine of
-    // the latest reply with it. Opened from the Extras menu and the floating
-    // button's menu, the places Auto Retry offers Retry with a note. The text is
-    // the same draft as the panel's An instruction for this refine, so what is
-    // typed in one is in the other. Its two choices are the same settings, and a
-    // change is saved at once. The box is focused by code only after a mouse
-    // press. On a touch screen, focus would open the keyboard.
+    // Refine with an instruction: a box for one refine of the latest reply,
+    // opened from the Extras menu and the floating button's menu. It shares its
+    // draft and settings with the panel, saved at once. It is focused by code
+    // only after a mouse press, since focus on a touch screen opens the keyboard.
     const ONCE_LABEL = "Refine with an instruction";
     function openInstructionRefine() {
         if (tornDown || typeof document === "undefined")
@@ -25012,13 +21332,11 @@ export function setup(ctx, overrides) {
         ta.placeholder = "Sela has not met the harbor master yet. Keep his name out of her thoughts.";
         ta.setAttribute("data-arf-instruction", "box");
         ta.setAttribute("aria-label", "Your instruction for this refine");
-        // What stopped the refine, when something did. Said here, next to the
-        // instruction, since the box stays open for another try.
+        // Why the refine stopped, shown here since the box stays open for another
+        // try.
         const said = el("div", "");
         said.setAttribute("role", "status");
         said.setAttribute("data-arf-once-said", "1");
-        // It opens and closes the way a row does, and keeps its words while it
-        // closes.
         const say = (t) => {
             if (t)
                 said.replaceChildren(warn(t));
@@ -25102,9 +21420,8 @@ export function setup(ctx, overrides) {
         }
         catch (_) { }
     }
-    // Whether the Auto Refine tab is on screen: drawn, in a page that is in
-    // front. A tab that is not drawn, while the drawer is shut or on another
-    // tab, has no boxes to measure.
+    // Whether the Auto Refine tab is drawn and the page is in front. An undrawn
+    // tab has no boxes to measure.
     function tabInView() {
         try {
             const root = tab && tab.root;
@@ -25116,15 +21433,11 @@ export function setup(ctx, overrides) {
             return false;
         }
     }
-    // The question before a refine is saved, on the same card a finished refine
-    // comes up on: what changed, marked, in the reader's colors, with the
-    // switch between the two views. Its buttons are the Waiting for you card's,
-    // and both go through the same place, so answering either settles the
-    // other. Closing it without an answer leaves the question waiting in the
-    // tab.
+    // The question before a refine is saved, on the finished-refine card. Its
+    // buttons use the same path as the Waiting for you card's, and closing it
+    // leaves the question in the tab.
     function askToSave(msg) {
-        // With the tab open, the Waiting for you card at its top is already
-        // asking. A pop-up over it would ask the same thing twice.
+        // With the tab on screen, the Waiting for you card is already asking.
         if (tabInView())
             return;
         showCard({
@@ -25153,8 +21466,8 @@ export function setup(ctx, overrides) {
                 title: "Auto Refine",
                 shortName: "Refine",
                 description: "Rewrite each reply to follow rules you write, and put one back if you disagree",
-                // What the command palette searches, written for somebody who does not
-                // already know the extension by name.
+                // Command palette search words, for someone who does not know the
+                // extension's name.
                 keywords: ["refine", "rewrite", "polish", "edit", "prose", "style", "rules"],
                 iconSvg: refineIcon(),
             });
@@ -25178,22 +21491,15 @@ export function setup(ctx, overrides) {
     watchTheme();
     syncExtras();
     askWhereWeAre();
-    // And keep asking for the next few seconds. A backend asked the instant it
-    // came up answers with what it knows then, which after the extension is
-    // updated is nothing, and a single answer taken as final leaves the panel
-    // wrong about the chat somebody is sitting in until they walk out and back
-    // in. The chase stops the moment an answer names a chat.
+    // A backend just started, such as after an update, may not know the chat yet,
+    // so keep asking until an answer names one.
     chasing = CHASE_TICKS;
-    // From here rather than from the first chat seen. A tab opened on the home
-    // screen has no chat to watch, and waiting for one would leave the move it
-    // most needs to notice, a character being tapped, as the one move nothing is
-    // looking for.
+    // Started here, since a tab opened on the home screen has no chat yet and
+    // tapping a character must still be noticed.
     startUrlWatch();
     askPermissions();
     askBackendVersion();
-    // After armBackend, so the replies have somewhere to land. Both are
-    // fire and forget: the panel is already drawn from the browser's cache, and
-    // the account copy repaints it when it arrives.
+    // After armBackend, so replies have somewhere to land.
     loadFromAccount();
     loadPresetsFromAccount();
     loadSetupsFromAccount();
@@ -25255,8 +21561,7 @@ export function setup(ctx, overrides) {
             clearTimeout(saveTimer);
             saveTimer = null;
         }
-        // A search typed into a moment before the tab closed would otherwise
-        // repaint a panel that is no longer there.
+        // Stops a pending search repaint after teardown.
         if (huntTimer) {
             clearTimeout(huntTimer);
             huntTimer = null;
@@ -25274,8 +21579,7 @@ export function setup(ctx, overrides) {
         tab = null;
     };
 }
-// The defaults and the fields built from them, so a check can hold the two
-// against each other. A setting in one and not the other looks fine and
+// Lets a check compare the defaults with the fields; a setting missing from one
 // never loads.
 export const __testing = {
     boxLayer,
@@ -25315,7 +21619,6 @@ export const __testing = {
     SAMPLER_FIELDS,
     refineIcon,
     VERSION,
-    // Pure, so a theme with a light accent can be checked without a browser.
     parseColor,
     blendColor,
     relLuminance,

@@ -1,12 +1,5 @@
-// The four built-in prompts are described twice: in the panel, where the text
-// lives in the code, and in docs/prompt.md, where it is written out again by
-// hand. Nothing makes the second copy follow the first, so a rewording lands in
-// one and sits in the other until somebody reads both.
-//
-// That is what happened to the four for a reasoning model. They opened on a
-// question asked for effect, the panel stopped doing that, and the docs table
-// kept it for two releases. A rule reads as a rule, and a question is the one
-// shape it must not take.
+// The built-in prompts in the panel and in docs/prompt.md are written
+// separately and must match.
 import { test, expect, describe } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

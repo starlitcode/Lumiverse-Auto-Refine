@@ -1,14 +1,4 @@
-// What the extension asks the reader to approve.
-//
-// Every gated permission in the manifest is a prompt in front of every person
-// who installs this, and one that nothing calls is a prompt bought for nothing.
-// That is not visible in a diff: the manifest reads as a list of sensible words
-// whether or not the code behind them exists. It happened with `memories`, which
-// was declared for a call that turned out to be available under `chats`, a
-// permission already held.
-//
-// So each declared permission names what has to be in the source for it to be
-// earned, and adding one means saying here what it is for.
+// Each permission in the manifest must name the source code that needs it.
 import { test, expect, describe } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

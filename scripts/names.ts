@@ -1,26 +1,16 @@
-// Writes the name pool for Fresh names from Wikidata, which is CC0.
-//
-//   bun scripts/names.ts            asks Wikidata, then writes the pool
-//   bun scripts/names.ts --cached   writes the pool from the answers kept
-//
-// For each naming tradition, it asks for the given names of the people who
-// hold a citizenship in it, split by sex and counted, the family names the
-// same way, and the names of small places in it. The answers are kept in
-// scripts/names-cache, which git ignores, so a second run asks again only
-// for what failed. The pool is written between the two NAME_POOL marks at
-// the end of src/backend.ts, since the backend is one file with no imports.
+// Writes the name pool for Fresh names from Wikidata (CC0), between the two
+// NAME_POOL marks in src/backend.ts. Answers are kept in scripts/names-cache,
+// which git ignores.
+// bun scripts/names.ts [--cached, to use only the kept answers]
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// bornBefore: only people born before this year are counted, for a
-// tradition of the past. Some of its states lasted into modern times.
-// gendered: family names have a form for women and one for men, such as
-// Ivanova and Ivanov. Wikidata often files a woman under the form for men,
-// so this cannot be told from the counts, and is set by hand.
-// kinds: the classes a country files its villages and towns under, beside
-// village, town and hamlet. links: the range of Wikipedia pages a place may
-// have, which keeps out cities and places with no page at all.
+// - bornBefore: count only people born before this year.
+// - gendered: family names have female and male forms. Set by hand, since
+//   Wikidata often files women under the male form.
+// - kinds: a country's own classes for villages and towns.
+// - links: how many Wikipedia pages a place may have.
 type Tradition = { key: string; countries: string[]; bornBefore?: number; gendered?: boolean; kinds?: string[]; links?: [number, number] };
 
 // The countries each tradition takes its names from, by Wikidata id. The

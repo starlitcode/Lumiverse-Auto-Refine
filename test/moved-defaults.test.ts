@@ -1,10 +1,5 @@
-// The line that tells somebody a default moved under them is only as honest as
-// the table behind it. A row whose old value is also the value it has now tells
-// every reader their setting changed when nothing did, and a row naming a key
-// that no longer exists tells nobody anything while still taking up the line.
-//
-// Both go unnoticed on screen, because the line reads perfectly well either way.
-// Auto Retry carries the same check against its own table.
+// A moved-default row must differ from the current value and name an existing
+// key.
 import { expect, test, describe } from "bun:test";
 import { __testing } from "../src/frontend";
 

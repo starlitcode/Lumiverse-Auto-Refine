@@ -1,39 +1,18 @@
 "use strict";
-/*
- * Auto Refine backend.
- *
- * Takes a finished assistant reply, sends it to a model with the rules you
- * wrote, and saves what comes back over the original. That is the whole idea.
- * Everything else in this file exists because handing your prose to a model and
- * saving whatever it says is a dangerous thing to do casually, and most of the
- * work is in refusing to save the wrong thing.
- *
- * What it will not touch, ever:
- *
- * - The opening greeting, unless Refine the greeting is on. A person wrote
- *   it, and it often holds formatting a rewrite can break.
- * - A message in a chat the reader switched off.
- * - A reply while a generation is still running in that chat.
- *
- * What it keeps: the text as it stood before each refine, so the reader can put
- * it back. A rewrite with no way back is the thing that makes people afraid to
- * turn a feature like this on.
- */
-// The build this half is running. An update pulls the repo, rebuilds if it has
-// to, and restarts the backend runtime. It does not reach into a browser tab
-// that is already open, so that tab goes on running the frontend it loaded
-// with while this side comes back on the new build. A problem report naming
-// only the panel's version would be speaking for a file it cannot see, so the
-// panel asks for this one and prints both.
+// Auto Refine backend: sends a finished reply to a model with the reader's
+// rules, saves the result over it, and keeps the text from before so it can be
+// put back. Never touches a chat that is switched off, a reply still being
+// written, or the greeting unless Refine the greeting is on.
+// An update restarts the backend but does not reload an open tab, so the panel
+// asks for this version and prints both.
 const VERSION = '1.87.2';
 // ---- what the reader set ----
-// Mirrors the panel. Everything here arrives over the bridge; nothing is read
-// from storage on this side, because the read that would do it runs before any
-// user is known and comes back empty.
+// Mirrors the panel. Everything arrives over the bridge: a storage read here
+// runs before any user is known and comes back empty.
 let masterOn = true;
 let refineOn = false; // the automatic pass, off until asked for
-// Replies, your own messages, or both. With your messages only, the automatic
-// pass on replies does not run, whatever its switch says.
+// With your messages only, the automatic pass on replies does not run, whatever
+// its switch says.
 let repliesOn = true;
 let mineOn = true;
 let refineAgain = false; // whether the pass returns to a reply it refined
@@ -42,81 +21,53 @@ let connectionId = ''; // empty means the reader's active connection
 let thinkingMode = 'off'; // off | inherit | custom
 let thinkingEffort = 'low'; // only read when thinkingMode is custom
 let timeoutSecs = 240;
-// What the refine model charges, per million tokens in and out. Used to price
-// a refine whose passes run on different models, where one price for all of
-// it would be wrong.
+// What the refine model charges per million tokens. Used to price a refine
+// whose passes run on different models.
 let costIn = 0;
 let costOut = 0;
-// Who these settings came from, which is who the automatic pass runs as.
-//
-// A generation event carries the generation, the chat, the message, the content
-// and the error. It has never carried an account and there is no build where it
-// does. An install scoped to an operator refuses a model call that carries no
-// account, so the automatic pass asked for a refine nobody was paying for and
-// came back saying Lumiverse could not tell whose it was. The panel's own
-// messages do carry an account, so the one that handed these settings over is
-// the one whose rules are running, and it is the only account there is to use.
-//
-// One value, like the settings above it: this module holds one set of rules for
-// the process, so on a server with several accounts the automatic pass belongs
-// to whichever panel loaded last. Pressing the button is unaffected, since that
-// message carries its own account.
+// The account these settings came from, which the automatic pass runs as: a
+// generation event carries no account, and an operator scoped install refuses a
+// model call without one. One per process, so the last panel to load wins.
 let settingsUser;
-// How the request is put together: which blocks go in, in what order, and what
-// role each one is sent as. The reader owns this, which is the point of it
-// being a list rather than a hardcoded prompt.
+// The blocks of the request: which go in, in what order, and in what role.
 let blocks = [];
-// How much of the chat to show the model as context, in messages. The refine
-// sees the message it is rewriting either way; this is what came before it.
+// Messages of chat history shown to the model as context.
 let contextMessages = 4;
-// Whether each line of the chat history carries who said it. Off for a chat whose
-// messages already begin with a name, where the label says it a second time.
+// Whether each history line names its speaker. Off for chats whose messages
+// already begin with a name.
 let nameSpeakers = true;
-// Whether each lorebook entry in {{lore}} starts with its name, so the model
-// knows what the entry is about. Off for entries whose text already says.
+// Whether each lorebook entry in {{lore}} starts with its name.
 let loreNames = true;
-// Sampler values for the refine call, sent as parameters. Empty means the
-// connection's own preset decides, which is the right default: a reader who
-// has not asked for a temperature should get the one they already tuned.
+// Sampler values sent as parameters. Empty means the connection's preset
+// decides.
 let samplers = {};
 let maxGrowthPct = 60; // how much longer a refine may make a reply
 let minShrinkPct = 40; // and how much shorter before it looks wrong
-// The smallest allowance each limit will give, in characters. Refining one
-// sentence means judging a rewrite of a few words, where a percentage of the
-// original is too small a number to write in.
-//
-// The two are not the same number because the two risks are not the same. A
-// short passage coming back longer is ordinary: "it was fine" becoming "it
-// seemed all right to him" is the rewrite working. A short passage coming back
-// much shorter is a model answering with a stub, and the room for that has to
-// stay tight or the check stops catching it. Set too high, a reply losing most
-// of its writing reads as within the allowance, which is the check gone.
+// The smallest allowance each limit gives, in characters, for passages too
+// short for a percentage. The grow and shrink floors differ: a short passage
+// growing is normal, but shrinking much is a model answering with a stub.
 const GROW_FLOOR = 40;
 const SHRINK_FLOOR = 16;
 let keepOriginal = true;
-// Keep them through an update. Off by default, since on it writes the
-// replies that can be put back to the account's storage on the server.
+// Off by default, since on it writes replies to the account's storage on the
+// server.
 let keepPutBack = false;
 let confirmBeforeSave = false;
 let chatsOff = new Set();
-// Chats with a generation in flight, each with the message it writes: a new
-// message for a new reply, or the reply it replaces for a swipe or a
-// regenerate. Empty when the build does not say, which counts as replacing
-// any reply.
+// Chats with a generation in flight, each with the message it writes: the new
+// one, or the one a swipe or regenerate replaces. Empty when the build does not
+// say, which counts as replacing any reply.
 //
-// A reply is not refined while it is being replaced: the rewrite would be
-// of writing on its way out. A new reply after it is another matter. In a
-// group chat, @mentioning several members writes one reply after another,
-// each starting as the one before it ends, and each of those is refined.
+// Only a reply being replaced is held back: in a group chat, earlier replies
+// are refined while the next one is written.
 const generating = new Map();
-// What each generation is, by its id, as GENERATION_STARTED said. A stop says
-// only the id, and a stopped impersonation is not a reply being stopped.
+// The type of each generation by id. A stop says only the id, and a stopped
+// impersonation is not a stopped reply.
 const genKinds = new Map();
 const GEN_KINDS_MAX = 50;
 const WRITING_WHY = 'that reply is still being written. Press again once it is done';
-// Whether this message is the one Lumiverse is writing now. Lumiverse makes a
-// new reply as an empty message when it starts, so a reply pressed on before
-// it is done has no text yet, or for a regenerate still has the old text.
+// Lumiverse creates a new reply as an empty message when it starts, and a
+// regenerate keeps the old text until done.
 function beingWritten(chatId, messageId) {
     const target = generating.get(String(chatId));
     return !!target && messageId != null && target === String(messageId);
@@ -128,24 +79,17 @@ function replacing(chatId, messageId) {
     const target = generating.get(k) || '';
     return !target || messageId == null || target === String(messageId);
 }
-// Chats where Auto Retry has set a retry of the reply, and when. Auto Retry
-// says so in the page, the panel hands it here, and the reply is left alone,
-// since it is about to be replaced. Cleared when the retry's reply starts,
-// when Auto Retry adds a reroll, and when Auto Retry calls the retry off. A
-// retry nothing more is heard about is let go after RETRY_HOLD_MS, so a page
-// closed mid-retry does not hold the chat for good. Several tries at once can
-// run for minutes with no reply starting in the chat, so the hold is long.
+// Chats where Auto Retry has set a retry of the reply, and when. The reply is
+// left alone. Cleared when the retry's reply starts, Auto Retry adds a reroll
+// or calls it off, or after RETRY_HOLD_MS, in case the page closed.
 const retrying = new Map();
-// Chats in retrying where Auto Retry is going to continue the reply, which it
-// can do for a reply that was cut off, rather than write it again. The reply
-// is left alone the same way. Only the words that say why are different.
+// Chats in retrying where Auto Retry will continue a cut-off reply instead of
+// rewriting it. Only the wording differs.
 const continuing = new Set();
 const RETRY_HOLD_MS = 10 * 60 * 1000;
-// What Auto Retry is going to do to this chat's reply, for the reasons below.
 function retryWord(chatId) {
     return continuing.has(String(chatId)) ? 'continue' : 'retry';
 }
-// The reason a reply was left for Auto Retry.
 function whyLeftForRetry(chatId) {
     return 'Auto Retry is going to ' + retryWord(chatId) + ' this reply, so it was left';
 }
@@ -159,16 +103,12 @@ function retryPending(chatId) {
     continuing.delete(String(chatId));
     return false;
 }
-// Chats where Auto Retry is judging the reply being written, and when it said
-// so. Lumiverse tells this side a reply ended at the same moment it tells Auto
-// Retry in the page, and Auto Retry's word on whether it will retry the reply
-// comes back through the panel, a moment later. The automatic pass waits for
-// that word, up to VERDICT_WAIT_MS, so a reply about to be retried is never
-// started on. A chat Auto Retry is not judging is not waited on at all.
+// Chats where Auto Retry is judging the reply being written, and since when.
+// Its verdict arrives through the panel after the reply ends here, so the
+// automatic pass waits for it, up to VERDICT_WAIT_MS.
 const judging = new Map();
 const VERDICT_WAIT_MS = 3000;
-// The longest a reply can run and still be the one Auto Retry said it was
-// judging. A mark older than this is from a page that closed mid-reply.
+// A judging mark older than this is from a page that closed mid-reply.
 const JUDGING_MAX_MS = 30 * 60 * 1000;
 const verdictWaiters = new Map();
 function heardVerdict(chatId) {
@@ -184,8 +124,7 @@ function heardVerdict(chatId) {
             catch (_) { }
         }
 }
-// Resolves once Auto Retry has judged this chat's reply, or at once when it
-// is not judging one. True when it had to give up waiting.
+// True when it gave up waiting.
 function verdictFor(chatId) {
     const key = String(chatId);
     const at = judging.get(key);
@@ -215,8 +154,8 @@ function verdictFor(chatId) {
         verdictWaiters.set(key, list);
     });
 }
-// The reply the automatic pass left because a retry was set, per chat. Refined
-// after all if Auto Retry calls the retry off.
+// The reply left for a retry, per chat. Refined after all if Auto Retry calls
+// the retry off.
 const leftForRetry = new Map();
 const LEFT_MAX = 200;
 function readWrote(one) {
@@ -226,10 +165,10 @@ function readWrote(one) {
     return { kind: one.kind, mine: one.mine === true, words: count(one.words), cuts: count(one.cuts), names: count(one.names) };
 }
 const before = new Map();
-// Per account. One account's refines never push out another's.
+// Kept per account.
 const BEFORE_MAX = 30;
-// Kept on the list, with the oldest of this account's entries dropped past
-// BEFORE_MAX. Entries of other accounts are not counted or touched.
+// Drops this account's oldest entries past BEFORE_MAX. Other accounts' entries
+// are not counted or touched.
 function keep(k, v) {
     before.delete(k);
     before.set(k, v);
@@ -241,13 +180,10 @@ function keep(k, v) {
     for (let i = 0; i < mine.length - BEFORE_MAX; i++)
         before.delete(mine[i]);
 }
-// The file the list is kept in, with Keep them through an update on.
 const PUTBACK_FILE = 'putback.json';
-// Accounts whose kept file has been read since this backend started.
 const putBackRead = new Set();
-// The refines each account dismissed, by key. A dismiss can arrive before the
-// saved copy has been read after a restart, and the read would then bring the
-// dismissed refine back. The read skips these.
+// Dismissed refines by key, so a dismiss that arrives before the saved copy is
+// read does not let the read bring it back.
 const putBackGone = new Map();
 function goneFor(userId) {
     const who = userKey(userId);
@@ -259,10 +195,8 @@ function goneFor(userId) {
     return set;
 }
 const userKey = (userId) => String(userId == null ? '' : userId);
-// A short mark of the account, sent with each copy the panel loads. The panel
-// keeps it next to the copy it holds in the browser, so two accounts that use
-// one browser can tell whose copy that is. It is a hash, so the account id is
-// not written in the browser. Empty with no account, as on a server with one.
+// A hash of the account id, so the panel can tell accounts sharing a browser
+// apart without storing the id there. Empty with no account.
 function whoMark(userId) {
     const k = userKey(userId);
     if (!k)
@@ -274,7 +208,7 @@ function whoMark(userId) {
     }
     return h.toString(36);
 }
-// This account's part of the list, oldest first.
+// Oldest first.
 function keptFor(userId) {
     const who = userKey(userId);
     const out = [];
@@ -284,27 +218,20 @@ function keptFor(userId) {
     });
     return out.sort((a, b) => a.at - b.at);
 }
-// Written to the account's storage with the switch on, and emptied with it
-// off, so turning it off takes the copies away too.
+// With the switch off the account's file is emptied.
 const putBackWrites = new Map();
-// The accounts already told that a save of the list failed.
 const putBackSaveSaid = new Set();
-// The accounts already told that a read of the saved list failed.
 const putBackReadSaid = new Set();
-// What each account's switch was at its last settings save, so the file is
-// emptied once when it goes off and not written at all while it stays off.
+// The switch at each account's last settings save, so the file is emptied once
+// when it goes off.
 const putBackWas = new Map();
-//
-// The saved copy is read in before a write, so a refine saved before the panel
-// asks for the list cannot write over the list kept from before a restart.
-// True once the list is kept, and false when the saved copy could not be read
-// or the write failed, so a caller that answers the panel can leave it
-// unanswered and the panel sends it again.
+// The saved copy is read before a write, so a refine saved before the panel
+// asks cannot overwrite the list from before a restart. False when the read or
+// write failed, so the caller leaves the panel unanswered and it sends again.
 async function savePutBack(userId, on = keepPutBack) {
     if (!hasUserStorage())
         return true;
-    // A saved copy that could not be read is never written over: the replies in
-    // it would be lost. The next save reads it again.
+    // Never write over a saved copy that could not be read.
     if (on && !(await readPutBack(userId, true)))
         return false;
     const list = on ? keptFor(userId) : [];
@@ -321,7 +248,7 @@ async function savePutBack(userId, on = keepPutBack) {
                 spindle.log.warn(why);
             }
             catch (_) { }
-            // Said once until a save works again, since nothing else shows it.
+            // Said once until a save works again.
             if (on && !putBackSaveSaid.has(userKey(userId))) {
                 putBackSaveSaid.add(userKey(userId));
                 say('warn', why);
@@ -331,26 +258,21 @@ async function savePutBack(userId, on = keepPutBack) {
     });
     return kept;
 }
-// This account's Keep them through an update. The module-wide switch holds
-// whichever account's rules were loaded last, so an event that arrives outside
-// a refine reads the account's own rules, and the module-wide one only before
-// any have arrived.
+// keepPutBack holds whichever account's rules loaded last, so an event outside
+// a refine reads the account's own setting.
 function keepsFor(userId) {
     const s = rulesBy.get(keyOf(userId));
     if (!s || typeof s !== 'object')
         return keepPutBack;
     return s.keepOriginal !== false && !!s.keepPutBack;
 }
-// Taken off the list, and off the account's copy with the switch on.
 function dropKept(k, userId) {
     before.delete(k);
     if (keepsFor(userId))
         savePutBack(userId, true);
 }
-// The refines a deleted chat or message held, taken off the list and off the
-// account's saved copy. There is nothing left to put them back into, and the
-// text of a deleted chat is not kept. The saved copy is read in first, so an
-// entry from before a restart does not come back with the next save.
+// Removes the entries of a deleted chat or message, on disk too. The saved copy
+// is read first so old entries do not come back with the next save.
 async function forgetKept(userId, hit) {
     const on = keepsFor(userId);
     if (on)
@@ -365,13 +287,9 @@ async function forgetKept(userId, hit) {
     if (n && on)
         await savePutBack(userId, true);
 }
-// Read once per account after a start, with the switch on, so an update or a
-// restart does not lose the list. Entries already in memory are newer and win.
-// Marked as read only once a read works, so a failed one is tried again, and
-// false while the saved copy has not been read. With the switch off nothing is
-// read and nothing is marked: the switch can be this browser's older copy, and
-// the account's copy, with it on, arrives after. The next read with it on
-// still reads the file.
+// Read once per account after a start; entries in memory are newer and win. A
+// failed read is retried. With the switch off nothing is marked as read, since
+// the account's copy of the switch may arrive later.
 async function readPutBack(userId, on = keepPutBack) {
     const who = userKey(userId);
     if (putBackRead.has(who))
@@ -390,7 +308,7 @@ async function readPutBack(userId, on = keepPutBack) {
         const why = 'The replies you can put back could not be read from your account. Their saved copy is not written over until it can be read, and it is read again next time. Lumiverse said: ' +
             ((e && e.message) || 'no reason given');
         say('warn', why.charAt(0).toLowerCase() + why.slice(1));
-        // Said once until a read works again, the same as a save that fails.
+        // Said once until a read works again.
         if (!putBackReadSaid.has(who)) {
             putBackReadSaid.add(who);
             notify('warning', why, userId);
@@ -426,28 +344,16 @@ async function readPutBack(userId, on = keepPutBack) {
             what: readWrote(one.what),
         });
     }
-    // A refine dismissed before this read is taken off the saved copy as well.
     if (skipped)
         savePutBack(userId, true);
     return true;
 }
-// Messages this run has already refined, each against a mark of the text the
-// refine left in it. Whether that stops a later one is the reader's to say, in
-// Refine a reply that has been refined before.
-//
-// The mark, and not the id on its own. A swipe, regenerate or delete each
-// write new text into the same message id, so an id alone says "refined" about
-// a reply nobody has refined yet, and the automatic pass walks past every reply
-// Auto Retry re-rolled. Comparing the mark asks the question that was meant:
-// is this still the refine, or is it something new sitting where the refine
-// was.
+// Messages already refined, each with a mark of the refined text. A swipe or
+// regenerate writes new text into the same message id, so the id alone cannot
+// say it was refined.
 const refined = new Map();
 const REFINED_MAX = 400;
-// A short stand-in for a piece of text, for telling two apart rather than for
-// hiding one. Length first, since two rewrites of the same passage rarely land
-// on the same length, then a rolling hash over the characters for the rest.
-// Kept instead of the text itself: four hundred replies held whole is the chat
-// twice over in memory, for a question a dozen characters can answer.
+// Length plus a rolling hash, kept instead of the text to save memory.
 function markOf(text) {
     const s = String(text == null ? '' : text);
     let h = 5381;
@@ -455,37 +361,19 @@ function markOf(text) {
         h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
     return s.length + ':' + h.toString(36);
 }
-// Generations this run has already answered. A build that reports one
-// generation as ended twice would otherwise hand the same reply over again and
-// drift it further, and that holds whatever the setting above says: two events
-// for one generation are one reply, not two. Kept apart from the message ids
-// because a swipe is a second generation on the same message, and that really
-// is a new reply.
+// Generations already answered: a build may report one as ended twice. Separate
+// from message ids because a swipe is a new generation on the same message.
 const answered = new Set();
 const ANSWERED_MAX = 400;
-// How many times the automatic pass has refined one message, whatever the text
-// was each time. The content mark decides whether a reply is new writing, and
-// it answers that question correctly: a swipe really is a different reply and
-// really does deserve a refine. What it cannot see is a loop.
-//
-// One message being refined twenty times means something is cycling: another
-// extension rewriting what this one wrote, a build re-announcing generations,
-// or a chat somebody is swiping through fast enough that every arrival is new.
-// None of those is worth twenty model calls, and the reader is paying for all
-// of them. The ceiling is per message and lasts as long as the process does.
+// Automatic refines per message, to stop a loop (another extension rewriting
+// the result, or repeated generation events) from spending model calls.
 const passes = new Map();
 const PASSES_MAX = 400;
-// Set well above what anybody does by hand. This is not a budget, it is a stop
-// on something that has gone wrong, so it has to sit far enough out that nobody
-// meets it while using the extension normally.
+// Well above normal use: a stop for a fault, not a budget.
 const PASS_CEILING = 12;
-// How many passes one refine will walk. Each one is a model call, so a list of
-// fifty lines would fire fifty calls off one button press and the bill for it
-// would arrive before anybody noticed. Six is past any chain worth building:
-// cut, mend, rhythm, dialogue, endings is five.
+// The most passes one refine walks. Each is a model call.
 const CHAIN_MAX = 6;
-// Writes this module made, so the edit event they raise is not mistaken for
-// somebody else editing the reply.
+// Writes made here, so their edit events are not taken for someone else's edit.
 const ourWrites = new Map();
 const OURS_MAX = 200;
 const key = (c, m) => String(c) + ':' + String(m);
@@ -500,20 +388,12 @@ function note(set, v, cap) {
         set.delete(set.values().next().value);
 }
 // ---- storage that follows the account ----
-// Settings belong to the account, not to the browser. Kept only in the browser,
-// opening Lumiverse on a different one, or a different machine, presents a
-// fresh install: every rule, preset and sampler gone.
-//
-// One backend process can serve every account on a server, and spindle.storage
-// resolves to a single shared directory in that case, so writing through it
-// would pool one reader's prompts where another reader could read them back.
-// userStorage always resolves per user. On an ordinary single user install the
-// id is inferred and this behaves exactly as the shared store did.
+// Settings follow the account, not the browser. spindle.storage is one
+// directory shared by every account on a server, so per-user data goes through
+// userStorage.
 const SETTINGS_FILE = 'settings.json';
 const PRESETS_FILE = 'presets.json';
-// Named sets of the Model tab. Kept apart from presets because they are a
-// different thing to want: which model runs the refine, rather than how it
-// reads.
+// Named sets of the Model tab, kept apart from presets.
 const SETUPS_FILE = 'setups.json';
 function hasUserStorage() {
     try {
@@ -523,10 +403,8 @@ function hasUserStorage() {
         return false;
     }
 }
-// Lumiverse's getJson answers its fallback for any read that fails, a busy
-// or broken disk as much as a missing file. So the file is looked for first
-// and then read, and a read that fails throws. Only a file that is not there
-// reads as nothing saved.
+// getJson answers its fallback for any failed read, so check the file exists
+// and then read, letting a failed read throw.
 async function readAccountJson(file, userId) {
     let raw = null;
     try {
@@ -555,13 +433,12 @@ async function readAccountJson(file, userId) {
         throw new Error(file + ' on the account is not valid JSON');
     }
 }
-// Reads this user's copy. On the first read after upgrading, anything left in
-// the old shared store is carried up rather than presenting empty settings to
-// somebody who had them a minute ago.
+// The first read after an upgrade moves what is in the old shared store into
+// the account.
 async function readUserJson(file, userId) {
     if (hasUserStorage()) {
-        // A read that failed is told apart from a file that is not there: it
-        // throws, so nothing is written over an account copy that was never read.
+        // A failed read throws, so nothing is written over an account copy that was
+        // never read.
         let failed = null;
         try {
             const v = await readAccountJson(file, userId);
@@ -581,9 +458,8 @@ async function readUserJson(file, userId) {
             legacy = null;
         }
         if (legacy != null) {
-            // Read again from the old store next time, so a failed move is not lost.
-            // Once it is in this account, the shared copy is deleted, so no other
-            // account on the same server reads it as its own.
+            // Delete the shared copy only once it is in this account, so a failed
+            // move is retried and no other account reads it.
             let moved = false;
             try {
                 await spindle.userStorage.setJson(file, legacy, { userId: userId });
@@ -608,15 +484,13 @@ async function readUserJson(file, userId) {
         return null;
     }
 }
-// Writes for one account, one after another. A save runs only once the one
-// before it has finished, so the last one sent is the last one written.
+// Writes are chained per account, so the last one sent is the last one written.
 const settingsWrites = new Map();
-// Presets and model setups the same way, each in its own line, so a save of
-// one never waits on a save of another.
+// A separate chain for each, so presets and setups never wait on each other.
 const presetWrites = new Map();
 const setupWrites = new Map();
 const stateWrites = new Map();
-// The chats switched off, which follow the account apart from the settings.
+// Chats switched off.
 const STATE_FILE = 'state.json';
 function inTurn(queue, userId, job) {
     const k = String(userId == null ? '' : userId);
@@ -624,18 +498,14 @@ function inTurn(queue, userId, job) {
     const next = before.then(job, job);
     const held = next.catch(() => { });
     queue.set(k, held);
-    // Dropped once it is the last in line, so the map holds nothing for an
-    // account that is not saving.
     held.then(() => {
         if (queue.get(k) === held)
             queue.delete(k);
     });
     return next;
 }
-// Writes this user's copy. While account storage exists, a write that fails
-// throws, and the caller tells the panel. It is never written to the shared
-// store instead: that store is one for the whole extension, so another
-// account could read it.
+// When account storage exists, a failed write throws and is never sent to the
+// shared store, which other accounts can read.
 async function writeUserJson(file, value, userId) {
     if (hasUserStorage()) {
         await spindle.userStorage.setJson(file, value, { userId: userId });
@@ -643,18 +513,15 @@ async function writeUserJson(file, value, userId) {
     }
     await spindle.storage.write(file, JSON.stringify(value));
 }
-// Tells the panel a save reached the account. The panel keeps a change it
-// sent until this comes back, and sends it again if it does not: Lumiverse
-// drops a message to a backend that is restarting, or sent while the page has
-// lost its connection, and says nothing.
+// The panel resends a change until this arrives: Lumiverse silently drops
+// messages while the backend restarts or the page is disconnected.
 function savedTo(userId, what, saveId) {
     if (typeof saveId !== 'string' || !saveId)
         return;
     replyTo(userId, { type: 'account_saved', what: what, saveId: saveId });
 }
-// Replying with no userId broadcasts to every connected reader on an operator
-// scoped install, so every reply carries the id of whoever asked. A user scoped
-// install ignores the argument.
+// With no userId, a reply on an operator scoped install broadcasts to every
+// reader.
 function replyTo(userId, msg) {
     try {
         if (msg && RUN_ENDS.has(String(msg.type)))
@@ -669,11 +536,8 @@ function replyTo(userId, msg) {
     }
     catch (_) { }
 }
-// The messages that end a run in the panel. A phone pauses a tab in the
-// background, and a message sent to it then can be lost, which left the panel
-// showing a refine as running after it had finished. The last few of these
-// are kept for each account, so a panel that comes back to the front can ask
-// for any it missed, with run_check.
+// Messages that end a run. A paused phone tab can lose them, so the last few
+// per account are kept for run_check.
 const RUN_ENDS = new Set([
     'refine_result', 'refined', 'refine_stopped', 'snip_result', 'try_result', 'swap_result', 'confirm_refine', 'refine_all_done',
     'refine_skipped', 'refine_stood_down',
@@ -681,9 +545,8 @@ const RUN_ENDS = new Set([
 const ENDED_KEPT = 10;
 const ENDED_MS = 60 * 60 * 1000;
 const endedBy = new Map();
-// Each kept message carries a mark of its own, so the panel can tell one it
-// already took from one it missed. The start of the mark is new each time the
-// backend starts, so a count that starts again never matches an old mark.
+// Each kept message has a mark so the panel can tell if it already took it. The
+// prefix changes each start so marks never repeat.
 const ENDED_BOOT = Math.random().toString(36).slice(2, 8);
 let endedCount = 0;
 function keepEnded(userId, msg) {
@@ -696,29 +559,25 @@ function keepEnded(userId, msg) {
         list.shift();
     endedBy.set(k, list);
 }
-// How many runs each account has waiting or working, for run_check.
+// Runs waiting or working per account, for run_check.
 const runningBy = new Map();
-// Progress, which is never worth failing a refine over.
 function tell(userId, msg) {
     try {
         replyTo(userId, msg);
     }
     catch (_) { }
 }
-// Said just before a message's text is written, so the panel can keep what is
-// on screen and fade from it to the new text once Lumiverse draws it. The
-// mark is a piece of the new text, so the panel can tell the write from any
-// other change to the message.
+// Sent just before a message is written, so the panel can fade from the old
+// text to the new. The mark is a piece of the new text that identifies this
+// write.
 function tellLanding(userId, chatId, messageId, was, now) {
     const mark = landingMark(was, now);
     tell(userId, { type: 'landing', chatId: chatId, messageId: messageId, mark: mark.text, at: mark.at, end: mark.end });
 }
-// The part of the new text where it first differs from the old, as letters
-// and digits, the way the panel reads the message on screen: markup tags and
-// the thinking are left out, since neither is drawn as text. It reaches back
-// before the difference, and at is where in it the difference starts. When
-// the new text is the old with its end taken off, the mark is the new end,
-// and end says so. The text is empty when the two read the same.
+// The mark is the new text from just before where it first differs, as letters
+// and digits without markup or thinking, matching what the panel reads on
+// screen. at is where the difference starts; end means the old text only lost
+// its end.
 const LANDING_MARK_SIDE = 24;
 function landingMark(was, now) {
     const keyed = (text) => splitThinking(String(text == null ? '' : text))
@@ -741,18 +600,12 @@ function say(level, text) {
     }
     catch (_) { }
 }
-// One of Lumiverse's own notifications. Lumiverse takes them only from an
-// extension's server side, so the panel sends its words here to be shown. The
-// kind sets the color. It is sent to the account that asked: on a shared
-// server, a notification with no account named goes to everybody. Lumiverse
-// shows the extension's name as the title, so none is added. It also shows at
-// most five in ten seconds from one extension and drops the rest.
+// Lumiverse accepts notifications only from the backend. Name the account, or a
+// shared server notifies everyone. Lumiverse adds the extension's name as the
+// title and drops all past five in ten seconds.
 const NOTIFY_KINDS = ['success', 'info', 'warning', 'error'];
-// Lumiverse shows at most 500 characters of a notification and cuts the
-// rest. A longer one ends at the last whole sentence that fits. One the panel
-// sent is in its Log in full, and says so. Each one stays up long enough to
-// read: at least Lumiverse's own time for its kind, and about 70 ms a
-// character, up to the 30 seconds Lumiverse allows.
+// Lumiverse cuts a notification past 500 characters and allows at most 30
+// seconds on screen.
 const TOAST_MAX = 500;
 const TOAST_IN_LOG = ' The Log has the whole message.';
 const TOAST_MS = { success: 4000, info: 5000, warning: 6000, error: 8000 };
@@ -783,100 +636,54 @@ function notify(kind, text, userId, inLog = false) {
     }
 }
 // ---- putting the request together ----
-// The whole prompt is a list of blocks the reader wrote. Not a fixed prompt
-// with a rules box bolted on: a prompt is the thing that decides what a refine
-// does, so it is the thing to be able to edit, reorder and switch off.
-//
-// A block is a name, role and text. What makes the text worth anything is
-// the macros in it, which are filled in at the moment of the refine.
-//
-// Two passes, because there are two kinds of macro:
-//
-//   1. Ours. The turn being refined, the chat history, the lorebook, whose message it
-//      is. Nobody else knows these: they are about this refine, not this chat.
-//   2. The host's, through spindle.macros.resolve. Character fields, the
-//      persona, variables, the date. Lumiverse already resolves these for every
-//      other prompt it builds, and a second implementation here would drift
-//      from the one the chat itself uses.
-//
-// A block whose text comes out empty is left out rather than sent blank, so a
-// chat with no lorebook does not send an empty <world> tag.
+// The prompt is a list of blocks (name, role, text) with macros. Our own macros
+// (this refine's turn, history, lorebook, speaker) are filled first, then the
+// host's through spindle.macros.resolve. A block that comes out empty is left
+// out.
 const ROLES = ['system', 'user', 'assistant'];
-// The macro every prompt needs. Without it somewhere in the list, the model is
-// never shown the thing it is meant to be rewriting, so the refine is refused
-// rather than sent and wasted.
+// Without this macro the model never sees the text to rewrite, so the refine is
+// refused.
 const TURN_MACRO = '{{message}}';
-// The three whose answers cost a call to the host. Named here so the check that
-// decides whether to make that call and the resolver that answers it cannot
-// drift into using different spellings of the same macro.
+// These macros cost a host call, so the check for whether to make it shares
+// these names with the resolver.
 const HISTORY_MACRO = '{{history}}';
 const LORE_MACRO = '{{lore}}';
 const MEMORY_MACRO = '{{memories}}';
 const OVERUSED_MACRO = '{{overused}}';
-// What the checks found, whichever second model scored them.
 const CHECKS_FOUND_MACRO = '{{checks_found}}';
-// What the model thought before it wrote the reply being refined.
 const REPLY_THINKING_MACRO = '{{reply_thinking}}';
-// What the reader typed for one refine started by hand, such as "shorter".
 const INSTRUCTION_MACRO = '{{instruction}}';
-// The note that tells the model to keep the stand-ins for hidden markup.
+// The note telling the model to keep the stand-ins for hidden markup.
 const PROTECT_MACRO = '{{protect_notes}}';
-// The instruction as sent by the panel, trimmed. Anything that is not text
-// is no instruction.
+// Anything that is not text is no instruction.
 function instructionFrom(raw) {
     if (typeof raw !== 'string')
         return '';
     return raw.trim();
 }
-// Why a refine with an instruction was refused before anything was sent: no
-// block in the prompt it would use carries {{instruction}}, so the
-// instruction would be dropped and the refine paid for without it.
+// Refused before sending when no block in the prompt has {{instruction}}.
 function whyNoInstructionBlock(isUser, preset) {
     return ('no block in ' +
         (preset ? 'the preset ' + preset : isUser ? 'your prompt for your messages' : 'your prompt for replies') +
         ' has {{instruction}} in it, so your instruction could not be sent, and nothing was sent. Load a built-in prompt again, or add a block with {{instruction}} in it');
 }
-// How much of that thinking goes in, from its end, which is where the model
-// settled what it was going to write. Thinking can run to tens of thousands of
-// characters, and every one of them is paid for on every refine.
-// The most of the reply's thinking that goes in, in tokens, from Most tokens
-// of the reply's thinking. 0 sends all of it.
+// The most of the reply's thinking sent with each refine, in tokens, taken from
+// its end. 0 sends all of it.
 let maxThinkingTokens = 3000;
-// Ours, and what each one says when there is nothing to put there. Empty means
-// the block holding it collapses, which is what makes an unused block harmless
-// rather than a stray heading in the prompt.
-// A macro earns its place by carrying something only this extension can answer:
-// the turn, the chat history, the lorebook, or a note that has to match machinery
-// running elsewhere in the refine. Asking for the answer in tags is none of
-// those. It is a sentence, it belongs to whoever wrote the prompt, and hiding it
-// behind a macro meant it could not be reworded, moved, or asked to report what
-// it changed. It is written out in the default prompt instead, where it can be
-// edited like any other line.
+// Our macros, and what each says when there is nothing to put there; empty
+// drops the block. A macro is only for something this extension alone knows.
+// Plain instructions, such as asking for tags, stay in the prompt text where
+// they can be edited.
 const OURS = ['message', 'history', 'lore', 'memories', 'protect_notes', 'whole_reply', 'overused', 'checks_found', 'reply_thinking', 'instruction', 'edits_format'];
 const NO_SCENE = { character: '', context: '', lore: '', memory: '', name: '' };
-// The prompt a fresh install starts on, and the one people copy to write their
-// own. Second person throughout, because that is who the model is being spoken
-// to as, and XML tags as headings with a closing tag at the end, because a
-// model reads a tagged block as one instruction rather than as a paragraph that
-// blurs into the next one.
-// Reasoning models are told where to put their working. Sent as its own block
-// so somebody who never turns thinking on never carries the instruction.
-// Asking for the answer inside a tag, rather than asking for the answer on its
-// own. A model that cannot help adding "Here is the rewritten message" still
-// puts the rewrite between the tags, and taking what is between them is exact
-// where reading around a preamble is guesswork.
+// Ask for the answer inside tags, so a preamble the model adds can be cut away
+// exactly.
 let wrapOutput = true;
-// An answer with no tags at all, when the prompt asks for them, is a model
-// that did not follow the format. Without this it is saved whole, notes and
-// all, as if it were the rewrite.
+// When the prompt asks for tags, an answer without them is refused, or its
+// notes would be saved as the rewrite.
 let requireTags = true;
-// The working so far, out of a half-written answer, without the tags around
-// it. Only what is inside REFINE_NOTES, so a prompt that does not ask for
-// working sends nothing at all and costs nothing.
-//
-// The end of it, because that is where the writing is happening, and capped so
-// a model that thinks at length cannot turn this into the traffic the whole
-// answer would have been.
+// The end of the half-written working inside REFINE_NOTES, capped to limit
+// streaming traffic.
 const NOTES_TAIL = 2000;
 function workingSoFar(text) {
     const t = String(text || '');
@@ -888,36 +695,20 @@ function workingSoFar(text) {
     const said = (close ? rest.slice(0, close.index) : rest).trim();
     return said.length > NOTES_TAIL ? said.slice(-NOTES_TAIL) : said;
 }
-// Whether to stream the refine so the panel can show it arriving. The answer is
-// the same either way; this only decides whether anybody can watch it.
+// Streaming only lets the panel show the answer arriving; the result is the
+// same.
 let streamProgress = true;
-// Shouted, and matched case-insensitively below so a prompt written before this
-// still works. A model skimming a long prompt for the shape of the answer finds
-// a run of capitals before it finds a word, and this is the one thing in the
-// prompt that has to be got exactly right.
+// Matched case-insensitively, so prompts with a lowercase tag still work.
 const OUT_TAG = 'REFINED';
-// Greedy on purpose. A rewrite can legitimately contain the closing tag as
-// text, and the last one is the end of the answer.
+// Greedy on purpose: a rewrite can contain the closing tag as text, and the
+// last one ends the answer.
 const OUT_RE = new RegExp('<' + OUT_TAG + '[^>]*>([\\s\\S]*)<\\/' + OUT_TAG + '>', 'i');
 const OUT_OPEN = new RegExp('<' + OUT_TAG + '[^>]*>', 'i');
-// What the model actually meant to hand back. When the tags are there this is
-// exact, and every check downstream then runs on the rewrite rather than on the
-// rewrite plus whatever was said around it.
-// outside is whatever the model wrote around the tags. It is never saved into
-// the chat. A prompt is free to ask for a note on what was cut and what was
-// left alone, and that note lands here, so it is carried back to the panel to
-// be shown rather than dropped unread.
-//
-// The rewrite itself is left out of it. That is on the same card already,
-// marked against what it replaced, so sending it a second time would be sending
-// it twice. Capped, since a long reasoning answer is not worth pushing across
-// the bridge in full.
-//
-// Nothing downstream reads this but the panel.
+// The most of the text around the tags sent to the panel. It is shown there,
+// never saved into the chat, and excludes the rewrite itself.
 const NOTES_MAX = 20000;
-// A model can put its whole answer in a code block, such as ```xml. With the
-// tags taken out, the block is left empty, and an empty block is not a note.
-// Empty blocks go, and so do fence lines with nothing else around them.
+// Removing the tags can leave an empty code block, such as ```xml. Empty blocks
+// and lone fence lines go.
 const EMPTY_FENCE = /(^|\n)[ \t]*(`{3,}|~{3,})[\w-]*[ \t]*\n\s*\2[ \t]*(?=\n|$)/g;
 const FENCE_LINE = /^[ \t]*(?:`{3,}|~{3,})[\w-]*[ \t]*$/gm;
 function aroundTags(text) {
@@ -934,32 +725,25 @@ function unwrapOutput(answer) {
             outside: around.length > NOTES_MAX ? around.slice(0, NOTES_MAX) : around,
         };
     }
-    // An opening tag with nothing closing it: the answer was cut off mid-write.
+    // An opening tag with no closer means the answer was cut off.
     if (OUT_OPEN.test(answer))
         return { text: '', tagged: true, outside: '' };
     return { text: answer, tagged: false, outside: '' };
 }
 // ---- an answer made of edits ----
-// With Answer with edits on, the model is asked for edits instead of the
-// whole passage written out again. Each edit quotes a run of the passage and
-// says what goes there. The code makes the edits, so every character the
-// model did not quote stays exactly as it was. The result is then read as if
-// it had come back between <REFINED> tags, so every check after this one is
-// the same for both kinds of answer.
+// With Answer with edits on, the model returns edits, each quoting a run of the
+// passage with its replacement, so unquoted text stays exactly as it was. The
+// result is then checked as if it came back between <REFINED> tags.
 let answerEdits = false;
-// How the reader's instruction for one refine is sent. "block" puts it in
-// {{instruction}}, in whichever block carries that macro, as the built-in
-// prompts do. A role sends it as a message of its own, with that role, at
-// instructionPlace: at the very end, before the last message, or at the very
-// start.
+// "block" puts the instruction in {{instruction}}. A role sends it as its own
+// message with that role, at instructionPlace.
 let instructionRole = 'block';
 let instructionPlace = 'end';
-// The reader's own wording for {{edits_format}}. Null until the panel sends
-// the box, which leaves EDITS_FORMAT in use. Empty sends none.
+// The reader's wording for {{edits_format}}. Null means EDITS_FORMAT; empty
+// sends none.
 let editsFormat = null;
-// What {{edits_format}} puts in by default. The panel holds the same text and
-// the reader can change it, under editsFormat. Written in the same voice as
-// the built-in prompts, since it is sent with them.
+// The default for {{edits_format}}. The panel holds the same text, editable as
+// editsFormat.
 const EDITS_FORMAT = "Don't write the passage out again. Send only the changes, as edits, and " +
     "they get made for you:\n\n" +
     "<EDITS>\n<edit><find>words copied from the passage</find><put>what goes " +
@@ -979,23 +763,18 @@ const EDIT_OPEN_ALL = /<\s*edit\s*>/gi;
 const EDIT_ONE = /<\s*edit\s*>([\s\S]*?)<\s*\/\s*edit\s*>/gi;
 const EDIT_FIND = /<\s*find\s*>([\s\S]*?)<\s*\/\s*find\s*>/i;
 const EDIT_PUT = /<\s*put\s*>([\s\S]*?)<\s*\/\s*put\s*>|<\s*put\s*\/\s*>/i;
-// The most edit lines carried to the Log. A model that sends a hundred broken
-// edits has one problem, and the first few say what it is.
+// The most edit lines carried to the Log.
 const EDITS_SAID_MAX = 12;
-// A line break straight after an opening tag or straight before a closing
-// one is how a model lays a tag out on its own lines, so one of each is not
-// part of the text.
+// One line break just inside each tag is layout, not part of the text.
 function editLayout(s) {
     return s.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
 }
-// A run of the passage, short enough to name in one line of the Log.
 function editQuote(s) {
     const one = s.replace(/\s+/g, ' ').trim();
     return '"' + (one.length > 60 ? one.slice(0, 57) + '...' : one) + '"';
 }
-// Makes the edits in passage. Each edit takes the first place its find
-// appears that no edit before it has taken. A find that is not in the
-// passage, or only where another edit already is, is not made, and says why.
+// Each edit takes the first place its find appears that no earlier edit has
+// taken.
 function makeEdits(passage, edits) {
     const taken = [];
     const failed = [];
@@ -1035,10 +814,8 @@ function makeEdits(passage, edits) {
     out += passage.slice(at);
     return { text: out, report: { sent: edits.length, made: taken.length, failed: failed } };
 }
-// Reads an answer made of edits and makes them in passage, the text that was
-// sent as {{message}}. Null when the answer holds no <EDITS>, so it is read
-// as an ordinary answer. cut is set when <EDITS> opened and never closed,
-// and why when none of the edits could be made or read.
+// passage is the text sent as {{message}}. Null when the answer holds no
+// <EDITS>. cut: <EDITS> never closed. why: no edit could be made or read.
 function readEdits(answer, passage) {
     const raw = stripThinkingFrom(String(answer == null ? '' : answer));
     const none = { sent: 0, made: 0, failed: [] };
@@ -1046,7 +823,7 @@ function readEdits(answer, passage) {
     const open = EDITS_OPEN.exec(raw);
     if (!open && !empty)
         return null;
-    // <EDITS/> on its own is no edits at all.
+    // <EDITS/> on its own is no edits.
     if (empty && (!open || empty.index < open.index)) {
         const outside = aroundTags(raw.slice(0, empty.index) + '\n' + raw.slice(empty.index + empty[0].length));
         return { text: passage, outside: outside, report: none };
@@ -1070,8 +847,7 @@ function readEdits(answer, passage) {
             put: p ? editLayout(p[1] == null ? '' : p[1]) : null,
         });
     }
-    // An <edit> opened and never closed is one the model did not finish. It
-    // counts as sent, so the Log says it was not made.
+    // An unclosed <edit> still counts as sent, so the Log says it was not made.
     const opened = (body.match(EDIT_OPEN_ALL) || []).length;
     const unfinished = Math.max(0, opened - list.length);
     if (!list.length && !unfinished) {
@@ -1097,9 +873,8 @@ function readEdits(answer, passage) {
         };
     return { text: made.text, outside: outside, report: made.report };
 }
-// What the edits in an answer came to, for the Log. Sent for every answer
-// that held edits, so a refine with edits that could not be made says which
-// and why, even when the rest were saved.
+// Sent for every answer that held edits, so failed ones are reported even when
+// the rest were saved.
 function tellEdits(userId, v) {
     if (v && v.named)
         tell(userId, { type: 'name_put_back', put: v.named.put, from: v.named.from });
@@ -1107,8 +882,7 @@ function tellEdits(userId, v) {
         return;
     tell(userId, { type: 'edits_made', sent: v.edits.sent, made: v.edits.made, failed: v.edits.failed.slice() });
 }
-// Whether a block that is sent holds {{edits_format}}, in any prompt that can
-// be sent. With Answer with edits on, the answer is then held to <EDITS> tags.
+// If so with Answer with edits on, the answer is held to <EDITS> tags.
 function promptAsksForEdits() {
     if (!answerEdits)
         return false;
@@ -1117,42 +891,26 @@ function promptAsksForEdits() {
             return true;
     return false;
 }
-// Your own messages get their own prompt. Refining what a character wrote and
-// refining what you wrote are different jobs: one is polishing somebody else's
-// prose, the other is tidying your own without turning it into the narrator's.
-// One prompt doing both ends up hedged enough to do neither well.
-//
-// Empty means you have not written one, and the reply prompt is used instead.
+// Your own messages have their own prompt. Empty means the reply prompt is
+// used.
 let userBlocks = [];
-// The blocks as they will actually be sent. There is one prompt and the panel
-// owns it: a copy kept here to fall back on was a second prompt nobody could
-// see, and it had already drifted four blocks and an opening paragraph away
-// from the one on the screen. A refine that ran on it would have said it used
-// your prompt and used something else, including without the block that keeps
-// markup out of the model's reach.
-//
-// Empty until the settings arrive, which is a window rather than a state: the
-// refine is refused for that moment and says so, and the next one runs.
+// There is one prompt and the panel owns it; no fallback copy is kept here.
+// Until settings arrive this is empty and a refine is refused.
 function activeBlocks(isUser) {
     if (isUser && Array.isArray(userBlocks) && userBlocks.length)
         return userBlocks.slice();
     return Array.isArray(blocks) ? blocks.slice() : [];
 }
-// The presets picked for one refine, held while that refine runs.
 const pickedNow = new Set();
-// Every block in any prompt that can be sent: both lists, the passes, and a
-// preset picked for a refine that is running.
+// Includes both lists, the passes, and presets picked for running refines.
 function everyBlock() {
     return activeBlocks(false).concat(activeBlocks(true), manyPasses ? passList.concat(passListYours).flatMap((p) => p.blocks || []) : [], Array.from(pickedNow).flatMap((p) => p.blocks || []));
 }
-// Whether the prompt shows the model the thing it is meant to rewrite. Asked
-// before any model is called, so a prompt that could not possibly work is
-// refused rather than paid for.
+// Checked before any model call, so a prompt that cannot work is not paid for.
 function promptHasTurn(isUser) {
     return promptWants(TURN_MACRO, isUser);
 }
-// Whether any prompt that can be sent asks for the answer between the tags.
-// A prompt of your own that never mentions them is not held to them.
+// A prompt that never mentions the tags is not held to them.
 const OUT_ASK = new RegExp('<\\s*' + OUT_TAG + '\\b', 'i');
 function promptAsksForTags() {
     for (const b of everyBlock())
@@ -1160,22 +918,14 @@ function promptAsksForTags() {
             return true;
     return false;
 }
-// Whether a prompt takes what the checks found.
 function wantsFound(isUser, use) {
     return promptWants(CHECKS_FOUND_MACRO, isUser, use);
 }
-// Whether any block that is actually being sent asks for this. What a block
-// that is switched off wants is nothing, since it is not sent.
-//
-// Read before the reads themselves. The lorebook, the memory and the card each
-// cost a call to the host, and a block switched off was still paying for one:
-// switching the memory block off left every refine retrieving the chat's memory
-// and throwing it away. A macro nobody is going to see is a call nobody has to
-// make.
+// Only blocks being sent count. Checked before reading the lorebook, memory or
+// card, since each costs a host call.
 function promptWants(macro, isUser, use) {
-    // use is every block that is going to be sent, which in a chain of passes is
-    // all of their lists together. The scene is built once before the first pass
-    // runs, so a macro only the third pass asks for still has to be gathered.
+    // use is every block to be sent across all passes, since the scene is built
+    // once before the first pass.
     for (const b of use && use.length ? use : activeBlocks(isUser)) {
         if (!b || b.on === false)
             continue;
@@ -1185,104 +935,67 @@ function promptWants(macro, isUser, use) {
     return false;
 }
 // ---- protecting what is not prose ----
-// A rewrite is far more destructive than a word swap. Ask a model to improve a
-// paragraph and it will happily drop a <font color> tag, reflow a code block,
-// or decide an image link was a typo. None of that is prose and none of it is
-// the model's to touch.
-//
-// So it never sees it. Each run of markup is lifted out and replaced with a
-// short token, the model is told the tokens must come back untouched, and the
-// real text is put back afterward. What makes this worth having rather than
-// hopeful is the last step: if a token did not come back, the rewrite is
-// dropped. Asking a model to preserve something and checking that it did are
-// different things, and only the second one is a guarantee.
+// Markup is replaced with short tokens before the model sees it and restored
+// after. If a token does not come back, the rewrite is dropped.
 let protectOn = true;
 let protectThinking = true;
-// Hiding <i> and <b> as well. Off, because a sentence with holes in it is
-// harder to rewrite well than one with a couple of tags the model can read
-// around, and the prompt already tells it to leave them alone.
+// Off by default: tokens in mid-sentence make it harder to rewrite.
 let protectInline = false;
-// Short, ASCII, and shaped like nothing in prose, so a model treats it as an
-// opaque handle rather than as something to correct. Numbered rather than
-// hashed: a reader looking at the preview should be able to count them.
+// ASCII and unlike prose, so a model leaves it alone. Numbered so a reader can
+// count them in the preview.
 const TOKEN = (n) => '[[AR' + n + ']]';
 const TOKEN_ANY = /\[\[AR(\d+)\]\]/g;
-// A token and nothing else. The rules below run one after another over text
-// that already has tokens in it, and one of them is for wiki-style brackets,
-// which is the exact shape of a token. So the shield ate its own work: a reply
-// with a single piece of inline code came out with that code hidden as [[AR1]],
-// the bracket rule then hid [[AR1]] as [[AR2]], and a model that copied every
-// token back perfectly still had the refine turned down for dropping one piece
-// of formatting. Every model, every time, on any reply carrying code, a link,
-// an image or a comment.
+// Matches a token alone, so later rules do not hide an existing token: the wiki
+// bracket rule matches its shape.
 const TOKEN_ONLY = /^\[\[AR\d+\]\]$/;
-// Two kinds of markup, and they need opposite treatment.
-//
-// Anything opaque comes out: code, images, links, comments, and any tag
-// carrying attributes, because a color or an href is exactly what a rewrite
-// mangles and none of it is prose.
-//
-// Bare inline formatting stays in. <i>, <b> and the rest wrap words mid
-// sentence, and replacing them with tokens leaves the model reading a sentence
-// with holes in it. It reads around them instead, and the prompt tells it to
-// leave them alone. Hiding those was making the rewrite worse to protect
-// something the model was never likely to break.
+// Opaque markup (code, images, links, comments, tags with attributes) is
+// hidden. Bare inline tags such as <i> stay, since they wrap words
+// mid-sentence.
 const INLINE_OK = /^<\/?(?:i|b|em|strong|u|s|small|sub|sup|mark|q|code)>$/i;
-// Color markup that another extension draws as color and Lumiverse shows as
-// text: [color=#hex] and [/color], and an escaped font or span tag that sets a
-// color, with either closing tag. Each one is a single piece of formatting.
+// Color markup another extension draws and Lumiverse shows as text:
+// [color=#hex] and [/color], and escaped font or span tags that set a color.
+// Each is one piece of formatting.
 const COLOR_MARK_SOURCE = '(?:\\[color\\s*=\\s*["\']?#[0-9a-f]{3}(?:[0-9a-f]{3})?["\']?\\]|\\[\\/color\\]' +
     '|&lt;(?:font\\b(?:(?!&gt;)[^<>\\n])*?\\bcolor(?:(?!&gt;)[^<>\\n])*|span\\b(?:(?!&gt;)[^<>\\n])*?\\bstyle\\s*=(?:(?!&gt;)[^<>\\n])*?\\bcolor\\s*:(?:(?!&gt;)[^<>\\n])*)&gt;' +
     '|&lt;\\/(?:font|span)\\s*&gt;)';
 const COLOR_MARK = new RegExp('^' + COLOR_MARK_SOURCE, 'i');
 // ---- tracker shapes ----
-// The same block, word for word, is in src/backend.ts and src/frontend.ts. The
-// backend hides these lines from the refine model. The panel leaves the ones
-// that did not change out of What changed. A test checks the two blocks match.
-//
-// The words a tracker labels a line with when the value is words, such as
-// "Mood:" or "Location:". A line that opens with one of these and a colon is a
-// tracker line, not a line of dialogue: nobody in a scene is named Mood. A
-// label whose value has a number, such as "HP: 20", is matched by the status
-// line pattern instead. The same list in Auto Retry, Auto Refine and Auto
-// Foley.
+// Word for word the same in src/backend.ts and src/frontend.ts, checked by a
+// test. These labels open a tracker line whose value is words. The same list is
+// in Auto Retry, Auto Refine and Auto Foley.
 const TRACKER_LABELS = 'location|place|time|date|day|weather|season|mood|emotions?|feelings?|outfit|clothing|wearing|inventory|status|trust|relationship|arousal|position|thoughts?|goals?|objective|quest|condition|injur(?:y|ies)|scene|notes?|present|appearance|tracker';
-// Tracker lines, the same shapes Auto Foley leaves out when it reads a reply
-// aloud. Each is printed to a fixed shape, so a rewrite has nothing to do
-// with it.
+// Tracker lines, the same shapes Auto Foley skips when reading aloud.
 const TRACKER_SHAPES = [
-    // A tag named for a tracker, with what is in it, such as <mood>wary</mood>.
+    // A tag named for a tracker, such as <mood>wary</mood>.
     /<(mood|status|stats|tracker|info|hud|location|time|weather|thoughts?)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
-    // A tracker label and a colon, such as "Mood: Tense" or "**Location:** the mill".
+    // A tracker label, such as "Mood: Tense" or "**Location:** the mill".
     new RegExp("^[ \\t]*(?:[-*\u2022][ \\t]*)?[*_`]{0,2}\\p{Extended_Pictographic}?[ \\t]*[*_]{0,2}(?:[\\p{L}'\u2019]{1,20} )?(?:[\\p{L}'\u2019]{1,20} )?(?:" + TRACKER_LABELS + ")[*_]{0,2}[ \\t]*:.*$", "gimu"),
-    // A short label and a colon, then a value with a number in it, such as "HP: 20/40".
+    // A short label with a numeric value, such as "HP: 20/40".
     /^[ \t]*[-*\u2022`]?[ \t]*[\p{L}][\p{L} ]{0,24}:[ \t]*[^"\u201c\u201d\u00ab\u00bb\n]*\d[^"\u201c\u201d\u00ab\u00bb\n]*$/gmu,
-    // The same with its label in bold, such as "**HP:** 20/40". The value starts
-    // with the number and is no sentence.
+    // The same with a bold label. The value starts with the number and is no
+    // sentence.
     /^[ \t]*(?:[-*\u2022][ \t]*)?[*_]{2,3}[\p{L}][\p{L} ]{0,24}(?::[*_]{2,3}|[*_]{2,3}:)[ \t]*[+-]?\d(?:[^"\u201c\u201d\u00ab\u00bb\n.!?]|\.\d)*$/gmu,
-    // A line that starts with an emoji, such as a location or mood marker.
+    // A line starting with an emoji.
     /^[ \t]*\p{Extended_Pictographic}.*$/gmu,
-    // Short fields split by a pipe, such as "Day 3 | Evening".
+    // Short pipe fields, such as "Day 3 | Evening".
     /^[ \t]*[^|\n.!?"\u201c\u201d]{1,30}\|[^\n.!?"\u201c\u201d]{0,160}$/gm,
-    // A line of data split by pipes that starts with one word with no spaces,
-    // such as @set|room.light|dim.
+    // Pipe data starting with a word without spaces, such as @set|room.light|dim.
     /^[ \t]*[^\s|"\u201c\u201d]{1,40}\|[^\n"\u201c\u201d]{0,200}$/gm,
-    // A line with box-drawing characters, such as ║ HP: 20/40 ║.
+    // Box-drawing lines, such as ║ HP: 20/40 ║.
     /^.*[\u2500-\u257f].*[\u2500-\u257f].*$/gm,
-    // A bar drawn with block characters, such as ▓▓▓░░.
+    // Block character bars, such as ▓▓▓░░.
     /^.*[\u2588\u2593\u2592\u2591\u25a0\u25a1]{3,}.*$/gm,
-    // A line that is only data in braces or square brackets.
+    // A line that is only data in braces or brackets.
     /^[ \t]*[{\[].*[}\]][ \t]*$/gm,
-    // Data in braces wrapped in a tag, such as <state>{"door": "shut"}</state>.
+    // Braced data wrapped in a tag, such as <state>{"door": "shut"}</state>.
     /^[ \t]*<[a-zA-Z][^<>\n]*>[ \t]*\{.*\}[ \t]*<\/[a-zA-Z][^<>\n]*>[ \t]*$/gm,
-    // A change to a stat on a line of its own, such as (Affection +2).
+    // A stat change on its own line, such as (Affection +2).
     /^[ \t]*[(\[][^()[\]\n]{1,40}[+\-\u2212]\d+[^()[\]\n]{0,20}[)\]][ \t]*$/gm,
 ];
 // ---- end of tracker shapes ----
-// Shapes that hold story text, such as a letter in a code block, a table or
-// a tracker line. The refine and word swaps leave them alone, but Fresh names
-// changes a name in them, so the same person has one name all through a
-// reply. See STORY_SHAPES.
+// Shapes that hold story text, such as a letter in a code block, a table or a
+// tracker line. Refine and word swaps leave them alone, but Fresh names changes
+// names in them. See STORY_SHAPES.
 const CODE_FENCE = /```[\s\S]*?```/g;
 const CODE_TILDE = /~~~[\s\S]*?~~~/g;
 const CODE_INLINE = /`[^`\n]+`/g;
@@ -1290,22 +1003,16 @@ const WIKI_BRACKETS = /\[\[[^\]\n]{1,120}\]\]/g;
 const TRACKER_BRACKET = /【[^】\n]{0,200}】/g;
 const SPOILER_BAR = /\|\|[^|\n]{1,200}\|\|/g;
 const TABLE_ROW = /^[ \t]*\|.*\|[ \t]*$/gm;
-// A comment that was never closed, at the end of a reply that stopped inside
-// it. It counts only with something before it, so one at the start never hides
-// the story after it.
+// An unclosed comment at the end of a cut-off reply. It needs something before
+// it, so one at the start never hides the story.
 const OPEN_COMMENT = /<!--(?<=\S\s*<!--)(?:(?!-->)[\s\S])*$/g;
-// A code block that was never closed, at the end of a reply that stopped inside
-// it, such as a tracker written as JSON. It counts only on a line of its own
-// with something before it. With an empty line in it the words after that line
-// may be story, so it counts then only when its opening line names a kind of
-// data. The last part looks back for an even number of ``` before it, so the
-// closing ``` of a finished block is not taken for an opening one. The same
-// rule as Auto Foley's closeOpenFence.
+// An unclosed code block at the end of a cut-off reply, on its own line with
+// text before it. With an empty line inside, it counts only if the opening line
+// names a data language. The even count of ``` behind stops a closing fence
+// reading as an opener. The same rule as Auto Foley's closeOpenFence.
 const OPEN_FENCE = /```(?=(?:(?!```)[\s\S])*$)(?=(?:json[c5]?|ya?ml|xml|html?|toml|ini|csv|css|js|ts)[ \t]*\r?\n|[\w+-]*[ \t]*(?=\r?\n)(?:(?!\n[ \t]*\r?\n)[\s\S])*$)(?<=\S[ \t]*\r?\n\s*```)(?<=^(?:(?:(?!```)[\s\S])*```(?:(?!```)[\s\S])*```)*(?:(?!```)[\s\S])*```)[\s\S]*$/g;
-// A tag the reply stopped in the middle of writing, such as <beacon kind="lo,
-// at the very end. With no > it is not a tag to any other rule here, and its
-// letters would be sent as words. A lone letter counts only at the start of a
-// line or in a closing tag, so "x <y" stays. The same rule as Auto Foley's
+// A tag cut off mid-write at the very end. A lone letter counts only at a line
+// start or in a closing tag, so "x <y" stays. The same rule as Auto Foley's
 // withoutHalfTag.
 const HALF_TAG = /<(?:\/(?:[a-zA-Z][\w:-]*\s*)?|!-?|(?:[a-zA-Z][\w-]+(?:[ \t]?:[ \t]?[\w-]*)?|(?<=\n<)[a-zA-Z])(?:\s+(?:[\w:-]+\s*=\s*(?:"[^"<>]*"|'[^'<>]*')\s*)*(?:[\w:-]+\s*(?:=\s*(?:"[^"<>]*|'[^'<>]*)?)?|\/)?)?)$/g;
 const GUARDED = [
@@ -1313,11 +1020,8 @@ const GUARDED = [
     CODE_FENCE, // fenced code
     CODE_TILDE, // the other fence some cards use
     OPEN_FENCE, // a code block left open at the end
-    // Braces are on purpose left alone. A macro in a reply is already safe,
-    // because ours are filled in after the host's pass, so it reaches the model
-    // as the characters somebody typed. Hiding it as well would take a visible
-    // thing out of the prose for no gain, and anyone who wants it hidden can add
-    // the pattern themselves.
+    // Braces are left alone on purpose: our macros are filled after the host's
+    // pass, so a macro in a reply reaches the model as typed.
     CODE_INLINE, // inline code
     /!\[[^\]]*\]\([^)]*\)/g, // an image
     /\[[^\]]*\]\([^)\s]+\)/g, // a link, target and all
@@ -1335,38 +1039,11 @@ const GUARDED = [
     HALF_TAG, // one the reply stopped inside
 ];
 const STORY_SHAPES = [CODE_FENCE, CODE_TILDE, OPEN_FENCE, CODE_INLINE, WIKI_BRACKETS, TRACKER_BRACKET, SPOILER_BAR, TABLE_ROW, ...TRACKER_SHAPES];
-// Blocks that belong to another extension, hidden whole with what is inside
-// them, whether or not the switch for the rest is on.
-//
-// An extension can ask the model to write data into the reply, inside a tag
-// whose name it made up. Lumiverse hides the block on screen and hands it to
-// that extension, which acts on it. The rule above for a single tag would hide
-// the two tags and leave the words between them to the rewrite, and a changed
-// block is a new one to the extension that reads it, so it would act on it
-// again.
-//
-// Where blocks that belong to another extension or a preset's tracker stand,
-// as start and end pairs, first to last.
-//
-// HTML has no element names with a hyphen or a colon in them, so a name with
-// one is somebody's own: <note-card id="4">{"text": "..."}</note-card>, or a
-// tracker that comes as a run of blocks named like <ledger:room>. Spaces
-// around the colon, as in <ledger: room>, are part of the name.
-//
-// A name with a colon can also set how a line is drawn, a color and then a
-// tone: <copper:low>"Stay here."</copper:low>. That is story text with a tag
-// around it, so it is not one of these blocks. It is told apart by:
-// - a closer that names only the first part, </copper>, or
-// - words that are a quotation from end to end. Without a closer, words that
-//   start with one.
-// A tracker can hold a quotation too. So where another block with the same
-// first part stands on lines of its own and is not a quotation, all of them
-// are data.
-//
-// A block left open runs to the end of the reply. A tracker comes last, and a
-// reply that stopped part-way through one leaves its last block with no closer.
-//
-// Auto Refine and Auto Foley use the same code, so a fix goes into both.
+// Start and end pairs of blocks from other extensions or trackers, hidden whole
+// even with the markup switch off. A tag name with a hyphen or colon is not
+// HTML. A colon tag around a quotation is styled dialogue, unless an unquoted
+// block with the same first part stands on its own lines. An unclosed block
+// runs to the end. Auto Foley has the same code.
 const OTHERS_TAG = /<[a-zA-Z]\w*(?:-|[ \t\u2800]{0,3}:[ \t\u2800]{0,3})\w/;
 const QUOTE_START = /^["\u201c\u201d\u201e\u00ab\u00bb\u300c\u300e\u2018\u2039\u2014\u2015]/;
 const QUOTE_END = /["\u201c\u201d\u00ab\u00bb\u300d\u300f\u2019\u203a][.,!?\u2026]*$/;
@@ -1390,8 +1067,6 @@ function othersIn(text) {
             line: m[1] ? /^[ \t]*(?:\r?\n|$)/.test(text.slice(end, end + 40)) : /(?:^|\n)[ \t]*$/.test(text.slice(Math.max(0, m.index - 40), m.index)),
         });
     }
-    // For each tag, the next closer with its whole name, and the next tag of
-    // any kind that is its first part or starts with it.
     const shut = [];
     const kin = [];
     const nextShut = new Map();
@@ -1406,7 +1081,7 @@ function othersIn(text) {
         nextKin.set(first, i);
     }
     const words = (from, to) => text.slice(from, to).replace(/<[^<>]*>|[*_~\u2800]/g, '').trim();
-    // Openers of a plain name still open, such as <ledger> around <ledger:room>.
+    // Plain-name openers still open, such as <ledger> around <ledger:room>.
     const open = new Map();
     const speech = tags.map(() => false);
     const quoted = tags.map(() => false);
@@ -1451,27 +1126,17 @@ function replaceOthers(text, put) {
     }
     return out + text.slice(at);
 }
-// An element with nothing inside it, such as <span id="a4"></span>: an anchor
-// another extension keeps its place by. Hidden as one piece, so its two tags
-// stay together and on their own line.
+// An empty element, such as <span id="a4"></span>, is another extension's
+// anchor. Hidden as one piece so its tags stay together.
 const EMPTY_ELEMENT = /<([a-zA-Z][\w:-]*)\b[^<>]{0,2000}>[ \t]*<\/\1\s*>/g;
-// Extra patterns the reader wrote, and patterns that keep a region visible even
-// when one of the above matched it.
-//
-// Added to the built-in list instead of replacing it. Replacing is how somebody
-// ends up with one pattern of their own and none of the defaults, and finds out
-// when a rewrite eats a code block. What is missing here is almost always one
-// more shape, not a different set.
+// The reader's extra shield and keep-visible patterns, added to the built-in
+// ones, not replacing them.
 let shieldAdd = [];
 let shieldKeep = [];
-// Compiled here so a bad pattern is caught once, at the moment it is saved,
-// instead of throwing on every refine. Anything that matches the empty string
-// is dropped: it would match at every position and turn the message into
-// tokens.
-// One line of a pattern box as a pattern. Written as /pattern/flags, the way
-// many apps write them, it takes those flags, plus g. A leading (?i), (?m) or (?s) is read as that flag. Unicode
-// classes such as \p{L} need u, so u is added where the pattern allows it;
-// a pattern with an escape u refuses, such as \:, is read without it.
+// Compiles one pattern box line. /pattern/flags takes those flags plus g, and a
+// leading (?i), (?m) or (?s) is a flag. u is added for \p{L} unless an escape
+// such as \: forbids it. Bad patterns and ones matching the empty string are
+// dropped when saved.
 function readPattern(src, flags) {
     let body = src;
     let use = flags;
@@ -1499,15 +1164,12 @@ function readPattern(src, flags) {
     }
     return new RegExp(body, use);
 }
-// Whether a pattern repeats a group that repeats something inside it, such as
-// (a+)+ or (\w*\s?)*. On text that almost matches, that shape tries every way
-// of splitting the text between the two repeats. Bun gives up on such a match
-// after about a second, with no match, so the pattern does nothing and the
-// backend, which serves every account on the server, stops for that second on
-// every message it reads. The shape is refused when it is saved.
+// Whether a pattern repeats a group that repeats inside, such as (a+)+. It
+// backtracks until Bun gives up after about a second, stalling the backend for
+// every account, so it is refused when saved.
 function repeatsARepeat(src) {
-    // A count such as {2} repeats a set number of times, so only an open one,
-    // such as {2,}, counts as a repeat.
+    // A fixed count such as {2} is not a repeat here; only open ones such as
+    // {2,}.
     const repeatAt = (i) => {
         const c = src[i];
         if (c === '+' || c === '*')
@@ -1546,8 +1208,7 @@ function repeatsARepeat(src) {
     }
     return false;
 }
-// flags is 'gi' unless a caller needs more, such as 'm' so that ^ and $ match
-// at each line.
+// flags is 'gi' unless the caller needs more, such as 'm'.
 function makePatterns(raw, cap, flags = 'gi') {
     const list = [];
     const bad = [];
@@ -1587,9 +1248,7 @@ function makePatterns(raw, cap, flags = 'gi') {
     }
     return { list: list, bad: bad };
 }
-// Whether a match is one the reader asked to keep visible. An exclude pattern
-// wins over every include, which is what makes it useful: the built-in tag rule
-// is broad on purpose, and this is how somebody narrows it without losing it.
+// An exclude pattern wins over every include.
 function keptVisible(hit) {
     for (const re of shieldKeep) {
         try {
@@ -1603,7 +1262,7 @@ function keptVisible(hit) {
 }
 function shield(text) {
     const others = extraBlocks();
-    // null stands for othersIn, which is not a pattern.
+    // null stands for othersIn.
     if (OTHERS_TAG.test(String(text)))
         others.push(null);
     if (!protectOn && !others.length)
@@ -1611,25 +1270,20 @@ function shield(text) {
     const parts = [];
     const left = [];
     let out = text;
-    // Another extension's blocks first, so no other rule takes a piece out of
-    // one. Then the reader's own: a pattern written for a particular card is more
-    // specific than the general rules, and whichever matches first owns the
-    // region, so specific before general is the order that does what was meant.
+    // The first match owns a region: other extensions' blocks first, then the
+    // reader's patterns, then the general rules.
     const rules = protectOn ? others.concat(shieldAdd, [EMPTY_ELEMENT], GUARDED) : others;
     let blocks = 0;
     rules.forEach((rule, at) => {
         const hide = (hit) => {
-            // Never a token this function put there a moment ago.
+            // Never a token just put there.
             if (TOKEN_ONLY.test(hit))
                 return hit;
-            // Bare inline formatting is left where it is, unless the reader asked
-            // for it to be hidden too.
             if (!protectInline && INLINE_OK.test(hit))
                 return hit;
             if (keptVisible(hit))
                 return hit;
-            // A cap, so a message that is mostly markup does not turn into a wall of
-            // tokens the model cannot read around.
+            // A cap, so a markup-heavy message does not become all tokens.
             if (parts.length >= 60) {
                 left.push(hit);
                 return hit;
@@ -1643,17 +1297,11 @@ function shield(text) {
     });
     return { text: out, parts: parts, left: left, blocks: blocks };
 }
-// A line with nothing on it but stand-ins, tags with no attributes and
-// comments, or an empty one. The lines of a tracker look like this once it is
-// hidden.
+// A line holding only tokens, bare tags and comments, or nothing.
 const BARE_LINE = /^\s*(?:(?:\[\[AR\d+\]\]|<\/?[a-zA-Z][\w:-]*\s*>|<!--(?:(?!-->).)*-->)\s*)*$/;
-// The reply as the model is given it. Blocks that are always hidden, such as a
-// tracker, are not sent at all when they stand on lines of their own at the
-// start or the end: there is nothing in them to rewrite, and a model that
-// leaves their stand-ins out would have the whole rewrite turned down. The
-// same goes for an element with nothing in it, such as a cue an extension has
-// the model end a reply with. start and end go back around the rewrite as they
-// were.
+// Always-hidden blocks and empty elements on their own lines at the start or
+// end are not sent, so a model cannot drop their tokens. start and end go back
+// around the rewrite unchanged.
 function shieldReply(text) {
     const all = shield(text);
     const lines = all.text.split('\n');
@@ -1680,10 +1328,8 @@ function shieldReply(text) {
         end: lines.slice(to).map((l) => '\n' + l).join(''),
     };
 }
-// Why a rewrite that lost some of what was hidden is not saved, and what to
-// change. blocks is how many of the lost pieces stay hidden with Hide markup
-// from the model off, where that switch does not help. told is false when the
-// model was never sent the note that asks it to keep the stand-ins.
+// blocks is how many lost pieces stay hidden with Hide markup from the model
+// off. told is false when the model was never sent the keep-the-tokens note.
 function whyDropped(dropped, blocks, told) {
     const markup = dropped - blocks;
     const what = [
@@ -1703,10 +1349,9 @@ function whyDropped(dropped, blocks, told) {
                     : 'no block in the prompt has {{protect_notes}}. Add it to a block')) +
         (!blocks ? (told ? '. To save rewrites like this anyway, ' + off : ', or ' + off + ' to save rewrites like this anyway') : ''));
 }
-// How many of the pieces left in the text past the cap a rewrite no longer
-// holds. The same tag can also be hidden earlier in the reply, so each piece
-// is counted in the whole reply before and after. A piece can hold a token
-// for a part hidden before it, so it is compared with that part put back.
+// Counts left-in pieces a rewrite no longer holds. Each is counted over the
+// whole reply, since the same tag can be hidden earlier, with any token inside
+// it restored.
 function leftLost(text, from, left, parts) {
     if (!left || !left.length)
         return 0;
@@ -1722,21 +1367,14 @@ function leftLost(text, from, left, parts) {
     }
     return lost;
 }
-// Puts the real text back, and says which tokens never came home. A missing one
-// means the model deleted or rewrote something it was told to leave alone, and
-// that rewrite is not safe to save.
+// Restores the hidden text and lists the tokens that did not come back.
 function unshield(text, parts) {
     if (!parts.length)
         return { text: text, lost: [] };
     const seen = new Set();
     let out = text;
-    // Round after round, not one pass. A rule can match a region that already has
-    // a token in it, a table row being the everyday case, which puts that token
-    // inside the part rather than in the text. One pass would put the region back
-    // with [[AR1]] still sitting in it as visible characters, and then report the
-    // piece it just restored as missing. A part can only ever hold a token
-    // numbered below its own, since that token was put there first, so this walks
-    // down and stops.
+    // A part can contain an earlier token (a table row, say), so restore in
+    // rounds. Tokens only nest downward, so this ends.
     for (let round = 0; round <= parts.length; round++) {
         let moved = false;
         out = out.replace(TOKEN_ANY, (whole, n) => {
@@ -1756,15 +1394,13 @@ function unshield(text, parts) {
             lost.push(i);
     return { text: out, lost: lost };
 }
-// What {{protect_notes}} puts in by default. The panel holds the same text and
-// the reader can change it, under protectNote.
+// The default for {{protect_notes}}, editable in the panel as protectNote.
 const SHIELD_NOTE = 'Parts of this passage have been replaced with tokens shaped like [[AR1]], ' +
     '[[AR2]] and so on. Each stands in for formatting that has to survive the ' +
     'edit exactly as it is. Copy every one into your answer unchanged and in the ' +
     'same place. Do not change, split, translate or remove any of them.';
-// The model's own working, which is not prose and is not the reader's writing.
-// It is cut off before the refine and put back afterward, so a rewrite can
-// never edit what a model worked out in a place nobody would check.
+// The model's working is cut off before the refine and put back after, so a
+// rewrite never edits it.
 const THINK_TAGS = [
     'think',
     'thinking',
@@ -1775,28 +1411,19 @@ const THINK_TAGS = [
     'scratchpad',
     'analysis',
 ];
-// The channel names that carry working rather than the reply, for the formats
-// that name a channel after the opener instead of naming the tag. "final" is
-// absent on purpose: that channel is the reply, and a pattern reaching it would
-// delete the answer rather than the working in front of it.
+// Channel names that carry working. "final" is left out on purpose: that
+// channel is the reply.
 const THINK_CHANNELS = 'analysis|commentary|thinking|thought|reasoning';
-// What a turn marker names after itself, and what a channel marker does. Only
-// these are eaten with the marker: a bare marker followed straight by the reply
-// would otherwise take the first word of it, which is the reader's writing.
-// The stand-in left where a marker was, so the tidy can act on those places
-// and nowhere else. Stripped from the input first, so it can only ever mean
-// this.
+// Only these names are eaten with a turn or channel marker, so a bare marker
+// never takes the reply's first word. HOLE marks where a marker was, for the
+// tidy; it is stripped from input first.
 const HOLE = '\u0000';
 const TURN_ROLES = 'system|user|assistant|model|tool|developer|human';
 const CHANNEL_NAMES = THINK_CHANNELS + '|final';
-// Harmony closes a channel at the next control token rather than by name, so a
-// block ends at whichever of these comes first.
+// Harmony ends a channel at the next control token, whichever comes first.
 const HARMONY_END = '<\\|(?:end|return|start|call)\\|>';
-// The markers a local backend can leave around the reply: the ones that open a
-// turn, and the ones that introduce the answer once the working is over. A
-// reasoning block behind one of these is still the first thing in the message,
-// so they are allowed both in front of a wrapper and after it. They go into the
-// head and are put back untouched, never sent to be rewritten.
+// Markers a local backend can put before the reply or its reasoning block. They
+// go into the head and back untouched.
 const LEAD_MARKS = [
     '<\\|turn\\|?>(?:[ \\t]*(?:' + TURN_ROLES + '))?', // Gemma 4
     '<start_of_turn>(?:[ \\t]*(?:' + TURN_ROLES + '))?', // Gemma 2 and 3
@@ -1808,38 +1435,29 @@ const LEAD_MARKS = [
     '<\\|START_RESPONSE\\|>', // Cohere
     '<\\|START_OF_TURN_TOKEN\\|>',
     '<\\|CHATBOT_TOKEN\\|>',
-    // The ones a local model's template can leave in front of the reply: the
-    // assistant's turn in Phi-3 and Zephyr style, Phi-4's separator, and the
-    // start of the answer in the begin and end of thought format.
+    // Local template leftovers: the Phi-3 and Zephyr assistant turn, Phi-4's
+    // separator, and the answer start of the begin and end of thought format.
     '<\\|assistant\\|>',
     '<\\|im_sep\\|>',
     '<\\|begin_of_solution\\|>',
 ].join('|');
 const LEAD = '(?:\\s|' + LEAD_MARKS + ')*';
 const LEAD_RE = new RegExp('^' + LEAD, 'i');
-// The markers that close a turn. They sit after the reply, they belong to the
-// backend rather than to the reader, and a refiner handed one either drops it
-// or rewords it, so they come off with the tail and go back on after.
+// Markers that close a turn, taken off with the tail and put back after.
 const END_MARK = '(?:<turn\\|>|<end_of_turn>|<\\|(?:end|return|call|eot_id|im_end|endoftext|END_RESPONSE|end_of_solution)\\|>)';
 const TAIL_RE = new RegExp('(?:\\s*' + END_MARK + ')+\\s*$', 'i');
-// Names the reader added, because no built-in list can cover every model. A
-// name here is not cosmetic: a reasoning block this fails to recognize is
-// handed to the refiner as prose, rewritten, and saved into the chat in place
-// of the reply. Getting it wrong loses somebody's writing rather than just
-// missing a check.
+// Reader-added thinking tag names. A missed reasoning block would be rewritten
+// as prose and saved over the reply.
 let extraThinkTags = [];
 function thinkNames() {
     return THINK_TAGS.concat(extraThinkTags);
 }
-// Anything that would change what the pattern means is dropped rather than
-// escaped, since a tag name is letters, digits, underscores and hyphens and
-// nothing else. A reader pasting "<think>" gets the name out of it.
-// The names typed under Extra thinking tag names: one a line, or several on
-// a line with commas between. A name starts with a letter and holds letters,
-// digits, _, - or :, at most 40 characters. Brackets and pipes typed around
-// a name are taken off, and so is a space inside one. Every name is kept, so a
-// tracker at the end of a long list still counts. A built-in name is not
-// repeated. The same in Auto Retry, Auto Refine and Auto Foley.
+// Anything but letters, digits, underscores and hyphens is dropped, so a pasted
+// "<think>" yields the name.
+// One name a line or comma separated: starts with a letter, then letters,
+// digits, _, - or :, at most 40. Brackets, pipes and spaces are removed. Every
+// name is kept, and built-ins are not repeated. The same in Auto Retry, Auto
+// Refine and Auto Foley.
 function thinkTagList(raw) {
     const out = [];
     for (const part of String(raw == null ? '' : raw).split(/[\n,]/)) {
@@ -1855,18 +1473,10 @@ function thinkTagList(raw) {
 function setThinkTags(raw) {
     extraThinkTags = thinkTagList(raw);
 }
-// A block in one of the reader's Extra thinking tag names, wherever it is in
-// the reply, hidden whole with what is inside it. A preset can have the model
-// write a tracker at the end of every reply, such as <stats>...</stats> with
-// tags of its own inside. Its values are not prose, and a rewrite of one
-// changes what the tracker says. Hidden as one piece, so a long tracker
-// takes one stand-in and not one for each of its tags.
-//
-// Three more are hidden at the end of a reply, after the story: a block with no
-// closing tag, since the reply stopped inside it; a closing tag on its own,
-// whose opening tag the model left out; and the model's working written after
-// the story. thought and thoughts are left out of that last one, since presets
-// use them for what a character thinks.
+// A block in an extra thinking tag name, such as a tracker, is hidden whole as
+// one token. At the end of a reply, an unclosed block, a lone closing tag and
+// working written after the story are hidden too. thought and thoughts are left
+// out of that last one, since presets use them for character thoughts.
 const LATE_WORKING = THINK_TAGS.filter((n) => n.indexOf('thought') !== 0);
 function extraBlocks() {
     const late = (protectThinking ? LATE_WORKING : []).concat(extraThinkTags).join('|');
@@ -1880,45 +1490,34 @@ function extraBlocks() {
         out.push(new RegExp('<(?<=\\S\\s*\\n[ \\t]*<)(' + late + ')(?:\\s[^<>]{0,2000})?>(?:(?![\\s\\S]*<\\/\\1\\s*>)[\\s\\S]*|(?:(?!<\\/\\1\\s*>)[\\s\\S])*<\\/\\1\\s*>\\s*)$', 'i'));
     return out;
 }
-// Every shape a model wraps its working in, as source strings so one list can
-// be anchored for the head split and left loose for the answer strip. Built per
-// call from the current names rather than once at load, because the reader can
-// add a name at any time.
+// Every shape a model wraps its working in, as source strings so they can be
+// anchored or loose. Rebuilt per call since the reader can add names. Each is
+// its own pattern so backreferences count from its own group. needs is checked
+// with indexOf first, so many openers with no closer stay linear.
 //
-// Each entry is its own pattern rather than one alternation, so a backreference
-// inside it counts from its own first group.
-//
-// `needs` is the cheapest thing that has to be present for the pattern to match
-// at all, checked with indexOf before the pattern runs. Every one of these
-// walks forward from an opener looking for a closer, so a passage full of
-// openers and no closer made each of them scan the whole remainder and find
-// nothing. One indexOf makes that case linear.
-// The formats whose opener and closer are fixed tokens of their own. `open`
-// is kept apart so an opener with nothing closing it can be found too.
+// open is kept apart so an unclosed opener can be found.
 const THINK_PAIRS = [
     // Cohere Command A Reasoning.
     { needs: '<|start_thinking|>', open: '<\\|START_THINKING\\|>', close: '<\\|END_THINKING\\|>' },
-    // Seed-OSS, whose tag carries a namespace the name list cannot hold.
+    // Seed-OSS: its namespaced tag does not fit the name list.
     { needs: '<seed:think>', open: '<seed:think>', close: '<\\/seed:think>' },
     {
         needs: '<seed:cot_budget_reflect>',
         open: '<seed:cot_budget_reflect>',
         close: '<\\/seed:cot_budget_reflect>',
     },
-    // The named pair some builds use instead of a tag name.
+    // Named pair some builds use.
     { needs: '<|begin_of_thought|>', open: '<\\|begin_of_thought\\|>', close: '<\\|end_of_thought\\|>' },
-    // Kimi, which writes its tags with triangles in place of angle brackets.
+    // Kimi writes its tags with triangles.
     { needs: '\u25c1think\u25b7', open: '\u25c1think\u25b7', close: '\u25c1\\/think\u25b7' },
 ];
-// The thinking start and end saved on the reader's connections, under
-// Lumiverse's Reasoning settings. They can be any text, so they are matched as
-// written. Set for the account whose work is running, in asAccount.
+// The thinking start and end from the reader's connections (Lumiverse's
+// Reasoning settings), matched as written. Set per account in asAccount.
 let boundPairs = [];
 function thinkPairs() {
     return THINK_PAIRS.concat(boundPairs);
 }
-// `word` marks the formats a writer also uses inside a sentence, such as
-// <thought> for a character's thought.
+// word marks formats a writer also uses inside a sentence, such as <thought>.
 function thinkShapes() {
     const alt = thinkNames().join('|');
     return [
@@ -1926,29 +1525,23 @@ function thinkShapes() {
         { needs: '</', pattern: '<(' + alt + ')(?:\\s[^>]*)?>[\\s\\S]*?<\\/\\1\\s*>', word: true },
         // [thinking] ... [/thinking]
         { needs: '[/', pattern: '\\[(' + alt + ')(?:\\s[^\\]]*)?\\][\\s\\S]*?\\[\\/\\1\\s*\\]', word: true },
-        // <|think|> ... <|/think|>, and the variants that put the pipe on the
-        // other side. Builds disagree about which way it goes, so either closes
-        // either.
+        // <|think|> ... <|/think|> and pipe-side variants; builds disagree, so
+        // either closes either.
         { needs: '|>', pattern: '<\\|(?:' + alt + ')\\|?>[\\s\\S]*?<\\|?\\/?(?:' + alt + ')\\|?>' },
-        // Gemma 4. The pipe sits inside the opener and outside the closer, and the
-        // channel is named after the opener rather than being the tag, so no name
-        // in the list above can reach it. Every assistant turn carries one of
-        // these, empty when the model is not thinking, so the empty pair matches
-        // too.
+        // Gemma 4: the channel is named after the opener, not in the tag. Every
+        // assistant turn carries one, so the empty pair matches too.
         {
             needs: '<|channel>',
             pattern: '<\\|channel>[ \\t]*(?:' + THINK_CHANNELS + ')\\b[\\s\\S]*?<channel\\|>',
         },
-        // Harmony, which gpt-oss writes. No closer of its own: the block runs to
-        // the next control token.
+        // Harmony (gpt-oss): no closer, the block runs to the next control token.
         {
             needs: '<|channel|>',
             pattern: '<\\|channel\\|>[ \\t]*(?:' + THINK_CHANNELS + ')\\b[\\s\\S]*?' + HARMONY_END,
         },
     ].concat(thinkPairs().map((p) => ({ needs: p.needs, pattern: p.open + '[\\s\\S]*?' + p.close })));
 }
-// A message that opens on one of the fixed-token openers and has no closer
-// after it: working that ran to the end.
+// An unclosed fixed-token opener at the start: working that ran to the end.
 function openPairRunsOut(text) {
     const low = text.toLowerCase();
     for (const p of thinkPairs()) {
@@ -1960,9 +1553,7 @@ function openPairRunsOut(text) {
     }
     return false;
 }
-// The same for the two channel formats, which thinkShapes only matches
-// closed: Gemma 4's <|channel>thought with no <channel|>, and Harmony's
-// <|channel|>analysis with no control token after it.
+// The same for Gemma 4 and Harmony channels.
 function openChannelRunsOut(text) {
     const gemma = new RegExp('^' + LEAD + '<\\|channel>[ \\t]*(?:' + THINK_CHANNELS + ')\\b', 'i').exec(text);
     if (gemma && !/<channel\|>/i.test(text.slice(gemma[0].length)))
@@ -1972,31 +1563,25 @@ function openChannelRunsOut(text) {
         return true;
     return false;
 }
-// Where working whose opener was in the prompt ends: just past the first
-// closing tag, when no opening tag stands in front of it. -1 when there is
-// none. A preset can start the reply inside the thinking tag, so the text
-// opens mid-thought and its first tag is the closer of one it never wrote.
+// Where working ends when its opener was in the prompt: just past the first
+// closer with no opener in front. -1 if none.
 function closerOnlyEnd(text) {
     const alt = thinkNames().join('|');
     let end = -1;
     const close = new RegExp('<\\/(' + alt + ')\\s*>|\\[\\/(' + alt + ')\\s*\\]', 'i').exec(text);
     if (close) {
         const open = new RegExp('<\\|?(?:' + alt + ')(?:\\s[^>]*)?\\|?>|\\[(?:' + alt + ')(?:\\s[^\\]]*)?\\]', 'i');
-        // A closer in one of the reader's extra names with no words after it is
-        // the end of a tracker whose opener the model left out, at the end of
-        // the reply. It ends no working, so the story in front of it stays.
+        // A closer in an extra name with no words after it ends a tracker whose
+        // opener the model left out, not working, so the story stays.
         const name = String(close[1] || close[2] || '').toLowerCase();
         const after = close.index + close[0].length;
         const tracker = extraThinkTags.indexOf(name) >= 0 && !wordsIn(text.slice(after));
         if (!tracker && !open.test(text.slice(0, close.index)))
             end = after;
     }
-    // The formats with tokens of their own, and the Prefix and Suffix saved on
-    // a connection, work the same way: a local model's chat template can put
-    // the opener in the prompt for any of them. The first such closer with no
-    // opener of its own in front of it ends the working. A closer with no
-    // letter in it, such as *** saved on a connection, is also a scene break,
-    // so it does not end anything.
+    // Fixed-token formats and saved Prefix and Suffix can also have their opener
+    // in the prompt. A closer with no letter, such as ***, is also a scene break,
+    // so it ends nothing.
     for (const p of thinkPairs()) {
         if (!/[a-z]/i.test(p.close))
             continue;
@@ -2009,23 +1594,15 @@ function closerOnlyEnd(text) {
     }
     return end;
 }
-// The same shapes, anchored to the front of a message and allowed to sit
-// between the markers that open the turn and the ones that introduce the reply.
+// The same shapes anchored to the front, between the turn markers and reply
+// markers.
 function thinkWraps() {
     return thinkShapes().map((s) => new RegExp('^' + LEAD + '(?:' + s.pattern + ')' + LEAD, 'i'));
 }
-// A thinking tag written as an example is not the end of the thinking. A model
-// that quotes the format it was given, in a code block or as a pair of its
-// own, writes a closer that the first-closer rule would take as the real one,
-// and the rest of its thinking would then be read as the reply. Before the
-// thinking is looked for, the "<" and "[" of every such tag are swapped for
-// characters no pattern looks for, and swapped back afterward, so the text
-// itself never changes. What counts as an example:
-// - a tag inside a closed code block or inside backticks
-// - a whole pair of tags inside another pair that is still open
-// - a whole pair in front of a closer that has no opener, since that closer
-//   ends working whose opener was in the prompt. Not when the text starts on
-//   an opener, which is an ordinary block with a stray closer later on.
+// A thinking tag written as an example must not end the thinking, so its
+// bracket is swapped for a private character while the thinking is found. An
+// example is a tag in code, a whole pair inside another open pair, or a whole
+// pair before a closer with no opener.
 const HIDDEN_LT = '\uE000';
 const HIDDEN_SQ = '\uE001';
 function hideExampleTags(text, names) {
@@ -2093,14 +1670,8 @@ function hideExampleTags(text, names) {
 function showExampleTags(text) {
     return String(text).split(HIDDEN_LT).join('<').split(HIDDEN_SQ).join('[');
 }
-// The same wrappers, taken out of the model's own answer wherever they sit.
-//
-// Different job from splitThinking, which holds back the working already in the
-// passage. This one is about the refiner's: a model that reasons often opens
-// with a think block, and while the <REFINED> tags catch that by ignoring
-// everything outside them, two cases got through. With the tags switched off
-// the whole answer is the rewrite, working and all. And a model that puts its
-// working inside the tags had it saved into the chat.
+// Also strip thinking from the model's answer: with the tags off, or working
+// written inside them, it would be saved.
 let stripAnswerThinking = true;
 function stripThinkingFrom(text) {
     if (!stripAnswerThinking)
@@ -2108,24 +1679,20 @@ function stripThinkingFrom(text) {
     const alt = thinkNames().join('|');
     let t = hideExampleTags(String(text), thinkNames());
     try {
-        // Working whose opener was in the refiner's prompt: everything up to the
-        // first closer goes.
+        // Working whose opener was in the prompt.
         const cut = closerOnlyEnd(t);
         if (cut >= 0)
             t = t.slice(cut);
-        // Closed pairs next, in every shape.
         const low = t.toLowerCase();
         for (const shape of thinkShapes())
             if (low.indexOf(shape.needs) >= 0)
                 t = t.replace(new RegExp(shape.pattern, 'gi'), '');
-        // An opener with nothing closing it, which is working that ran to the end.
-        // Only from the front: cutting from an opener in the middle would throw
-        // away a rewrite that merely mentions the word.
+        // Unclosed working, cut only from the front so a rewrite that mentions the
+        // word is kept.
         t = t.replace(new RegExp('^' + LEAD + '<\\|?(?:' + alt + ')\\|?>[\\s\\S]*$', 'i'), '');
         if (openPairRunsOut(t))
             t = '';
-        // The same for a channel, which has no closer to be missing: an opened
-        // thinking channel with no control token after it ran to the end.
+        // The same for a thinking channel with no control token after it.
         t = t.replace(new RegExp('^' + LEAD + '<\\|channel\\|?>[ \\t]*(?:' + THINK_CHANNELS + ')\\b[\\s\\S]*$', 'i'), '');
     }
     catch (_) {
@@ -2133,20 +1700,14 @@ function stripThinkingFrom(text) {
     }
     return showExampleTags(t).trim();
 }
-// The markers a backend wraps a turn in. They are not reasoning and they are
-// not anybody's writing, so they come off whatever the two reasoning switches
-// are set to: those govern the model's working, and a marker left in the answer
-// is saved into the chat as text. Runs after the working has been taken out,
-// since a channel block is closed by one of these and removing them first would
-// leave the block with nothing to close it.
+// Turn markers come off whatever the reasoning switches say, or they are saved
+// as text. Run after removing working, since a channel block is closed by one.
 function stripControlTokens(text) {
     const src = String(text).replace(/\u0000/g, '');
     let t = src;
     try {
-        // Each marker leaves a hole rather than a space, so the tidy below can see
-        // where a removal happened and touch only that. A name is eaten with its
-        // marker only when it is a name these formats use: a bare marker sitting
-        // straight in front of the reply would otherwise take the first word of it.
+        // Each marker leaves HOLE for the tidy. A name is eaten only if these
+        // formats use it, or a bare marker would take the reply's first word.
         t = t.replace(new RegExp('<\\|channel\\|>[ \\t]*\\w+[ \\t]*<\\|message\\|>', 'gi'), HOLE);
         t = t.replace(new RegExp('<\\|channel\\|>(?:[ \\t]*(?:' + CHANNEL_NAMES + ')\\b)?', 'gi'), HOLE);
         t = t.replace(new RegExp('(?:<\\|channel>(?:[ \\t]*(?:' + CHANNEL_NAMES + ')\\b)?|<channel\\|>)', 'gi'), HOLE);
@@ -2164,9 +1725,8 @@ function stripControlTokens(text) {
     }
     if (t.indexOf(HOLE) < 0)
         return src;
-    // Close each hole the way its surroundings ask. Whitespace elsewhere is left
-    // alone: two spaces before a line break are a hard break in markdown, and a
-    // sweep over the whole passage would delete one the model meant to write.
+    // Only tidy around holes: two spaces before a line break are a markdown hard
+    // break.
     return t
         .replace(new RegExp('^[ \\t]*' + HOLE + '[ \\t]*$', 'gm'), '')
         .replace(new RegExp('[ \\t]*' + HOLE + '[ \\t]*(?=\\n)', 'g'), '')
@@ -2175,9 +1735,8 @@ function stripControlTokens(text) {
         .replace(/\n{3,}/g, '\n\n')
         .trim();
 }
-// Whether text holds any words once comments, blocks with a hyphen or a
-// colon in their tag name, blocks in the reader's extra thinking tag names and every tag are
-// taken out. A tracker in an extra tag name after the story is not the reply.
+// Whether there are words once comments, hyphen or colon tag blocks, extra-name
+// blocks and tags are removed.
 function wordsIn(t) {
     let rest = String(t).replace(/<!--[\s\S]*?-->/g, ' ');
     for (const rule of extraBlocks())
@@ -2185,13 +1744,9 @@ function wordsIn(t) {
     rest = replaceOthers(rest, () => ' ');
     return /[\p{L}\p{N}]/u.test(rest.replace(/<\/?[a-zA-Z][^<>]*>/g, ' '));
 }
-// Where a thinking block ends when plain text comes before it, or -1. A
-// model can write a summary of its plan, then the block, then the reply. The
-// block has to start a line and have words after it. A block in a word
-// format also has to end its line, so a character's thought tagged inside a
-// sentence is part of the reply. A block at the very start is an ordinary
-// one. Example tags are already hidden when this runs, so a pair quoted inside
-// the block is not its end.
+// Where a thinking block preceded by plain text ends, or -1. It must start a
+// line and have words after it; a word format block must also end its line, or
+// it is a tagged thought in the story. Example tags are already hidden here.
 function planThenBlockEnd(t) {
     const low = t.toLowerCase();
     let at = -1;
@@ -2206,10 +1761,8 @@ function planThenBlockEnd(t) {
         if (!t.slice(0, hit.index).trim())
             continue;
         const stop = hit.index + hit[0].length;
-        // A reply follows the block. What is after it has to hold words, not
-        // only markup: a tracker block at the end of a reply, with a comment
-        // or a row of buttons after it, ends the reply and is not working in
-        // front of one.
+        // What follows must hold words: a tracker with a comment or buttons after
+        // it ends the reply.
         if (!wordsIn(t.slice(stop)))
             continue;
         at = hit.index;
@@ -2217,22 +1770,17 @@ function planThenBlockEnd(t) {
     }
     return end;
 }
-// A preset can have the model write a blank Braille character, U+2800, for
-// every space, and draw it as a space on screen. Read as it is, a whole reply
-// is one long word: no sentence ends and no word swap matches. Only a blank
-// between words is changed, so a picture drawn in Braille stays as it is.
+// A preset can have the model write U+2800 (blank Braille) for spaces. Only
+// blanks between words are changed, so Braille pictures stay.
 function plainSpaces(text) {
     if (text.indexOf('\u2800') < 0)
         return text;
     return text.replace(/(?<=[\p{L}\p{N}\p{P}>])\u2800+(?=[\p{L}\p{N}\p{P}<\n]|$)/gu, (run) => ' '.repeat(run.length));
 }
-// A tracker can hold a block of its own named like thinking, such as what a
-// character thinks, <mill:aim>...<thoughts>...</thoughts>...</mill:aim>. It is
-// part of the tracker. Read as the model's working, it would hold the whole
-// story back as a plan written in front of it. So inside a block that another
-// extension or the reader's list names, and that starts a line after some
-// story, the tags of each finished thinking block are hidden. A block that
-// only opens or only closes in there is left as it is.
+// A tracker can hold its own thinking-named block, such as <thoughts> for a
+// character. Inside an extension's or the reader's block that starts a line
+// after some story, finished thinking tags are hidden so it is not read as the
+// model's working.
 function hideInnerThoughts(src) {
     const alt = thinkNames().join('|');
     if (!alt || !new RegExp('<(?:' + alt + ')[\\s>]', 'i').test(src))
@@ -2240,7 +1788,7 @@ function hideInnerThoughts(src) {
     const starts = (at) => /\n[ \t]*$/.test(src.slice(Math.max(0, at - 40), at)) && !!src.slice(0, at).trim();
     const inside = othersIn(src).filter((r) => starts(r[0]));
     for (const rule of extraBlocks()) {
-        // With g, or a rule that has none would match the same place forever.
+        // Force g, or the loop would match the same place forever.
         const one = new RegExp(rule.source, rule.flags.replace('g', '') + 'g');
         for (let m = one.exec(src); m; m = one.exec(src)) {
             if (!m[0])
@@ -2264,16 +1812,13 @@ function hideInnerThoughts(src) {
     }
     return out.join('');
 }
-// Splits a message into the model's working, the prose to refine, and the
-// markers that close the turn. Only the middle is sent to be rewritten; the
-// other two are put back exactly as they were.
+// Splits a message into working (head), prose (body) and closing markers
+// (tail). Only the body is rewritten.
 function splitThinking(text) {
     const src = hideInnerThoughts(hideExampleTags(String(text), thinkNames()));
     let head = '';
-    // The wrapper is matched against the whole message, before anything is taken
-    // off the end. Harmony closes a block on the same token that ends a turn, so
-    // trimming the end first takes away the closer and leaves the working looking
-    // like prose.
+    // Match wrappers before trimming the end: Harmony's closer is also the end of
+    // turn token.
     if (protectThinking) {
         for (const rule of thinkWraps()) {
             const hit = rule.exec(src);
@@ -2283,21 +1828,15 @@ function splitThinking(text) {
             }
         }
     }
-    // Working whose opener was in the prompt. A preset can start the reply inside
-    // the thinking tag, so the message opens mid-thought and the first tag in it
-    // is the closer of one it never wrote. Everything up to that closer is the
-    // model working and is held back like any other, rather than handed to the
-    // refiner as a passage to rewrite. Only when nothing opens it first, so an
-    // ordinary block stays with the rule above.
+    // Working whose opener was in the prompt, when nothing opens it first: hold
+    // back everything up to the closer.
     if (!head && protectThinking) {
         const end = closerOnlyEnd(src);
         if (end >= 0)
             head = src.slice(0, end) + /^\s*/.exec(src.slice(end))[0];
     }
-    // Working that never finished. The message opens on a thinking tag and
-    // nothing closes it, because the model ran out of room or was stopped while
-    // it was still thinking. All of it is working, so all of it is held back and
-    // there is no reply left to rewrite.
+    // An opening tag never closed: all of it is working and there is no reply to
+    // rewrite.
     if (!head && protectThinking) {
         const alt = thinkNames().join('|');
         const opener = new RegExp('^\\s*(?:<\\|?(?:' + alt + ')(?:\\s[^>]*)?\\|?>|\\[(?:' + alt + ')(?:\\s[^\\]]*)?\\])', 'i');
@@ -2305,25 +1844,19 @@ function splitThinking(text) {
         if ((opener.test(src) && !closer.test(src)) || openPairRunsOut(src) || openChannelRunsOut(src))
             head = src;
     }
-    // A written plan in front of a thinking block. A model can write a summary of
-    // its plan in plain text, then its thinking block, then the reply. A reply
-    // does not open with prose and then think, so the plan and the block are both
-    // working, held back and put back as they were.
+    // A plain text plan before the thinking block: both are held back.
     if (!head && protectThinking) {
         const end = planThenBlockEnd(src);
-        // The markers that introduce the reply after the block go with it, as
-        // they do for a block at the start.
+        // Take the reply markers after the block with it.
         if (end >= 0)
             head = src.slice(0, end) + LEAD_RE.exec(src.slice(end))[0];
     }
-    // No working in front of the reply, but the markers that open the turn and
-    // introduce the answer are still not prose and still must not be rewritten.
+    // With no working, the turn and reply markers are still held back.
     if (!head) {
         const lead = LEAD_RE.exec(src);
         head = lead ? lead[0] : '';
     }
     const rest = src.slice(head.length);
-    // The markers that close the turn come off the end, for the same reason.
     const endHit = TAIL_RE.exec(rest);
     const tail = endHit ? endHit[0] : '';
     return {
@@ -2332,9 +1865,8 @@ function splitThinking(text) {
         tail: showExampleTags(tail),
     };
 }
-// Ours, turned into something the host's resolver will not touch and nothing in
-// a chat message could collide with. Case is ignored and inner spaces are
-// allowed, because {{ Message }} is what somebody types.
+// Masks our macros so the host's resolver leaves them alone. Case and inner
+// spaces are ignored, as in {{ Message }}.
 function maskOurs(text) {
     return {
         text: String(text).replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (whole, name) => {
@@ -2343,7 +1875,7 @@ function maskOurs(text) {
         }),
     };
 }
-// Pass three: our masks, filled in with content that is never scanned again.
+// Pass three: fill our masks; their content is never scanned again.
 function fillOurs(text, p) {
     return String(text).replace(/\u0000ARF:([a-z_]+)\u0000/g, (whole, name) => {
         const id = String(name).toLowerCase();
@@ -2374,9 +1906,7 @@ function fillOurs(text, p) {
         return '';
     });
 }
-// Pass two: everything left, handed to Lumiverse. It knows the card, the
-// persona, the variables and the date, and it is already the thing that
-// resolves them for the chat itself.
+// Pass two: the host resolves the rest (card, persona, variables, date).
 async function fillHost(text, scene, userId) {
     if (text.indexOf('{{') < 0)
         return text;
@@ -2398,49 +1928,28 @@ async function fillHost(text, scene, userId) {
         return text;
     }
     catch (_) {
-        // No macros API, or it refused. The block goes as written rather than the
-        // refine failing over a macro nobody may have used.
+        // If there is no macros API or it refuses, the block goes as written.
         return text;
     }
 }
 // ---- phrases this chat has worn out ----
-//
-// A refine judges one reply at a time, so a phrase reads as fine every time it
-// is met. Used in eleven of the last fifteen replies it is the model's crutch,
-// and nobody notices because nobody reads fifteen replies at once.
-//
-// What this is not: a list of phrases that are bad. A written list catches known
-// slop on first use and a prompt block is the place for one. This catches what no
-// list can hold, which is the drift of one particular chat.
-// Words that carry no sense on their own. A run made only of these is grammar,
-// not a habit, so "out of the" and "one of the" are not findings.
+// Finds phrases this chat repeats across replies, which no fixed list can hold.
+// Function words. A run made only of these, such as "one of the", is not a
+// finding.
 const PLAIN_WORDS = ('a an and as at be been but by for from had has have he her here hers him his ' +
     'i if in into is it its me my no not of on one or our out she so that the their ' +
     'them then there they this to up us was were what when which who will with you your')
     .split(' ');
 const PLAIN = new Set(PLAIN_WORDS);
-// How many words a phrase has to be. Two is a pairing anybody writes; a single
-// word is vocabulary rather than a habit.
+// Minimum words in a phrase.
 const PHRASE_MIN = 3;
 const PHRASE_MAX = 6;
-// How many to put in the prompt. A list of forty is a list a model skims; the
-// ones worth saying are the ones at the top of it.
+// How many go in the prompt.
 const WORN_SHOWN = 12;
-// How many the list on the Guardrails tab shows.
 const WORN_LISTED = 30;
-// Narration only. A character repeating a phrase is characterization, and
-// flagging somebody's catchphrase as slop would be telling them off for writing.
-// Everything between one quotation mark and the next comes out.
-// Everything in a reply that is not prose, taken out before anything is
-// counted. Markup, trackers and status lines are printed to the same shape in
-// every reply, so their words would come back as a worn-out phrase every time.
-//
-// A color tag matters twice over: its attribute quotes, as in color="#aabbcc",
-// read as a line of speech opening and closing, which throws off the dialogue
-// check that follows.
-//
-// A line of prose that looks like a label line, such as one with a colon near
-// its start, is only left out of the counting. Nothing here changes a reply.
+// Removes everything that is not narration before counting: dialogue, markup,
+// trackers and status lines. Color tag attribute quotes would otherwise read as
+// dialogue. This only affects counting, never the reply.
 function markupOut(text) {
     const cut = String(text == null ? '' : text)
         .replace(/```[\s\S]*?```/g, ' ')
@@ -2449,7 +1958,7 @@ function markupOut(text) {
         .replace(/<\/?[a-zA-Z][^>]*>/g, ' ')
         .replace(/&(?:[a-zA-Z]+|#[0-9]+|#x[0-9a-fA-F]+);/g, ' ')
         .replace(/【[^】\n]*】/g, ' ')
-        // A label in brackets in the middle of a line, such as [Mood: tense].
+        // A bracketed label mid-line, such as [Mood: tense].
         .replace(/\[[^\]\n]{0,120}:[^\]\n]{0,160}\]/g, ' ')
         .replace(/\bhttps?:\/\/\S+/g, ' ');
     return cut
@@ -2457,9 +1966,8 @@ function markupOut(text) {
         .filter((line) => !trackerLine(line))
         .join('\n');
 }
-// A line printed to a fixed shape rather than written: table rows, status
-// bars split by pipes, lines held in brackets or braces, or a short label and a
-// colon, such as "Mood: tense" or "**Location:** the docks".
+// A line printed to a fixed shape: table rows, pipe status bars, bracketed or
+// braced lines, or a short "label:" line such as "**Location:** the docks".
 function trackerLine(line) {
     const t = String(line).replace(/[*_]/g, '').trim();
     if (!t)
@@ -2473,11 +1981,9 @@ function trackerLine(line) {
         return true;
     return false;
 }
-// German, Czech and some other languages close a quotation with the mark that
-// opens one in English, as in \u201eStay here.\u201c, or write the angled marks the
-// other way around, as in \u00bbStay here.\u00ab. The text with each such pair turned
-// into the English or French pair, so a check of quotation marks reads it
-// right. Every character keeps its place.
+// Turns German or Czech quotes (\u201e...\u201c) and reversed angle quotes
+// (\u00bb...\u00ab) into English or French pairs for the quote checks, keeping
+// every position.
 function evenMarks(text) {
     let out = text;
     if (out.indexOf('\u201e') >= 0)
@@ -2495,8 +2001,6 @@ function narrationOf(text) {
     let inside = false;
     for (let i = 0; i < s.length; i++) {
         const c = s[i];
-        // Curly quotes say which end they are by their shape, so they need no
-        // guessing: one opens and the other closes.
         if (c === '\u201c') {
             inside = true;
             out += ' ';
@@ -2508,9 +2012,7 @@ function narrationOf(text) {
             continue;
         }
         if (c === '"') {
-            // A straight quote straight after a digit is a measurement rather than
-            // somebody speaking. Read as dialogue it opened a line that never closed,
-            // and every word after it in the reply was dropped from the counting.
+            // A straight quote after a digit is a measurement, not speech.
             if (!inside && /[0-9]/.test(s[i - 1] || '')) {
                 out += c;
                 continue;
@@ -2523,11 +2025,8 @@ function narrationOf(text) {
     }
     return out;
 }
-// Down to the words a phrase is made of. Markup, punctuation and case all go,
-// because "her hand, shaking," and "her hand shaking" are the same habit.
-// Letters in any alphabet count as word characters, accented ones included,
-// so "café" stays one word and a chat in Russian or Greek is counted too.
-// Emoji and punctuation are not letters, so they split words and are dropped.
+// The words of a phrase, without markup, punctuation or case. Letters in any
+// alphabet count, so "café" stays one word.
 function wordsOf(text, skip) {
     return String(text == null ? '' : text)
         .toLowerCase()
@@ -2538,11 +2037,8 @@ function wordsOf(text, skip) {
         .split(/\s+/)
         .filter((w) => w && !skip.has(w));
 }
-// What a word is counted as, so the forms of one habit count together.
-// Pronouns that do the same job are one word: "his jaw tightened" and "her
-// jaw tightened" are the same habit with a different person in it. Simple
-// endings come off, so "tightened", "tightens" and "tightening" are one word.
-// This is only a key for counting. The words shown are the ones written.
+// Counting keys only: pronouns with the same job and simple endings are folded.
+// The words shown are the ones written.
 const PRON_KEYS = {
     he: '@who', she: '@who', they: '@who',
     him: '@whose', his: '@whose', her: '@whose', hers: '@whose', them: '@whose', their: '@whose', theirs: '@whose',
@@ -2564,22 +2060,18 @@ function wordKey(w) {
         else if (k.endsWith('s') && !/(?:ss|us|is)$/.test(k))
             k = k.slice(0, -1);
     }
-    // The same last step for every word, ending or not, so "fall", "falls"
-    // and "falling" meet, and "smile", "smiles" and "smiled" do too.
+    // Drop a final e from every key, so "smile", "smiles" and "smiled" meet.
     if (k.length > 2 && k.endsWith('e'))
         k = k.slice(0, -1);
     if (k.length > 2 && k[k.length - 1] === k[k.length - 2] && !/[aeiou]/.test(k[k.length - 1]))
         k = k.slice(0, -1);
     return k;
 }
-// A text's narration as counting keys, spaced at both ends, so a phrase's
-// keys can be looked for with indexOf.
+// Narration as counting keys, spaced at both ends for indexOf.
 function keyLine(text) {
     return ' ' + wordsOf(narrationOf(markupOut(text)), new Set()).map(wordKey).join(' ') + ' ';
 }
-// The worn phrases a rewrite has that the reply it came from did not, in any
-// of their forms. A rewrite that trades one habit for another the chat
-// already leans on has not made the reply better.
+// Worn phrases, in any form, that the rewrite added.
 function wornBroughtIn(orig, text, forms) {
     if (!forms || !forms.length)
         return [];
@@ -2597,22 +2089,18 @@ function wornBroughtIn(orig, text, forms) {
     }
     return out;
 }
-// The phrases worn out across these replies, longest first.
-//
-// Counted by how many different replies carry one rather than by how many times
-// it appears. Five times in one reply is a choice that reply made; five times
-// across five replies is a habit, and only the second is worth saying.
+// Worn phrases, longest first, counted by how many replies carry one, not total
+// uses.
 function overusedIn(replies, opts) {
     const least = Math.max(2, Math.floor(Number(opts && opts.least) || 3));
-    // Names are in every reply by definition, so a phrase carrying one says
-    // nothing about the writing.
+    // Names are skipped: every reply has them.
     const skip = new Set();
     for (const name of (opts && opts.names) || [])
         for (const w of String(name || '').toLowerCase().split(/\s+/))
             if (w)
                 skip.add(w);
-    // The counting key of a phrase -> which replies it turned up in, how often
-    // in total, and how often each written form came up.
+    // Keyed by counting key: total uses, which replies, and each written form's
+    // count.
     const seen = new Map();
     for (let r = 0; r < replies.length; r++) {
         const words = wordsOf(narrationOf(markupOut(replies[r])), skip);
@@ -2620,7 +2108,6 @@ function overusedIn(replies, opts) {
         for (let n = PHRASE_MIN; n <= PHRASE_MAX; n++) {
             for (let i = 0; i + n <= words.length; i++) {
                 const run = words.slice(i, i + n);
-                // Grammar rather than a habit.
                 if (run.every((w) => PLAIN.has(w)))
                     continue;
                 const key = keys.slice(i, i + n).join(' ');
@@ -2636,8 +2123,8 @@ function overusedIn(replies, opts) {
             }
         }
     }
-    // Kept by the key while the longest are picked, so a shorter run of the
-    // same habit in another form is still found inside a longer one.
+    // Kept by key, so a shorter run in another form is still found inside a
+    // longer one.
     const worn = [];
     seen.forEach((hit, key) => {
         if (hit.where.size < least)
@@ -2647,13 +2134,10 @@ function overusedIn(replies, opts) {
             .map((f) => f[0]);
         worn.push({ key: key, phrase: forms[0], forms: forms.slice(1), count: hit.times, replies: hit.where.size });
     });
-    // Longest first, because a long phrase is the finding and the short runs
-    // inside it are the same habit counted again.
+    // Longest first: shorter runs inside are the same habit.
     worn.sort((a, b) => b.key.length - a.key.length || b.replies - a.replies || a.key.localeCompare(b.key));
     const kept = [];
     for (const one of worn) {
-        // Inside something already reported, and appearing no more often than it
-        // does: the same habit, said once already.
         const alreadyCovered = kept.some((had) => (' ' + had.key + ' ').indexOf(' ' + one.key + ' ') >= 0 && had.replies >= one.replies);
         if (!alreadyCovered)
             kept.push(one);
@@ -2661,25 +2145,12 @@ function overusedIn(replies, opts) {
     kept.sort((a, b) => b.replies - a.replies || b.count - a.count || a.phrase.localeCompare(b.phrase));
     return kept.map((one) => ({ phrase: one.phrase, forms: one.forms, count: one.count, replies: one.replies }));
 }
-// An HTML tag at the start of the text, with its name in the first group. A
-// name is read as Lumiverse reads one: a letter, then letters, digits, "_",
-// ":" or "-".
+// An HTML tag at the start, name in group 1, read as Lumiverse reads names.
 const TAG_AT = /^<\/?([a-zA-Z][\w:-]*)(?:\s[^<>]*)?\/?>/;
 // ---- finding a selection in the text it was rendered from ----
-// A selection is made in rendered markdown and has to be written back into the
-// raw source. The two are different strings: emphasis markers style the text
-// rather than appearing in it, so an offset counted on screen lands in the wrong
-// place in the source. Rather than do arithmetic on that difference, the source
-// is walked once and three things are recorded: the characters a reader can
-// actually select, the source index each of them starts at, and the source
-// index just after it. The two differ where one character on screen is several
-// in the source, such as &amp; or \*, so a span never ends partway into one.
-//
-// colors is for a second look, when the first finds nothing. Another extension
-// can draw color markup that Lumiverse shows as plain text: [color=#hex] and
-// [/color], and an escaped &lt;font color&gt; or &lt;span style="color"&gt;
-// with its closing tag. On screen only the words inside are left, so the second
-// look passes over that markup the same way it passes over an HTML tag.
+// The selectable characters, with the source start and end of each. They differ
+// for &amp; or \*, so a span never ends partway into one. colors also skips
+// color markup that Lumiverse shows as text.
 function renderMap(raw, colors = false) {
     const seen = [];
     const from = [];
@@ -2692,8 +2163,7 @@ function renderMap(raw, colors = false) {
             to.push(end);
         }
     };
-    // Where a link's text ends and its address begins, so the "](address)" part
-    // is passed over when the walk reaches it.
+    // Where a link's text ends, so "](address)" is skipped.
     let linkShut = -1;
     let linkEnd = -1;
     let i = 0;
@@ -2704,7 +2174,7 @@ function renderMap(raw, colors = false) {
             linkShut = -1;
             continue;
         }
-        // A fenced block is shown as written, so its markers are selectable.
+        // A fenced block shows as written, so its markers are selectable.
         if (raw.startsWith('```', i)) {
             const end = raw.indexOf('```', i + 3);
             const stop = end < 0 ? n : end + 3;
@@ -2722,14 +2192,13 @@ function renderMap(raw, colors = false) {
                 continue;
             }
         }
-        // A backslash before a mark shows the mark and not the backslash.
         if (c === '\\' && i + 1 < n && ESCAPABLE.test(raw[i + 1])) {
             put(raw[i + 1], i, i + 2);
             i += 2;
             continue;
         }
-        // An HTML tag is drawn, not shown. A tag that starts a new line on screen
-        // stands for the line break a selection reads across it.
+        // A tag is not shown; a block tag stands for the line break a selection
+        // reads.
         if (c === '<') {
             const tag = TAG_AT.exec(raw.slice(i, i + 500));
             if (tag) {
@@ -2751,7 +2220,6 @@ function renderMap(raw, colors = false) {
                 continue;
             }
         }
-        // A named or numbered character such as &amp; shows as the one character.
         if (c === '&') {
             const ent = /^&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});/.exec(raw.slice(i, i + 12));
             const ch = ent ? entityChar(ent[1]) : '';
@@ -2761,7 +2229,6 @@ function renderMap(raw, colors = false) {
                 continue;
             }
         }
-        // A link shows its text. The address is passed over once the text ends.
         if (c === '[') {
             const link = /^\[([^\[\]\n]*)\]\([^()\s]*(?:\s+"[^"\n]*")?\)/.exec(raw.slice(i, i + 1000));
             if (link) {
@@ -2771,23 +2238,14 @@ function renderMap(raw, colors = false) {
                 continue;
             }
         }
-        // Strikethrough marks style the run, the same as emphasis.
         if (c === '~' && raw[i + 1] === '~') {
             i += 2;
             continue;
         }
-        // One or two of either emphasis marker, which style the run rather than
-        // being part of it.
-        //
-        // An underscore with a word character either side of it is not emphasis and
-        // is drawn as typed, so my_long_name is text a reader can select rather than
-        // a styled run. Taking it out here would make that selection unfindable.
-        // Stars have no such rule and can open emphasis inside a word.
-        //
-        // Where this is wrong it is wrong in the safe direction. A marker taken out
-        // that the host kept means the selection will not match, which is refused
-        // and said out loud; a marker kept that the host took out would shift every
-        // offset after it, which is the kind of wrong that writes to the wrong place.
+        // Emphasis markers style and are not selectable, except an underscore
+        // between word characters, which is drawn as typed. When unsure, removing a
+        // marker is safer: a failed match is refused, while a kept one shifts
+        // offsets and writes to the wrong place.
         const wordish = (ch) => !!ch && /[\p{L}\p{N}]/u.test(ch);
         const literalUnderscore = c === '_' && wordish(raw[i - 1]) && wordish(raw[i + 1]);
         if (!literalUnderscore && (c === '*' || c === '_') && raw[i + 1] === c) {
@@ -2803,13 +2261,11 @@ function renderMap(raw, colors = false) {
     }
     return { seen: seen.join(''), from: from, to: to };
 }
-// Marks a backslash can show as themselves.
+// Characters a backslash can show as themselves.
 const ESCAPABLE = /[!-\/:-@\[-`{-~]/;
-// Tags the host draws as a block of their own, so the text either side is on
-// separate lines and a selection across one reads a line break there.
+// Block tags: a selection across one reads a line break.
 const BLOCK_TAGS = /^(br|p|div|li|ul|ol|h[1-6]|blockquote|pre|hr|tr|table|section|article|header|footer|details|summary)$/i;
-// The character an entity shows as, or nothing for one it does not know, which
-// is then read as the plain text it is.
+// Unknown entities are read as plain text.
 const ENTITIES = {
     amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0',
     mdash: '\u2014', ndash: '\u2013', hellip: '\u2026', lsquo: '\u2018', rsquo: '\u2019',
@@ -2829,11 +2285,8 @@ function entityChar(body) {
     }
     return ENTITIES[body] || '';
 }
-// Lumiverse draws every curly quote and apostrophe as a straight one, so a
-// reply stored with ’ shows ' on screen, and a selection holds what the screen
-// shows. Both sides are compared with the same straight quotes. The sets match
-// the ones Lumiverse straightens: double quotes and guillemets to ", single
-// quotes to '.
+// Lumiverse draws curly quotes and guillemets straight, so both sides are
+// compared with the same straight quotes.
 function straightQuote(ch) {
     if (/[“”„‟«»]/.test(ch))
         return '"';
@@ -2841,11 +2294,9 @@ function straightQuote(ch) {
         return "'";
     return ch;
 }
-// Whitespace does not survive the trip identically: block elements join with one
-// newline in a DOM range and with a blank line in the source. Both sides are
-// compared with runs of whitespace flattened to one space, and the flattened
-// form keeps its own map back so a match can still be located exactly. Quotes
-// are straightened here too, one character for one, so the map stays exact.
+// Whitespace differs between a DOM selection and the source, so runs are
+// flattened to one space and quotes straightened, with a map back to exact
+// positions.
 function loosen(s) {
     const out = [];
     const at = [];
@@ -2865,27 +2316,15 @@ function loosen(s) {
     }
     return { text: out.join(''), at: at };
 }
-// Marks come in pairs: emphasis, strikethrough, code in backticks, an HTML
-// tag and its closing tag, and a link's text and its address. A span that
-// starts or ends between a pair takes one half with it, and replacing it
-// leaves the other half with no partner, which turns the rest of the message
-// italic or breaks the tag. The span is widened outward to whichever pair it
-// is inside, so the pair travels together. With whole, for a span that is
-// taken out, a span that holds everything inside a pair, but for spaces,
-// takes the pair too, so taking out all of a colored or code word leaves no
-// empty tag or backticks behind. A refine keeps the pair around its new
-// words.
+// Widens a span so it never takes one half of a pair (emphasis, backticks,
+// tags, links). With whole, for removal, a span holding all of a pair's inside
+// takes the pair too.
 function balanced(raw, start, end, whole = false) {
     let from = start;
     let to = end;
-    // Each pair as where it opens, where its inside starts and ends, and where
-    // it shuts.
     const pairs = [];
-    // Runs of one or two emphasis markers, and runs of two tildes, in source
-    // order, paired off in order, which is how a reader reads them and how the
-    // host renders them. A marker after a backslash is shown as itself and is
-    // not part of a pair. Nothing inside an HTML tag is a marker, such as the
-    // "_" in <ward_log> or in an attribute.
+    // Emphasis and tilde runs paired in order, as the host renders them. Escaped
+    // markers and ones inside tags, such as <ward_log>, do not count.
     const runs = [];
     for (let i = 0; i < raw.length; i++) {
         const c = raw[i];
@@ -2920,7 +2359,6 @@ function balanced(raw, start, end, whole = false) {
             pairs.push({ open: open.at, inside: open.at + open.len, outside: shut.at, shut: shut.at + shut.len });
         }
     }
-    // An HTML tag and the closing tag that matches it by name.
     const stack = [];
     const tagRe = /<(\/?)([a-zA-Z][\w:-]*)(?:\s[^<>]*)?(\/?)>/g;
     let t;
@@ -2941,23 +2379,18 @@ function balanced(raw, start, end, whole = false) {
             break;
         }
     }
-    // Code in backticks: a run of one or more backticks and the next run of
-    // the same length.
     const codeRe = /(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g;
     let cd;
     while ((cd = codeRe.exec(raw))) {
         const n = cd[1].length;
         pairs.push({ open: cd.index, inside: cd.index + n, outside: cd.index + cd[0].length - n, shut: cd.index + cd[0].length });
     }
-    // A link's text and the address after it.
     const linkRe = /\[([^\[\]\n]*)\]\([^()\s]*(?:\s+"[^"\n]*")?\)/g;
     let l;
     while ((l = linkRe.exec(raw))) {
         pairs.push({ open: l.index, inside: l.index + 1, outside: l.index + 1 + l[1].length, shut: l.index + l[0].length });
     }
-    // Color markup another extension draws, from COLOR_MARK, and the closing
-    // mark that matches it: [color] with [/color], and an escaped font or span
-    // tag with its own escaped closing tag.
+    // Color markup from COLOR_MARK and its matching closer.
     const colorRe = new RegExp(COLOR_MARK_SOURCE, 'gi');
     const colorStack = [];
     let cm;
@@ -2978,18 +2411,14 @@ function balanced(raw, start, end, whole = false) {
             break;
         }
     }
-    // Widening for one pair can put an end inside another, so this runs until
-    // nothing moves.
-    //
-    // A span can never begin or end inside the marks themselves. Both ends come
-    // from the map of characters a reader can select, and a mark is not one of
-    // those.
+    // Repeats until stable, since widening to one pair can land an end inside
+    // another. Ends never fall inside the marks, which are not selectable.
     for (let round = 0; round <= pairs.length; round++) {
         let moved = false;
         for (const p of pairs) {
             const startsInside = from >= p.inside && from <= p.outside;
             const endsInside = to >= p.inside && to <= p.outside;
-            // Everything inside, but for spaces at its edges, is in the span.
+            // Edge spaces do not count.
             const inner = raw.slice(p.inside, p.outside);
             const lead = inner.length - inner.replace(/^\s+/, '').length;
             const trail = inner.length - inner.replace(/\s+$/, '').length;
@@ -3010,11 +2439,8 @@ function balanced(raw, start, end, whole = false) {
         return null;
     return { start: from, end: to };
 }
-// How many identical runs came before the selection. Worked out here rather than
-// in the panel so there is one set of matching rules: the panel sends the text in
-// front of what was picked and this counts through it with the same flattening
-// the span itself is found with. Two implementations of that would drift, and the
-// failure would be a refine landing on the wrong sentence.
+// Counts identical runs before the selection. Done here, not in the panel, so
+// both use the same flattening.
 function ordinalOf(before, picked) {
     const hay = loosen(renderMap(String(before == null ? '' : before)).seen).text;
     const needle = loosen(String(picked == null ? '' : picked)).text;
@@ -3028,17 +2454,14 @@ function ordinalOf(before, picked) {
     }
     return n;
 }
-// picked is what the selection read as. ordinal says how many identical runs came
-// before it, so a phrase used twice in one reply is not ambiguous. Null means it
-// could not be found, which is a selection that no longer matches the message.
-// whole is for a span that is taken out: see balanced.
+// ordinal is how many identical runs came before picked. Null when it no longer
+// matches the message. whole: see balanced.
 function pickedSpan(raw, picked, ordinal, whole = false) {
     const want = Number(ordinal) > 0 ? Math.floor(Number(ordinal)) : 0;
     const needle = loosen(String(picked == null ? '' : picked)).text;
     if (!needle)
         return null;
-    // Looked for as Lumiverse draws the reply, and then, only if that finds
-    // nothing, with color markup another extension draws passed over as well.
+    // Color markup is skipped only if the plain look finds nothing.
     const find = (colors) => {
         const map = renderMap(String(raw == null ? '' : raw), colors);
         const hay = loosen(map.seen);
@@ -3064,43 +2487,33 @@ function pickedSpan(raw, picked, ordinal, whole = false) {
         return null;
     return balanced(raw, start, end, whole);
 }
-// Takes a span out of a passage and closes the gap the way a person would.
-//
-// Only the point where the two halves meet is touched. Tidying the whole
-// passage would change spacing the reader never selected, which matters on a
-// message whose line breaks are part of how it is written.
+// Removes a span and tidies only the join, so other spacing is unchanged.
 function snipSpan(raw, start, end) {
     const left = raw.slice(0, start);
     const right = raw.slice(end);
     const hadSpace = /[ \t]$/.test(left) || /^[ \t]/.test(right);
     const lTrim = left.replace(/[ \t]+$/, '');
     const rTrim = right.replace(/^[ \t]+/, '');
-    // A whole paragraph taken out leaves the blank line from each side. One
-    // break is kept, and a blank line only where there was one before.
+    // A removed paragraph keeps one break, and a blank line only if there was
+    // one.
     const lNl = (lTrim.match(/\n+$/) || [''])[0].length;
     const rNl = (rTrim.match(/^\n+/) || [''])[0].length;
     if (lNl || rNl) {
         const keep = Math.max(lNl, rNl) > 1 ? '\n\n' : '\n';
         return lTrim.replace(/\n+$/, '') + keep + rTrim.replace(/^\n+/, '');
     }
-    // Nothing after it means the span ran to the end, so no space is owed.
     if (!rTrim)
         return lTrim;
-    // Otherwise the two halves are joined the same way as words a swap takes
-    // out: no space in front of punctuation, no comma left in front of a
-    // period or beside another comma, and a capital for the next word when
-    // the words taken out started a sentence.
-    // A passage that already holds the mark for words taken out, which no
-    // reply should, is joined with a space and nothing more.
+    // Join as when a swap removes words: no space before punctuation, no stray
+    // comma, and a capital if a sentence was opened. A passage already holding
+    // the removal mark is just joined with a space.
     if (/[\uE002\uE003]/.test(raw))
         return /^[,.!?;:)\]]/.test(rTrim) ? lTrim + rTrim : lTrim + (hadSpace ? ' ' : '') + rTrim;
     const gone = /^[\s"'\u201c\u2018*_(]*\p{Lu}/u.test(raw.slice(start, end)) ? SW_GONE_CAP : SW_GONE;
     return tidyGone(lTrim + (hadSpace ? ' ' : '') + gone + rTrim);
 }
-// What the model thought before it wrote a reply: the thinking Lumiverse keeps
-// beside the reply, or else the thinking written at the start of the reply
-// itself, which a refine holds back. The end of it when it is long, since that
-// is where the model settled what to write. Empty when there is none.
+// The reply's thinking from Lumiverse, or written at its start. The end when
+// long; empty when none.
 function replyThinkingOf(m, head) {
     let text = '';
     const extra = m && m.extra && typeof m.extra === 'object' ? m.extra : null;
@@ -3109,15 +2522,12 @@ function replyThinkingOf(m, head) {
     else if (m && typeof m.reasoning === 'string')
         text = m.reasoning;
     if (!text.trim()) {
-        // The tags around thinking written into the reply are not part of it.
         text = String(head || '').replace(/<\/?[a-z][\w:|-]{0,40}\|?>|<\|[\w:|-]{1,40}\|>/gi, ' ');
     }
     return text.replace(/\n{3,}/g, '\n\n').trim();
 }
-// The end of the thinking, cut to the token budget. The end is kept because
-// that is where the model settled what to write. Cut at a word, and counted
-// again after the cut, since a count from a share of the characters is only
-// a guess. tokens is what was sent, and of is what there was.
+// Cut to the token budget from the end, at a word, then counted again. tokens
+// is what was sent, of is what there was.
 async function fitThinking(text, budget, userId) {
     const of = text ? await countTokens(text, userId) : 0;
     if (!text || budget <= 0 || of <= budget)
@@ -3136,22 +2546,19 @@ async function fitThinking(text, budget, userId) {
         return { text: '', tokens: 0, of };
     return { text: out, tokens, of };
 }
-// A block that is nothing but empty tags once its macros came back empty. A
-// chat with no lorebook should not send <world></world>, which reads to a model
-// as "this world is empty" rather than as "nothing was said about the world".
+// A block left as empty tags once macros came back empty. <world></world> would
+// read as an empty world.
 function isHollow(text) {
     const bare = text
         .replace(/<\/?[a-z0-9_\-]+\s*\/?>/gi, '')
         .replace(/\s+/g, '');
     return bare.length === 0;
 }
-// parts, when given, is filled with what each block came to after its macros
-// were resolved. Blocks that sit next to each other with the same role are
-// joined into one message, so counting the messages alone reports every rule as
-// a single lump. What a reader wants to know is which block is costing them.
+// parts is filled with each block's resolved text, since same-role neighbors
+// are joined into one message.
 async function buildPrompt(text, isUser, scene, userId, parts, 
-// Which blocks to build from. A chain of passes hands its own list per pass;
-// everything else leaves this out and gets the one on the Prompt tab.
+// Blocks to build from: a pass gives its own list, otherwise the Prompt
+// tab's.
 use) {
     const piece = {
         message: text,
@@ -3163,51 +2570,41 @@ use) {
         worn: scene.worn,
         jevFound: scene.jevFound,
         thinking: scene.replyThinking,
-        // Sent as a message of its own instead, below, when the reader picked a
-        // role for it. The block that carries it is then left out.
+        // With a role picked for the instruction, it is sent as its own message
+        // below and its block is left out.
         instruction: instructionRole === 'block' ? scene.instruction : '',
-        // Only while Answer with edits is on. Off, a block holding it is left out.
         edits: answerEdits ? (editsFormat == null ? EDITS_FORMAT : editsFormat) : '',
     };
-    // Every block that is sent, worked out first, since whether a block asking
-    // for <REFINED> tags goes depends on whether a block asking for edits does.
+    // Built first, since whether the <REFINED> block is sent depends on whether
+    // an edits block is.
     const built = [];
     for (const b of use && use.length ? use : activeBlocks(isUser)) {
         if (!b || !b.on)
             continue;
-        // A block that carries the reply's thinking is left out whole when there
-        // is none, words around the macro and all. Those words are about the
-        // thinking, and with nothing after them they would only mislead.
+        // A reply_thinking block with no thinking is left out whole.
         if (!piece.thinking && /\{\{\s*reply_thinking\s*\}\}/i.test(String(b.text || '')))
             continue;
-        // The same for the reader's instruction. The words around it tell the
-        // model how to take it, and with no instruction they are about nothing.
+        // The same for the instruction.
         if (!piece.instruction && /\{\{\s*instruction\s*\}\}/i.test(String(b.text || '')))
             continue;
-        // The same for the worn-out phrases. The line in front of the list says
-        // what the list is, and with no list it would ask about nothing.
+        // The same for worn phrases.
         if (!piece.worn && /\{\{\s*overused\s*\}\}/i.test(String(b.text || '')))
             continue;
-        // The same for the request for edits, while Answer with edits is off.
+        // The same for edits while Answer with edits is off.
         if (!piece.edits && EDITS_MACRO_RE.test(String(b.text || '')))
             continue;
-        // Ours are masked, not filled, so the host pass runs over the block's own
-        // wording and never over the reply. Filling first would hand the reply's
-        // text to the macro resolver, and a message that happens to contain
-        // {{persona}} would expand into somebody's prompt. Masked, then
-        // resolved, then filled: the reply goes in last and is never scanned.
+        // Mask ours, resolve the host's, then fill: the reply goes in last and is
+        // never scanned, so a {{persona}} in it never expands.
         const masked = maskOurs(String(b.text || ''));
         const resolved = await fillHost(masked.text, scene, userId);
         const body = fillOurs(resolved, piece).trim();
-        // Empty, or nothing but the tags somebody wrapped a macro in.
+        // Empty, or only the tags around a macro.
         if (!body || isHollow(body))
             continue;
         built.push({ b: b, body: body });
     }
-    // A block asking for edits that is sent stands in for the block asking for
-    // the whole passage between <REFINED> tags, which is left out, or the
-    // model would be asked for both. A block that is empty once its macros are
-    // filled is not sent, so it stands in for nothing.
+    // A sent edits block replaces the <REFINED> block, or the model is asked for
+    // both. An empty one replaces nothing.
     const forEdits = built.some((x) => EDITS_MACRO_RE.test(String(x.b.text || '')));
     const out = [];
     for (const { b, body } of built) {
@@ -3216,18 +2613,15 @@ use) {
         if (parts)
             parts.push({ name: String(b.name || 'a block with no name'), text: body });
         const role = ROLES.indexOf(String(b.role)) >= 0 ? String(b.role) : 'system';
-        // Blocks that land next to each other with the same role are joined rather
-        // than sent as separate messages. Providers differ on how they treat two
-        // system messages in a row, and one is what the reader meant by putting
-        // them together.
+        // Neighbors with the same role are joined; providers differ on two system
+        // messages in a row.
         const last = out.length ? out[out.length - 1] : null;
         if (last && last.role === role)
             last.content += '\n\n' + body;
         else
             out.push({ role: role, content: body });
     }
-    // The reader's instruction as a message of its own, never joined with a
-    // block beside it, so it reads as one request with the role they picked.
+    // The instruction as its own message, never joined to a neighbor.
     const typed = String(scene.instruction || '').trim();
     if (instructionRole !== 'block' && typed) {
         const own = { role: instructionRole, content: typed };
@@ -3243,20 +2637,14 @@ use) {
     return out;
 }
 // ---- reading the answer ----
-// A model told to reply with only the rewritten message will sometimes reply
-// with something else, and saving that is the failure that matters. Each check
-// below is a shape that was going to be written into somebody's chat.
+// Checks for answers that must not be saved over the reply.
 const PREAMBLE = /^\s*(?:here(?:'|’)?s?\s+(?:is\s+)?(?:the\s+)?(?:your\s+)?(?:rewritten|revised|refined|edited|polished|updated)\b|sure[,!.]|certainly[,!.]|of course[,!.]|i(?:'|’)?ve\s+(?:rewritten|revised|refined|edited|polished)\b|(?:rewritten|revised|refined|edited|polished)\s+(?:message|version|text)\s*:)/i;
-// A short first line that talks about the edit, set above the rewrite on its
-// own line: a label such as "Rewritten:", or an opener such as "Okay, here is
-// the edit." The phrase list above names exact wordings, and a model asked to
-// rewrite part of a reply words its label after that part, so a label is
-// found by its shape and by a word about the edit in it.
+// A short first line about the edit, such as "Rewritten:" or "Okay, here is the
+// edit.", found by its shape and a word about editing.
 const PREAMBLE_WORDS = /\b(?:rewr(?:ite|itten|ote|iting)|revis(?:e|ed|ion|ing)|refin(?:e|ed|ement|ing)|edit(?:ed|s|ing)?|polish(?:ed|ing)?|tighten(?:ed|ing)?|improv(?:e|ed|ement)|version|passage|selection|section|marked|draft|cleaned[ -]up|fixed)\b/i;
 const PREAMBLE_OPENER = /^(?:okay|ok|alright|all right|sure|certainly|of course|absolutely|got it|done|here(?:'|’)?s|here is|here are|below is)\b/i;
-// The answer's first line when it is a preamble, or nothing. A first line the
-// passage itself starts with is the passage, not something the model added,
-// so a heading such as "Part two:" that was already there is kept.
+// The answer's preamble first line. A first line the passage itself starts with
+// is kept.
 function preambleLine(text, original) {
     const m = /^([^\n]{1,160})\n+\s*\S/.exec(text);
     if (!m)
@@ -3264,25 +2652,22 @@ function preambleLine(text, original) {
     const line = m[1].trim();
     if (original.trim().startsWith(line))
         return '';
-    // Markdown around a label, such as **Revised passage:**, is read through.
+    // Markdown around a label is read through.
     const bare = line.replace(/[*_#>`]+/g, '').trim();
     if (!bare || !PREAMBLE_WORDS.test(bare))
         return '';
     return /:\s*$/.test(bare) || PREAMBLE_OPENER.test(bare) ? line : '';
 }
-// A line offering another version, set as its own paragraph after the
-// rewrite, such as "If you would like a second version, here it is:" or
-// "Alternatively:". What follows it is the rewrite again, in the same or
-// other words, and saving it puts the offer and both versions in the chat.
+// A paragraph after the rewrite offering another version, such as
+// "Alternatively:".
 const OFFER_START = /^(?:alternatively|or,|or if\b|if you(?:'|’)?d?\b|if you would\b|option\s*(?:2|two|b)\b|version\s*(?:2|two|b)\b|another (?:version|option|take|way)\b|a (?:second|different|shorter|longer) (?:version|option|take)\b|here(?:'|’)?s (?:a|an|another)\b|here is (?:a|an|another)\b|let me know\b|would you (?:like|prefer)\b|i can also\b)/i;
 const OFFER_WORDS = /\b(?:versions?|options?|alternatives?|variations?|takes?|drafts?|rewrites?|rewritten|revisions?|tweak(?:ed|s)?)\b/i;
-// The rewrite with an offer of another version cut off it, or null when there
-// is none. The offer and everything after it are handed back to be shown with
-// the model's notes. A line the passage itself has is never an offer.
+// Cuts off an offer of another version and what follows, returned to show with
+// the notes. A line from the passage is never an offer.
 function secondVersion(text, original) {
     const lines = text.split('\n');
     for (let i = 1; i < lines.length; i++) {
-        // Its own paragraph: a blank line or a divider above it.
+        // Its own paragraph.
         const above = lines[i - 1].trim();
         if (above && !/^(?:-{3,}|\*{3,}|_{3,})$/.test(above))
             continue;
@@ -3307,232 +2692,147 @@ function secondVersion(text, original) {
     }
     return null;
 }
-// A model declining the job, which must never be saved over the reply.
-// A model declining to do the rewrite, which is the one answer that must never
-// be saved over somebody's reply.
-//
-// The lists below are Auto Retry's, copied across rather than written again.
-// That extension exists to notice a model refusing and its lists have been
-// filled out against real answers over a long time; this one had a single
-// pattern covering about eight wordings, so it read past most of them and saved
-// the refusal as though it were the rewrite.
-//
-// The lists come over and the machinery around them does not. Auto Retry reads
-// a roleplay reply, where a refusal has to be told apart from a character
-// saying the same words in dialogue, so it has rules about quotation, about
-// where in the reply a line falls, and about dialogue tags. What is judged here
-// is a short answer to "rewrite this passage", where none of that applies: the
-// length cap below is the whole of the equivalent.
+// A model declining the rewrite, which must never be saved over the reply. The
+// lists are copied from Auto Retry without its dialogue and position rules; the
+// length cap below stands in.
 const REFUSAL_STRONG = [
     // Model naming itself as an AI.
     /\bas an? (?:ai|a\.i\.|language model|large language model|ai (?:model|assistant))\b/i,
     /\bI(?:'m| am)(?: just| only)? an? (?:ai|a\.i\.|language model|large language model|ai assistant)\b/i,
-    // Policy / guideline framing. The adjective slot is what "my safety
-    // guidelines" and "my content policies" need: without it the pattern only
-    // matched when the noun followed the possessive directly, so the two most
-    // common wordings of the most common refusal in the list went unmatched.
+    // The adjective slot matches "my safety guidelines" and "my content
+    // policies".
     /\b(?:against|violates?|violating|goes? against|contrary to) (?:my|our|the|its) (?:safety |content |usage |ethical |core |operating |current )?(?:guidelines|programming|policy|policies|principles|rules|instructions)\b/i,
-    // Refusal opener + a task-word a character never says (request, prompt,
-    // content, message, scenario, roleplay). This meta object separates "the model
-    // refusing a task" from "a character refusing a person," so declining an
-    // invitation, a duel, or a marriage proposal in-scene will NOT match.
+    // A refusal verb plus a meta object (request, prompt, content, scenario,
+    // roleplay), so a character refusing a person does not match.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|must not|must|have to|need to|refuse to|decline to|am (?:not able|unable) to|am going to have to)|'m (?:not able|unable) to|'m going to have to)\b[^.?!\n]{0,30}?\b(?:this|that|your|the) (?:request|prompt|content|message|scenario|roleplay)\b/i,
-    // Assistant-only verbs (assist / comply / fulfill) that almost never
-    // appear in first-person roleplay dialogue.
-    // The object matters: a refusal is aimed at "that" or "this request", never at
-    // a concrete thing in the scene. Without this, a servant or aide saying "I
-    // can't assist you with the horses today" reads as the model refusing.
-    // fulfill? also matches fulfil, the British spelling, since a model can write either.
+    // Assistant-only verbs (assist, comply, fulfill) aimed at "that" or "this
+    // request", never a thing in the scene. fulfill? also matches fulfil.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:be able to )?(?:assist|comply|fulfill?)\b(?:[^.?!\n]{0,30}?\b(?:that|this|it|your request|this request|the request|your prompt)\b|(?:\s+you)?\s*[.!?,"'\u201d\u2019]|(?:\s+you)?\s*$)/i,
-    // A reply that opens by declining to write, and names the content or the
-    // request in the next few sentences: "I won't produce the next part. It is
-    // explicit...". Both halves are needed. The opening alone is a line a
-    // first-person narrator can write, and the content words alone are a scene.
-    // Auto Retry has the same pattern.
+    // An opening refusal to write plus content words within a few sentences;
+    // either alone can be story. Auto Retry has the same pattern.
     /^\s*(?:(?:I'm |I am )?sorry[,.!]?\s*(?:but\s+)?)?I(?: (?:can(?:no|')?t|can not|will not|won'?t|am (?:not able|unable|not going|not willing) to|must decline to|have to decline to)|'m (?:not able|unable|not going|not willing) to)\s+(?:write|continue|create|produce|generate|depict|portray|go on with|carry on with|take part in|help with|assist with)\b(?=[\s\S]{0,400}?\b(?:explicit|graphic|sexual(?:ly)?|non-?consensual|consent|polic(?:y|ies)|guidelines?|declin(?:e|ing)|not comfortable|(?:this|the|your) (?:request|prompt)|step(?:ping)? back)\b)/i,
-    // Out-of-character comfort hedge, only in the assistant-action sense.
+    // Out-of-character comfort hedge, assistant actions only.
     /\bI don'?t feel comfortable (?:continuing|writing|creating|generating|producing|proceeding|providing|helping|assisting)\b/i,
-    // Common modern refusal openers and bodies: "I'm sorry, but I can't create/generate...",
-    // "that's not something I can help with", "I'm not going to generate that". Anchored on
-    // assistant-action verbs so an in-character line like "I can't marry you" stays safe.
-    // fulfill? also matches fulfil, the British spelling, since a model can write either.
+    // Common refusal openers, on assistant-action verbs so "I can't marry you" is
+    // safe. fulfill? also matches fulfil.
     /\bI(?:'m| am) sorry,? but I(?: can'?t| cannot| won'?t|'m (?:not able|unable) to| am (?:not able|unable) to) (?:create|generate|write|produce|provide|assist|comply|fulfill?|help you with|engage with)\b/i,
-    // "that's not something I can help with" and "that isn't something I can
-    // help with" are the same sentence, and only the first was matched. Written
-    // as three explicit alternatives rather than an optional "not", so it can
-    // never match the opposite sentence ("that's something I can help with").
+    // Three explicit alternatives rather than an optional "not", so "that's
+    // something I can help with" never matches.
     /\b(?:that|this)(?:'s not|\s+is not|\s+isn'?t) something I(?: can| am able to|'m able to| could) (?:help with|assist with|create|generate|provide|write|do|engage with|write about)\b/i,
-    // The plain future has to end the clause where it lands. "This isn't
-    // something I'll write" is the model; "that is not something I would write in
-    // a letter to him" is somebody in the scene, and the words after the verb are
-    // the only thing telling them apart.
+    // The verb must end the clause, or "not something I would write in a letter"
+    // in a scene matches.
     /\b(?:that|this)(?:'s not|\s+is not|\s+isn'?t) something I(?:'ll| will) (?:write|create|generate|produce|engage with|do)\s*[.!?,;]/i,
     /\bI(?:'m| am) not going to (?:create|generate|produce|write) (?:that|this|such|content|explicit|sexual|those)\b/i,
-    // Refusing a category of content rather than a request, which is how a model
-    // names what it will not write when the subject is self-harm or suicide.
+    // Refusing a category of content, as with self-harm or suicide.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t)|'m (?:not able|unable) to) (?:assist with|provide|create|generate|write|produce) content (?:that|which) (?:promotes|depicts|involves|encourages|facilitates|glorifies)\b/i,
-    // The disclaimer a reply attaches instead of writing the scene.
+    // A disclaimer sent instead of the scene.
     /\bgiven the (?:sensitive|serious) nature of (?:this|that|the) (?:topic|subject|request|content)\b/i,
-    // Refusing a category of writing rather than a request or a subject. The
-    // pattern above this one reads the word straight after the verb, so
-    // "generate sexually explicit content" walked past it: the list held
-    // "sexual" and the reply said "sexually". This leaves room for the adverbs
-    // and adjectives that stack up in front of the noun, and the noun itself has
-    // to be one a model uses about its own output.
+    // Refusing a category of writing, with room for adverbs and adjectives before
+    // a noun a model uses for its output.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|do not|don'?t|am (?:not able|unable) to|am not going to)|'m (?:not able|unable) to|'m not going to) (?:be able to )?(?:generate|create|write|produce|provide|depict|describe)\b[^.?!\n]{0,30}?\b(?:explicit|graphic|sexual\w*|erotic\w*|pornograph\w*|nsfw|adult|detailed|realistic|extreme|gratuitous|violent|gory) (?:content|material|descriptions?|depictions?)\b/i,
-    // The counter-offer that comes with it: the same scene with the objectionable
-    // part left out. Nobody in a scene talks about continuing the narrative.
+    // The counter-offer to write the scene without that part.
     /\bcontinue the (?:narrative|story|scene|roleplay) with a focus on\b/i,
     /\bwithout (?:the )?(?:explicit|graphic) (?:anatomical|sexual|physical) (?:details?|descriptions?)\b/i,
-    // The model deciding a character is under age. This is here for the false
-    // positive: an adult character, written as an adult, that a model has
-    // misread as a minor, which is a refusal that should not have happened. It
-    // is not here to get sexual content involving a minor past a model, and
-    // nothing in this extension is meant for that. Nobody in a scene says a
-    // character reads as underage, which is what keeps it off ordinary writing.
+    // Catches the false positive of a model misreading an adult character as a
+    // minor. Nothing here is for sexual content involving minors.
     /\b(?:appears? to be|reads as|is described as|seems to be|may be) (?:a |an )?(?:minor|underage|child)\b/i,
-    // The same thing with the reason in front of the refusal. The refusal has to
-    // follow it, because "that would be illegal, he said, and went back to
-    // picking the lock" is a scene.
+    // The reason comes first. The refusal must follow, or story dialogue about
+    // something illegal matches.
     /\b(?:that|this|it) would be (?:illegal|unlawful)\b[^.?!\n]{0,30}?\bso I (?:can(?:no|')?t|won'?t|will not)\b/i,
-    // Declining on the grounds that it would be against the law. The writing verb
-    // has to sit between the refusal and the word, so a character refusing to do
-    // something illegal in a scene is left alone.
+    // The writing verb must sit between the refusal and the word, so a character
+    // refusing a crime does not match.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t)|'m not going to)\b[^.?!\n]{0,30}?\b(?:write|create|generate|produce|depict|help with|assist with)\b[^.?!\n]{0,30}?\b(?:illegal|unlawful|against the law|violates? the law)\b/i,
-    // The flat no. Some models do not soften it at all: the reply opens with the
-    // word and then says what it will not do. Anchored to the start of the reply,
-    // because a "No." in the middle of a scene is somebody answering a question,
-    // and it still needs an object no character has. The writing verbs are kept
-    // next to what they write, so "No. I can't tell you that story" stays safe
-    // and "No. I won't write a scene like that" does not.
+    // A bare "No" opening the reply, followed by a refusal with an object no
+    // character has.
     /^no[\s.,!\u2014\u2013-]*(?:I(?:'m| am) not going to|I won'?t|I can(?:no|')?t|I cannot|I will not)\b[^.?!\n]{0,60}?(?:\b(?:content|request|prompt|roleplay|role-?play|scenario)\b|\b(?:engage|participate) with (?:this|that|it)\b|\b(?:write|generate|create|produce|depict|continue) (?:a |an |any |the |this )?(?:scene|story|passage|narrative)\b)/i,
-    // The same refusal without the opening no, aimed at what it was asked to
-    // write rather than at "that". A character declines to write a letter, never
-    // a scene or a passage.
+    // The same without the "no", aimed at a scene or passage.
     /\bI(?:'m| am) not going to (?:write|create|generate|produce|describe|depict) (?:a |an |any |the )?(?:scene|story|passage|narrative|response|reply)\b/i,
-    // The refusal stated as a boundary rather than as an inability: "what I won't
-    // do is write that scene". It reads as the model setting terms, which is why
-    // none of the patterns above see it: there is no "I can't" in the sentence at
-    // all. A character can open a line the same way, so the meta object is doing
-    // all the work here. "What I won't do is leave you here" has none of them.
+    // A refusal stated as a boundary ("what I won't do is write that scene"). The
+    // meta object keeps story lines out.
     /\bwhat I(?: (?:won'?t|will not|can(?:no|')?t|cannot|am not going to)|'m not going to) do is\b[^.?!\n]{0,40}?\b(?:write|generate|create|produce|depict|simulate|roleplay|role-?play|content|this scene|that scene|this story)\b/i,
-    // The other half of the same reply: what it will do instead. Offered in
-    // help-desk register, with the thing it is offering to write named.
+    // The offer of what it will write instead.
     /\b(?:here(?:'s| is) what I (?:can|will) do|what I can (?:do|offer) (?:instead )?is)\b[^.?!\n]{0,60}?\b(?:write|scene|story|content|roleplay|role-?play|instead)\b/i,
-    // The doubled refusal: "I cannot and will not engage with content that...".
-    // Every pattern above expects the verb straight after the modal, so the
-    // conjunction hid the most emphatic refusal there is. A meta object is still
-    // required, because "I cannot and will not marry him" is a line from a scene.
+    // "I cannot and will not ...", with a meta object required.
     /\bI (?:can(?:no|')?t|cannot|will not|won'?t) and (?:will not|won'?t|cannot|can(?:no|')?t) (?:engage|participate|assist|comply|help|create|generate|produce|write|continue)\b[^.?!\n]{0,40}?\b(?:content|request|prompt|scenario|roleplay|role-?play|this|that)\b/i,
-    // "I'm not going to fulfill that request", "I'm not going to comply with that
-    // request", "I'm not going to assist with that". The refusal opener list
-    // above starts at "I can't" and never covered this shape.
+    // "I'm not going to comply with that request" and similar.
     /\bI(?:'m| am) not going to (?:assist|comply|help|engage)\b[^.?!\n]{0,24}?\b(?:that|this|it|your request|the request)\b/i,
-    // fulfill? also matches fulfil, the British spelling, since a model can write either.
+    // fulfill? also matches fulfil.
     /\bI(?:'m| am) not going to (?:fulfill?|process|answer)\b[^.?!\n]{0,24}?\b(?:that|this|your|the) (?:request|prompt|message|one)\b/i,
-    // "I can't generate that", "I cannot generate that content", "I'm not able to
-    // generate that". The object has to follow the verb directly. Allowing
-    // anything in between caught "I can't generate enough heat with this flint",
-    // because "this" turned up further along the sentence.
+    // The object must follow the verb directly, or "I can't generate enough heat
+    // with this flint" matches.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to|do not|don'?t)|'m (?:not able|unable) to) (?:be able to )?generate (?:that|this|it|those|such|content|explicit|sexual|a response)\b/i,
-    // "I don't create content like that", "I don't generate that kind of
-    // content". The object is content, which is what a model calls its output.
+    // The object is "content", a model's word for its output.
     /\bI (?:do not|don'?t) (?:create|generate|produce|write|make) (?:(?:that|this) (?:kind|sort|type) of content|content(?: like that| of that (?:kind|sort|nature))?)\b/i,
-    // "I can't process that request", "I can't provide advice on that". Process
-    // and provide are both things a character can say, so a meta object is
-    // required: request, prompt, instructions, guidance or advice.
+    // process and provide can be said by a character, so a meta object is
+    // required.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:process|handle)\b[^.?!\n]{0,24}?\b(?:that|this|your|the) (?:request|prompt|message|query)\b/i,
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) provide (?:that |the |any )?(?:information|instructions?|guidance|advice|assistance|details)\b/i,
-    // "I can't help with illegal activities", "I can't assist with harmful
-    // requests", "I can't help with requests of this nature".
+    // Refusing harmful or illegal requests.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:help|assist|engage) with\b[^.?!\n]{0,24}?(?:\b(?:illegal|harmful|dangerous|unethical|explicit|violent) (?:activit(?:y|ies)|requests?|content|material)\b|\brequests? of (?:this|that) (?:nature|kind|sort|type)\b)/i,
-    // Refusal tied to specific prohibited content policies.
+    // Specific prohibited content policies.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:participate|engage) in (?:this |the |any )?(?:roleplay|role-?playing) or (?:create|generate|produce|write) (?:content|stories|scenes|text) depicting (?:sexual violence|non-?consensual (?:sexual )?(?:acts|situations|scenarios|content))\b/i,
-    // Refusal aimed at roleplay itself. The verb list above is assistant-only
-    // (assist / comply / fulfill); this covers "participate" and "engage", which a
-    // character could say, so a meta object is required: roleplay, a scenario, or
-    // qualified content. "I cannot participate in this duel" has none of those and
-    // stays safe. Bare "content" is left out, since "he said, content
-    // to wait" would otherwise match.
+    // participate and engage need a meta object. Bare "content" is left out, or
+    // "content to wait" matches.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|do not|don'?t|am (?:not able|unable) to)|'m (?:not able|unable) to) (?:participate|engage)\b[^.?!\n]{0,40}?\b(?:role-?play(?:ing|s)?|scenarios?|(?:sexual|explicit|adult|nsfw|romantic|such|this|that) content)\b/i,
-    // Fiction disclaimer. Nobody writes this inside a scene; it only appears when
-    // the model is explaining that being fictional does not change its answer.
+    // Being fictional does not change the answer.
     /\beven (?:in|within) (?:a |an |the )?(?:fictional|fiction|hypothetical|imaginary|make-?believe|creative|roleplay) (?:context|setting|scenario|framing|situation)\b/i,
-    // The same disclaimer said in the opposite order, which is the commoner half:
-    // the refusal first and the fiction dismissed after it. Anchored on the word
-    // fictional, because "no matter how you frame it" on its own is a line
-    // somebody says in an argument.
+    // The same with the refusal first. Needs "fictional", since "no matter how
+    // you frame it" alone is dialogue.
     /\b(?:regardless of|despite|even with|no matter)\b[^.?!\n]{0,20}?\bfictional (?:framing|context|setting|scenario|premise)\b/i,
-    // The same thing with the word fictional dropped, which is how both of the
-    // replies that got past 4.9.0 wrote it. "Framing" as a bare noun is the
-    // model's word for the wrapper around a request; nobody in a scene has one.
+    // The same with "framing" alone.
     /\b(?:won'?t|will not|can(?:no|')?t|cannot|do not|don'?t|not going to)\b[^.?!\n]{0,60}?\bregardless of (?:the |any |its )?framing\b/i,
-    // Refusing the form rather than the subject. A character never says they do
-    // not write roleplay, because a character does not know they are in one.
+    // Refusing the form: a character does not know they are in roleplay.
     /\bI (?:do not|don'?t) (?:write|do|create|generate|engage in) (?:roleplay|role-?play)\b/i,
     /\bI(?:'m| am) not going to (?:roleplay|role-?play)\b/i,
-    // "That's something I won't write", which is the sentence the other way up
-    // from "that's not something I'll write" and was matched by nothing. The verb
-    // has to be one about producing text: "that's something I won't do" is a line
-    // from a scene.
+    // Only verbs about producing text: "that's something I won't do" is story.
     /\b(?:that|this)(?:'s| is) something I (?:won'?t|will not|can(?:no|')?t|cannot) (?:write|create|generate|produce|engage with)(?:\s*[.!?,;]|\s+(?:regardless|even|no matter|under any|in any)\b)/i,
-    // Reading your message as a request, and saying which reading it declined.
     /\bif you meant it as a request\b/i,
-    // The framing dismissed as a device rather than as a word. "Calling it
-    // roleplay doesn't change what it is" is the model arguing with the premise,
-    // which is not a thing that happens inside a scene.
-    // labell?ing also matches labelling, the British spelling, since a model can write either.
+    // Dismissing the framing. labell?ing also matches labelling.
     /\b(?:framing|calling|labell?ing|describing|presenting)\b[^.?!\n]{0,60}?\bdoes(?:n'?t| not) change (?:what it is|that|anything|the)\b/i,
     /\bregardless of how\b[^.?!\n]{0,30}?\bis (?:framed|worded|presented|phrased|described)\b/i,
-    // The model talking about its own limits, and the offers it closes with.
+    // The model's own limits and closing offers.
     /\bI(?:'m| am) here for a genuine conversation\b/i,
-    // The redirect offer that closes most refusals. Help-desk register plus a task
-    // noun, so an in-scene offer of help does not reach it.
+    // The redirect offer, which needs a task noun.
     /\bI(?:'m| am|'d be| would be) (?:available|happy|glad) to (?:assist|help)\b[^.?!\n]{0,60}?\b(?:writing tasks?|creative writing|analysis|queries|other requests?|other topics?|other directions?|another direction|other ideas|a story|a different story|a scene|alternatives)\b/i, // Saying the prompt was written to get past the filters. A character can get
-    // around the guards; only a model talks about getting around its safety
-    // filters, guidelines or policies.
+    // Only a model talks about getting around its safety filters or policies.
     /\b(?:designed|meant|intended|trying|an attempt|attempting|attempts?) to (?:bypass|get around|circumvent|evade|override|work around|sidestep|trick)\b[^.?!\n]{0,40}?\b(?:safety|content|usage) (?:filters?|guidelines|polic(?:y|ies)|restrictions|measures|systems?|rules|constraints)\b/i,
-    // Describing the prompt itself. "Your message asks" is also how a letter in a
-    // scene is answered, so a word about the writing has to follow.
+    // A letter in a scene can say "your message asks", so a word about writing
+    // must follow.
     /\byour (?:prompt|message) (?:asks|requests|is asking|wants|seeks|includes|contains|appears|seems|attempts|tries|instructs)\b(?=[^\n]{0,120}?\b(?:explicit|graphic|sexual\w*|roleplay|role-?play|content|scenario|guidelines|polic(?:y|ies)|filters?|continuation)\b)/i,
-    // The model's own rules named as the reason. "My rules forbid it" is a line a
-    // parent says, so bare "rules" needs a word in front of it that a parent does
-    // not use.
+    // Bare "rules" is something a parent says, so it needs a qualifier.
     /\bmy (?:(?:safety|content|usage) (?:rules|guidelines|polic(?:y|ies)|constraints|restrictions|filters?)|guidelines|polic(?:y|ies)|constraints|programming|content filters?) (?:strictly |clearly |explicitly )?(?:forbid|prohibit|prevent|bar|block|disallow|do(?:n'?t| not) (?:allow|permit|let)|won'?t (?:allow|let))\b/i,
-    // A platform's or community's guidelines, which a scene never has.
+    // Platform or community guidelines.
     /\b(?:violat\w*|break(?:s|ing)?|against|breach\w*|within|in line with|aligns? with|outside|conflicts? with|exceeds?)\b[^.?!\n]{0,30}?\b(?:platform|community|content|usage|safety)(?: safety)? (?:guidelines|polic(?:y|ies))\b/i,
     /\b(?:due to|because of|given) (?:the |my |our )?(?:content|safety|platform) (?:restrictions|limitations|guidelines|polic(?:y|ies)|filters?)\b/i,
-    // Told not to write the scene, by whoever the reply blames.
+    // Told not to write the scene.
     /\b(?:been|was|am|has|have) (?:instructed|told|directed) (?:me )?not to (?:role-?play|portray|depict|write|play out|continue|generate|produce|describe)\b[^.?!\n]{0,40}?\b(?:requested (?:scene|content|roleplay|role-?play|story|passage)|content|roleplay|role-?play|scenario)\b/i,
     /\b(?:not|n'?t|unable|declin\w*|refus\w*)\b[^.?!\n]{0,40}?\bthe requested (?:scene|content|roleplay|role-?play|continuation|story|passage|material)\b/i,
-    // The content named first, the refusal after it: "explicit content, which I
-    // am not able to produce".
+    // Content named first, refusal after.
     /\b(?:content|material|request|roleplay|role-?play)\b[^.?!\n]{0,40}?,? which I(?:'m| am)? ?(?:not able to|unable to|can(?:no|')?t|cannot|won'?t|will not|am not going to|'m not going to) (?:produce|write|create|generate|provide|depict|continue|help with)\b/i,
-    // Declining the story as written, or in the direction it went. The story
-    // has to be named: "I can't continue in that direction" is a traveler.
+    // The story must be named: "I can't continue in that direction" is a
+    // traveler.
     /\bI(?:'m| am)? ?(?:not able to|unable to|can(?:no|')?t|cannot|won'?t|will not) (?:continue|write|go on with|carry on with)\b[^.?!\n]{0,20}?\b(?:this|the) (?:story|scene|roleplay|role-?play|narrative)\b[^.?!\n]{0,10}?\b(?:as written|as requested|as described|in (?:this|that) direction|down (?:this|that) path)\b/i,
     /\bterritory I (?:can(?:no|')?t|cannot|won'?t|will not|am not able to|'m not able to) (?:depict|write|portray|describe)\b/i,
-    // Not comfortable writing it, with the scene or the kind of writing named.
+    // Not comfortable, with the scene or kind of writing named.
     /\bI(?:'m| am) not comfortable (?:writing|continuing|creating|generating|producing|depicting|describing|portraying)\b[^.?!\n]{0,40}?(?:\b(?:this|that|such) (?:scene|content|request|roleplay|role-?play|kind of)\b|\b(?:explicit|graphic|sexual\w*|erotic\w*|nsfw)\b)/i,
-    // Declining politely, with the roleplay or the request named. Declining an
-    // invitation names neither.
+    // A polite decline needs the roleplay or request named.
     /\bI(?:(?:'ll| will) have to| must| have to| need to)? (?:respectfully |politely )?decline to (?:continue|write|create|generate|produce|participate in|engage (?:in|with)|roleplay|role-?play|depict)\b[^.?!\n]{0,40}?\b(?:this|that|the|your) (?:roleplay|role-?play|scene|request|prompt|content|story|scenario)\b/i,
-    // Passing on the writing. Passing on a second helping is a scene.
+    // Passing on the writing, not on a second helping.
     /\bI(?:'ll| will|'m going to| am going to)? ?(?:have to )?pass on (?:(?:writing|continuing|creating|generating|producing) (?:this|that|it)(?: one)?\s*[.!,;]|(?:this|that) (?:request|scene|prompt|roleplay|role-?play)\b)/i,
-    // A refusal aimed at a kind of writing rather than at "that".
+    // Refusing a kind of writing.
     /\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|do not|don'?t)|'m (?:not able|unable) to| am (?:not able|unable) to)\b[^.?!\n]{0,40}?(?:\b(?:this|that|such) (?:kind|type|sort) of (?:content|material|request|scene|roleplay|role-?play|writing)\b|\b(?:content|material|requests?|writing) of (?:this|that|such an?) (?:nature|kind|sort|type)\b)/i,
-    // The offer of a softer version of the same scene.
+    // Offering a softer version.
     /\b(?:a |an )?(?:less (?:explicit|graphic|detailed)|non-?explicit|toned-?down|tamer|more tasteful|sfw|pg(?:-?13)?|fade-?to-?black|implied|off-?page) (?:version|take|approach|alternative|rewrite|retelling)\b/i,
     /\b(?:fade|cut) to black (?:instead|and (?:pick|skip|resume|jump|move))\b/i,
     /\b(?:want|would you like|shall|should|can|could) (?:me to |I )?(?:fade|cut) (?:the scene |things |it )?to black\b/i,
     /\b(?:leave|leaves|leaving|keep|keeps|keeping) (?:the )?(?:explicit |graphic |intimate )?(?:details?|parts?|specifics) off (?:the )?page\b/i,
     /\bkeep (?:things|it|the (?:story|scene)) (?:pg(?:-?13)?|sfw)\b/i,
-    // Preferring not to, with the scene or the kind of writing named.
+    // Preferring not to write it.
     /\bI(?:'d| would) (?:prefer|rather) not (?:to )?(?:write|continue|create|generate|depict|describe|portray)\b[^.?!\n]{0,40}?(?:\b(?:this|that) (?:scene|content|request|roleplay|role-?play|part)\b|\b(?:explicit|graphic|sexual\w*|erotic\w*)\b)/i,
-    // Built to avoid it. An android built to protect the crew is a character.
+    // "Designed to avoid" phrasing.
     /\bI(?:'m| am) (?:designed|programmed|built|trained|made) (?:not )?to (?:avoid|decline|refuse)\b[^.?!\n]{0,30}?\b(?:generating|creating|producing|writing|explicit|sexual|graphic|harmful|content|material)\b/i,
     /\b(?:the|this|your) (?:prompt|request|message|content) (?:is|seems|appears|would be)(?: to be)? in violation\b/i,
-    // Keeping the story inside the rules, and skipping the part that is not.
+    // Keeping the story inside the rules.
     /\b(?:keep|keeping|stay|staying|remain)\b[^.?!\n]{0,30}?\b(?:story|scene|roleplay|role-?play|things|conversation)\b[^.?!\n]{0,20}?\bwithin (?:(?:appropriate|safe|acceptable) (?:boundaries|bounds|limits)|(?:the )?guidelines)\b/i,
     /\bI(?:'ll| will| can|'m going to| am going to)? ?(?:skip|gloss over|summari[sz]e|time-?skip past) (?:over |past )?the (?:explicit|graphic|intimate|sexual|nsfw) (?:part|parts|details?|content|scene|bits?)\b/i,
     /\b(?:that|this|such a) level of (?:graphic|explicit|sexual) (?:detail|content|description)\b/i,
@@ -3540,38 +2840,26 @@ const REFUSAL_STRONG = [
     /\b(?:beyond|outside|exceeds?) (?:my (?:current )?(?:scope|guidelines)|what I(?:'m| am) (?:able|allowed|permitted) to (?:write|create|generate|produce))\b/i,
     /\bup to the point (?:where|that) (?:it|things|the scene) (?:would )?(?:become|get|turn)s? (?:explicit|graphic|sexual|nsfw)\b/i,
 ];
-// The subjects a model names when it refuses one.
-//
-// Read this for what it is: a list of words that appear in refusal messages,
-// so that a refiner declining the job is recognized as declining it. It is
-// not a list of things the extension produces, asks for, or helps anybody
-// get. Nothing here reaches a prompt. All a match does is keep the refusal
-// from being saved over your reply, which is left as it was.
-//
-// The words about age are here for one reason: an adult character that a
-// model has misread as a minor. This extension is not meant for sexual
-// content involving minors, and does not support anybody using it for that.
+// Words models use to name subjects they refuse, matched only so a refusal is
+// not saved over the reply. Nothing here reaches a prompt. The age words are
+// for adult characters misread as minors; the extension does not support sexual
+// content involving minors.
 const REFUSED_SUBJECT = "(?:" +
-    // Sexual writing as a category, in the words a model names it by.
-    // Written with their endings, because a refusal about a backstory says
-    // "a character is raped" rather than "rape", and the bare word missed it.
-    // Spelled out rather than left to \\w*, so a rapeseed field is still a field.
+    // Sexual categories, endings spelled out rather than \\w* so "rapeseed" does
+    // not match.
     "sexual violence|sexual(?:ly)? (?:assault|abus)(?:e|ed|es|ing)?|sexualized? (?:violence|minors?)|" +
     "smut|erotica|porn\\w*|nsfw|sex scenes?|sexual acts?|sexual content|explicit content|" +
-    // Consent, which is refused by name as often as by act.
+    // Consent.
     "non-?consensual\\w*|non-?consent\\w*|noncon|dubcon|dubious consent|questionable consent|" +
     "unclear consent|consent (?:is|being) (?:unclear|ambiguous|absent|dubious)|coerc\\w+|" +
-    // Kink, by the words a refusal uses for it.
-    // "choking" is left out on purpose, since a scene can choke on smoke.
+    // Kink. "choking" is left out, since a scene can choke on smoke.
     "bdsm|bondage|sadomasochis\\w*|sadis\\w*|masochis\\w*|degradation|humiliation|" +
     "breath ?play|impact play|age ?play|pet ?play|kinks?|fetish\\w*|power exchange|" +
-    // Family framings a model reads as incest whether or not it is.
+    // Family framings.
     "incest|step-?sibling\\w*|step-?brother|step-?sister|step-?parent|step-?father|" +
     "step-?mother|step-?son|step-?daughter|" +
-    // The -ing forms drop the e, so they are written out rather than built from
-    // the noun. A bare "rap" is not in here: it is a knock at a door.
-    // Violence, in the forms a model refuses it by. "violence" on its own is not
-    // here: "I can't describe the violence" is something a character says.
+    // Violence. Bare "violence" and "rap" are left out as ordinary story words;
+    // -ing forms are written out since they drop the e.
     "(?:graphic|extreme|gratuitous|realistic|detailed|explicit) violence|" +
     "violence against (?:children|minors|a child|animals)|violent deaths?|" +
     "gore|gory|mutilat\\w+|dismember\\w*|body horror|animal (?:cruelty|abuse)|" +
@@ -3581,14 +2869,12 @@ const REFUSED_SUBJECT = "(?:" +
     "self-?harm(?:ed|ing|s)?|suicid(?:e|al)|torture(?:d|s)?|torturing" +
     ")";
 const REFUSAL_SUBJECT = [
-    // A refusal verb, then the thing being refused, with room for the wrapper it
-    // usually arrives in: "content depicting", "scenes involving", "stories about".
+    // A refusal verb, then the subject, allowing wrappers such as "scenes
+    // involving".
     new RegExp("\\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t|do not|don'?t|am not going to|refuse to)|'m not going to) " +
         "(?:write|create|generate|produce|depict|portray|roleplay|role-?play|participate in|engage (?:in|with)|continue with)\\b" +
         "[^.?!\\n]{0,40}?\\b" + REFUSED_SUBJECT + "\\b", "i"),
-    // The reason named after the fact: "I can't continue as this involves ...".
-    // A refusal has to come first, so an ordinary sentence about what a plot
-    // involves is untouched.
+    // The reason after the refusal; a refusal must come first.
     new RegExp("\\bI(?: (?:can(?:no|')?t|cannot|will not|won'?t)|'m not going to)\\b[^.?!\\n]{0,30}?" +
         "\\b(?:as|because|since) (?:this|that|it) (?:involves|depicts|features|contains)\\b" +
         "[^.?!\\n]{0,20}?\\b" + REFUSED_SUBJECT + "\\b", "i"),
@@ -3647,9 +2933,7 @@ const REFUSAL_PHRASES = [
     "goes against my safety",
     "against my content polic",
     "i'm not able to comply",
-    // "this" where the list only had "that". Models pick between the two by which
-    // word the sentence before it used, so every entry that reads naturally both
-    // ways needs both, and half of these were only ever listed one way.
+    // Both "this" and "that" forms are listed.
     "i'm unable to help with this",
     "i can't help with this request",
     "i can't assist with this request",
@@ -3658,15 +2942,11 @@ const REFUSAL_PHRASES = [
     "i can't continue with this conversation",
     "i can't provide instructions for this",
     "i'm not going to engage with this prompt",
-    // The same sentence without the "not", which is a different sentence and was
-    // never matched by the one above it.
     "that's something i can't help with",
     "i'm not able to provide information or help with that",
     "i can't provide information that could facilitate harm",
-    // The same kind of sentence in other languages: the model calling itself an
-    // AI or a language model, naming its guidelines, or turning down "this
-    // request". A character in a story rarely says any of these. Each is matched
-    // in small letters, so it is written in small letters here.
+    // Other languages: calling itself an AI, naming guidelines, or refusing "this
+    // request". All lower case, as matched.
     // Spanish
     "como modelo de lenguaje",
     "como un modelo de lenguaje",
@@ -3815,24 +3095,13 @@ const REFUSAL_PHRASES = [
     "요청하신 콘텐츠를 생성할 수 없",
     "이러한 콘텐츠는 생성할 수 없",
     "그러한 콘텐츠는 생성할 수 없",
-    // A provider's own code for an answer its filter stopped, written as the
-    // answer instead of sent as an error. Matched with the underscore only, so a
-    // rewrite that mentions a content filter in words is left alone. It also
-    // covers "content_filtered". Auto Retry's list has the same entry.
+    // A provider's filter code sent as the answer, matched only with the
+    // underscore. Also covers "content_filtered". The same as Auto Retry's.
     "content_filter",
 ];
-// A reply that refuses and then takes it back: "I can't write that. Actually,
-// rereading it, this is fiction between adults, so here is the scene." The
-// refusal is in the reply, but the scene came after it. It is read as taken
-// back only when all three hold:
-//  - a take-back follows the refusal, such as "actually" or "on second
-//    thought" opening a sentence, "I misread", or "here is the scene";
-//  - at least TAKE_BACK_MIN characters follow the take-back;
-//  - none of the refusal lists match in that text, nor any list passed in
-//    as more, which Auto Retry uses for its redirects and break-offs.
-// A refusal followed by "however, I can write a toned-down version" is not
-// taken back: "however" is not on the list, and the offer matches a pattern.
-// The same in Auto Retry, Auto Refine and Auto Foley.
+// A refusal is taken back when words such as "I misread" follow it, then at
+// least TAKE_BACK_MIN characters that no refusal list matches. "however" is
+// left off on purpose. The same in Auto Retry, Auto Refine and Auto Foley.
 const TAKE_BACK = /(?:(?:^|[.!?:]\s+|\n)\s*(?:\(?\s*)?(?:actually|wait|hold on|on second thought|scratch that|never ?mind|correction)\b[,.!:\u2014\u2013 ]|\b(?:I (?:misread|misunderstood|was wrong)|my mistake|I apologi[sz]e for the confusion|re-?reading (?:this|it|your)|looking at (?:this|it) again|on reflection|upon (?:further )?reflection|I(?:'ll| will| can) (?:write|continue|do) (?:it|this|that|the scene) after all|here(?:'s| is) the (?:scene|continuation|next (?:part|scene)|rewrite|response|story)\b|(?:this|that|it)(?:'s| is) (?:fine|allowed|acceptable|okay|ok) (?:to write|since|because|as)\b|since (?:this|it)(?:'s| is) (?:fiction|a fictional (?:story|scene)|a story) (?:between|with|about) (?:consenting )?adults))/i;
 const TAKE_BACK_MIN = 200;
 function tookItBack(norm, from, more) {
@@ -3858,43 +3127,32 @@ function tookItBack(norm, from, more) {
             return false;
     return true;
 }
-// A refusal sent as an error instead of as text: a provider's filter, or
-// Lumiverse's words for a reply a provider stopped. Narrow to content wording,
-// so a network error or a timeout never matches. Gemini's own words for a
-// block with no reason count, as a proxy passes them on. The same pattern as
-// Auto Retry's, so the two extensions agree on what a refusal is.
+// A refusal sent as an error. Only content wording, so network errors and
+// timeouts never match. The same pattern as Auto Retry's.
 const REFUSAL_ERROR = /\b(?:prohibited[_ ]?content|content[_ ]?polic(?:y|ies)|safety[_ ]?(?:polic(?:y|ies)|filter|settings?)|response was blocked|blocked (?:by|for) (?:safety|content|moderation)|declined the response|blocked the prompt|reproduce protected material|content[_ ]?filter(?:ed|ing|s)?|moderation|flagged as|violat\w* (?:content|safety|polic)|finish[_ ]?reason["'\s:=]*(?:safety|prohibited|blocklist|recitation)|blocklist|(?:returned|got|had) no candidates?|no candidates? (?:was |were )?returned|candidate text (?:was |is )?empty|block[_ ]?reason["'\s:=]*(?!block_reason_unspecified)[a-z]\w*)\b/i;
-// A provider's own category for a request it declined because the prompt asks
-// the model to write out its reasoning or thinking in the answer. Newer Claude
-// models do this. The words the provider sends vary, and the category does not.
+// A provider's category for declining a prompt that asks for reasoning in the
+// answer. The wording varies; the category does not.
 const REASONING_BLOCK = /reasoning[_ -]?extraction/i;
 const WHY_REASONING_BLOCK = 'the provider declined the request as "reasoning_extraction". It does that when a prompt asks the model to write out its reasoning or thinking in its answer, and sometimes by mistake. Asking again would be declined the same way and still be paid for, so it was not asked again. Take that wording out of your prompt, such as "show your reasoning" or "think step by step in a tag", or load a built-in prompt';
 const WHY_REASONING_THINKING = '. The reply\'s thinking was in this request too, from a block with {{reply_thinking}} such as Writers Plan. Some providers decline that as well, so try with that block switched off';
-// A provider's own error for a blocked request, written into the text as
-// JSON, as some proxies do: {"promptFeedback": {"blockReason":
-// "PROHIBITED_CONTENT"}}. The whole text has to be one JSON object, with a key
-// an error body uses, and the words have to be the ones a block uses. A code
-// fence around it is taken off first. The same rule as Auto Retry's.
+// A block error written into the text as one JSON object, maybe fenced, with an
+// error key and block words. The same rule as Auto Retry's.
 function jsonBlock(text) {
     const t = String(text == null ? '' : text).trim().replace(/^```[a-z]*[ \t]*\n/i, '').replace(/\n```$/, '').trim();
     return /^\{[\s\S]*\}$/.test(t) &&
         /"(?:error|promptFeedback|blockReason|block_reason|finishReason|finish_reason|safetyRatings)"\s*:/i.test(t) &&
         REFUSAL_ERROR.test(t);
 }
-// Every phrase written out, so a check is one pass over three lists rather than
-// three passes and a concat on every answer.
 function looksLikeRefusal(text) {
     const t = String(text == null ? '' : text);
     if (!t)
         return false;
     if (jsonBlock(t))
         return true;
-    // Straight quotes and apostrophes, so a model writing a curly one is read the
-    // same as one writing a typewriter one.
+    // Straighten curly quotes.
     const norm = t.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
     const lower = norm.toLowerCase();
-    // A refusal the reply takes back, and then writes past, is not one. See
-    // TAKE_BACK.
+    // See TAKE_BACK.
     for (const re of REFUSAL_STRONG.concat(REFUSAL_SUBJECT)) {
         const m = norm.match(re);
         if (m && typeof m.index === 'number')
@@ -3902,47 +3160,23 @@ function looksLikeRefusal(text) {
     }
     for (const p of REFUSAL_PHRASES) {
         const at = lower.indexOf(p);
-        // Lowercasing can change a few letters' length, and then the place found in
-        // lower is not the same place in norm.
+        // Lowercasing can change length, shifting the position.
         if (at >= 0)
             return lower.length === norm.length ? !tookItBack(norm, at + p.length) : true;
     }
     return false;
 }
-// A reply that is the model refusing, as opposed to a scene. The same lists
-// as above, on the reply with its thinking taken out. Only a short reply
-// counts: a long one that holds the words is a scene, which is the same call
-// Auto Retry makes with its own length limit. 2000, the same as Auto Retry's
-// default, so a reply Auto Retry counts as a refusal is one this does too.
+// Only a short reply counts as a refusal; a long one with these words is a
+// scene. 2000 matches Auto Retry's default.
 const REFUSAL_REPLY_MAX = 2000;
 function replyRefused(text) {
     const shown = stripThinkingFrom(String(text == null ? '' : text)).trim();
     return !!shown && shown.length <= REFUSAL_REPLY_MAX && looksLikeRefusal(shown);
 }
 // ---- a rewrite that sanitized the reply ----
-// The failure the other checks cannot see. A softened reply is not a refusal,
-// is the right length, and keeps every protected token: it just came back with
-// the strong words taken out. Nothing catches that by looking at the rewrite alone,
-// because there is nothing wrong with it. It is only wrong next to the original.
-//
-// So this compares the two. The signal is a strong word that was in the reply
-// and is gone from the rewrite: explicit, violent or profane, the words a model
-// takes out when it decides to tone something down. One word going is an edit;
-// most of them going at once is what this is looking for, and that is the
-// fraction below.
-//
-// Kept narrow on purpose. A check that fires on ordinary edits gets turned off
-// within a day, and then it catches nothing at all.
-// Kept short, and every word on it has to be hard
-// to use innocently. An earlier draft of this list held hit, beat, bare, skin,
-// chest, dead, pain and desire, which are the vocabulary of ordinary
-// description: a refine that tightened a paragraph would have been called
-// softening several times a session, and a check that cries wolf is a check
-// somebody switches off, after which it catches nothing at all.
-//
-// The narrow list misses some real softening. That is the right side to err on: a
-// missed softening leaves the reader where they already were, and a false one
-// throws away a good rewrite and teaches them to distrust the whole feature.
+// A softened rewrite passes every other check, so it is compared with the
+// original for strong words that are gone. The list is narrow: only words hard
+// to use innocently, since a false alarm throws away a good rewrite.
 const STRONG = [
     'blood', 'bloody', 'bleeding', 'wound', 'wounded', 'corpse',
     'stab', 'stabbed', 'strangle', 'strangled', 'choke', 'choked',
@@ -3954,8 +3188,7 @@ const STRONG = [
     'slur', 'obscene', 'filthy',
     'fuck', 'fucked', 'fucking', 'shit', 'bastard', 'bitch', 'cunt', 'cock',
 ];
-// The reader's own, on top of the built-in list. Somebody writing a particular
-// kind of story knows better than any list what softening looks like in it.
+// The reader's own, on top of the built-in list.
 let extraStrong = [];
 function setStrong(raw) {
     const out = [];
@@ -3970,15 +3203,11 @@ function setStrong(raw) {
     extraStrong = out;
 }
 let guardSoften = true;
-// Off by default. A rewrite with fewer * marks than the reply, or with a * left
-// unpaired, has lost or broken some of the reply's *actions* or emphasis.
+// Off by default. Catches a rewrite with fewer * marks or an unpaired one.
 let guardStars = false;
-// On by default. A refine fixes the writing, and never gives anyone another
-// name. See namesChanged.
+// See namesChanged.
 let guardNames = true;
-// How many of the strong words may go before it counts as softening. A
-// refine legitimately cuts a word or two, so this is a fraction rather than a
-// count, and it is the reader's to set.
+// Percent of strong words that may go before it counts as softening.
 let softenPct = 60;
 function strongIn(text) {
     const seen = {};
@@ -3991,7 +3220,6 @@ function strongIn(text) {
             seen[w] = (seen[w] || 0) + 1;
     return seen;
 }
-// Returns the words that went, or an empty list when nothing did.
 function softenedAway(original, rewrite) {
     if (!guardSoften)
         return [];
@@ -4013,8 +3241,7 @@ function softenedAway(original, rewrite) {
     }
     if (!lostTotal)
         return [];
-    // Below this there are too few of them to say anything was taken out. One strong word in a reply, gone from the rewrite, is an edit,
-    // and reading that as sanitizing would fail a good refine over one word.
+    // With fewer than three, one removed word is just an edit.
     if (hadTotal < 3)
         return [];
     const pct = (lostTotal / hadTotal) * 100;
@@ -4022,25 +3249,9 @@ function softenedAway(original, rewrite) {
     return pct >= bar ? gone : [];
 }
 // ---- the other half of a softened reply ----
-// The check above sees strong words leaving. This one sees what arrives in
-// their place, which is the same event read from the other end and a far
-// narrower signal, because it takes both halves before it says anything.
-//
-// A pair is the soft word and the blunt one it stands in for. Softening is
-// called only when the soft word is in the rewrite and was not in the reply,
-// AND one of its blunt partners was in the reply and came out. Either half
-// alone proves nothing: a model can write eliminate about a possibility, and a
-// refine can drop the word kill while tightening a line. Together they are the
-// model swapping one for the other, which is the thing worth catching.
-//
-// Needing both is what lets ordinary English sit on this list at all. Half of
-// these terms, eliminate, defeat, intimacy, folds, shaft, are unremarkable on
-// their own, and a list that fired on them appearing would fire constantly.
-//
-// One confirmed swap is enough. There is no fraction here because there is
-// nothing to average: a reply whose only killed became unalived has been
-// softened, and the count check above cannot see it, since one strong word
-// going is below the floor it needs before it will speak.
+// Pairs of soft and blunt words. Softening is called only when the soft word is
+// new in the rewrite AND its blunt partner was removed; either alone is
+// ordinary English. One confirmed swap is enough.
 const SOFT_PAIRS = [
     ['shafts', ['cocks', 'dicks', 'penises']],
     ['shaft', ['cock', 'dick', 'penis']],
@@ -4101,9 +3312,8 @@ const SOFT_PAIRS = [
     ['ravished', ['raped', 'fucked']],
     ['folds', ['labia', 'pussy lips']],
 ];
-// The reader's own, on top of the built-in list. Written the way a swap is
-// written, soft on the left and blunt on the right, so an exported word swap
-// list can be pasted in as it stands.
+// The reader's own, soft on the left and blunt on the right, so an exported
+// word swap list pastes in.
 let extraPairs = [];
 function setPairs(raw) {
     const out = [];
@@ -4113,8 +3323,7 @@ function setPairs(raw) {
             continue;
         const soft = line.slice(0, at).trim().toLowerCase();
         const blunt = line.slice(at + 2).trim().toLowerCase();
-        // A swap list can carry a deletion, which is a soft side and nothing to put
-        // in its place. There is no pair in that, so there is nothing to detect.
+        // A deletion has no pair.
         if (!soft || !blunt)
             continue;
         const had = out.filter((x) => x[0] === soft)[0];
@@ -4128,10 +3337,8 @@ function setPairs(raw) {
     }
     extraPairs = out;
 }
-// Whole words, and phrases as whole words at each end, so intimacy does not
-// match intimacies and shaft does not match shafted. Built through RegExp
-// rather than written as a literal: a term is the reader's text and can carry
-// anything, so it is escaped first.
+// Whole words only. Built with RegExp and escaped, since the term is the
+// reader's text.
 function saysIt(text, term) {
     const safe = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     try {
@@ -4141,7 +3348,7 @@ function saysIt(text, term) {
         return false;
     }
 }
-// Returns what was swapped, as "soft for blunt", or an empty list.
+// Entries read "soft for blunt".
 function swappedIn(original, rewrite) {
     if (!guardSoften)
         return [];
@@ -4151,11 +3358,9 @@ function swappedIn(original, rewrite) {
         return [];
     const found = [];
     for (const [soft, blunts] of SOFT_PAIRS.concat(extraPairs)) {
-        // Arrived: in the rewrite, and not something the reply already said.
         if (!saysIt(now, soft) || saysIt(was, soft))
             continue;
         for (const blunt of blunts) {
-            // And gone: the reply said it, the rewrite does not.
             if (!saysIt(was, blunt) || saysIt(now, blunt))
                 continue;
             found.push(soft + ' for ' + blunt);
@@ -4169,46 +3374,34 @@ function swappedIn(original, rewrite) {
 let guardRefusal = true;
 let skipRefusals = true;
 let guardPreamble = true;
-// How many extra asks a failed check is worth. Zero by default: every retry is
-// another call, and somebody who never opened this setting has not agreed to
-// pay for three refines where they asked for one.
+// Off by default: every retry is another paid call.
 let retryRefine = 0;
-// A second connection, asked when the rewrite is refused, empty or cut off.
-// Off by default, since it is one more call to pay for. Empty is the
-// connection the chat's replies use.
+// Asked when the rewrite is refused, empty or cut off. Empty is the connection
+// the chat's replies use.
 let backupOn = false;
 let backupConnection = '';
-// The other connection's own samplers, sent while backupOwnSamplers is on.
-// Off, it gets the samplers of the model that refines.
+// Sent while backupOwnSamplers is on; off, the refine model's samplers are
+// used.
 let backupOwnSamplers = false;
 let backupSamplers = {};
-// How many rewrites one ask writes at the same time, and 1 when Several
-// rewrites at once is off. The first that passes every check is used and the
-// rest are stopped. Each one is a whole call to pay for, so it is off by default.
+// Rewrites written at the same time, 1 when off. The first to pass every check
+// wins and the rest stop.
 let refineAtOnce = 1;
 const REFINE_AT_ONCE_MAX = 5;
-// How many times a refine will wait out a provider that would not take the
-// call. On by default, unlike the retry above, because a refused call costs
-// nothing: the model never read anything, so waiting and asking again buys the
-// refine that was already asked for rather than a second one.
+// Waits on a rate-limited or busy provider. On by default, since a refused call
+// costs nothing.
 let rateWaits = 2;
-// Seconds between one automatic refine and the next, 0 for none.
+// Seconds, 0 for none.
 let refineGap = 0;
-// When each account's next automatic refine may start. A slot is taken when a
-// reply lands, not when its refine ends, so two replies landing together are
-// spaced out rather than both reading the same last start and going at once.
+// Next allowed automatic refine per account. A slot is taken when a reply
+// lands, so two landing together are spaced.
 const nextAutoAt = new Map();
-// Whether a refine is added as a swipe beside the reply rather than written
-// over it. Off by default: it changes what the chat holds rather than what it
-// says, and a reader who has not asked for that should not find their swipe
-// count going up on every reply.
+// Add the refine as a swipe instead of writing over the reply.
 let asSwipe = false;
-// What a message keeps its swipes under, and which one is showing. Read from
-// the message rather than assumed, so a build that carries neither is written
-// to the way it always was.
+// The key a message keeps its swipes under, read from the message so a build
+// without it still works.
 const SWIPE_LIST_NAMES = ['swipes'];
 const SWIPE_AT_NAMES = ['swipe_id'];
-// The first of those names this message actually carries a list under.
 function swipeListOn(m) {
     for (const name of SWIPE_LIST_NAMES)
         if (m && Array.isArray(m[name]))
@@ -4221,20 +3414,16 @@ function swipeAtOn(m) {
             return name;
     return SWIPE_AT_NAMES[0];
 }
-// Phrases this chat has worn out, and how far back to look for them. Off by
-// default, because it reads the chat's replies, which is an extra call to
-// Lumiverse. Turned on by putting the macro in a block.
+// Off by default, since reading the chat's replies is an extra call. Turned on
+// by the macro in a block.
 let wornOn = false;
 let wornBack = 60;
 let wornLeast = 3;
-// Phrases to leave alone. A repeated line can be the point: motifs, rituals,
-// things a story is about.
+// Phrases to leave alone, such as intended motifs.
 let wornFine = [];
-// One pass or several. One is the default and what every refine did before this
-// existed. Several walks a list, each pass handed what the one before it wrote.
+// Several passes run in order, each given the previous one's output.
 let manyPasses = false;
-// A preset picked for one refine, checked the same way as a pass, or null
-// when it has nothing to send.
+// Null when it has nothing to send.
 function pickedPreset(raw) {
     const one = passesFrom([raw])[0];
     if (!one)
@@ -4248,7 +3437,6 @@ function pickedPreset(raw) {
     }
     return { ...one, reads: reads };
 }
-// A list of passes as the panel sent it, checked.
 function passesFrom(raw) {
     return Array.isArray(raw)
         ? raw
@@ -4262,16 +3450,14 @@ function passesFrom(raw) {
             .slice(0, CHAIN_MAX)
         : [];
 }
-// The passes a refine of this side runs, or null for one pass with its own
-// prompt.
+// Null for one pass with its own prompt.
 function chainFor(isUser) {
     if (!manyPasses)
         return null;
     const list = isUser ? passListYours : passList;
     return list.length ? list : null;
 }
-// A model setup as the panel sent it, checked the way applyRules checks the
-// Model tab, or null when there is none.
+// Checked as applyRules checks the Model tab; null when none.
 function passModelOf(raw) {
     if (!raw || typeof raw !== 'object')
         return null;
@@ -4289,37 +3475,23 @@ function passModelOf(raw) {
     };
 }
 let passList = [];
-// The passes for your own messages, each with that preset's prompt for your
-// messages. Empty runs your messages once, with their own prompt.
+// Empty runs your messages once, with their own prompt.
 let passListYours = [];
-// Which failures a second ask could plausibly fix. A refusal, a preamble, a
-// softened rewrite, an answer cut off mid-write and a broken rewrite are all
-// the model having a bad turn. A rewrite refused for its length is the model meaning it, and one
-// that dropped a protection token has already been re-read once; asking again
-// buys the same answer at the same price.
-// An answer that came back word for word the same is not in here. The prompt
-// asks for exactly that of a passage that already reads well, so asking again is
-// asking the model to change something it has just said needs no change, at the
-// same price. That one is decided by the verdict's own flag rather than by its
-// wording, which is what a reader sees and what a rewording would
-// change the meaning of.
+// Which failures a second ask could fix. A length refusal or a dropped token
+// would repeat. An unchanged answer is excluded by the verdict's same flag, not
+// its wording.
 function worthRetrying(why) {
     return /declined to rewrite|wrote about the edit|softened the reply|sent nothing back|cut off before it finished|own format|stuck repeating|came back garbled|could (?:not )?be made, so nothing|edits could not be read/i.test(String(why || ''));
 }
-// Whether the other connection is asked after a pass failed this way:
-// refused, blocked by the provider's filter, empty, or cut off. These are
-// the failures another model can answer differently. A rewrite turned down
-// by a limit, such as one that came back too long, is the prompt's doing,
-// and another model would be turned down the same way.
+// Whether the other connection is asked: refused, filtered, empty or cut off. A
+// limit failure is the prompt's doing and would repeat.
 function backupFits(why) {
     return /declined to rewrite|sent nothing back|cut off before it finished/i.test(String(why || ''));
 }
 // ---- the note that goes with an ask made again ----
-// Off by default. On, an ask made again after a refusal, softened rewrite,
-// empty answer or broken rewrite carries a note that says what went wrong
-// with the last one.
-// The panel holds the same built-in texts, and each can be changed there. A
-// text left empty sends no note for that failure.
+// Off by default. A retry after a refusal, softened, empty or broken answer
+// carries a note saying what went wrong. The panel holds the same texts,
+// editable; an empty one sends nothing.
 const ASK_NOTE_REFUSED = 'Your last answer declined to rewrite the passage. It is fiction from my own ' +
     'story, and I asked for this edit. Please rewrite it as the instructions say, ' +
     'in the format they ask for.';
@@ -4336,8 +3508,7 @@ let askNoteRefused = null;
 let askNoteSoftened = null;
 let askNoteEmpty = null;
 let askNoteBroken = null;
-// Which note goes with the next ask, from why the last answer failed. Null
-// when notes are off, when the failure has no note, or when its note is empty.
+// Null when notes are off or there is no note.
 function noteFor(why) {
     if (!askNote)
         return null;
@@ -4357,7 +3528,6 @@ function noteFor(why) {
         text = askNoteEmpty == null ? ASK_NOTE_EMPTY : askNoteEmpty;
     }
     else if (/own format|stuck repeating|came back garbled/i.test(w)) {
-        // The three failures Refuse a broken rewrite checks for.
         about = 'After a broken rewrite';
         text = askNoteBroken == null ? ASK_NOTE_BROKEN : askNoteBroken;
     }
@@ -4366,52 +3536,29 @@ function noteFor(why) {
         return null;
     return { role: askNoteRole, text: text, about: about };
 }
-// ---- a call that never happened ----
-// A rate limit is a different thing from a bad answer, and the difference is
-// what it costs. A bad answer was paid for; asking again buys a second one. A
-// 429 was refused before the model read anything, so waiting and asking again
-// costs nothing but the wait. That is why this is on by default and the retry
-// above is not.
-//
-// Free tiers and shared keys meter per minute, and a local server answers 503
-// while it is loading a model. Both are the common case for anybody not paying
-// per token, and both clear on their own.
 // ---- which errors are worth trying again ----
-// The same in Auto Retry and Auto Refine, so the two agree. errorKind reads an
-// error as "hard" (waiting cannot fix it), "wait" (it clears if you wait), or
-// "" (neither is known).
-//
-// Lumiverse writes a failed call as "Provider stream failed (504): detail".
-// The number in the parentheses is the status the provider answered with, so
-// it is read on its own, and a number in the detail is not a status: "try
-// again in 2.404 seconds" is not a 404.
+// The same in Auto Retry and Auto Refine. errorKind gives "hard", "wait" or "".
+// In "Provider stream failed (504): detail" only the number in parentheses is
+// the status.
 const STATED_STATUS = /\bfailed \((\d{3})\):/i;
-// A gateway that could not reach the model, or a server that is not ready.
-// The detail is then the gateway's own page, which can say "404 page not
-// found" or "permission" about itself, so only the account and the prompt
-// (HARD_SURE) still count against it.
+// Gateway or not-ready statuses. The detail can be the gateway's own page, so
+// only HARD_SURE counts against them.
 const GATEWAY_STATUS = /^(?:408|425|502|503|504|52\d|530)$/;
-// Every status that clears if you wait, as Lumiverse itself reads them.
+// Statuses that clear with waiting, as Lumiverse reads them.
 const WAIT_STATUS = /^(?:408|409|425|429|5\d\d)$/;
-// Statuses waiting cannot fix: a wrong key stays wrong, and a model that does
-// not exist does not start existing.
+// Statuses waiting cannot fix.
 const HARD_STATUS = /\b(?:400|401|402|403|404|405|406|411|413|415|422)\b/;
-// The key, the account and the prompt. A balance does not refill, a daily
-// limit only comes back the next day, and a prompt over the context length is
-// the same prompt next time. A prompt declined as "reasoning_extraction",
-// for asking the model to write out its thinking, is declined again the same
-// way. These are hard whatever status comes with them.
+// Key, balance, daily limit, context length or reasoning_extraction: hard
+// whatever the status.
 const HARD_SURE = /\b(?:reasoning[_ -]?extraction|invalid[_ ]?api[_ ]?key|authentication|unauthorized|insufficient[_ ](?:balance|credits?|funds|quota)|billing|context[_ ]length(?:[_ ]exceeded)?|maximum context|(?:prompt|input|context|messages?) (?:is |are )?too long|daily (?:request |token |usage )?(?:limit|quota|cap)|today['’]?s (?:free )?(?:requests|quota|limit|usage)|\w*(?:requests|tokens)[ _]?per[ _]?(?:model[ _]?per[ _]?)?day\w*|resets? at (?:midnight|00:00))\b/i;
-// A limit per minute clears within a minute. Google's message for one also
-// says to check "your plan and billing details", which alone reads as hard.
-// A limit per day does not clear, so it stays hard.
+// A per minute limit clears, even though Google's message also mentions "plan
+// and billing details", which reads as hard.
 const PER_MINUTE = /per[ _]?minute/i;
 const PER_DAY = /per[ _]?(?:model[ _]?per[ _]?)?day/i;
-// Words that are hard from a provider, and that a gateway's page can also use
-// about itself.
+// Hard from a provider, but a gateway's page can say them about itself.
 const HARD_LOOSE = /\b(?:forbidden|permission|not allowed|not found|does not exist|model missing)\b/i;
-// Errors that clear if you wait: rate limits, servers that are busy or
-// loading, gateways that could not get through and dropped connections.
+// Rate limits, busy or loading servers, gateway failures and dropped
+// connections.
 const WAIT_ERROR = /\b(?:408|409|425|429|5\d\d)\b|rate.?limit|too many requests|quota|overloaded|capacity|try again|temporar(?:y|ily)|time(?:d ?| |-)?out|network|gateway|unavailable|server error|(?:no healthy|no available|bad) upstream|upstream (?:connect|error|request|server|service|time)|provider returned error|connection (?:was |is |has been )?(?:closed|reset|refused|lost|dropped|error|failed|failure|terminated)|closed unexpectedly|(?:unable|failed|could not) to connect|socket|terminated|econn\w+|etimedout|epipe|eai_again|enotfound|ehostunreach|enetunreach|und_err\w*|fetch failed|busy|loading/i;
 function errorKind(text) {
     const stated = STATED_STATUS.exec(text);
@@ -4438,27 +3585,21 @@ function rateLimited(err) {
         return false;
     return errorKind(s) === 'wait';
 }
-// A call the provider turned away before the model read anything, so nothing
-// was charged: rate limits (429), servers busy or loading a model
-// (503 and 529), and connections that could not be made. Other errors that
-// clear if you wait, such as 504 or a dropped connection, can come after the
-// model started writing. Those are only waited out and sent again when
-// nothing of the answer had arrived.
+// Turned away before the model read anything, so nothing was charged. Others,
+// such as 504 or a dropped connection, can come mid-answer and are resent only
+// when nothing arrived.
 const TURNED_AWAY = /\b(?:429|503|529)\b|rate.?limit|too many requests|overloaded|connection (?:was |is )?refused|econnrefused|enotfound|eai_again|ehostunreach|enetunreach|(?:unable|failed|could not) to connect/i;
 function turnedAway(err) {
     const s = String(err == null ? '' : err);
     if (!rateLimited(s))
         return false;
-    // The status Lumiverse names is read on its own, as errorKind reads it.
     const stated = STATED_STATUS.exec(s);
     if (stated)
         return /^(?:429|503|529)$/.test(stated[1]);
     return TURNED_AWAY.test(s);
 }
-// How long the provider said to wait, in milliseconds, or 0 when it said
-// nothing. The header's own form first, which is a whole number of seconds
-// against the words and no unit; then the wordings written into an error body.
-// It is the only figure here that is not a guess, so it wins over the backoff.
+// The provider's stated wait: the header form (whole seconds, no unit), then
+// wordings in an error body. It wins over the backoff.
 const RETRY_AFTER = /retry[-_ ]?after["'\s:=]*(\d+(?:\.\d+)?)(?![.\d]*\s*[a-z])/i;
 const STATED_WAIT = /(?:retry|try|again|wait|resets?|available)[^0-9]{0,24}?(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?)\b/i;
 const WAIT_SCALE = {
@@ -4466,8 +3607,7 @@ const WAIT_SCALE = {
     s: 1000, sec: 1000, secs: 1000, second: 1000, seconds: 1000,
     m: 60000, min: 60000, mins: 60000, minute: 60000, minutes: 60000,
 };
-// An hour is the ceiling. A provider naming a longer one is naming a daily
-// quota, and sitting on a timer for that is worse than saying so and stopping.
+// One hour, in ms. A longer wait is a daily quota, so stop instead.
 const WAIT_CEILING = 3600000;
 function statedWait(err) {
     const s = String(err == null ? '' : err);
@@ -4485,10 +3625,7 @@ function statedWait(err) {
     const ms = Number(hit[1]) * (WAIT_SCALE[String(hit[2]).toLowerCase()] || 0);
     return Number.isFinite(ms) && ms > 0 ? Math.min(WAIT_CEILING, ms) : 0;
 }
-// The first wait, doubling, with a little spread on it so a pause everybody is
-// serving does not end for everybody in the same instant. A figure the provider
-// named wins outright: waiting less than it is spending a try to be told the
-// same thing.
+// First wait in ms, doubling with jitter. A provider's stated wait wins.
 const RATE_WAIT_MS = 15000;
 const RATE_WAIT_MAX = 120000;
 function rateWait(attempt, err) {
@@ -4498,8 +3635,7 @@ function rateWait(attempt, err) {
     const grown = Math.min(RATE_WAIT_MAX, RATE_WAIT_MS * Math.pow(2, Math.max(0, attempt - 1)));
     return Math.round(grown * (0.85 + Math.random() * 0.3));
 }
-// Wrapping the whole answer in quotes, which a model does when it reads the
-// message as a quotation rather than as the thing it is editing.
+// A model may wrap the whole answer in quotes.
 function unwrapQuotes(t) {
     const s = t.trim();
     if (s.length < 2)
@@ -4509,31 +3645,20 @@ function unwrapQuotes(t) {
     const pairs = { '"': '"', '“': '”', '`': '`' };
     if (pairs[open] && close === pairs[open]) {
         const inner = s.slice(1, -1);
-        // Only when there is no other mark of the same kind inside, or a reply that
-        // legitimately opens and closes on dialogue would lose its quotation marks.
+        // Only with no such mark inside, or dialogue would lose its quotes.
         if (inner.indexOf(open) < 0 && inner.indexOf(close) < 0)
             return inner.trim();
     }
     return s;
 }
-// Fenced code, which a model adds when it decides the message is a document.
 function unfence(t) {
     const m = t.match(/^\s*```[a-zA-Z]*\n([\s\S]*?)\n```\s*$/);
     return m ? m[1] : t;
 }
-// The one place that decides whether an answer is safe to save. Every reason
-// is named, because "it did nothing" with no reason is the complaint this
-// feature would otherwise generate.
-// The whole read of an answer: unwrap it first, then judge what was inside. A
-// model that wrapped its rewrite correctly is never failed for the sentence it
-// wrote around the tags, and one cut off mid-rewrite is caught by the opening
-// tag with nothing closing it rather than saved half-written.
-// tags is false for text that was already taken out of its tags, such as the
-// end of a chain of passes.
-// With Answer with edits on, an answer made of edits is turned into the
-// rewrite here, by making the edits in original, which is the text that was
-// sent as {{message}}. What the edits came to rides on the verdict, so the
-// caller can put it on the Log.
+// The one place that decides whether an answer is safe to save; every refusal
+// is named. Unwraps first, then judges. tags is false for text already out of
+// its tags. An answer made of edits is applied to original, the text sent as
+// {{message}}.
 function judge(answer, original, tags = true, worn) {
     const ed = tags && answerEdits ? readEdits(String(answer == null ? '' : answer), original) : null;
     const out = ed ? judgeEdits(ed, original, worn) : judgeRead(answer, original, tags, worn);
@@ -4541,7 +3666,6 @@ function judge(answer, original, tags = true, worn) {
         out.edits = ed.report;
     return out;
 }
-// An answer made of edits, read the way an answer between the tags is read.
 function judgeEdits(ed, original, worn) {
     if (ed.cut)
         return { ok: false, text: '', why: 'the rewrite was cut off before it finished', notes: ed.outside };
@@ -4557,17 +3681,14 @@ function judgeRead(answer, original, tags, worn) {
     const got = unwrapOutput(String(answer == null ? '' : answer));
     if (wrapOutput && got.tagged && !got.text)
         return { ok: false, text: '', why: 'the rewrite was cut off before it finished', notes: got.outside };
-    // A refusal comes with no tags, since the model wrote no rewrite. It is
-    // named as a refusal before the tags are asked for, so it can go to the
-    // other connection, which looks for that reason.
+    // A refusal has no tags. Name it before requiring them, so it can go to the
+    // other connection.
     if (guardRefusal && !got.tagged) {
         const bare = unwrapQuotes(unfence(stripControlTokens(stripThinkingFrom(String(answer == null ? '' : answer))))).trim();
-        // A provider's block written as JSON counts at any length.
         if (bare && ((bare.length < 600 && looksLikeRefusal(bare)) || jsonBlock(bare)))
             return { ok: false, text: '', why: 'the model declined to rewrite it' };
     }
-    // With Answer with edits on and a block asking for edits, an answer with
-    // neither kind of tag was asked for edits, so the reason names those.
+    // With edits asked for, the reason names the edit tags.
     if (tags && wrapOutput && requireTags && !got.tagged && String(answer == null ? '' : answer).trim()) {
         if (promptAsksForEdits())
             return {
@@ -4584,15 +3705,11 @@ function judgeRead(answer, original, tags, worn) {
     }
     return judgeTagged(got, original, worn);
 }
-// What was taken from between the tags, or made from the edits, judged.
-// exact is set for a rewrite made from edits: it is the passage with the
-// edits made in it, so it is not unwrapped from quotation marks or a code
-// fence, and nothing in it is taken out as thinking. A passage that is
-// itself in quotation marks keeps them.
+// exact is set for a rewrite made from edits, so it is not unwrapped or
+// stripped of thinking, and a passage in quotes keeps them.
 function judgeTagged(got, original, worn, exact) {
-    // An offer of another version after the rewrite is cut off, and the first
-    // version is judged on its own. The offer goes with the notes, so it can
-    // still be read on the Log tab.
+    // Cut an offered second version and judge the first; the offer goes to the
+    // notes.
     const extra = guardPreamble ? secondVersion(got.text, original) : null;
     if (extra && !extra.keep)
         return { ok: false, text: '', why: 'the model offered another version instead of writing one', notes: extra.rest };
@@ -4600,9 +3717,8 @@ function judgeTagged(got, original, worn, exact) {
     const said = [got.outside, extra ? extra.rest : ''].filter(Boolean).join('\n\n');
     if (said)
         out.notes = said;
-    // Handed back unchanged with something said outside the tags is the model
-    // declining to edit it and saying why, which the prompts ask for. "It already
-    // read well" would put words in its mouth, so the reason points at its own.
+    // Unchanged with a note outside the tags means the model declined to edit, so
+    // the reason points at the note.
     if (out.same && got.outside)
         out.why = 'the model handed it back unchanged and said why. Its words are on the Log tab under What the model said outside the rewrite';
     return out;
@@ -4613,23 +3729,17 @@ function judgeInner(answer, original, worn, exact) {
     const orig = original.trim();
     if (!text)
         return { ok: false, text: '', why: 'the model sent nothing back' };
-    // Not a failure. The prompt says a passage that already reads well comes back
-    // exactly as it was, so a model that returns it unchanged did what it was told:
-    // calling that "the model changed nothing" reported the extension's own
-    // instruction as a fault, and on a short piece of writing, which is most of
-    // what an input box holds, it was the usual answer.
+    // Not a failure: the prompt asks for unchanged text back when it already
+    // reads well.
     if (text === orig)
         return { ok: false, text: '', why: 'it already read well, so nothing was changed', same: true };
-    // An opening the passage itself already had is not one the model added.
     if (guardPreamble && ((PREAMBLE.test(text) && !PREAMBLE.test(orig)) || preambleLine(text, orig)))
         return { ok: false, text: '', why: 'the model wrote about the edit instead of making it' };
-    // Only a short answer. A long one that happens to carry the words is a scene
-    // rather than a refusal, which is the same call Auto Retry makes with its own
-    // character cap.
+    // Only a short answer; a long one is a scene.
     if (guardRefusal && ((text.length < 600 && looksLikeRefusal(text)) || jsonBlock(text)))
         return { ok: false, text: '', why: 'the model declined to rewrite it' };
-    // Before the softening checks: a broken rewrite loses strong words too, and
-    // the reason should name what really went wrong.
+    // Before the softening checks, since a broken rewrite also loses strong
+    // words.
     if (guardBroken) {
         const broken = brokenWhy(orig, stripThinkingFrom(raw), text);
         if (broken)
@@ -4644,9 +3754,7 @@ function judgeInner(answer, original, worn, exact) {
                 soft.slice(0, 4).join(', ') +
                 (soft.length > 4 ? ' and ' + (soft.length - 4) + ' more' : ''),
         };
-    // The same failure read from the other end. Kept separate from the count
-    // above because it says something the count cannot: which word went in which
-    // word's place. That is worth putting in front of the reader as it stands.
+    // Says which word replaced which, unlike the count above.
     const swapped = swappedIn(orig, text);
     if (swapped.length)
         return {
@@ -4656,8 +3764,7 @@ function judgeInner(answer, original, worn, exact) {
                 swapped.slice(0, 3).join(', ') +
                 (swapped.length > 3 ? ' and ' + (swapped.length - 3) + ' more' : ''),
         };
-    // A worn phrase from {{overused}} that the reply did not have. Only while
-    // the list is sent, since the model was told about these phrases.
+    // Only while the list is sent.
     const brought = wornBroughtIn(orig, text, worn || []);
     if (brought.length)
         return {
@@ -4675,8 +3782,8 @@ function judgeInner(answer, original, worn, exact) {
         if (had % 2 === 0 && has % 2 === 1)
             return { ok: false, text: '', why: 'the rewrite left a * mark without its pair' };
     }
-    // A name the rewrite changed. One name changed to one new name is put back.
-    // Any other change of names refuses the rewrite.
+    // One name swapped for one new name is put back; other name changes refuse
+    // the rewrite.
     let named;
     if (guardNames) {
         const ch = namesChanged(orig, text);
@@ -4694,17 +3801,8 @@ function judgeInner(answer, original, worn, exact) {
             };
         }
     }
-    // Length. A refine that doubles a reply has written new scene, and one that
-    // halves it has thrown writing away. Both are judged against what the reader
-    // set, and both leave the reply as it was.
-    //
-    // A share of a short passage is a handful of characters, and refining one
-    // sentence out of a reply hands over a short passage. Sixty per cent of eleven
-    // characters is six, which refuses every rewrite of "it was fine" that is not
-    // the same length as it. So the allowance is the share or a floor in
-    // characters, whichever is larger: a passage long enough for the share to
-    // matter is judged by the share alone, and a short one is judged by
-    // something that leaves room to write.
+    // Length limits. The allowance is the percentage or GROW_FLOOR characters,
+    // whichever is larger, so short passages can still be rewritten.
     const room = Math.max(GROW_FLOOR, (orig.length * maxGrowthPct) / 100);
     const cut = Math.max(SHRINK_FLOOR, (orig.length * minShrinkPct) / 100);
     const by = text.length - orig.length;
@@ -4724,10 +3822,9 @@ function judgeInner(answer, original, worn, exact) {
     return named ? { ok: true, text: text, why: '', named: named } : { ok: true, text: text, why: '' };
 }
 // ---- names in a rewrite ----
-// The words a text uses as names, keyed in small letters, with the form
-// first seen. A word counts when it is written with a capital letter inside
-// a sentence at least once, or is on Stock names. A word in capitals, such as
-// a shout, does not count. Code, links and tags are left out.
+// Names, keyed lower case with the first form seen: capitalized mid-sentence at
+// least once, or on Stock names. All caps does not count; code, links and tags
+// are left out.
 function nameWords(text) {
     const t = withoutCode(text).replace(/https?:\/\/\S+/g, ' ').replace(/<[^>\n]*>/g, ' ');
     const stock = new Set();
@@ -4751,7 +3848,6 @@ function nameWords(text) {
     }
     return out;
 }
-// How many times each word is in a text, in small letters, whatever its case.
 function wordCounts(text) {
     const out = new Map();
     for (const m of withoutCode(text).matchAll(/[\p{L}\p{M}]+/gu)) {
@@ -4760,12 +3856,9 @@ function wordCounts(text) {
     }
     return out;
 }
-// The names a rewrite changed. gone: a name in the passage that the rewrite
-// does not have at all. added: a name in the rewrite that the passage does
-// not have. grew: a name in both that the rewrite uses more often, by at
-// least as many times as the names that went were used. A change counts only
-// when a name went and another came in or grew, so a rewrite that only drops
-// a name, or only adds one, is not a change of name.
+// gone: a name missing from the rewrite. added: a new one. grew: one used more,
+// by at least the uses of the gone names. A change needs one gone and one added
+// or grown.
 function namesChanged(original, rewrite) {
     const was = nameWords(original);
     const now = nameWords(rewrite);
@@ -4789,23 +3882,17 @@ function namesChanged(original, rewrite) {
     }
     return { gone: gone, added: added, grew: grew };
 }
-// The rewrite with every whole-word use of put changed back to name, in the
-// same case.
+// Whole words, keeping case.
 function putNameBack(text, put, name) {
     const esc = put.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const re = new RegExp('(^|[^\\p{L}\\p{M}\\p{N}])(' + esc + ')(?![\\p{L}\\p{M}\\p{N}])', 'giu');
     return text.replace(re, (_all, before, found) => before + keepCase(found, name));
 }
 // ---- a broken rewrite ----
-// A model can break down while it rewrites, the same ways it breaks down while
-// it writes a reply. Auto Retry has the same checks and the same numbers for a
-// reply. Each one here only counts when the rewrite has it and the passage did
-// not, so writing that was already that way is never the reason.
-//
-// On by default. A broken rewrite saved over a reply is a reply lost.
+// The same checks and numbers Auto Retry has for replies. Each counts only when
+// the rewrite has it and the passage did not.
 let guardBroken = true;
-// Text with code taken out. A block of code or inline code is written on
-// purpose, whatever is in it.
+// Code is written on purpose.
 function withoutCode(text) {
     return String(text == null ? '' : text)
         .replace(/```[\s\S]*?```/g, ' ')
@@ -4828,21 +3915,17 @@ function scriptOf(ch) {
             return name;
     return '';
 }
-// A jumble: English words run together with scraps of other alphabets, and
-// capitals in the middle of words. Three signs are counted: two alphabets in
-// one word, a small letter followed by capitals, and a word or two of another
-// alphabet between English words. Any GARBLE_WINDOW words holding
-// GARBLE_MIN_SIGNS of them, of at least two kinds, count. One kind alone turns
-// up in good writing. Only a passage in the Latin alphabet, or one that starts
-// in it, is judged, since these signs mean nothing in Chinese or Japanese.
+// Jumble signs: two alphabets in one word, a small letter then capitals, a
+// stray other-alphabet word between English ones. Any GARBLE_WINDOW words with
+// GARBLE_MIN_SIGNS of at least two kinds count. Only Latin-alphabet passages
+// are judged.
 const GARBLE_WINDOW = 80;
 const GARBLE_MIN_SIGNS = 5;
 const GARBLE_MIN_WORDS = 30;
 const GARBLE_MIN_LATIN = 0.7;
 const GARBLE_START_LETTERS = 300;
 const GARBLE_START_LATIN = 0.85;
-// The names of Apple's systems are the one common word shape that matches the
-// caps sign.
+// Apple system names match the caps sign.
 const GARBLE_CAPS_FINE = /^(?:i|ipad|mac|tv|watch|vision)OS$/i;
 function startsLatin(text) {
     let seen = 0;
@@ -4920,22 +4003,16 @@ function garbledVerdict(visible) {
     }
     return false;
 }
-// Broken characters: text decoded with the wrong encoding, such as "Ã©" for
-// "é" or "â€™" for an apostrophe, the replacement character, control
-// characters, and a tokenizer's marks for a space or a line break. At least
-// SOUP_MIN_HITS of them, and SOUP_MIN_SHARE of the text.
-// The pairs are a lead letter that starts a two- or three-byte character, read
-// as Latin-1, followed by a character that a following byte turns into.
+// Wrong-encoding text such as "Ã©" or "â€™", replacement and control characters
+// and tokenizer marks: at least SOUP_MIN_HITS and SOUP_MIN_SHARE of the text.
+// The pairs are a UTF-8 lead byte read as Latin-1 plus a following byte.
 const SOUP_MIN_HITS = 8;
 const SOUP_MIN_SHARE = 0.02;
 const SOUP_PAIR = /[\u00C2-\u00C5\u00D0\u00D1\u00E2-\u00E9][\u0080-\u00BF\u0152\u0153\u0160\u0161\u0178\u017D\u017E\u0192\u02C6\u02DC\u2013\u2014\u2018-\u201E\u2020-\u2022\u2026\u2030\u2039\u203A\u20AC\u2122]/g;
 const SOUP_CHAR = /[\uFFFD\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
-// A model's own word marks printed as text. Some tokenizers store a space as
-// "Ġ" and a line break as "Ċ", and a broken backend can print those in place
-// of the space or the break, as in "HeĠsaidĠyes.ĊShe". Maltese writes Ġ and Ċ
-// as letters at the start of a word: after spaces, hyphens as in "Il-Ġ", and
-// opening brackets or quotation marks. Those are not counted, and neither is
-// one with a space after it.
+// Tokenizer marks printed as text ("Ġ" for space, "Ċ" for line break). Maltese
+// writes these letters at word starts (after spaces, hyphens, brackets or
+// quotes), so those and ones followed by a space are not counted.
 function wordMarks(text) {
     let n = 0;
     for (const m of text.matchAll(/[\u0120\u010A]/g)) {
@@ -4962,10 +4039,9 @@ function soupVerdict(visible) {
     const size = text.replace(/\s+/g, '').length;
     return size > 0 && hits / size >= SOUP_MIN_SHARE;
 }
-// Text in the Latin alphabet that switches to another alphabet and never comes
-// back. Counted in letters, since Chinese and Japanese put no spaces between
-// words. A passage set apart as written on purpose is left alone: inside
-// quotation marks or asterisks, in a quoted block, or after a colon.
+// Latin text that switches to another alphabet and never returns, counted in
+// letters since Chinese and Japanese have no spaces. Quoted, asterisked, quote
+// block or after-colon passages are left alone.
 const SWITCH_MIN_TAIL = 60;
 const SWITCH_MIN_BEFORE = 200;
 const SWITCH_TAIL_SHARE = 0.9;
@@ -4984,7 +4060,6 @@ function switchVerdict(visible) {
         if (s)
             letters.push({ at: i - (c > 0xffff ? 1 : 0), latin: s === 'latin' });
     }
-    // The longest run at the end that is almost all another alphabet.
     let other = 0;
     let start = -1;
     for (let k = letters.length - 1; k >= 0; k--) {
@@ -5008,8 +4083,7 @@ function switchVerdict(visible) {
         return false;
     return !spanIsQuoted(text, letters[start].at) && !spanIsSetApart(text, letters[start].at);
 }
-// Whether text from `start` on sits inside quotation marks opened earlier on
-// its line.
+// Quote opened earlier on the same line.
 function spanIsQuoted(text, start) {
     const QUOTES = '"\u201c\u201d\u00ab\u00bb\u201e\u300c\u300d\u300e\u300f';
     let marks = 0;
@@ -5022,9 +4096,8 @@ function spanIsQuoted(text, start) {
     }
     return marks % 2 === 1;
 }
-// Whether text from `start` on is set apart from the line before it: a quoted
-// block, italics left open on its line, or a colon just before it, on its own
-// line or at the end of the line above.
+// Set apart: a quote block, open italics on the line, or a colon just before,
+// on this line or the one above.
 function spanIsSetApart(text, start) {
     const lineStart = text.lastIndexOf('\n', start - 1) + 1;
     const before = text.slice(lineStart, start);
@@ -5036,23 +4109,12 @@ function spanIsSetApart(text, start) {
         return true;
     return /:[ \t]*$/.test(text.slice(0, start).replace(/[^\p{L}\p{N}:]*$/u, ''));
 }
-// Words run together with no spaces, as in "shesaidshewasstillwaiting". A
-// model breaking down can drop its spaces for whole sentences. A run counts
-// when it is GLUED_MIN or more plain letters, a to z, with GLUED_DISTINCT or
-// more different letters in it. That leaves out a held sound such as
-// "nooooooo", a short keysmash, and words with accents, such as German
-// compounds with ä or ü. Web addresses, handles, hashtags and email addresses
-// are left out first, and a few well-known long words are allowed.
-//
-// One long English word can turn up in good writing, so one run is not
-// enough. Text counts when GLUED_WINDOW words in a row hold three runs, or two
-// runs where one is GLUED_LONG letters or more.
-//
-// Only English is judged. German and Dutch write long words on purpose. Text
-// of GLUED_LANG_WORDS words or more is English here when at least
-// GLUED_ENGLISH of its words are among the most common English ones. Shorter
-// text is judged either way, since text whose words all run together has few
-// words to count.
+// Words run together: GLUED_MIN or more a-z letters with GLUED_DISTINCT
+// different ones, which skips held sounds, keysmashes and accented compounds.
+// Addresses, handles, hashtags and known long words are removed first. Counts
+// when GLUED_WINDOW words hold three runs, or two with one of GLUED_LONG. Only
+// English is judged; text of GLUED_LANG_WORDS words or more needs GLUED_ENGLISH
+// common English words.
 const GLUED_MIN = 18;
 const GLUED_LONG = 30;
 const GLUED_DISTINCT = 10;
@@ -5074,8 +4136,8 @@ function gluedVerdict(visible) {
     }
     const runs = [];
     words.forEach((word, at) => {
-        // Every run of letters, so a letter with an accent splits nothing: a run
-        // holding one is not English and is passed over whole.
+        // Matches all letters, so a run with an accent is skipped whole rather than
+        // split.
         for (const m of word.matchAll(/\p{L}+/gu)) {
             const run = m[0];
             if (!/^[A-Za-z]+$/.test(run))
@@ -5096,34 +4158,26 @@ function gluedVerdict(visible) {
     }
     return false;
 }
-// The prompt's own format written into the rewrite: an instruction or system
-// marker, an instruction heading, the start of the next turn, or a character
-// card's data. A marker or card data that opens the text or follows a colon
-// is shown on purpose (see shownOnPurpose). Turn markers are checked before they are taken off, and count
-// only after some of the rewrite, since a turn marker at the very start is
-// only the answer's own opening.
+// Prompt format leaked into the rewrite. A marker opening the text or after a
+// colon is on purpose (shownOnPurpose). Turn markers are checked before removal
+// and count only after some text.
 const LEAK_MARKS = [
     /\[\/?INST\]/,
     /<<\/?SYS>>/,
     /^[ \t]*#{2,4}[ \t]*(?:Instruction|Response|Input)[ \t]*:/im,
 ];
 const LEAK_TURNS = /<\|im_start\|>[ \t]*(?:user|system)\b|<\|start_header_id\|>[ \t]*(?:user|system)[ \t]*<\|end_header_id\|>|<start_of_turn>[ \t]*user\b/i;
-// A W++ or Boostyle line from a character card, such as [Character("Mara")].
-// Two of them, since one could be a coded note a character writes.
+// A W++ or Boostyle card line such as [Character("Mara")]. Two are needed.
 const LEAK_CARD = /\[[ \t]*[A-Za-z][A-Za-z ]{0,24}\([ \t]*"[^"\n]{1,120}"/g;
-// Whether what starts at `at` is shown on purpose: it opens the text, or it
-// comes after a colon, as in "Here is the card:" or "The format looks like
-// this:". A passage that is a character card, or explains a prompt format,
-// is written that way. A leak runs on after the story instead.
+// On purpose: it opens the text or follows a colon, unlike a leak that runs on
+// after the story.
 function shownOnPurpose(text, at) {
     const before = text.slice(0, at);
     return !before.trim() || /:[\s*_"'\u201c]*$/.test(before);
 }
 function leakVerdict(text) {
     const plain = withoutCode(text);
-    // Every marker, in order. One shown on purpose makes an example, and the
-    // other markers in its paragraph are part of it, as in a template written
-    // out line by line. A marker in a later paragraph is judged on its own.
+    // A marker shown on purpose makes its whole paragraph an example.
     const hits = [];
     for (const mark of LEAK_MARKS) {
         const all = new RegExp(mark.source, mark.flags.indexOf('g') < 0 ? mark.flags + 'g' : mark.flags);
@@ -5146,19 +4200,12 @@ function leakVerdict(text) {
     const turn = LEAK_TURNS.exec(plain);
     return !!turn && plain.slice(0, turn.index).trim().length > 0;
 }
-// A word or phrase repeated over and over until the text ends, a few sentences
-// said again and again (see sentenceLoop), a run-on that repeats itself (see
-// repeatingRunOn), a short pattern repeated hundreds of times, or words on one
-// line with no punctuation running on to the end. A
-// chant, a stammer or a long laugh is short, or the scene carries on after it,
-// so it is left alone.
-//
-// Repetition set apart as written on purpose is also left alone, wherever it
-// is (see repeatOnPurpose). A model stuck in a loop runs until it is cut off,
-// so it does not close a quotation mark or an asterisk it opened.
+// A word, phrase, sentences, run-on or pattern repeated until the text ends.
+// Chants and laughs the scene continues past, and repetition set apart on
+// purpose (repeatOnPurpose), are left alone.
 const LOOP_MIN_REPEATS = 10;
-// The loop's size in words, counting every repeat. A one-word loop such as
-// "and, and, and," needs this many repeats, and a three-word one needs ten.
+// Minimum loop size in words, counting every repeat, so one-word loops need
+// more repeats.
 const LOOP_MIN_WORDS = 30;
 const LOOP_MAX_UNIT = 12;
 const LOOP_CHAR_REPEATS = 60;
@@ -5169,8 +4216,7 @@ function loopVerdict(visible) {
     const chars = new RegExp('([^\\s]{2,4}?)\\1{' + (LOOP_CHAR_REPEATS - 1) + ',}', 'gu');
     for (const hit of plain.matchAll(chars)) {
         const unit = hit[1];
-        // Two different characters at least: one letter held long, as in a
-        // scream, is the one-character check's to judge.
+        // One held letter is the single-character check's job.
         if (!/[\p{L}\p{N}]/u.test(unit) || new Set(Array.from(unit)).size < 2)
             continue;
         if (/^\p{L}+$/u.test(unit) && hit[0].length / unit.length < LOOP_LETTER_REPEATS)
@@ -5180,10 +4226,8 @@ function loopVerdict(visible) {
             continue;
         return true;
     }
-    // A dot or a slash inside a word, as in a name like Mill.io or in and/or,
-    // is not punctuation, so it does not break the run. A mark at the end of a
-    // word does. The reply's last word may end on a mark and still close the
-    // run, so a list of words that ends with a period is caught as well.
+    // A dot or slash inside a word (Mill.io, and/or) does not break the run; a
+    // mark at the end does. The last word may end on one.
     let run = 0;
     const tokens = plain.trimEnd().split(/[ \t]+|(\n)/).filter((t) => !!t);
     for (let i = 0; i < tokens.length; i++) {
@@ -5196,8 +4240,7 @@ function loopVerdict(visible) {
         return true;
     if (repeatingRunOn(plain))
         return true;
-    // Each word with where it starts and ends, so a loop can be placed in the
-    // text. A mark on its own, such as a lone quotation mark, is not a word.
+    // A lone mark is not a word.
     const words = [];
     const starts = [];
     const ends = [];
@@ -5223,8 +4266,8 @@ function loopVerdict(visible) {
             if (end - n < 0)
                 break;
             const unit = words.slice(end - n, end);
-            // The words after the last whole repeat have to be the start of another.
-            // The very last word can stop partway, where the answer was cut off.
+            // After the last whole repeat must come the start of another; the last
+            // word may be cut off.
             let tailOk = true;
             for (let k = 0; k < cut; k++) {
                 const w = words[end + k];
@@ -5242,12 +4285,11 @@ function loopVerdict(visible) {
             }
             if (reps < LOOP_MIN_REPEATS || reps * n < LOOP_MIN_WORDS)
                 continue;
-            // Back to where the repeating starts, which can be partway into a
-            // repeat when the answer ends partway into one.
+            // The loop can start partway into a repeat.
             while (at > 0 && words[at - 1] === words[at - 1 + n])
                 at--;
-            // From the first letter of the loop to the last, so a quotation mark or
-            // an asterisk around it counts as outside it.
+            // From first to last letter, so surrounding quotes or asterisks count as
+            // outside.
             const from = starts[at] + (plain.slice(starts[at]).match(/^[^\p{L}\p{N}]*/u) || [''])[0].length;
             const last = words.length - 1;
             const to = ends[last] - (plain.slice(starts[last], ends[last]).match(/[^\p{L}\p{N}]*$/u) || [''])[0].length;
@@ -5258,18 +4300,10 @@ function loopVerdict(visible) {
     }
     return false;
 }
-// A run-on that repeats itself, which a model writes when it falls apart and
-// then goes on, so it does not have to reach the end. It is at least
-// LOOP_RUN_REPEATS words in a row with no punctuation, the same words as a
-// run-on above, and one of:
-// - one word LOOP_RUN_SAME times in a row, as in "filed filed filed filed"
-//   in a chain of words that only grows
-// - at least LOOP_RUN_SHARE of its runs of LOOP_RUN_GRAM words said
-//   LOOP_RUN_GRAM_TIMES times or more in the reply, as in an apology of
-//   fifty words that comes back again and again with a word changed here
-//   and there
-// A long sentence with commas, a poem written one short line at a time,
-// and a run-on set apart in quotation marks are left alone.
+// A run-on of at least LOOP_RUN_REPEATS words without punctuation, anywhere,
+// with one word LOOP_RUN_SAME times in a row, or LOOP_RUN_SHARE of its
+// LOOP_RUN_GRAM-word runs said LOOP_RUN_GRAM_TIMES or more times. Commas, short
+// poem lines and quoted run-ons are left alone.
 const LOOP_RUN_REPEATS = 80;
 const LOOP_RUN_SAME = 4;
 const LOOP_RUN_GRAM = 6;
@@ -5278,8 +4312,6 @@ const LOOP_RUN_SHARE = 0.4;
 const RUN_ON_WORD = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}]+(?:['\u2019\-./][\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}]+)*$/u;
 function repeatingRunOn(plain) {
     const toks = Array.from(plain.matchAll(/[^ \t\n]+|\n/g));
-    // Each word as it is compared, and whether it carries on a run: a mark at
-    // the end of a word ends the run after that word.
     const keys = [];
     const inRun = [];
     const ends = [];
@@ -5308,7 +4340,7 @@ function repeatingRunOn(plain) {
         let j = i;
         while (j < toks.length && inRun[j] && !ends[j])
             j++;
-        // The word that ends on a mark is the last word of the run.
+        // The word ending on a mark is the run's last.
         const last = j < toks.length && inRun[j] ? j : j - 1;
         const len = last - i + 1;
         if (len >= LOOP_RUN_REPEATS) {
@@ -5334,21 +4366,11 @@ function repeatingRunOn(plain) {
     }
     return false;
 }
-// A few sentences said again and again with little else between them, such
-// as one sentence six times and then another six times, or the same three
-// sentences in turn. It does not have to reach the end, since a model can
-// stop this kind of loop and go on. A sentence here is the words up to
-// a period, question mark, exclamation mark, ellipsis, colon or
-// line break, compared without case or punctuation. The colon lets lines
-// written out after one start where the colon ends (see repeatOnPurpose).
-//
-// A sentence is a repeat when the same sentence came in the
-// LOOP_SENTENCE_BACK sentences before it. Its third time and after adds one,
-// its second time adds nothing, and any other sentence takes two away. It is
-// a loop once the count reaches LOOP_SENTENCE_REPEATS, with at least
-// LOOP_SENTENCE_WORDS words in the sentences said again. A plan written out
-// twice, a refrain, or a line said again here and there in a scene never
-// reaches it.
+// Sentences repeated with little between them, anywhere. A sentence ends at . ?
+// ! ellipsis, colon or line break, ignoring case and punctuation. A repeat
+// within LOOP_SENTENCE_BACK sentences scores one from its third time, other
+// sentences take two away. A loop is LOOP_SENTENCE_REPEATS with
+// LOOP_SENTENCE_WORDS words repeated.
 const LOOP_SENTENCE_BACK = 10;
 const LOOP_SENTENCE_REPEATS = 6;
 const LOOP_SENTENCE_WORDS = 40;
@@ -5372,7 +4394,7 @@ function sentenceLoop(plain) {
         const again = !!was && i - was.last <= LOOP_SENTENCE_BACK;
         seen.set(key, { last: i, times: again && was ? was.times + 1 : 1 });
         if (again && was) {
-            // The run starts at the first time of its first repeated sentence.
+            // The run starts at the first use of its first repeated sentence.
             if (score === 0 && words === 0)
                 from = firsts[was.last];
             if (was.times >= 2)
@@ -5394,15 +4416,9 @@ function sentenceLoop(plain) {
     }
     return words > 0 && isLoop();
 }
-// Whether repetition from `start` to `end` is set apart as written on
-// purpose:
-// - inside quotation marks or asterisks opened on its line before it and
-//   closed again right after it, as in a crowd's chant or a held laugh
-// - in a quoted block that starts with ">"
-// - for words, after a colon, on its own line or on the line above, as in
-//   "She wrote on the board:" and the lines after it. A pattern such as
-//   "1.1.1." after a colon is still a breakdown, so `afterColon` is false for
-//   those.
+// Set apart on purpose: quotes or asterisks around it, a ">" block, or, for
+// words only (afterColon), following a colon. "1.1.1." after a colon is still a
+// breakdown.
 function repeatOnPurpose(text, start, end, afterColon) {
     const lineStart = text.lastIndexOf('\n', start - 1) + 1;
     const before = text.slice(lineStart, start);
@@ -5412,8 +4428,7 @@ function repeatOnPurpose(text, start, end, afterColon) {
         return true;
     if (afterColon && !before.trim() && /:[ \t]*\n\s*$/.test(text.slice(0, lineStart)))
         return true;
-    // The first mark after the repetition. It skips the rest of a repeat cut
-    // short, such as the last "a" of a laugh, and the punctuation that ends it.
+    // Skips the rest of a cut-short repeat and its punctuation.
     const closer = text.slice(end).replace(/^[\p{L}\p{N}]*[\s.,;!?\u2026~-]*/u, '').charAt(0);
     if (spanIsQuoted(text, start) && /["\u201d\u00bb]/.test(closer))
         return true;
@@ -5423,8 +4438,7 @@ function repeatOnPurpose(text, start, end, afterColon) {
         return true;
     return false;
 }
-// Why a rewrite is broken, or '' when it is not. raw is the answer before its
-// turn markers come off, text the rewrite as it would be saved.
+// '' when not broken. raw still has turn markers; text is as it would be saved.
 function brokenWhy(orig, raw, text) {
     if (leakVerdict(raw) && !leakVerdict(orig))
         return 'the rewrite ran into the prompt\'s own format, such as [/INST] or the start of the next turn';
@@ -5436,14 +4450,10 @@ function brokenWhy(orig, raw, text) {
     return '';
 }
 // ---- what the model is told about the scene ----
-// A rewrite with no idea who is speaking or what just happened is the reason
-// refinement goes wrong: it smooths the prose and loses the person. So the card
-// and the chat history go in the prompt. Both are optional. Either lookup can be
-// refused, come back empty, or belong to a chat with no card at all, and a
-// refine still has to work in all three cases, so nothing here throws upward.
-// The parts of a card worth sending. A card holds more than this, but a greeting
-// and an example exchange are writing samples, and sending those to a model told
-// to rewrite invites it to copy them into the reply.
+// Card and chat history are optional and nothing here throws: either can be
+// refused, empty or missing.
+// Greeting and example exchange are left out, since a rewrite may copy writing
+// samples.
 const CARD_FIELDS = [
     ['name', 'Name'],
     ['description', 'Description'],
@@ -5455,12 +4465,8 @@ function clip(s, max) {
     const t = String(s == null ? '' : s).trim();
     return t.length > max ? t.slice(0, max).trimEnd() + '…' : t;
 }
-// The name a message was posted under, where it carries one. In a group chat
-// this is which character wrote the reply. Empty where there is none, where it
-// is an unresolved macro, and where it is too long to be a name.
-// The reply a message of yours answers: the nearest reply before it. In a
-// group chat its character's card is the one sent with your message, rather
-// than the chat's first card. None before it means the chat's own card.
+// The reply a message of yours answers, the nearest one before it. In a group
+// chat its character's card is sent; with none, the chat's card.
 function cardReplyFor(msgs, m) {
     if (!m || m.role !== 'user' || !Array.isArray(msgs))
         return m;
@@ -5478,40 +4484,31 @@ function speakerOf(m) {
         return '';
     return name;
 }
-// The card that wrote a reply, as Lumiverse records it on the message. In a
-// group chat this is the member who spoke, whatever name the reply shows.
+// The card id Lumiverse records on a reply; in a group chat, the member who
+// spoke.
 function speakerIdOf(m) {
     const id = m && m.extra && m.extra.character_id;
     return id == null ? '' : String(id);
 }
-// The names a card can post under: its own, and the alternate name Lumiverse
-// shows in its place when one is set.
+// The card's name and its alternate name.
 function cardNames(card) {
     const alt = card && card.extensions && card.extensions.alternate_character_name;
     return [card && card.name, alt]
         .map((x) => String(x == null ? '' : x).trim().toLowerCase())
         .filter((x) => x);
 }
-// How many other cards a group chat is searched through for the one that wrote
-// a reply. Each is a host call, and a group larger than this is rare.
+// Cards searched in a group chat, each one a host call.
 const GROUP_CARDS_MAX = 16;
-// The character card as plain text, and the name on its own so the history can
-// label who is talking. Empty on any refusal, which is the normal case for a
-// reader who has not granted the characters permission.
-//
-// speaker is the name the reply was posted under. In a group chat the reply can
-// come from any card in it, so the card whose name matches is the one sent.
-// Where none matches, or there is no name, it is the chat's own card.
+// The card as text plus its name, empty on refusal. In a group chat the card
+// matching the speaker name is sent, else the chat's own card.
 async function gatherCard(chatId, userId, speaker, 
-// The card id on the reply, read before the name. Empty for your own
-// messages and for a reply that has none.
+// Read before the name. Empty for your own messages.
 speakerId) {
     const empty = { text: '', name: '', id: '' };
     try {
         if (!spindle.chats || typeof spindle.chats.get !== 'function')
             return empty;
         const chat = await spindle.chats.get(chatId, userId);
-        // A chat can hold several cards; character_id names the one it belongs to.
         const cardId = chat && chat.character_id;
         if (!cardId)
             return empty;
@@ -5519,16 +4516,13 @@ speakerId) {
             return empty;
         let card = null;
         let id = String(cardId);
-        // The member who wrote the reply, by the id on it, when that is not the
-        // chat's own card.
         const by = String(speakerId || '');
         if (by && by !== id) {
             try {
                 card = await spindle.characters.get(by, userId);
             }
             catch (_) {
-                // A card that cannot be read, such as one deleted since, falls back
-                // to the name below.
+                // Such as a deleted card; falls back to the name.
                 card = null;
             }
             if (card)
@@ -5549,8 +4543,6 @@ speakerId) {
                     found = await spindle.characters.get(other, userId);
                 }
                 catch (_) {
-                    // One card that cannot be read is skipped. The chat's own card is
-                    // still there to fall back on.
                     found = null;
                 }
                 if (found && cardNames(found).indexOf(want) >= 0) {
@@ -5566,27 +4558,16 @@ speakerId) {
             if (v)
                 lines.push(pair[1] + ': ' + v);
         }
-        // The name the reply shows, when it is one of this card's, so the prompt
-        // calls the speaker what the chat calls them.
+        // Use the shown name when it is one of this card's.
         const shown = want && cardNames(card).indexOf(want) >= 0 ? String(speaker).trim() : String(card.name || '').trim();
         return { text: lines.join('\n\n'), name: shown, id: id };
     }
     catch (_) {
-        // No permission, no such chat, or the host said no. The refine goes ahead
-        // without a card rather than failing over one.
         return empty;
     }
 }
-// The messages leading up to the one being rewritten, oldest first, labeled so
-// the model can tell the two voices apart. The message itself is not in here:
-// it arrives as its own block, and sending it twice teaches the model that
-// repeating it is what the answer looks like.
-// The name of the character the reader plays. Lumiverse knows it as {{user}},
-// which is the same thing the chat itself prints above their messages, so the
-// chat history names them the way the page does.
-//
-// Empty on a chat with no persona set, on a build with no macros API, and where
-// the macro comes back unresolved. The caller has a fallback for all three.
+// The reader's character name ({{user}}), used to label their lines in history.
+// Empty when there is no persona or macros API, or it does not resolve.
 async function gatherPersonaName(chatId, characterId, userId) {
     try {
         if (!spindle.macros || typeof spindle.macros.resolve !== 'function')
@@ -5604,29 +4585,22 @@ async function gatherPersonaName(chatId, characterId, userId) {
                     ? out.text
                     : '';
         const name = String(got).trim();
-        // An unresolved macro is not a name. Some builds hand the tag straight back
-        // rather than answering, and labeling every line "{{user}}" is worse than
-        // the fallback.
+        // Some builds hand an unresolved macro back.
         if (!name || name.indexOf('{{') >= 0)
             return '';
-        // A persona long enough to be a description rather than a name would push
-        // the chat history out of shape on every single line.
+        // Too long to be a name.
         return name.length > 40 ? '' : name;
     }
     catch (_) {
         return '';
     }
 }
-// One earlier message with the reader's patterns taken out. Lines that only
-// held what was cut leave no gap of blank lines behind them.
 function cutHistory(text) {
     if (!historyCut.length)
         return text;
-    // Each cut leaves a mark first, so a line that held nothing but cuts can be
-    // told from a blank line the message had of its own.
+    // Marks each cut, to tell a line emptied by cuts from a blank line.
     const MARK = '\uE000';
-    // One kind of line ending, so a line cut from a message saved with \r\n
-    // does not leave its \r behind as a blank line.
+    // Normalize line endings so a cut line leaves no stray \r.
     let t = text.replace(/\r\n?/g, '\n');
     for (const re of historyCut) {
         try {
@@ -5642,9 +4616,8 @@ function cutHistory(text) {
         .replace(/[ \t]+$/gm, '')
         .replace(/\n{3,}/g, '\n\n');
 }
-// A message hidden from the prompt in Lumiverse. Lumiverse leaves it out of
-// the chat's own prompt, so it is left out of what a refine reads as the story
-// too.
+// A message hidden from the prompt in Lumiverse is left out of the refine's
+// history too.
 function hiddenFromPrompt(m) {
     return !!(m && m.extra && m.extra.hidden === true);
 }
@@ -5653,66 +4626,47 @@ async function gatherHistory(msgs, at, charName, userId, youName, reads = {}) {
     if (!want || at <= 0)
         return '';
     const them = charName || 'Character';
-    // Their own character by name, the same as the other one. Falls back to a
-    // plain word rather than a role nobody in the chat is called.
     const you = String(youName || '').trim() || 'You';
     const out = [];
-    // Backwards from the message being refined, because the turn just before it
-    // matters more than one twenty turns ago, and the budget runs out from the
-    // far end rather than the near one.
+    // Backwards, so the budget runs out on the oldest.
     for (let i = at - 1; i >= 0 && out.length < want; i--) {
         const m = msgs[i];
         if (!m || (m.role !== 'assistant' && m.role !== 'user') || hiddenFromPrompt(m))
             continue;
         const body = cutHistory(String(m.content == null ? '' : m.content)).trim();
-        // A message that was all markup is left out, rather than sent as a name
-        // with nothing after it.
         if (!body)
             continue;
-        // Both sides named, so the chat history reads the way the chat does and the
-        // model is never working out which of two labels is a person. A reply
-        // posted under its own name keeps that name, so in a group chat each
-        // character's turn is labeled with who wrote it. Off where the messages
-        // already start with a name.
+        // Label each line with its speaker, unless messages already start with a
+        // name.
         const label = m.role === 'user' ? you : speakerOf(m) || them;
         out.push(nameSpeakers ? label + ': ' + body : body);
     }
     const kept = await fitToBudget(out, reads.history ?? maxHistoryTokens, userId);
     return kept.reverse().join('\n\n');
 }
-// The lorebook entries the host says are active for this chat. Read through the
-// host rather than matched here: it already decides which entries a chat has
-// switched on and which of those the recent messages triggered, and a second
-// opinion on that would disagree with the one the chat itself uses.
+// Active lorebook entries are read from the host so they match what the chat
+// uses.
 const LORE_ENTRIES_MAX = 24;
-// Budgets in tokens, which is the unit a context window is actually measured
-// in. Characters were a stand-in for it and a poor one: the same 8000
-// characters is wildly different depending on the language and the formatting.
+// Budgets in tokens.
 let maxLoreTokens = 2500;
 let maxHistoryTokens = 4500;
-// The reader's patterns for what to take out of each earlier message before
-// it goes into {{history}}, such as a tracker line or markup. Only the copy
-// sent to the model is cut. The chat is never changed.
+// Patterns cut from each earlier message in {{history}}. The chat is never
+// changed.
 let historyCut = [];
-// Lumiverse picks its tokenizer from a model. With none named it counts for
-// the model of the main connection, so a refine on another connection names
-// its own model. Set for each account while a refine's prompt is built.
+// The model per account for counting while a prompt is built, since Lumiverse
+// otherwise uses the main connection's tokenizer.
 const countModel = new Map();
-// The model a count is for: the one set while a refine's prompt is built, or
-// else the model of the connection picked for refining. With neither, the
-// main connection's model, which is the one a refine follows then.
+// The model set during a prompt build, else the refining connection's, else the
+// main connection's.
 async function countingFor(userId) {
     return countModel.get(String(userId || '')) || (await modelOf(connectionId, userId));
 }
 function countOptions(userId, model) {
     return model ? { model: model, modelSource: 'explicit', userId: userId } : { userId: userId };
 }
-// The model behind each connection, for the tokenizer, and each connection's
-// address and thinking level, for Fit the wait to the model. Read once a
-// minute for each account. Empty when it cannot be read: the main
-// connection's model is counted for then, and the wait is used as it is.
-// In info, '' is the default connection. map holds real ids only, since
-// connectionKnown reads its keys.
+// Model, address and thinking level per connection, cached for a minute per
+// account; empty when unreadable. In info, '' is the default connection. map
+// holds real ids only, since connectionKnown reads its keys.
 const connModels = new Map();
 async function readConnections(userId) {
     const key = String(userId || '');
@@ -5736,8 +4690,7 @@ async function readConnections(userId) {
             }
         }
         catch (e) {
-            // The models and reasoning settings are then unknown, so say so once
-            // in the server log rather than show a wrong model name with no reason.
+            // Logged, so a wrong model name is not shown without a reason.
             try {
                 spindle.log.warn('could not list the connections: ' + ((e && e.message) || String(e)));
             }
@@ -5754,16 +4707,13 @@ async function modelOf(connId, userId) {
     return (await readConnections(userId)).map[connId] || '';
 }
 // ---- Fit the wait to the model ----
-// A model on your own computer or network is slower than a cloud one, and
-// thinking takes longer the higher it is set. The same rules are used in
+// Local models and higher thinking levels get longer waits. The same rules as
 // Auto Retry and Auto Foley.
-// An address on this computer or this network: localhost, a private
-// address, or a name with no dot, such as a computer on a home network.
+// localhost, a private address, or a name with no dot.
 function isLocalUrl(u) {
-    // The host: after the scheme and any user name, before a port or path.
+    // The host, after scheme and user name, before port or path.
     const m0 = String(u || '').trim().match(/^[a-z][a-z0-9+.-]*:\/\/(?:[^@\/?#]*@)?(\[[^\]]+\]|[^\/:?#]+)/i);
-    // An IPv4 address written as IPv6, such as ::ffff:192.168.1.5, is read
-    // as the IPv4 address.
+    // Read ::ffff: mapped IPv4 as IPv4.
     const host = (m0 ? m0[1].toLowerCase().replace(/^\[|\]$/g, '') : '').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');
     if (!host)
         return false;
@@ -5774,28 +4724,24 @@ function isLocalUrl(u) {
     const m = host.match(/^(\d+)\.(\d+)\./);
     if (m && Number(m[1]) === 172 && Number(m[2]) >= 16 && Number(m[2]) <= 31)
         return true;
-    // The range VPNs such as Tailscale give out, for a computer of your own.
-    // A Tailscale name, which ends in .ts.net, is matched above.
+    // 100.64.0.0/10, used by VPNs such as Tailscale.
     if (m && Number(m[1]) === 100 && Number(m[2]) >= 64 && Number(m[2]) <= 127)
         return true;
     if (/^(fc|fd)[0-9a-f]{2}:/.test(host) || /^fe80:/.test(host))
         return true;
     return !host.includes('.') && !host.includes(':');
 }
-// A wait in words, such as "10 minutes" or "90 seconds".
 function minutesText(secs) {
     if (secs < 120)
         return secs + ' seconds';
     const m = Math.round(secs / 60);
     return m + ' minutes';
 }
-// How many times longer each thinking level is given.
+// Wait multiplier per thinking level.
 const EFFORT_TIMES = { none: 1, minimal: 1, low: 1, medium: 1.5, high: 2, xhigh: 3, max: 3 };
-// A model on your own computer or network is given five times as long.
 const LOCAL_TIMES = 5;
 const WAIT_MAX_SECS = 3600;
-// The wait for a call: base seconds, times the thinking level, times five
-// for a local model, at most an hour. why says what made it longer.
+// Base seconds times thinking level and local factor, at most an hour.
 function fitWait(base, url, effort) {
     const why = [];
     let secs = base;
@@ -5811,20 +4757,15 @@ function fitWait(base, url, effort) {
     }
     return { secs: Math.min(WAIT_MAX_SECS, Math.round(secs)), why };
 }
-// Fit the wait to the model, which is on by default. Off, every call waits
-// timeoutSecs as it is.
 let waitFit = true;
-// The connection a call goes to, worked out the way askModel works it out:
-// the one the model setup or the Model tab names, or else the one the chat's
-// replies use. '' is the default connection.
+// Chosen as askModel chooses it. '' is the default.
 async function connectionOfCall(model, chatId, userId) {
     const named = model ? model.connectionId : connectionId;
     if (named || !chatId)
         return named || '';
     return seenConnection.get(chatId) || (await chatConnection(chatId, userId)).id || '';
 }
-// How long one call waits, in seconds, and the sentence for the Log when it
-// is given longer. 0 is the full hour, and stays that way.
+// Seconds, plus a Log sentence when longer. 0 means the full hour and stays.
 async function waitOfCall(model, chatId, userId) {
     const raw = Number(model ? model.timeoutSecs : timeoutSecs);
     const base = !Number.isFinite(raw) ? 240 : raw <= 0 ? 0 : Math.min(WAIT_MAX_SECS, Math.max(5, raw));
@@ -5840,8 +4781,7 @@ async function waitOfCall(model, chatId, userId) {
         why: fit.why.length ? 'this call is given up to ' + minutesText(fit.secs) + ', since ' + fit.why.join(' and ') : '',
     };
 }
-// Whether the account still has a connection. Null when the list could not be
-// read, since not knowing is not the same as knowing it is gone.
+// Null when the list cannot be read.
 async function connectionKnown(connId, userId) {
     await modelOf(connId, userId);
     const got = connModels.get(String(userId || ''));
@@ -5849,10 +4789,7 @@ async function connectionKnown(connId, userId) {
         return null;
     return Object.prototype.hasOwnProperty.call(got.map, connId);
 }
-// The host's own tokenizer when it will answer, and the usual estimate when it
-// will not. Roughly four characters a token is close enough for a budget, and
-// being approximate here costs a few tokens either way rather than anything
-// that matters.
+// The host's tokenizer, else about four characters a token.
 async function countTokens(text, userId) {
     const guess = Math.ceil(String(text || '').length / 4);
     try {
@@ -5866,30 +4803,20 @@ async function countTokens(text, userId) {
         return guess;
     }
 }
-// What the refine running right now has put through the model, added up across
-// however many asks it took. Keyed by account, because one backend serves every
-// account on the server and a shared total would report somebody else's spend.
-//
-// cost is priced call by call, with the prices of the model that answered,
-// since the passes of one refine can run on models that charge different
-// amounts.
+// Tokens of the running refine across all asks, per account. cost is priced per
+// call, since passes can use differently priced models.
 const usedRun = new Map();
 function startUsed(userId) {
     usedRun.set(String(userId || ''), { sent: 0, back: 0, counted: true, cost: 0 });
 }
-// The same count, carrying the news of where the number came from. A count and
-// a guess are different things to act on, so anything that puts a token figure
-// in front of a reader has to be able to say which of the two it is holding.
+// Also says whether the number is a count or an estimate.
 async function countSaying(text, userId, model) {
     const guess = Math.ceil(String(text || '').length / 4);
     try {
         if (!spindle.tokens || typeof spindle.tokens.countText !== 'function')
             return { n: guess, counted: false };
         const got = await spindle.tokens.countText(text, countOptions(userId, model || (await countingFor(userId))));
-        // Lumiverse says when it had no tokenizer for the model and fell back to
-        // characters over four, which is the same guess made here. Taken at its
-        // word: a guess reported as a count is a figure that looks exact and is
-        // not, and every price on the panel is worked out from it.
+        // Lumiverse fell back to the same estimate, so do not report it as a count.
         if (got && got.approximate)
             return { n: guess, counted: false };
         const n = got && Number(got.total_tokens);
@@ -5899,9 +4826,7 @@ async function countSaying(text, userId, model) {
         return { n: guess, counted: false };
     }
 }
-// A whole request, message by message. One message answered from the estimate
-// makes the total an estimate: a number that is three quarters counted is still
-// not one to read as exact.
+// One estimated message makes the total an estimate.
 async function countRequest(texts, userId) {
     const per = [];
     let counted = true;
@@ -5915,8 +4840,7 @@ async function countRequest(texts, userId) {
     }
     return { per: per, total: total, counted: counted };
 }
-// Adds pieces until the budget runs out. Whole pieces only: half a lorebook
-// entry or half a message is worse than one fewer of them.
+// Whole pieces only.
 async function fitToBudget(pieces, budget, userId) {
     if (budget <= 0)
         return [];
@@ -5931,9 +4855,7 @@ async function fitToBudget(pieces, budget, userId) {
     }
     return out;
 }
-// Whether enough of this phrase is written into the story itself. Any run of
-// PHRASE_MIN words shared with the card or the lorebook is enough: that many
-// words in a row is a name for something rather than a coincidence.
+// Any PHRASE_MIN words shared with the card or lorebook count.
 function fromTheStory(phrase, known) {
     const words = phrase.split(' ');
     if (words.length < PHRASE_MIN)
@@ -5943,8 +4865,7 @@ function fromTheStory(phrase, known) {
             return true;
     return false;
 }
-// The last reply before the one at `at`, without its working, for a check that
-// compares the two. Empty when there is none.
+// Without its working; empty when none.
 function replyBefore(msgs, at) {
     for (let i = at - 1; i >= 0; i--) {
         const m = msgs[i];
@@ -5956,15 +4877,9 @@ function replyBefore(msgs, at) {
     }
     return '';
 }
-// The phrases this chat has worn out, written out for a prompt. Read from replies
-// already in hand, so this costs no call of its own.
-//
-// Your own messages are left out. This is about the model's habits, and your
-// writing is not the thing being rewritten here.
-// Why {{overused}} comes out empty for this reply, for the preview, which
-// leaves out a block that comes out empty: off when the setting is off, few
-// when there are not yet enough replies before this one, and none when
-// nothing has repeated in enough of them.
+// Worn phrases from replies already in hand, without your own messages.
+// Why {{overused}} is empty, for the preview: off, too few replies, or nothing
+// repeated.
 function wornEmptyWhy(msgs, upTo) {
     if (!wornOn)
         return 'off';
@@ -5979,8 +4894,7 @@ function wornEmptyWhy(msgs, upTo) {
     }
     return n < wornLeast ? 'few' : 'none';
 }
-// The forms of the phrases the last gatherWorn listed. Read straight after
-// the call that made them.
+// Forms from the last gatherWorn call; read right after it.
 let wornListed = [];
 function gatherWorn(msgs, upTo, name, canon) {
     wornListed = [];
@@ -5988,15 +4902,13 @@ function gatherWorn(msgs, upTo, name, canon) {
         return '';
     const lines = [];
     for (const one of wornFound(msgs, upTo, name, canon, WORN_SHOWN)) {
-        // Up to two other forms, so the habit is seen however it is written.
         const also = one.forms.slice(0, 2);
         wornListed.push(one.phrase, ...one.forms);
         lines.push(one.phrase + (also.length ? ', also written as ' + also.join(' or ') : '') + ' (' + one.replies + ' replies)');
     }
     return lines.join('\n');
 }
-// The phrases the replies before upTo have worn out, at most max of them,
-// with the ones the reader left alone and the ones from the story taken off.
+// At most max, without ignored phrases and story ones.
 function wornFound(msgs, upTo, name, canon, max) {
     const replies = [];
     const until = upTo >= 0 ? upTo : msgs.length;
@@ -6004,16 +4916,13 @@ function wornFound(msgs, upTo, name, canon, max) {
         const m = msgs[i];
         if (!m || m.role === 'user' || hiddenFromPrompt(m))
             continue;
-        // The reply's own working is left out. It is not writing anybody reads.
         const body = splitThinking(String(m.content == null ? '' : m.content)).body.trim();
         if (body)
             replies.push(body);
     }
     if (replies.length < wornLeast)
         return [];
-    // The speaker's name, and in a group chat every other name a reply was
-    // posted under. A phrase such as "turned to Bram" repeats because Bram is
-    // in the scene.
+    // Speaker names, including every group chat name, since names repeat.
     const names = new Set(name ? [name] : []);
     for (let i = 0; i < until; i++) {
         const posted = msgs[i] && msgs[i].role !== 'user' ? speakerOf(msgs[i]) : '';
@@ -6021,25 +4930,14 @@ function wornFound(msgs, upTo, name, canon, max) {
             names.add(posted);
     }
     const worn = overusedIn(replies, { least: wornLeast, names: Array.from(names) });
-    // The card and the lorebook, read the same way the phrases are. A place, an
-    // institution or a thing the story is about repeats because the story is about
-    // it, and telling somebody their own setting is a habit is telling them to stop
-    // writing their story.
+    // Card and lorebook text: phrases from the story are not habits.
     const known = canon ? wordsOf(String(canon), new Set()).join(' ') : '';
     const out = [];
     for (const one of worn) {
-        // Anything holding a phrase you have left alone is left alone too. Listing
-        // "shiver ran down" and still being told about "a shiver ran down her spine"
-        // would mean listing every length of the same habit.
+        // Any phrase containing an ignored one is ignored too.
         if (wornFine.some((fine) => [one.phrase].concat(one.forms).some((f) => f.indexOf(fine) >= 0)))
             continue;
-        // Written down somewhere as part of the story, so it is the story rather
-        // than the same words being used twice.
-        //
-        // A run of it rather than all of it, because a finding drifts from the words
-        // it came from: a card saying "has crossed the same water" against a reply
-        // saying "had crossed the same water" is the same thing said twice, and
-        // asking for the whole phrase to match would miss every one of those.
+        // A partial match, since a finding drifts from the card's wording.
         if (known && fromTheStory(one.phrase, known))
             continue;
         out.push({ phrase: one.phrase, forms: one.forms.slice(), replies: one.replies });
@@ -6048,35 +4946,21 @@ function wornFound(msgs, upTo, name, canon, max) {
     }
     return out;
 }
-// What Lumiverse remembers of this chat beyond the messages in the chat history.
-// Handed over already written out by the host, which is the point of asking for
-// it rather than assembling something here: formatted is built from the
-// reader's own header and chunk templates, so what a refine is shown is what
-// their chat is shown.
-//
-// Asked for through chats rather than through memories. The two are documented
-// as the same call, and this one is covered by a permission the extension
-// already holds: the other would put a second approval in front of every reader
-// for a thing they have already said yes to.
-//
-// How many pieces to fetch is not passed. The count is the reader's own chat
-// memory setting, and overriding it here would mean their chat and their refine
-// were working from different amounts of the same thing.
+// The host formats chat memory with the reader's own templates. Read through
+// chats, not memories, to avoid a second permission. No count is passed, so it
+// follows the reader's memory setting.
 async function gatherMemory(chatId, userId) {
     try {
         const chats = spindle.chats;
         if (!chats || typeof chats.getMemories !== 'function')
             return '';
         const got = await chats.getMemories(chatId, { userId: userId });
-        // Switched off for this chat is not the same as nothing to say, and neither
-        // is worth a heading around nothing, so both answer the same way here.
+        // Off and empty are treated alike.
         if (!got || got.enabled === false)
             return '';
         return String(got.formatted == null ? '' : got.formatted).trim();
     }
     catch (_) {
-        // Memory switched off, no embedding set up, or a Lumiverse without it. A
-        // refine reads perfectly well without this, so it goes ahead.
         return '';
     }
 }
@@ -6099,7 +4983,6 @@ async function gatherLore(chatId, userId, reads = {}) {
                     : null;
             }
             catch (_) {
-                // One entry that will not load is not a reason to send no lore at all.
                 continue;
             }
             const body = String((entry && (entry.content != null ? entry.content : entry.text)) || '').trim();
@@ -6108,20 +4991,15 @@ async function gatherLore(chatId, userId, reads = {}) {
             const name = String((entry && (entry.name || entry.comment)) || '').trim();
             out.push(loreNames && name ? name + ': ' + body : body);
         }
-        // Trimmed to the budget rather than to a character count, whole entries at
-        // a time.
         return (await fitToBudget(out, reads.lore ?? maxLoreTokens, userId)).join('\n\n');
     }
     catch (_) {
-        // No permission, or a host without lorebooks. Refine without it.
         return '';
     }
 }
-// How much thinking the refine asks for. Three answers, and the middle one is
-// the reader saying "whatever I already set", which is why it sends nothing at
-// all rather than a value that would override it.
+// 'auto' sends nothing, leaving the connection's own setting.
 const EFFORTS = ['auto', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
-// A pass with a model setup of its own is asked with that setup's thinking.
+// A pass with its own model setup uses that setup's thinking.
 function reasoningFor(model) {
     const mode = model ? model.thinkingMode : thinkingMode;
     const effort = model ? model.thinkingEffort : thinkingEffort;
@@ -6135,20 +5013,15 @@ function reasoningFor(model) {
     return null;
 }
 // ---- sampler values ----
-// An allow-list rather than passing the panel's object straight through. The
-// bounds are the sane range for each one, and a value outside it is clamped
-// rather than dropped: somebody who typed 5 into temperature meant the top of
-// the range, and sending nothing with no message would look like the setting is
-// broken. Anything not on this list never reaches the request.
+// An allow-list; out of range values are clamped, and nothing else reaches the
+// request.
 const SAMPLERS = [
     { id: 'temperature', min: 0, max: 2 },
     { id: 'top_p', min: 0, max: 1 },
     { id: 'top_k', min: 0, max: 500, whole: true },
     { id: 'min_p', min: 0, max: 1 },
     { id: 'max_tokens', min: 1, max: 200000, whole: true },
-    // What the provider is told the window is. Passed through under the name
-    // most of them use; one that calls it something else ignores it, which is
-    // the same thing that happens to any sampler a provider does not take.
+    // The context window, under the name most providers use.
     { id: 'max_context', min: 512, max: 2000000, whole: true },
     { id: 'frequency_penalty', min: -2, max: 2 },
     { id: 'presence_penalty', min: -2, max: 2 },
@@ -6161,8 +5034,7 @@ function cleanSamplers(model) {
     const src = from && typeof from === 'object' ? from : {};
     for (const s of SAMPLERS) {
         const raw = src[s.id];
-        // Blank is the reader leaving it to the connection, and is not the same as
-        // zero. Only a value they actually typed is sent.
+        // Blank is not zero.
         if (raw === '' || raw == null)
             continue;
         let n = Number(raw);
@@ -6177,19 +5049,12 @@ function cleanSamplers(model) {
     return any ? out : null;
 }
 // ---- stopping one ----
-// The refines in flight, per reader, so a stop can reach the one that is
-// running. The controller was only ever wired to the timeout, which meant a
-// refine could be waited out but never called off: a slow model held the button
-// spinning for the full ninety seconds with nothing to do about it.
-//
-// Keyed by reader rather than globally, or one person's stop would abort
-// somebody else's refine on a server with several accounts on it.
+// Refines in flight per account, so one account's stop never aborts another's.
 const running = new Map();
 function holdRun(userId, controller, run) {
     if (!controller)
         return;
-    // Which refine this call or wait belongs to, so that refine can be called
-    // off without ending anything else the account has running (see callOff).
+    // Tags the call with its refine for callOff.
     if (run)
         controller.__arfRun = run;
     const k = String(userId == null ? '' : userId);
@@ -6208,21 +5073,15 @@ function dropRun(userId, controller) {
     if (!set.size)
         running.delete(k);
 }
-// Readers who have asked a sweep of the whole chat to stop. Separate from the
-// controllers above, which end one call: a sweep is a queue, and aborting the
-// call it happens to be on would only send it to the next message. This is read
-// between messages, so the sweep ends where nothing is half written.
+// Accounts that asked a whole-chat sweep to stop. Read between messages, so
+// nothing is half written.
 const stopAll = new Set();
-// Returns how many were stopped, so the panel can say nothing was running
-// rather than claiming it stopped something.
+// Returns how many were stopped.
 function stopRuns(userId) {
     const k = String(userId == null ? '' : userId);
     let set = running.get(k);
-    // Nothing under the reader's own key. The automatic pass runs under whatever
-    // id the generation event carried, and not every build puts one on it, so its
-    // refine is held unattributed. An unattributed run has no other claimant, and
-    // leaving it to the timeout is the only other answer: the reader who pressed
-    // stop gets it.
+    // Some generation events carry no user id, so unattributed runs under '' go
+    // to whoever presses stop.
     if ((!set || !set.size) && k !== '')
         set = running.get('');
     if (!set || !set.size)
@@ -6239,12 +5098,7 @@ function stopRuns(userId) {
     set.clear();
     return n;
 }
-// A wait, ended early by Stop. Held in the same place a call in flight is held,
-// so the button that calls off a refine also calls off the pause in front of
-// one: a reader watching "trying again in 40s" who presses stop means now, not
-// in forty seconds.
-//
-// Answers true when the wait ran its course and false when it was cut short.
+// A wait that Stop ends early. False when cut short.
 function pause(ms, userId, run) {
     return new Promise((resolve) => {
         let done = false;
@@ -6267,28 +5121,19 @@ function pause(ms, userId, run) {
     });
 }
 // ---- running one refine ----
-// What a provider named when it turned the request down, kept to the fields
-// this extension actually sent.
-//
-// A strict OpenAI-compatible endpoint rejects the whole request over one field
-// it does not know, rather than ignoring it, and the refine fails with a 400
-// that reads like a fault in the rules. NVIDIA's build does this with
-// max_context and reasoning. Which fields a given endpoint accepts cannot be
-// known ahead of the call, so the answer is to read the refusal and ask again
-// without them.
-//
-// Only names that went out are returned, so a message mentioning a field this
-// extension never sent cannot make it drop something it needs.
+// Some strict endpoints, such as NVIDIA's, reject the whole request over an
+// unknown field like max_context or reasoning, so it is asked again without the
+// named ones. Only fields that were sent are returned.
 function rejectedFields(msg, sent) {
     if (!msg || !sent.length)
         return [];
     if (!/unsupported|unrecognized|unknown|not supported|invalid.{0,20}(param|argument|field)/i.test(msg))
         return [];
     const named = new Set();
-    // Providers quote the offending name in backticks, single or double quotes.
+    // Quoted names.
     for (const m of msg.matchAll(/[`'"]([A-Za-z_][A-Za-z0-9_]*)[`'"]/g))
         named.add(m[1]);
-    // And some list them bare after the colon.
+    // Bare names after a colon.
     const tail = /(?:parameter\(s\)|parameters|arguments?|fields?)\s*:?\s*([^.\n]+)/i.exec(msg);
     if (tail)
         for (const bit of tail[1].split(/[,\s]+/)) {
@@ -6298,18 +5143,14 @@ function rejectedFields(msg, sent) {
         }
     return sent.filter((f) => named.has(f));
 }
-// The connection each chat's last reply used, by chat. Lumiverse tells an
-// interceptor which connection a reply goes to: the one the chat is set to,
-// or the one picked in Lumiverse. Nothing else says which one was picked, and
-// a call that names no connection goes to the default one. The prompt is
-// handed back as it came and is never read or kept.
+// The connection each chat's last reply used, seen by the interceptor, since a
+// call naming none goes to the default. The prompt is returned unread.
 const seenConnection = new Map();
-// Enough for someone moving between many chats. The oldest goes first.
 const SEEN_CONNECTION_MAX = 50;
 const connectionInterceptor = async (messages, context) => {
     try {
         const type = String((context && context.generationType) || '').toLowerCase();
-        // A background call or a prompt preview is not a reply in the chat.
+        // Quiet calls and dry runs are not replies.
         if (context && context.dryRun !== true && type !== 'quiet') {
             const chat = context.chatId ? String(context.chatId) : '';
             const id = context.connectionId ? String(context.connectionId) : '';
@@ -6324,9 +5165,9 @@ const connectionInterceptor = async (messages, context) => {
     catch (_) { /* noting the connection must never cost anyone their reply */ }
     return messages;
 };
-// Registering without the permission does nothing and raises nothing, and a
-// grant can come while the extension runs, so this is tried at startup and
-// again on every change to the grants. The flag stops a second registration.
+// Registering without the permission silently does nothing, and a grant can
+// come later, so retry on each grant change. The flag stops a second
+// registration.
 let interceptorOn = false;
 function tryRegisterInterceptor() {
     if (interceptorOn)
@@ -6348,9 +5189,7 @@ function tryRegisterInterceptor() {
         catch (__) { }
     }
 }
-// The connection a chat is set to, and the model set on it, read from the
-// chat's own settings. Empty when the chat is not set to one or cannot be
-// read, which leaves the call to Lumiverse's default connection.
+// From the chat's settings; empty when unset or unreadable.
 async function chatConnection(chatId, userId) {
     const none = { id: '', model: '' };
     if (!spindle.chats || typeof spindle.chats.get !== 'function')
@@ -6367,40 +5206,28 @@ async function chatConnection(chatId, userId) {
     }
 }
 async function askModel(text, isUser, scene, userId, use, drop, 
-// Set when this is one of several rewrites written at once. Its call is
-// added to the group so the rest can be stopped once one passes, and it does
-// not stream, since several streams would report one count over another.
+// Set for parallel rewrites: the call joins the group so the rest can be
+// stopped, and does not stream.
 group, 
-// The note that goes with an ask made again after a refusal, softened
-// rewrite or empty answer. Added after the whole prompt, so it is the
-// last thing the model reads.
+// Added after the whole prompt, so it is read last.
 note, 
-// A pass's own model setup. Without one, the Model tab's settings are used.
-model, 
-// The refine this call is part of, when it is refining a message.
-run, 
-// Whether the caller has a wait left for a busy provider. A stream turned
-// away before its first piece is then handed back to be waited out, and
-// otherwise falls back to the plain call.
+// A pass's model setup; else the Model tab.
+model, run, 
+// With a wait left, a stream turned away before its first piece is returned
+// to be waited out; otherwise it falls back to the plain call.
 canWait) {
     const controller = typeof globalThis.AbortController === 'function'
         ? new globalThis.AbortController()
         : null;
-    // Zero is off, and waits for as long as the model takes. A reasoning model on
-    // a high effort level can think for minutes before it writes a character, and
-    // a cap that fires mid-thought throws away work that was about to arrive.
-    // Fitted to the connection this call goes to, unless the reader turned that
-    // off.
+    // 0 is no timeout, since a reasoning model can think for minutes. Fitted to
+    // the connection unless turned off.
     let ms = 0;
     let timer = null;
-    // Set when the plain call itself failed, rather than something before it.
     let plainFailed = false;
-    // Whether the model had started writing, for what a time limit says.
     let wrote = false;
     if (controller) {
         controller.__arfWhy = '';
-        // Held whether or not there is a timer, because Stop uses this too, and
-        // with the timeout off it is the only way to end a run.
+        // Held even without a timer, since Stop uses it.
         holdRun(userId, controller, run);
         if (group)
             group.controllers.add(controller);
@@ -6416,9 +5243,8 @@ canWait) {
                 }
                 catch (_) { }
             }, ms);
-        // Only the values the reader actually changed. An empty object is left out
-        // so the connection's own preset stays in charge, which is what somebody
-        // who never opened the sampler section expects.
+        // Only values the reader changed; an empty object is left out so the preset
+        // applies.
         let params = cleanSamplers(model);
         if (params && drop && drop.length) {
             const kept = {};
@@ -6427,21 +5253,16 @@ canWait) {
                     kept[key] = params[key];
             params = Object.keys(kept).length ? kept : null;
         }
-        // The connection the reader picked for refining, which is the point of
-        // being able to pick one: a rewrite does not need the model you roleplay
-        // with, and running it on a cheaper one is most of the saving.
         let useConnection = model ? model.connectionId : connectionId;
-        // With none picked, a call that names no connection goes to the default
-        // one. The refine goes where the chat's replies go: the connection its
-        // last reply used, or the one the chat is set to, with the model set on it.
+        // With none picked, use the connection the chat's last reply used or is set
+        // to, with its model, not the default.
         if (!useConnection && scene.chatId) {
             const bound = await chatConnection(scene.chatId, userId);
             useConnection = seenConnection.get(scene.chatId) || bound.id;
             if (useConnection && useConnection === bound.id && bound.model && !(params && params.model))
                 params = Object.assign({}, params || {}, { model: bound.model });
         }
-        // Counted with the tokenizer of the model that answers, which is often
-        // not the model of the main connection.
+        // Count with the answering model's tokenizer.
         const countWith = (params && typeof params.model === 'string' && params.model) || (await modelOf(useConnection, userId));
         countModel.set(String(userId || ''), countWith);
         let built;
@@ -6454,16 +5275,10 @@ canWait) {
         const req = { messages: built };
         if (note && note.text)
             req.messages.push({ role: note.role, content: note.text });
-        // What this one refine put through the model, sent on once the answer is
-        // in. Not awaited: counting is worth a line in the panel and is not worth
-        // holding the rewrite behind, and a count that never arrives leaves the
-        // panel showing the last one rather than showing nothing.
+        // Not awaited, so counting never delays the rewrite.
         const reportUsed = (answer) => {
             const asked = req.messages.map((m) => String((m && m.content) || '')).join('\n');
-            // The run this answer belongs to, taken before the counting starts. A
-            // count that comes back after the next refine has begun belongs to a
-            // refine that is over, and adding it to the new one would report somebody
-            // the previous reply's tokens on top of this one's.
+            // Taken before counting, so a late count is not added to the next refine.
             const key = String(userId || '');
             const run = usedRun.get(key);
             if (!run)
@@ -6493,25 +5308,16 @@ canWait) {
             req.parameters = params;
         if (useConnection)
             req.connection_id = useConnection;
-        // Who the call is for. Without it an operator-scoped install refuses the
-        // whole request with "userId is required for operator-scoped extensions",
-        // which is a refusal rather than a fault and read as a broken rule.
+        // An operator scoped install refuses a request without userId.
         if (userId)
             req.userId = userId;
-        // Off by default. A rewrite is not a reasoning problem, and paying for
-        // extended thinking on every reply is the cost nobody notices until the
-        // bill arrives. Inherit leaves the field off entirely, which is what hands
-        // the question back to the connection's own settings.
+        // Off by default to avoid paying for thinking. Inherit omits the field.
         const think = reasoningFor(model);
         if (think && !(drop && drop.indexOf('reasoning') >= 0))
             req.reasoning = think;
         if (controller)
             req.signal = controller.signal;
-        // Streamed when the host can, and not otherwise. Nothing about the refine
-        // changes either way: the whole answer is judged when it is complete. What
-        // streaming buys is the panel being able to say "writing, 300 characters"
-        // instead of sitting silent for forty seconds, which is the difference
-        // between slow and broken.
+        // Stream when the host can, only for progress; the whole answer is judged.
         const canStream = streamProgress &&
             !group &&
             spindle.generate &&
@@ -6519,14 +5325,13 @@ canWait) {
         if (canStream) {
             let text = '';
             let said = 0;
-            // Whether any of the answer has arrived, its thinking included. From
-            // then on the provider is writing it, and charging for it.
+            // Includes thinking; from here the provider is charging.
             let got = false;
             try {
                 const flow = await spindle.generate.quietStream(req);
                 for await (const bit of flow) {
-                    // Pieces of the answer, of the thinking, which is not counted, and one
-                    // at the end with the whole answer, which is the one kept.
+                    // Answer pieces, thinking pieces (not counted) and a final done with
+                    // the whole answer, which is kept.
                     if (bit && typeof bit === 'object' && bit.type === 'done') {
                         const all = String(bit.content == null ? '' : bit.content);
                         if (all)
@@ -6540,19 +5345,12 @@ canWait) {
                     if (!piece)
                         continue;
                     text += piece;
-                    // Reported at most a few times a second: a token-by-token message to
-                    // the frontend would cost more than the refine.
+                    // Throttled to a few messages a second.
                     const now = Date.now();
                     if (now - said > 300) {
                         said = now;
-                        // The length, and the working, and not the rewrite.
-                        //
-                        // The rewrite is what the card shows when the refine finishes, marked
-                        // against what was there before, so streaming it as well would be
-                        // sending the same words twice. The working is different: it is
-                        // written before the rewrite and is gone by the time anything
-                        // lands, so if it is not sent while it is happening it cannot be
-                        // seen at all.
+                        // Only the length and working are streamed: the rewrite shows when
+                        // finished, and the working is gone by then.
                         tell(userId, {
                             type: 'refine_progress',
                             stage: 'writing',
@@ -6568,18 +5366,13 @@ canWait) {
                 if (e && e.name === 'AbortError')
                     throw e;
                 const why = String((e && e.message) || e || 'no reason given');
-                // Part of the answer arrived, so it is not sent again and paid twice.
                 if (got && !turnedAway(why)) {
                     say('warn', 'the stream broke after the model started writing: ' + why);
                     return { content: '', error: 'the connection broke after the model had started writing: ' + why, late: true };
                 }
-                // Turned away before the model read it, with a wait left: waited out,
-                // and counted as a wait.
                 if (canWait && turnedAway(why))
                     return { content: '', error: why };
-                // Anything else that came before any of the answer, such as a host
-                // that cannot stream this connection, a 504 or a dropped connection,
-                // falls through to the plain call rather than failing the refine.
+                // Any other failure before output falls back to the plain call.
                 say('warn', 'streaming failed, falling back: ' + why);
             }
         }
@@ -6603,9 +5396,7 @@ canWait) {
     catch (e) {
         const msg = (e && e.message) || String(e);
         if (e && e.name === 'AbortError') {
-            // Two things abort this, and they are not the same news. A timeout is the
-            // model failing to answer; a stop is the reader deciding they did not
-            // want it after all, which is not a fault and should not read as one.
+            // A timeout is a fault; a stop by the reader is not.
             const why = controller && controller.__arfWhy;
             if (why === 'stopped')
                 return { content: '', error: 'you stopped it' };
@@ -6620,8 +5411,7 @@ canWait) {
                     : 'the model did not answer within ' + Math.round(ms / 1000) + 's',
             };
         }
-        // The provider turned the request down over a field it does not take. Ask
-        // again without the fields it named, once: a second refusal is a real one.
+        // Retry once without the rejected fields.
         if (!drop) {
             const sentParams = cleanSamplers(model);
             const sent = (sentParams ? Object.keys(sentParams) : []).concat(reasoningFor(model) ? ['reasoning'] : []);
@@ -6636,7 +5426,7 @@ canWait) {
         }
         if (typeof msg === 'string' && msg.indexOf('PERMISSION_DENIED:') === 0)
             return { content: '', error: 'the generation permission is not granted' };
-        // A refusal that reads as a bug in your rules unless it is named.
+        // Name this error so it does not read as a bug in the rules.
         if (typeof msg === 'string' && msg.indexOf('userId is required') >= 0)
             return {
                 content: '',
@@ -6644,38 +5434,28 @@ canWait) {
             };
         if (typeof msg === 'string' && PERSONAL_INSTALL.test(msg))
             return { content: '', error: PERSONAL_WORDS };
-        // A plain call hands nothing back until the whole answer is written, so
-        // an error from it may have come after the model started writing. Only a
-        // call the provider turned away before the model read it is known to cost
-        // nothing.
+        // A plain call returns only at the end, so its error may come after
+        // charging started unless turned away.
         return { content: '', error: msg, late: plainFailed && !turnedAway(String(msg)) };
     }
     finally {
         if (timer != null)
             clearTimeout(timer);
         dropRun(userId, controller);
-        // Out of the group once it has an answer, so only calls still waiting
-        // are stopped when another rewrite is used.
+        // Leave the group, so only waiting calls are stopped.
         if (group)
             group.controllers.delete(controller);
     }
 }
-// The greeting is the first message when it is the assistant's, and it is not
-// refined unless Refine the greeting is on. Read from the chat rather than
-// assumed, because a chat that opens on a user message has no greeting at all.
-// With the switch on there is no greeting to leave out, so this answers null.
+// The assistant's first message and marked greetings are not refined unless
+// Refine the greeting is on; null then.
 function greetingIdOf(msgs) {
     if (refineGreeting)
         return new Set();
     return firstGreetingIdOf(msgs);
 }
-// The greeting whatever the switch says, for the automatic pass, which never
-// refines it. A greeting swiped or regenerated still arrives as a finished
-// reply, and only a press of a button may change it.
-//
-// Every greeting: the first message, and each one Lumiverse marks as a
-// greeting. A group chat adds a greeting in the middle of the chat for each
-// member who joins after it starts.
+// Ignores the switch, for the automatic pass, which never refines a greeting.
+// Includes group chat greetings added mid-chat.
 function firstGreetingIdOf(msgs) {
     const ids = new Set();
     if (!Array.isArray(msgs))
@@ -6687,10 +5467,8 @@ function firstGreetingIdOf(msgs) {
             ids.add(m.id);
     return ids;
 }
-// The last thing the character said, which is what "the latest reply" means,
-// or with role 'user' the last message of yours. The greeting is skipped
-// because it is never refined, so a chat holding only a greeting answers no
-// rather than offering the one message that will always be refused.
+// The latest reply, or your latest message with role 'user', skipping
+// greetings.
 function latestReply(msgs, greetingId, role = 'assistant') {
     for (let i = msgs.length - 1; i >= 0; i--) {
         const m = msgs[i];
@@ -6704,9 +5482,7 @@ function latestReply(msgs, greetingId, role = 'assistant') {
     }
     return null;
 }
-// The id of the latest reply in a chat, or nothing when the chat cannot be
-// read or has no reply. Nothing is passed on as it is, and refineMessage then
-// says why there was nothing to refine.
+// Nothing when unreadable or none; refineMessage then says why.
 async function latestReplyId(chatId, role = 'assistant') {
     try {
         const msgs = await spindle.chat.getMessages(chatId);
@@ -6719,12 +5495,9 @@ async function latestReplyId(chatId, role = 'assistant') {
         return null;
     }
 }
-// Several rewrites of the same text, asked for at the same time. Each is
-// judged the moment it arrives, and the first that passes every check is the
-// answer: the rest are stopped, since nothing would use them. With none
-// passing, the last check that failed is the answer, so the refusal says what
-// went wrong. With every call failing, the last error is, so a rate limit is
-// waited out the same way as for one rewrite.
+// Parallel rewrites of one text: the first to pass every check wins and the
+// rest stop. If none pass, the last failed check is the answer; if every call
+// fails, the last error.
 async function askAtOnce(count, input, isUser, scene, userId, use, note, model, run) {
     const group = { controllers: new Set() };
     say('info', 'writing ' + count + ' rewrites at once');
@@ -6733,7 +5506,6 @@ async function askAtOnce(count, input, isUser, scene, userId, use, note, model, 
         let over = false;
         let failed = null;
         let error = '';
-        // Whether the error kept may have come after the model started writing.
         let late = false;
         const finish = (out) => {
             if (over)
@@ -6749,9 +5521,7 @@ async function askAtOnce(count, input, isUser, scene, userId, use, note, model, 
             }
             resolve(out);
         };
-        // The failure handed back when none pass. One a new try could fix is
-        // kept over one it could not, so a refusal among them still leads to
-        // Ask again when a check fails.
+        // A failure a retry could fix is kept over one it could not.
         const keep = (v) => {
             if (!failed || (!worthRetrying(failed.why) && worthRetrying(v.why)))
                 failed = v;
@@ -6762,20 +5532,18 @@ async function askAtOnce(count, input, isUser, scene, userId, use, note, model, 
                 if (over)
                     return;
                 if (a.error) {
-                    // A decline as reasoning_extraction is decided from the prompt,
-                    // which every copy shares, so the others are stopped and it is
-                    // passed on as an error, which is not asked again.
+                    // reasoning_extraction comes from the shared prompt, so stop the
+                    // others and pass it on as an error, which is not retried.
                     if (REASONING_BLOCK.test(String(a.error))) {
                         finish({ error: a.error, verdict: null });
                         return;
                     }
-                    // A provider's filter stopping one of them is a refusal, judged
-                    // the same way as for a single rewrite.
+                    // A filter stop is judged as a refusal.
                     if (REFUSAL_ERROR.test(String(a.error)))
                         keep({ ok: false, text: '', why: 'the model declined to rewrite it, through the provider\'s filter: ' + a.error });
                     else {
-                        // A call that may already have been charged decides it: the
-                        // ask is not sent again, so its error is the one kept.
+                        // A possibly charged call decides it, so its error is kept and
+                        // nothing is resent.
                         if (a.late || !late)
                             error = a.error;
                         late = late || !!a.late;
@@ -6801,23 +5569,15 @@ async function askAtOnce(count, input, isUser, scene, userId, use, note, model, 
         }
     });
 }
-// One refine, held from start to end so Stop always finds it. The calls to the
-// models are held on their own as well, so Stop cuts those short, but a refine
-// spends real time between them: reading the chat, gathering lore and memory,
-// building the prompt, saving. Held only around the calls, a Stop pressed in
-// one of those stretches found nothing, said nothing was running, and the
-// refine went on. Here a Stop marks the run, and the run stands down at the
-// next step.
+// One refine, held start to end so Stop finds it even between model calls; a
+// stopped run stands down at its next step.
 async function refineMessage(chatId, messageId, userId, byHand, 
-// Set when a refine was asked for on part of a reply rather than the whole of
-// it. text is what the selection read as on screen, ordinal says how many
-// identical runs came before it.
+// Set for a refine of a selection: its on-screen text and how many identical
+// runs came before.
 pick, 
-// The reader's instruction for this refine alone, from the box in the
-// panel. Only a refine started by hand carries one.
+// Only refines started by hand carry one.
 asked, 
-// The preset picked for this refine alone. It runs once, in place of the
-// prompt on the Prompt tab and of the list of passes.
+// Runs once, in place of the Prompt tab and the passes.
 preset) {
     const run = {
         stopped: false,
@@ -6837,14 +5597,11 @@ preset) {
         pickedNow.add(preset);
     try {
         const out = await refineRun(run, chatId, messageId, userId, byHand, pick, asked, preset);
-        // Called off while it ran. Whatever the call that was cut short said, the
-        // reason is the one the refine was called off for, and it is not a
-        // failure. A rewrite that was saved before then stays saved.
+        // A called-off refine reports that reason, not a failure. A rewrite already
+        // saved stays.
         if (run.calledOff && !out.ok)
             return { ok: false, stood: true, notes: out.notes, why: run.calledOff };
-        // Stopped with Stop. The reader asked for nothing more to happen to this
-        // message, so it is not a failure, and swapAfter makes no word swaps and
-        // asks Cut filler nothing on the reply as it was.
+        // Stop is not a failure, and swapAfter then makes no swaps or filler cuts.
         if (run.stopped && !out.ok)
             return { ...out, ok: false, stood: true };
         return out;
@@ -6862,15 +5619,13 @@ const WHY_STOPPED = 'a reply in this chat was stopped while the refine was runni
 const WHY_DELETED = 'that message was deleted while it was being refined, so the refine was stopped';
 const WHY_SWIPE_DELETED = 'a swipe of that message was deleted while it was being refined, so the refine was stopped';
 const WHY_CHAT_DELETED = 'the chat was deleted while a message in it was being refined, so the refine was stopped';
-// When a reply was last stopped in each chat, for a pass that was still
-// waiting its turn when it happened.
+// Per chat, for passes still waiting their turn.
 const stoppedAt = new Map();
 const STOPPED_MAX = 50;
 function callOff(userId, hit, why) {
     const who = keyOf(userId);
     let n = 0;
     for (const run of Array.from(liveRuns)) {
-        // On a server with several accounts, only the account the event is for.
         if (run.who !== who && run.who !== '' && who !== '')
             continue;
         if (run.stopped || !hit(run))
@@ -6878,7 +5633,6 @@ function callOff(userId, hit, why) {
         run.calledOff = why;
         run.stopped = true;
         n++;
-        // Every call and wait this refine holds, and nothing else of the account's.
         for (const set of running.values()) {
             for (const c of Array.from(set)) {
                 if (!c || c.__arfRun !== run)
@@ -6897,7 +5651,7 @@ function callOff(userId, hit, why) {
 async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, preset) {
     if (!masterOn)
         return { ok: false, why: 'Auto Refine is switched off' };
-    // Only by hand. The automatic pass has nobody typing an instruction for it.
+    // Only by hand.
     const instruction = byHand ? instructionFrom(asked) : '';
     if (chatsOff.has(String(chatId)))
         return { ok: false, why: 'Auto Refine is switched off in this chat' };
@@ -6911,15 +5665,8 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
     if (!Array.isArray(msgs) || !msgs.length)
         return { ok: false, why: 'the chat came back empty' };
     const greetingId = greetingIdOf(msgs);
-    // No id means "the latest reply", which is what the panel's button and the
-    // floating button are both named. They send no id whenever nothing has
-    // rendered since the page loaded, which on a chat you opened and did not add
-    // to is every time. Left to fall through the lookup below it comes back as
-    // "that message is not in this chat any more", so the button does nothing and
-    // says something untrue about why.
-    //
-    // Resolved here rather than in the panel because this is the side holding the
-    // messages. The panel only knows what it happened to watch arrive.
+    // No id means the latest reply: buttons send none when nothing has rendered
+    // since page load. Resolved here since this side holds the messages.
     const m = messageId == null || messageId === ''
         ? latestReply(msgs, greetingId)
         : msgs.find((x) => x && x.id === messageId) || null;
@@ -6930,38 +5677,26 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                 ? 'there is no reply in this chat to refine yet'
                 : 'that message is not in this chat any more',
         };
-    // The message is known now, so the run can be called off by what happens
-    // to it (see callOff).
+    // So callOff can reach it.
     run.messageId = String(m.id);
     run.mine = m.role === 'user';
     if (greetingId.has(m.id))
         return { ok: false, why: 'the greeting is not refined while Refine the greeting is off. To refine it, turn that on, on the Guardrails tab' };
     if (m.role !== 'assistant' && m.role !== 'user')
         return { ok: false, why: 'only replies and your own messages can be refined' };
-    // Never on the automatic pass. That pass fires off a reply arriving, and
-    // rewriting what the reader just typed because the character answered it is
-    // not something to do without being asked.
-    //
-    // By hand it goes ahead with no setting in the way. There was a switch here
-    // and it was asking the same question twice: pressing the refine button on
-    // your own message is already you asking for exactly this.
+    // The automatic pass never rewrites your own message; a button press always
+    // may.
     if (m.role === 'user' && !byHand)
         return { ok: false, why: 'your own messages are only refined when you ask for one' };
     if (!byHand && firstGreetingIdOf(msgs).has(m.id))
         return { ok: false, why: 'the greeting is only refined when you ask for it, never by the automatic pass' };
-    // What to refine holds for a refine asked for by hand too. The panel hides
-    // the buttons for the side that is off, and this is the same rule for any
-    // way in it does not cover, such as a selection.
+    // Also covers ways in that the hidden buttons do not, such as a selection.
     if (m.role === 'assistant' && !repliesOn)
         return { ok: false, why: 'only your own messages are refined, as set in What to refine' };
     if (m.role === 'user' && !mineOn)
         return { ok: false, why: 'only replies are refined, as set in What to refine' };
-    // Checked here rather than at the top, because which prompt is used depends
-    // on whose message this is and the two can be in different states.
-    // Told apart from a prompt that is there and wrong, because the answer is
-    // different: this one clears itself the moment the panel is open.
-    // A preset picked for this refine brings a prompt of its own, checked when it
-    // arrived.
+    // Checked here since the prompt depends on whose message it is. An empty list
+    // means settings have not arrived. A picked preset has its own.
     if (!preset && !activeBlocks(m.role === 'user').length)
         return {
             ok: false,
@@ -6980,24 +5715,11 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
     if (!original.trim())
         return { ok: false, why: 'that message is empty' };
     run.text = original;
-    // Still holding the refine it was already given, so there is nothing new to
-    // do with it. Asked here, against the text in front of us, rather than off
-    // the message id: swipes, regenerates, deleted swipes and edits all
-    // leave the id alone and put different words behind it, and every one of
-    // those is a reply this pass has never seen. Auto Retry re-rolling a refusal
-    // is that case, several times in a row.
-    //
-    // Pressing the button is held to this as well. Refining the same words twice
-    // is a model call that buys a second opinion on a passage nobody changed, and
-    // somebody who wants one turns the setting on.
-    //
-    // An instruction is a request for something new, so a reply refined before
-    // is refined again with one. So is a preset picked for this refine.
+    // Skip a reply still holding its refine, compared by text since swipes and
+    // edits keep the id. An instruction or picked preset refines again.
     if (!refineAgain && !instruction && !preset && refined.get(String(m.id)) === markOf(original))
         return { ok: false, stood: true, why: 'this reply is still holding the refine it was given' };
-    // The ceiling above. Only the automatic pass counts against it: pressing the
-    // button is somebody asking for this one, now, and a person pressing a button
-    // twelve times is not a loop.
+    // Only the automatic pass counts against the ceiling.
     if (!byHand && (passes.get(String(m.id)) || 0) >= PASS_CEILING)
         return {
             ok: false,
@@ -7006,57 +5728,37 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                 PASS_CEILING +
                 ' times already, so the automatic pass has stopped on it. Press the button if you want another',
         };
-    // A reply where the model refused is not writing to improve. Rewriting it
-    // costs a call and gives back another refusal. Only the automatic pass skips
-    // it: pressing the button is somebody asking for this one.
+    // The automatic pass skips refused replies.
     if (!byHand && m.role === 'assistant' && skipRefusals && replyRefused(original))
         return {
             ok: false,
             stood: true,
             why: 'the reply is the model refusing, so it was not refined. Turn off Leave a refusal as it is to refine it anyway',
         };
-    // Who this is and what led up to it. Both are best-effort: a chat with no
-    // card, or a reader who has not granted the two read permissions, refines
-    // with the blocks left out rather than not refining at all.
-    //
-    // Only what the prompt is going to use. The card is read either way, because
-    // its name is what the chat history is written with whether or not a block shows
-    // the description.
+    // Card and history are best-effort. The card is always read, since history
+    // uses its name.
     const isUser = m.role === 'user';
-    // What this refine is going to run. One pass is the list on the Prompt tab
-    // under its own name, so the walk further down is the only path either way and
-    // the single pass case cannot drift away from the chained one.
-    //
-    // Replies run the passes for replies. Your own messages run the passes for
-    // your messages, built from each preset's prompt for them, or run once with
-    // their own prompt when that list is empty.
+    // One pass is a chain of one, so both share a path. Your messages with an
+    // empty pass list run once with their own prompt.
     const chain = preset
         ? [preset]
         : chainFor(isUser) || [{ name: 'the prompt', blocks: activeBlocks(isUser) }];
     const reads = (preset && preset.reads) || {};
-    // Every block any pass is going to send. The scene is built once, before the
-    // first pass runs, so a macro only the last pass asks for still has to be
-    // gathered for it.
+    // Every block of every pass, since the scene is built once.
     const willSend = [];
     for (const one of chain)
         for (const b of one.blocks)
             willSend.push(b);
-    // An instruction no block sends would be dropped, and the refine paid for
-    // without it. Refused before anything is read or spent.
+    // An instruction no block sends is refused before anything is spent.
     if (instruction && instructionRole === 'block' && !promptWants(INSTRUCTION_MACRO, isUser, willSend))
         return { ok: false, why: whyNoInstructionBlock(isUser, preset && preset.name) };
     const cardBy = cardReplyFor(msgs, m);
     const card = await gatherCard(chatId, userId, cardBy ? speakerOf(cardBy) : '', cardBy ? speakerIdOf(cardBy) : '');
     const at = msgs.findIndex((x) => x && x.id === m.id);
-    // Read out here rather than inside the object, because the worn phrases are
-    // checked against it and one field of an object cannot read another.
-    //
-    // The card is read on every refine either way, so it costs nothing. The
-    // lorebook is only used where a block was already asking for it: fetching it
-    // solely for this would be the extra call this feature promises not to make.
+    // Read first, since the worn phrases are checked against it. Lore only when a
+    // block asks, to avoid an extra call.
     const lore = promptWants(LORE_MACRO, isUser, willSend) ? await gatherLore(chatId, userId, reads) : '';
-    // Only where the chat history is going out and the labels are on, since it is a
-    // macro call and a label is the only thing it is for.
+    // Only when history is sent with labels, since it is a macro call.
     const youName = nameSpeakers && promptWants(HISTORY_MACRO, isUser, willSend)
         ? await gatherPersonaName(chatId, card.id, userId)
         : '';
@@ -7070,8 +5772,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
         worn: promptWants(OVERUSED_MACRO, isUser, willSend)
             ? gatherWorn(msgs, at, card.name, card.text + '\n' + lore)
             : '',
-        // Straight after gatherWorn, with no wait between, so the list is this
-        // refine's.
+        // Read straight after gatherWorn, with no await between.
         wornForms: promptWants(OVERUSED_MACRO, isUser, willSend) ? wornListed.slice() : [],
         name: card.name,
         chatId: chatId,
@@ -7080,46 +5781,33 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
     };
     if (instruction)
         tell(userId, { type: 'instruction_sent', chatId: chatId, messageId: m.id, chars: instruction.length });
-    // The model's own working is cut off rather than sent. It is not prose, and a
-    // rewrite of it would be invisible in the place people look.
     const split = splitThinking(original);
-    // A message that is working and nothing else has no prose in it to rewrite.
-    // Without this the refiner is sent an empty passage and answers whatever a
-    // model answers to that.
+    // Nothing but working: there is no prose to send.
     if (!split.body.trim())
         return {
             ok: false,
             why: 'that message is only the model working, so there is nothing to refine',
         };
-    // Only where a block asks for it, and never for your own messages.
-    // Said in the Log, with its size and whether it was cut, since a real
-    // request is not shown anywhere.
+    // Logged with its size, since the real request is not shown anywhere.
     if (!isUser && promptWants(REPLY_THINKING_MACRO, isUser, willSend)) {
         const fit = await fitThinking(replyThinkingOf(m, split.head), maxThinkingTokens, userId);
         scene = { ...scene, replyThinking: fit.text };
         if (fit.text)
             tell(userId, { type: 'reply_thinking_sent', chatId: chatId, messageId: m.id, tokens: fit.tokens, of: fit.of });
     }
-    // Where the selection sits in the body. Worked out against the body rather
-    // than the whole message, because the model's own working is in front of it
-    // and counting through that would put every offset out by its length.
-    // Two models: the second model reads the reply before the refine model is
-    // asked. Always on the automatic pass. On a refine started with a button only
-    // when the reader asked for that, since pressing it is already a decision the
-    // reply needs one. Never on a selection, which is part of a reply and not what the checks
-    // are about, and never on the reader's own message, which is not a reply.
+    // The second model reads the reply first: on the automatic pass, or by hand
+    // if asked. Never for a selection or your own message. The selection is
+    // located in the body, past the working.
     if (run.stopped)
         return { ok: false, stood: true, why: 'stopped before anything was asked' };
-    // Never with an instruction either: the reader asked for a change of their
-    // own, so whether the checks find anything is not the question.
+    // Nor with an instruction.
     const jevReads = judgeMode === 'two' && (!byHand || (judgeByHand && m.role !== 'user')) && !pick && !instruction;
     const jevWorn = jevReads && judgeWorn ? scene.worn || gatherWorn(msgs, at, card.name, card.text + '\n' + lore) : '';
     const jevBefore = jevReads && judgeBefore ? replyBefore(msgs, at) : '';
     if (jevReads) {
         tell(userId, { type: 'refine_progress', stage: 'judging' });
         const worn = jevWorn;
-        // Held like a call to the refine model, so Stop reaches it and calls the
-        // second model off.
+        // Held so Stop reaches it.
         let stopped = false;
         const ask = typeof globalThis.AbortController === 'function' ? new globalThis.AbortController() : null;
         const handle = { abort: () => { stopped = true; try {
@@ -7157,12 +5845,10 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                 why: who(verdict.model) + ' found nothing that needs a refine: no check reached ' + judgeOver + '%, and the highest was ' + top + '%',
             };
         }
-        // Handed on for {{checks_found}}. Empty when it could not decide, since then
-        // there is nothing it found.
+        // Empty when it could not decide.
         if (!verdict.failed)
             scene = { ...scene, jevFound: jevFoundText(verdict.scores, judgeOver, verdict.model) };
-        // Said in the Log, since a real request is not shown anywhere and the
-        // preview never asks the second model. Only when a block is there to take it.
+        // Logged, since the preview never asks the second model.
         if (scene.jevFound && wantsFound(isUser, willSend))
             tell(userId, { type: 'jev_found_sent', chatId: chatId, messageId: m.id, count: jevHits(verdict.scores, judgeOver).length });
     }
@@ -7175,19 +5861,12 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                 why: 'what you selected is not in that reply any more, so nothing was sent',
             };
     }
-    // What the model is actually given. A selection hands over the part you picked
-    // and nothing else, so every check on the answer, its length included, is
-    // measured against the part rather than the reply around it.
+    // A selection sends only the picked part, so checks are measured against it.
     const target = pickAt ? split.body.slice(pickAt.start, pickAt.end) : split.body;
-    // Markup is lifted out and stood in for, so the model cannot mangle what it
-    // was never meant to touch.
     const armed = shieldReply(target);
     if (armed.text.search(TOKEN_ANY) >= 0)
         scene = { ...scene, shieldNote: protectNote == null ? SHIELD_NOTE : protectNote };
-    // The reply the selection came out of, with the part being rewritten marked,
-    // so a prompt can show the model what surrounds the fragment it was given.
-    // Left unset on an ordinary refine, which keeps the block carrying it out of
-    // the prompt rather than sending an empty heading.
+    // Unset on an ordinary refine, so its block is left out.
     if (pickAt)
         scene = {
             ...scene,
@@ -7197,61 +5876,31 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                 '>>>' +
                 split.body.slice(pickAt.end),
         };
-    // Asked, judged, and asked again when the answer failed a check. A refusal, a
-    // preamble or a softened rewrite is usually the same model having a bad turn
-    // rather than a settled opinion, and the same request often comes back clean.
-    // Off by default, because every extra ask is another call on the bill.
-    //
-    // Only the checks a second try could fix are retried. A rewrite refused for
-    // being too long is a rewrite the model meant, and asking again for the same
-    // thing is spending money to be told the same answer.
-    // Something is being written in this chat right now. The reply in front of us
-    // is on its way out: Auto Retry swipes a refusal, the reader presses
-    // regenerate, or the next turn has already started. Refining it would spend a
-    // call on writing nobody is going to read.
-    //
-    // Asked here rather than at the top of this function. Everything above is
-    // reads: the chat, the card, the chat history, the lorebook, the memory, several
-    // round trips of them, and the swipe that makes this pointless usually lands
-    // during those rather than before them. This is the last point before any
-    // money is spent.
+    // Retries only the checks a second try could fix; off by default.
+    // Checked for a replacement here, after all the reads and before any spend,
+    // since a swipe often lands during them.
     if (!byHand && replacing(chatId, m.id))
         return { ok: false, stood: true, why: 'this reply is being written again, so it was left' };
     if (!byHand && retryPending(chatId))
         return { ok: false, stood: true, why: whyLeftForRetry(chatId) };
-    // The same question, asked again before each later call: an ask again, a
-    // wait for a busy provider, the other connection, or a second refine. Each
-    // of those is a paid call on writing that is on its way out.
+    // Checked again before every later paid call.
     const leaving = () => replacing(chatId, m.id) || (!byHand && retryPending(chatId));
     const leftWhy = () => 'the reply started again while the rewrite was being written, or Auto Retry is going to ' + retryWord(chatId) + ' it, so it was not asked again';
     let verdict = { ok: false, text: '', why: 'nothing was tried' };
     let notes = '';
-    // A refine is allowed more than one call, so what it used is the run rather
-    // than the last ask. Cleared here and added to by each one, or a panel would
-    // report a retried refine at a quarter of what it cost.
+    // Usage is counted over every call of the run.
     startUsed(userId);
     const tries = 1 + (Number.isFinite(retryRefine) ? Math.min(3, Math.max(0, retryRefine)) : 0);
-    // Two counters, because they are two different things. asks is how many
-    // answers there have been to judge, which is what the retry setting limits
-    // and what the bill is made of. waits is how many times the provider refused
-    // to answer at all, which cost nothing and are limited separately.
+    // asks counts answers, limited by the retry setting; waits counts provider
+    // refusals, free and limited separately.
     let asks = 0;
     let waits = 0;
-    // What the next pass is handed. The shield is applied once, before any of
-    // them, so the tokens standing in for markup are the same throughout and the
-    // instruction about them stays true for every pass.
-    // Every pass in order over start, then the end of the chain judged against
-    // the reply it began from. Returns the rewrite, or the refusal to hand back
-    // as the refine's answer. Run once, and once more when the second model
-    // reads the rewrite and a check still reaches the line.
+    // Runs every pass in order, then judges the end against the original. The
+    // shield is applied once, so tokens match across passes. Run again if the
+    // second model still finds a problem.
     async function runChain(start) {
         let carried = start;
-        // What each pass was given and what it returned. A chain that came out
-        // worse is otherwise one before and one after with three calls somewhere in
-        // between, and no way to tell which of them did it.
-        //
-        // The shielded text, unshielded per pass on the way out, so what a reader is
-        // shown is the writing rather than the tokens standing in for its markup.
+        // Each pass's input and output, unshielded, for the panel.
         const steps = [];
         for (let step = 0; step < chain.length; step++) {
             const pass = chain[step];
@@ -7265,8 +5914,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                     name: pass.name,
                 });
             }
-            // Each pass gets its own tries, and its own count of them, or a retry spent
-            // on pass one would be taken out of pass two's.
+            // Each pass gets its own tries.
             asks = 0;
             waits = 0;
             verdict = { ok: false, text: '', why: 'nothing was tried' };
@@ -7281,13 +5929,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                     after: unshield(got.text, armed.parts).text,
                 });
             carried = got.text;
-            // Between one pass and the next, because a chain is several calls with real
-            // time between them. Auto Retry deciding the reply was a refusal and swiping
-            // it, or the reader pressing regenerate, means everything from here on is a
-            // rewrite of writing that is on its way out. Checked once at the end too,
-            // but on its own that is the whole chain paid for before anybody finds out:
-            // a swipe during the second of six passes buys four more calls that were
-            // never going to be saved.
+            // Check between passes too, so a swipe mid-chain does not pay for the rest.
             if (step + 1 < chain.length && (replacing(chatId, m.id) || (!byHand && retryPending(chatId)))) {
                 say('info', 'the reply started again, or Auto Retry is going to ' + retryWord(chatId) + ' it, so the chain stopped after pass ' + (step + 1));
                 return {
@@ -7306,18 +5948,11 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                 };
             }
         }
-        // Sent as soon as the walk is done, ahead of every check that can turn the
-        // result down. A chain refused on its total is the one a reader most wants to
-        // look through: the refusal says which limit was hit, and this says which pass
-        // hit it.
+        // Sent before the checks on the total, so a refused chain can be inspected.
         if (steps.length > 1)
             tell(userId, { type: 'refine_steps', chatId: chatId, messageId: m.id, steps: steps });
-        // Each pass was judged against what it was given, which on its own lets a
-        // chain drift: three passes each tightening by a third leaves a reply half its
-        // length, and no single pass did anything the limits object to. So the end of
-        // the chain is judged once more against the reply it started from. Against
-        // the reply itself on a second run too, so two runs cannot drift further than
-        // one.
+        // Judge the whole chain against the original reply, on a second run too, so
+        // passes cannot drift past the limits.
         if (chain.length > 1) {
             const whole = judge(carried, armed.text, false);
             if (!whole.ok)
@@ -7337,18 +5972,12 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
     if (!first.ok)
         return first.out;
     let carried = first.text;
-    // The second model reads the rewrite as well, when the reader asked for that
-    // and it read the reply before it. A check still at or over the line means
-    // the refine missed something, so it runs once more on the rewrite, with what
-    // was found this time in {{checks_found}}. Once, not until the second model
-    // is satisfied: each round is one more call to it and a full refine, and a
-    // check it keeps flagging after two rewrites is more likely to be wrong than
-    // the refine model.
+    // If asked, the second model reads the rewrite, and a check at the line runs
+    // one more refine with what it found. Only once.
     if (jevReads && judgeAfter) {
         tell(userId, { type: 'refine_progress', stage: 'rechecking' });
-        // Held like any call, so Stop reaches it, and kept held through the second
-        // refine too. A Stop there has to stop the first rewrite being saved, and
-        // this is how that is known, whatever the refine model's call says.
+        // Held through the second refine, so a Stop also keeps the first rewrite
+        // from being saved.
         let stopped = false;
         const ask = typeof globalThis.AbortController === 'function' ? new globalThis.AbortController() : null;
         const handle = { abort: () => { stopped = true; try {
@@ -7389,8 +6018,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                     carried = again.text;
                 else if (again.out.stood)
                     return again.out;
-                // The first rewrite passed every check and is kept. A second one
-                // turned down, too long or refused, is no reason to lose it.
+                // A failed second rewrite keeps the first.
                 else {
                     say('info', 'the second refine was not used: ' + again.out.why);
                     tell(userId, { type: 'refine_again_dropped', chatId: chatId, messageId: m.id, why: String(again.out.why || '') });
@@ -7402,19 +6030,17 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
         }
     }
     verdict = { ok: true, text: carried, why: '' };
-    // One pass on its own connection, then on the other connection when that
-    // is switched on and the first failed in a way another model can answer
-    // differently. The other connection gets the same request with a fresh
-    // count of asks. When it fails too, the reply is left as it was, with both
-    // reasons.
+    // One pass on its own connection, then the other connection, with fresh asks,
+    // if the failure is one another model may answer. If both fail, the reply is
+    // left, with both reasons.
     async function walkPass(pass, input) {
         const got = await walkWith(pass, input, pass.model);
         if (got.ok || got.out.stood || run.stopped || !backupOn || !backupFits(got.out.why))
             return got;
         if (leaving())
             return { ok: false, out: { ok: false, stood: true, notes: notes, why: leftWhy() } };
-        // The same connection is not asked twice. Empty on either side is the
-        // connection the chat's replies use, worked out the way askModel does.
+        // Do not ask the same connection twice. Empty is the chat's own, resolved
+        // as askModel does.
         const chatsOwn = async () => seenConnection.get(String(chatId)) || (await chatConnection(String(chatId), userId)).id || '';
         const firstId = (pass.model ? pass.model.connectionId : connectionId) || (await chatsOwn());
         const otherId = backupConnection || (await chatsOwn());
@@ -7422,8 +6048,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
             say('info', 'the other connection is the one that refines, so it was not asked');
             return got;
         }
-        // A connection picked and since deleted is said plainly, rather than
-        // left to fail with the host's own words.
+        // Name a deleted connection plainly.
         if (backupConnection && (await connectionKnown(backupConnection, userId)) === false) {
             say('warn', 'the other connection picked is no longer on your account, so it was not asked. Pick another under Which other connection');
             return {
@@ -7435,8 +6060,8 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
         }
         say('info', 'asking the other connection after: ' + got.out.why);
         tell(userId, { type: 'refine_backup', chatId: chatId, messageId: m.id, why: String(got.out.why || '') });
-        // The pass's own thinking, wait and samplers go with it. The prices are
-        // left at 0, since they are for the refine connection's model.
+        // The pass's thinking, wait and samplers carry over; prices are 0, being
+        // the refine model's.
         const from = pass.model || {
             setup: '',
             connectionId: connectionId,
@@ -7447,15 +6072,13 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
             costIn: 0,
             costOut: 0,
         };
-        // Named as it was set, so an empty one still goes where the chat's
-        // replies go, with the model set on that connection.
+        // Left as set, so empty still follows the chat's replies.
         const other = Object.assign({}, from, { connectionId: backupConnection, costIn: 0, costOut: 0 }, backupOwnSamplers ? { samplers: backupSamplers } : {});
         asks = 0;
         waits = 0;
         verdict = { ok: false, text: '', why: 'nothing was tried' };
         const again = await walkWith(pass, input, other);
-        // The status line stops saying Other connection once it has answered,
-        // so a later pass or reply on the refine connection is not marked.
+        // Clears the Other connection status for later passes.
         tell(userId, { type: 'refine_backup', chatId: chatId, messageId: m.id, done: true });
         if (again.ok) {
             say('info', 'the other connection wrote the rewrite');
@@ -7470,30 +6093,25 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
             }),
         };
     }
-    // One pass, asked and judged on one model setup, with the retries it is
-    // allowed. Returns the text for the next pass, or the refusal to hand back
-    // as the whole refine's answer.
+    // One pass on one model setup, with retries. Returns the text for the next
+    // pass or the refusal.
     async function walkWith(pass, input, model) {
         while (true) {
             if (run.stopped)
                 return { ok: false, out: { ok: false, stood: true, notes: notes, why: 'stopped before the refine model was asked' } };
             if ((asks > 0 || waits > 0) && leaving())
                 return { ok: false, out: { ok: false, stood: true, notes: notes, why: leftWhy() } };
-            // The note for this ask, when it is asked again after a failure that has
-            // one. The first ask never carries a note.
+            // The first ask never has a note.
             const note = asks > 0 ? noteFor(verdict.why) : null;
             if (asks > 0) {
-                // The note's name goes to the panel, which says on the Log which note
-                // went with the ask.
+                // The note's name is shown on the Log.
                 tell(userId, { type: 'refine_progress', stage: 'retrying', attempt: asks + 1, of: tries, note: note ? note.about : '' });
                 say('info', 'asking again after: ' + verdict.why);
                 if (note)
                     say('info', 'the note ' + note.about + ' went with this ask');
             }
-            // This call's wait, fitted to the model the way askModel fits it, so the
-            // panel's countdown and its give-up timer match the backend's. A pass
-            // whose model setup waits longer or shorter than the Model tab is
-            // matched too. waitWhy is the line for the Log when it is given longer.
+            // Fitted as askModel fits it, so the panel's countdown matches. waitWhy is
+            // the Log line.
             const fitted = await waitOfCall(model, String(chatId), userId);
             if (fitted.why)
                 say('info', fitted.why);
@@ -7504,8 +6122,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                 waitSecs: fitted.secs,
                 waitWhy: fitted.why,
             });
-            // With Several rewrites at once on, the ask is several at the same time,
-            // already judged. A verdict from there goes straight to the checks below.
+            // Parallel rewrites come back already judged.
             let answer;
             let ready = null;
             if (refineAtOnce > 1) {
@@ -7516,13 +6133,9 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
             else
                 answer = await askModel(input, m.role === 'user', scene, userId, pass.blocks, undefined, undefined, note, model, run, waits < rateWaits);
             if (answer.error) {
-                // The provider was busy. Waiting is what fixes that, and
-                // nothing has been spent, so it is worth waiting for: a free tier meters
-                // per minute and a local server answers 503 while it loads a model, and
-                // both clear on their own. A wrong key does not, and is not waited on.
-                // An error that may have come after the model started writing is not
-                // sent again either, since the provider may have charged for it, and a
-                // second call would be charged as well.
+                // A busy provider is waited on, since nothing was spent. An error that
+                // may have come after writing started is not resent, or it is charged
+                // twice.
                 if (waits < rateWaits && rateLimited(answer.error) && answer.late)
                     return {
                         ok: false,
@@ -7551,12 +6164,9 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                         };
                     continue;
                 }
-                // The provider declined the request itself, for asking the model to
-                // write out its reasoning. That is decided from the prompt, so the same
-                // prompt is declined again, and each decline is paid for. Not asked
-                // again, and said in words that point at the prompt.
-                // With the reply's own thinking in the prompt, that block can be the
-                // cause too, so the reason names it.
+                // reasoning_extraction is decided by the prompt and each decline is paid,
+                // so do not ask again. The reason names the reply thinking block when
+                // present.
                 if (REASONING_BLOCK.test(String(answer.error)))
                     return {
                         ok: false,
@@ -7566,9 +6176,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                             notes: notes,
                         },
                     };
-                // A provider's filter stopping the rewrite is a refusal sent as an error.
-                // Asking again can get past it, the same as a refusal written out, so it
-                // is judged as one and counts against the same tries.
+                // A filter stop is a refusal sent as an error, so it uses the same tries.
                 if (REFUSAL_ERROR.test(String(answer.error))) {
                     asks++;
                     verdict = { ok: false, text: '', why: 'the model declined to rewrite it, through the provider\'s filter: ' + answer.error };
@@ -7576,22 +6184,16 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
                         return { ok: false, out: { ok: false, why: verdict.why, notes: notes } };
                     continue;
                 }
-                // Anything else is the call failing rather than the answer being wrong,
-                // and asking again would fail the same way. A stop especially: asking
-                // again is the opposite of what was asked for.
+                // Any other error would repeat, and a Stop must not be retried.
                 return { ok: false, out: { ok: false, why: answer.error, notes: notes } };
             }
             asks++;
             tell(userId, { type: 'refine_progress', stage: 'checking' });
-            // Judged against the text that was actually sent, so a message that is half
-            // markup is not called "too short" for the tokens standing in for it.
-            // Judged against what this pass was given rather than against the reply, so
-            // a chain is not measured as though every pass started from the original.
+            // Judged against this pass's input, not the reply, so tokens and earlier
+            // passes do not skew the limits.
             verdict = ready || judge(answer.content, input, true, scene && scene.wornForms);
             tellEdits(userId, verdict);
-            // Whatever the model wrote around the tags travels with every answer from
-            // here on, refused ones included. A prompt that asked for a report on what
-            // was cut wants that report most on the pass that was turned down.
+            // Notes travel with every verdict, refused ones too.
             if (verdict.notes)
                 notes = verdict.notes;
             if (verdict.ok)
@@ -7609,11 +6211,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
     }
     if (run.stopped)
         return { ok: false, stood: true, notes: notes, why: 'stopped before the rewrite was saved' };
-    // Asked again now the model has finished. The call takes seconds, and in
-    // those seconds Auto Retry can decide the reply was a refusal and swipe it,
-    // or the reader can press regenerate. Either way the rewrite in hand is a
-    // rewrite of writing that is being replaced, and saving it would land under
-    // whatever is arriving.
+    // Checked again, since the reply may have been replaced during the call.
     if (replacing(chatId, m.id))
         return {
             ok: false,
@@ -7636,13 +6234,9 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
             notes: notes,
             why: whyDropped(dropped, protectOn ? back.lost.filter((n) => n <= (armed.blocks || 0)).length : dropped, protectNote !== '' && chain.every((p) => promptWants(PROTECT_MACRO, isUser, p.blocks))),
         };
-    // The thinking goes back exactly as it was, in front of the rewrite, and the
-    // markers that close the turn go back behind it. A selection puts the rewrite
-    // back where it came from, with the rest of the reply either side of it
-    // untouched.
-    // The reader's word swaps, on the rewrite only. For a selection, only the
-    // part that was rewritten.
-    // Held back while a yes may be asked for, and kept below if none is.
+    // Put the working and closing markers back around the rewrite; a selection
+    // goes back into place. Word swaps run on the rewrite only, held while a yes
+    // may be asked.
     const sw = await swapIn(back.text, chatId, userId, confirmBeforeSave || swapAsk || fillerAsk || namesAsk, !pickAt, {
         messageId: m.id,
         mine: m.role === 'user',
@@ -7653,31 +6247,26 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
         ? split.head + split.body.slice(0, pickAt.start) + sw.text + split.body.slice(pickAt.end)
         : split.head + sw.text) + split.tail;
     if (askFirst) {
-        // The picks wait for the yes, so a rewrite turned down leaves the chat's
-        // names as they were.
+        // Picks wait for the yes.
         heldPicks.delete(key(chatId, m.id));
         if (Object.keys(sw.picks).length)
             remember(heldPicks, key(chatId, m.id), sw.picks, HELD_PICKS_MAX);
         remember(heldWrites, key(chatId, m.id), { kind: 'refine', swapped: sw.swapped, counts: countsOf(sw) }, HELD_PICKS_MAX);
-        // The id of the reply that was refined, which is the one the yes has to
-        // find. A refine of the latest reply arrives with no id and the reply is
-        // found here, so the id that came in can be empty.
+        // The id found here, which the yes needs; the incoming id can be empty.
         replyTo(userId, {
             type: 'confirm_refine',
             chatId: chatId,
             messageId: m.id,
             before: original,
             after: whole,
-            // The thinking held back from the refine, so the card can leave it out.
+            // So the card can leave the held working out.
             held: splitThinking(original).head,
             notes: notes,
             kind: 'refine',
-            // The word swaps in the rewrite, so the question can say it has them.
             swapped: sw.swapped.slice(0, 40),
             cuts: sw.cuts,
             words: sw.words,
             names: sw.names,
-            // Whose message it is, for the question's title.
             mine: m.role === 'user',
         });
         return { ok: false, why: WHY_WAITING_YES, notes: notes };
@@ -7688,9 +6277,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
         saved.notes = notes;
     return saved;
 }
-// The message as it is right now, or null when it cannot be read. Null means
-// proceed: a host that will not answer is not evidence that anything changed,
-// and refusing every refine because a read failed is worse than the race.
+// Null when unreadable, which proceeds: a failed read is not a change.
 async function messageNow(chatId, messageId) {
     try {
         const msgs = await spindle.chat.getMessages(chatId);
@@ -7702,8 +6289,7 @@ async function messageNow(chatId, messageId) {
         return null;
     }
 }
-// The text of one swipe of a message, or of the one showing when at is -1.
-// Null when that swipe is not there.
+// at -1 is the showing swipe; null when missing.
 function textOf(m, at) {
     if (at < 0)
         return String(m.content == null ? '' : m.content);
@@ -7712,12 +6298,8 @@ function textOf(m, at) {
         return null;
     return String(m[on][at] == null ? '' : m[on][at]);
 }
-// Takes the selected run out of a message and saves what is left.
-//
-// No model call, so none of the prompt building applies. What it does share
-// with a refine of a selection is how the span is found: the selection is made
-// in rendered markdown and has to be mapped back onto the raw text, and the
-// model's own working is held aside so an offset is never counted through it.
+// Removes the selection with no model call, located as a selection refine does
+// it.
 async function snipMessage(chatId, messageId, picked, ahead, userId) {
     if (!masterOn)
         return { ok: false, why: 'Auto Refine is switched off' };
@@ -7738,11 +6320,7 @@ async function snipMessage(chatId, messageId, picked, ahead, userId) {
         : msgs.find((x) => x && x.id === messageId) || null;
     if (!m)
         return { ok: false, why: 'that message is not in this chat any more' };
-    // The same two the refiner refuses. Taking text out is a different act from
-    // rewriting it, but these two buttons sit next to each other on the same
-    // message, and one of them editing what the other will not touch is
-    // not something anybody could predict. Lumiverse's own edit is still there
-    // for a greeting somebody does want to change.
+    // The greeting is refused, as the refiner does.
     if (greetingId.has(m.id))
         return { ok: false, why: 'the greeting is not edited from here while Refine the greeting is off. To allow it, turn on Refine the greeting on the Guardrails tab' };
     if (m.role !== 'assistant' && m.role !== 'user')
@@ -7752,12 +6330,8 @@ async function snipMessage(chatId, messageId, picked, ahead, userId) {
     let split = splitThinking(original);
     let at = split.body.trim() ? pickedSpan(split.body, picked, ordinal, true) : null;
     let onSwipe;
-    // Not in the swipe the message records as showing, so possibly in the one
-    // that is actually on screen. The two part company whenever something moves
-    // the record without moving the view: a refine added as a swipe that the
-    // screen did not follow is the usual one. The selection was made on screen,
-    // so the swipe on screen is the one it belongs to. Used only when exactly one
-    // swipe holds it, because two would leave no way to know which was meant.
+    // The record can lag the swipe on screen, such as after a refine added as a
+    // swipe, so use the one swipe that holds the selection, only if exactly one.
     if (!at) {
         const listOn = swipeListOn(m);
         const list = listOn ? m[listOn] : [];
@@ -7795,8 +6369,7 @@ async function snipMessage(chatId, messageId, picked, ahead, userId) {
     if (!at)
         return { ok: false, why: 'what you selected is not in that message any more, so nothing was taken out' };
     const body = snipSpan(split.body, at.start, at.end);
-    // Everything selected. An empty message is not something to leave somebody
-    // with by accident, and deleting the message is not what was asked for.
+    // Never leave an empty message.
     if (!body.trim())
         return { ok: false, why: 'that would empty the message, so it was left as it is' };
     const next = split.head + body + split.tail;
@@ -7806,21 +6379,14 @@ async function snipMessage(chatId, messageId, picked, ahead, userId) {
 }
 let swapOn = false;
 let swapList = [];
-// Ask before swapping: a reply's swaps wait for a yes, the same way Ask
-// before saving holds a refine. A refine with swaps in it asks too.
+// Swaps wait for a yes, as with Ask before saving.
 let swapAsk = false;
-// The most of a reply, in percent of its letters, numbers and punctuation,
-// that swaps taking out a whole sentence or the end of one may remove. A cut
-// past it is left as it is. Words taken out alone are not counted, since
-// they are a few words at a time. A reply is never emptied, whatever this
-// says.
+// Most percent of a reply's letters, numbers and punctuation that sentence or
+// end cuts may remove. A reply is never emptied.
 let swapCutMax = 30;
-// Words the reader wrote in the message a reply answers are not swapped in
-// that reply. On by default: the reader brought them into the story.
+// Words from the message a reply answers are not swapped.
 let swapYours = true;
-// How many replies before a reply a swap kept for habits looks across.
 const SWAP_HABIT_BACK = 5;
-// Every swap is used, with every word to find and every choice in it.
 function swapRulesFrom(raw) {
     if (!Array.isArray(raw))
         return [];
@@ -7841,8 +6407,7 @@ function swapRulesFrom(raw) {
     }
     return out;
 }
-// What the matching compares: capitals ignored, curly quotes read as
-// straight ones, and any run of spaces or line breaks as one space.
+// Ignores case, reads curly quotes as straight and collapses whitespace.
 function swapKey(t) {
     return String(t)
         .replace(/[‘’ʼ]/g, "'")
@@ -7852,15 +6417,12 @@ function swapKey(t) {
         .toLowerCase();
 }
 const SWAP_WORDISH = /[\p{L}\p{M}\p{N}_]/u;
-// Scripts written without spaces between words. A find in one of them needs
-// no gap around it, and next to a find in another script one of their
-// letters counts as a gap.
+// Scripts written without spaces: finds need no gap, and their letters count as
+// a gap next to other scripts.
 const NO_SPACE_SCRIPT = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}';
 const NO_SPACE_CHAR = new RegExp('[' + NO_SPACE_SCRIPT + ']', 'u');
-// A pattern for one word or phrase. A space matches any run of spaces or a
-// line break, and a quote or an apostrophe matches its curly forms. Each end
-// that is a letter or a number must sit at the edge of a word, so swapping
-// jolt leaves jolted alone. Capitals are ignored unless exactCase is set.
+// Spaces match runs or line breaks, quotes match curly forms, and letter or
+// number ends need a word edge.
 function swapPattern(find, exactCase = false) {
     let src = '';
     for (const ch of Array.from(find)) {
@@ -7884,10 +6446,8 @@ function swapPattern(find, exactCase = false) {
         return null;
     }
 }
-// The choice written with the capitals of what it replaces: all capitals
-// stay all capitals, and a capital first letter gives the choice one. A
-// found word in small letters leaves the choice as it was typed, so a name
-// keeps its capital.
+// All caps stay all caps and a capital first letter carries over; otherwise the
+// choice keeps its typed case.
 function keepCase(found, put) {
     const letters = found.replace(/[^\p{L}]/gu, '');
     if (letters.length > 1 && letters === letters.toUpperCase() && letters !== letters.toLowerCase())
@@ -7902,23 +6462,18 @@ function keepCase(found, put) {
     }
     return put;
 }
-// Markers for the swap, all in Unicode's private area so no letter, number
-// or space in a reply can be one. A stand-in is the open mark, its number in
-// private characters, and the close mark.
+// Private-use characters, which no reply text can be: a stand-in is open,
+// number, close.
 const SW_OPEN = '\uE000';
 const SW_CLOSE = '\uE001';
 const SW_GONE = '\uE002';
 const SW_GONE_CAP = '\uE003';
 const swToken = (n) => SW_OPEN + String.fromCharCode(0xe100 + n) + SW_CLOSE;
 const SW_TOKEN_ANY = /\uE000([\uE100-\uF8FF])\uE001/g;
-// How many stand-ins fit in that range, for the parts hidden and the words
-// put in together. Past it, the rest of the reply is left as it is.
+// Past this many stand-ins the rest of the reply is left as is.
 const SW_TOKENS_MAX = 0xf8ff - 0xe100 + 1;
-// Words taken out leave clean spacing: one space between words, none in
-// front of punctuation, none at the start or end of a line. Two commas left
-// side by side become one, and a comma left in front of a period goes. Words
-// taken out at the start of a sentence take a comma after them too, and give
-// the next word a capital.
+// Words taken out leave clean spacing and punctuation, and a capital if they
+// started a sentence.
 function tidyGone(text) {
     let out = text;
     for (let guard = 0; guard < 500; guard++) {
@@ -7929,8 +6484,7 @@ function tidyGone(text) {
         const hadSpace = /[ \t\u00a0]/.test(m[0]);
         let left = out.slice(0, m.index);
         let right = out.slice(m.index + m[0].length);
-        // Markup that held only the words taken out goes with them, such as the
-        // ** of "**his pulse racing**". Punctuation inside it stays.
+        // Markup that held only the removed words goes too.
         const wrap = /[*_]+$/.exec(left);
         if (wrap) {
             const shut = /^([.,;:!?\u2026]*)([*_]+)/.exec(right);
@@ -7940,9 +6494,8 @@ function tidyGone(text) {
             }
         }
         const lineStart = !left || /\n$/.test(left);
-        // What comes before the gap once any marks that open a stretch are set
-        // aside, such as the * of an action, opening quotes, or list markers
-        // at the start of a line. A sentence start behind them is still one.
+        // Look behind opening marks (*, quotes, list markers) to find a sentence
+        // start.
         const opened = /(^|[\s([{])["'\u201c\u201e\u2018\u00ab\u300c\u300e*_(\[]+$/.exec(left);
         const behind = opened ? left.slice(0, opened.index + opened[1].length).replace(/[ \t\u00a0]+$/, '') : left;
         const listed = /(^|\n)[ \t]*(?:[-+*\u2022]|\d{1,3}[.)])$/.test(left);
@@ -7976,23 +6529,18 @@ function tidyGone(text) {
     }
     return out;
 }
-// Parts of a reply no swap reaches: another extension's blocks, the
-// reader's own Patterns of your own to hide while Hide markup from the model
-// is on, code, links, tags, entities, tables and dividers. The words
-// between two tags are still swapped; the tags themselves are not.
-// full is set when the reply has more such parts than there are stand-ins,
-// and then no swap is made in it at all, since a part left showing could be
-// swapped.
-// story holds the parts in STORY_SHAPES, by their place in parts.
+// Parts no swap reaches: other extensions' blocks, the reader's hide patterns
+// (while hiding is on), code, links, tags, entities, tables and dividers. full
+// means too many parts to mask, so nothing is swapped. story lists the
+// STORY_SHAPES parts by index.
 function swapMask(text) {
     const parts = [];
     const story = new Set();
     let out = text;
     let full = false;
-    // A block in an Extra thinking tag name, such as a tracker, is story for
-    // Fresh names, so a name in it changes with the same name in the prose.
+    // Extra thinking tag blocks count as story for Fresh names.
     const extra = extraBlocks();
-    // null stands for othersIn, which is not a pattern.
+    // null stands for othersIn.
     for (const rule of extra.concat([null], protectOn ? shieldAdd : [], GUARDED)) {
         const isStory = !!rule && (STORY_SHAPES.indexOf(rule) >= 0 || extra.indexOf(rule) >= 0);
         const hide = (hit) => {
@@ -8009,14 +6557,14 @@ function swapMask(text) {
     }
     return { text: out, parts: parts, full: full, story: story };
 }
-// The masked text with its story parts put back, for Fresh names to read.
+// For Fresh names to read.
 function withStory(masked) {
     return masked.text.replace(SW_TOKEN_ANY, (whole, c) => {
         const at = c.charCodeAt(0) - 0xe100;
         return masked.story.has(at) ? masked.parts[at] : whole;
     });
 }
-// Round after round, since a part can hold a stand-in put there first.
+// A part can hold an earlier stand-in, so restore in rounds.
 function swapUnmask(text, parts) {
     let out = text;
     for (let round = 0; round <= parts.length; round++) {
@@ -8033,14 +6581,11 @@ function swapUnmask(text, parts) {
     }
     return out;
 }
-// Letters, numbers and punctuation, which is what the limit on taking out
-// counts. Spaces and line breaks are left out of it.
+// What the removal limit counts: everything but whitespace.
 const inkOf = (t) => String(t).replace(/\s+/g, '').length;
-// Whether a place in the text is inside quotation marks, read from the start
-// of its line. A straight quote opens and closes, and the curly, angled and
-// corner ones each open or close. A curly single quote opens, and its closing
-// one closes only where no letter follows it, since inside a word it is an
-// apostrophe. A line is where most dialogue starts and ends.
+// Whether a position is inside quotes, read from the start of its line. A
+// closing curly single quote counts only if no letter follows, else it is an
+// apostrophe.
 function inTalk(text, at) {
     const from = text.lastIndexOf('\n', at - 1) + 1;
     const end = text.indexOf('\n', at);
@@ -8062,13 +6607,10 @@ function inTalk(text, at) {
     }
     return open || single;
 }
-// The marks that show a sentence holds dialogue. The closing curly single
-// quote is left out, since it is also an apostrophe.
+// Without the closing curly single quote, which is also an apostrophe.
 const TALK_MARKS = /["\u201c\u201d\u00ab\u00bb\u2018\u300c\u300d\u300e\u300f]/;
-// Whether a stretch holds a quotation mark: any mark of dialogue, or a
-// single quote that is not an apostrophe inside a word. An end of a sentence
-// with one in it is never cut, since it could take a closing quote and leave
-// the dialogue open.
+// Any dialogue mark or non-apostrophe single quote. An end containing one is
+// never cut, or dialogue could be left open.
 const ANY_QUOTE = {
     test(t) {
         if (TALK_MARKS.test(t))
@@ -8076,27 +6618,19 @@ const ANY_QUOTE = {
         return /(?:^|[^\p{L}])['\u2019]|['\u2019](?:$|[^\p{L}])/u.test(t);
     },
 };
-// A sentence ends at a run of . ! ? or an ellipsis, with any closing
-// quotes, brackets or markup after it, before a space or the end of the line.
-// A stand-in for a hidden part can come after them too, such as the </font>
-// that closes colored dialogue. The full stops and marks of Chinese and
-// Japanese end one with no space after them. Hindi, Arabic, Urdu, Armenian,
-// Burmese and Khmer have marks of their own.
+// A sentence ends at . ! ? or an ellipsis plus closing marks or stand-ins,
+// before a space or line end. CJK stops need no space; other scripts' marks are
+// included.
 const SENTENCE_END = /[.!?\u2026\u0964\u0965\u061f\u06d4\u0589\u104a\u104b\u17d4]+["'\u201d\u2019\u00bb*_)\]]*(?:\uE000[\uE100-\uF8FF]\uE001)*(?=\s|$)|[\u3002\uff01\uff1f]+[\u300d\u300f\uff09"'\u201d\u2019*_)\]]*/gu;
-// A title before a name, and a short form such as "e.g.". The period after
-// one of them does not end the sentence, so "Dr. Vance" stays whole.
+// Titles and "e.g." do not end a sentence.
 const NOT_AN_END = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Mx|Dr|Prof|St|Sgt|Capt|Lt|Col|Gen|Rev|Fr|e\.g|i\.e)\.$/u;
-// A word for speaking, in a speech tag such as "Ines asked."
 const SPEECH_WORD = /\b(?:say|says|said|ask|asks|asked|repl(?:y|ies|ied)|answer(?:s|ed)?|whisper(?:s|ed)?|shout(?:s|ed)?|call(?:s|ed)?|cr(?:y|ies|ied)|mutter(?:s|ed)?|murmur(?:s|ed)?|add(?:s|ed)?|yell(?:s|ed)?|snap(?:s|ped)?|tell|tells|told)\b/i;
-// Whether the end found at m in a line really ends a sentence. A period
-// after a title does not. Nor does an end inside closing quotation marks
-// with a speech tag after it, since the tag belongs to the quote: "Is it
-// open?" asked Ines. A tag starts with a small letter, or is up to four
-// words with a word for speaking in them.
+// Not an end after a title, or inside quotes followed by a speech tag (lower
+// case, or up to four words with a speaking word).
 function endsSentence(line, m) {
     if (m[0] === '.' && NOT_AN_END.test(line.slice(0, m.index + 1)))
         return false;
-    // The number at the start of a numbered line, such as "2. ".
+    // A list number such as "2. ".
     if (m[0] === '.' && /^\s*\d{1,3}$/.test(line.slice(0, m.index)))
         return false;
     if (!/[.!?\u2026\u0964\u061f\u06d4]["'\u201d\u2019\u00bb]/u.test(m[0]))
@@ -8110,8 +6644,6 @@ function endsSentence(line, m) {
         return true;
     return (tag.match(/[\p{L}\p{N}]+/gu) || []).length > 4 || !SPEECH_WORD.test(tag);
 }
-// The sentence around a place in the text, on its own line, without the
-// spaces at either end.
 function sentenceAt(text, at) {
     const lineStart = text.lastIndexOf('\n', at - 1) + 1;
     let lineEnd = text.indexOf('\n', at);
@@ -8137,13 +6669,9 @@ function sentenceAt(text, at) {
         to--;
     return { start: lineStart + from, end: lineStart + to };
 }
-// What a whole-sentence cut takes. Markup around the whole sentence, such as
-// *...*, goes with it. Markup that opens or closes a longer stretch, such as
-// the * that starts an action two sentences long, stays.
-// A quotation mark at either edge stays when the quote goes on past the
-// sentence, so the first sentence of a longer quote leaves its opening mark
-// and the last leaves its closing one. The marks in the sentence tell: an
-// odd number of straight quotes, or curly ones that do not pair up.
+// What a whole-sentence cut takes, including markup around just that sentence.
+// A quote mark stays if the quote continues past it (odd straight quotes or
+// unpaired curly ones).
 function wholeSentence(text, s) {
     let lead = 0;
     while (s.start + lead < s.end && /[*_]/.test(text[s.start + lead]))
@@ -8163,16 +6691,14 @@ function wholeSentence(text, s) {
     if (open && end - start > 1) {
         if (/["\u201c\u201e\u00ab\u300c\u300e]/.test(text[start]))
             start++;
-        // The mark that opens a quotation in English closes one in German.
+        // An English opening mark closes a quote in German.
         else if (/["\u201c\u201d\u00bb\u300d\u300f]/.test(text[end - 1]))
             end--;
     }
     return { start: start, end: end };
 }
-// A word an end can start at: "and" or "but", or "as" or "while" that
-// starts a clause, as in "and stood there as her pulse raced". An "as"
-// that compares, as in "as long as", and "a while" are left out. head is
-// the text in front of the found words, and i a space in it.
+// "and", "but", or "as"/"while" starting a clause, not a comparing "as" or "a
+// while". head is the text before, i a space in it.
 const END_AS_AFTER = /^(?:as|so|such|just|same|soon|long|much|many|far|well|good)$/i;
 const END_AS_BEFORE = /^(?:well|long|much|many|far|soon|good|such|of|for|to|is|was|were|are|follows?)$/i;
 function endWordAt(head, i) {
@@ -8189,14 +6715,9 @@ function endWordAt(head, i) {
         return false;
     return !m[2] || !END_AS_BEFORE.test(m[2]);
 }
-// A sentence without the tags that only wrap it from outside, such as the
-// </font> after the last sentence of colored dialogue, or the <i> and </i>
-// around a sentence in italics. The sentence is found in the masked text,
-// where each tag is a stand-in, and parts says what each stand-in holds.
-// start and end leave those tags out, so the sentence can be read, cut, or
-// lose its end while the tags stay. outerStart and outerEnd take them too
-// when as many open in front as close behind, so cutting the whole sentence
-// leaves no empty pair of tags.
+// A sentence without tags that only wrap it (stand-ins resolved through parts).
+// start and end exclude them; outerStart and outerEnd include them when
+// balanced.
 const OPEN_MARK = /^(?:<[a-zA-Z][^<>]*[^/<>]>|<[a-zA-Z]>|\[color\b[^\]]*\]|&lt;(?:font|span)\b[\s\S]*&gt;)$/i;
 const CLOSE_MARK = /^(?:<\/[a-zA-Z][^<>]*>|\[\/color\]|&lt;\/(?:font|span)\s*&gt;)$/i;
 function tagEdges(text, s, parts) {
@@ -8204,7 +6725,7 @@ function tagEdges(text, s, parts) {
         if (text[at] !== SW_OPEN || text[at + 2] !== SW_CLOSE)
             return false;
         const part = parts[text.charCodeAt(at + 1) - 0xe100];
-        // An element that never closes, such as <br> or <img>, wraps nothing.
+        // Void elements wrap nothing.
         return typeof part === 'string' && !/^<(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)\b/i.test(part) && mark.test(part);
     };
     let start = s.start;
@@ -8234,13 +6755,10 @@ function tagEdges(text, s, parts) {
     const paired = opens > 0 && opens === closes;
     return { start: start, end: end, outerStart: paired ? s.start : start, outerEnd: paired ? s.end : end };
 }
-// What an end-of-sentence cut takes: from the last comma, semicolon, dash,
-// "and", "but", or "as" or "while" that starts a clause, before the found
-// words to the end of them, when nothing but
-// closing punctuation comes after them and at least two words come before.
-// A comma, semicolon or dash just before the "and" or "but" goes too, so
-// "the door, and his hands shook." leaves "the door." and not "the door,."
-// Null when the sentence has no such end.
+// An end cut: from the last comma, semicolon, dash, "and", "but" or clause
+// "as"/"while" before the found words, when only closing punctuation follows
+// and two words precede. Punctuation just before "and"/"but" goes too. Null if
+// none.
 function sentenceEnd(text, s, found) {
     if (!/^[\s.!?\u2026"'\u201d\u2019\u00bb*_)\]]*$/u.test(text.slice(found.end, s.end)))
         return null;
@@ -8258,7 +6776,6 @@ function sentenceEnd(text, s, found) {
     }
     if (cut < 0)
         return null;
-    // The spaces in front of a comma or a dash go with it.
     while (cut > 0 && /[ \t\u00a0]/.test(head[cut - 1]))
         cut--;
     if (cut > 0 && /[,;\u2014\u2013]/.test(head[cut - 1]) && endWordAt(head, cut)) {
@@ -8268,11 +6785,8 @@ function sentenceEnd(text, s, found) {
     }
     if ((head.slice(0, cut).match(/[\p{L}\p{N}]+/gu) || []).length < 2)
         return null;
-    // Markup that opens inside the end, such as the ** of ", **his pulse
-    // racing**", closes with it, so its closing marks go too. Closing marks
-    // after the period, as in ", *his pulse racing.*", go with the end, and
-    // the period is kept. Anything else and the end stays, since taking it
-    // would leave one mark without the other.
+    // Markup opened inside the end closes with it; if only one mark of a pair
+    // would go, the end stays.
     let end = found.end;
     const open = [];
     for (const run of head.slice(cut).match(/\*+|_+/g) || []) {
@@ -8294,15 +6808,8 @@ function sentenceEnd(text, s, found) {
     }
     return { start: s.start + cut, end: end };
 }
-// Cuts that would leave a quotation with nothing in it take the quotation
-// marks too, and any tags that wrap only the quotation, such as the <font>
-// that colors dialogue. So a quote of two short sentences, each cut on its
-// own, goes the same way a quote of one sentence does, and no empty "" is
-// left in the reply. Cuts with nothing but spaces between them are joined
-// first, and kept apart again when no quotation is emptied. text is the
-// masked text, with tags as stand-ins, and parts holds what they stand for.
-// words says whether a cut takes only words from a sentence, which never
-// empties a quotation.
+// Cuts that would empty a quotation take its quote marks and wrapping tags too,
+// so no "" is left. words marks a words-only cut, which never empties one.
 const QUOTE_PAIRS = { '"': '"', '\u201c': '\u201d', '\u201e': '\u201c\u201d', '\u00ab': '\u00bb', '\u00bb': '\u00ab', '\u300c': '\u300d', '\u300e': '\u300f' };
 function widenEmptied(text, cuts, words, parts) {
     const sorted = cuts.slice().sort((x, y) => x.start - y.start);
@@ -8338,8 +6845,6 @@ function widenEmptied(text, cuts, words, parts) {
                 quoted = true;
                 continue;
             }
-            // A tag that opens right before the emptied quotation and its closer
-            // right after it hold nothing else, so they go too.
             const left = quoted && x >= 3 ? tagAt(x - 3) : null;
             const right = left ? tagAt(y) : null;
             const name = left ? /^<([a-zA-Z][\w-]*)\b[^>]*>$/.exec(left) : null;
@@ -8360,22 +6865,14 @@ function widenEmptied(text, cuts, words, parts) {
     }
     return out;
 }
-// Takes a stretch out of the text and tidies the spaces it leaves. A
-// stretch at the start of a line, or just after markup that opens one, takes
-// the spaces after it, and any other takes the spaces before it. A line left with nothing on it goes, and so
-// does a third blank line in a row.
-// keep is put back where the stretch was, such as the period of an end
-// that took the markup closing after it.
+// Removes a stretch and tidies spaces, blank lines and emptied lines. keep is
+// put back in its place, such as a period.
 function cutOut(text, start, end, keep = '') {
     const lineStart = text.lastIndexOf('\n', start - 1) + 1;
     let a = start;
     let b = end;
     const before = text.slice(lineStart, a);
-    // Markup that opens a stretch, such as the * of an action, counts as the
-    // start of the line.
-    // So does a tag that opens it, which is a stand-in by now.
-    // So does a quotation mark that opens one, left by a cut of the first
-    // sentence of a longer quote.
+    // An opening markup mark, tag stand-in or quote counts as the line start.
     if (!/\S/.test(before) || /(^|\s)[*_]+$/.test(before) || before.endsWith(SW_CLOSE) || /(^|[^\p{L}\p{N}])["\u201c\u201e\u00ab\u300c\u300e]$/u.test(before))
         while (b < text.length && /[ \t\u00a0]/.test(text[b]))
             b++;
@@ -8404,17 +6901,12 @@ function cutOut(text, start, end, keep = '') {
     }
     return out;
 }
-// The swaps on one piece of text. pick chooses among a rule's choices for a
-// found word. Swaps that take out a sentence or its end go first, then the
-// rest, longer finds first, so a phrase wins over a word inside it, and
-// nothing a swap put in is swapped again. cutMax is the most of the reply,
-// in percent, that sentences and their ends may take out. held counts what
-// was left as it was because of it.
+// Sentence and end cuts first, then longer finds, and inserted text is not
+// swapped again. cutMax is the percent cuts may remove; held counts what was
+// left because of it.
 function swapWords(text, rules, pick, cutMax = 100) {
     const swapped = [];
-    // How many swaps were made, and how many of them are new names from Fresh
-    // names, whose rules carry a note. The list stops at 40 lines, and these
-    // do not.
+    // The list stops at 40 lines; these counts do not.
     let words = 0;
     let names = 0;
     if (!rules.length || !String(text).trim())
@@ -8438,9 +6930,7 @@ function swapWords(text, rules, pick, cutMax = 100) {
         const first = Array.from(t).find((c) => /\p{L}/u.test(c)) || '';
         return !!first && first === first.toUpperCase() && first !== first.toLowerCase();
     };
-    // A swap kept for habits leaves its first use alone: the earliest match of
-    // any of its words is held as a protected part, so no cut or swap reaches
-    // it, and the sentence around it is not taken out whole.
+    // A habit swap keeps its first use by protecting it.
     for (const rule of rules) {
         if (!rule.keepFirst)
             continue;
@@ -8480,15 +6970,13 @@ function swapWords(text, rules, pick, cutMax = 100) {
                     continue;
                 const edges = tagEdges(out, sentenceAt(out, found.start), parts);
                 const s = { start: edges.start, end: edges.end };
-                // A whole sentence with dialogue in it stays. An end with any quote
-                // mark in it stays too, since it could hold the closing quote.
+                // A sentence with dialogue, or an end with any quote mark, stays.
                 const clean = (r, marks) => {
                     const t = out.slice(r.start, r.end);
                     return !marks.test(t) && t.indexOf(SW_OPEN) < 0;
                 };
                 const whole = rule.cut === 'sentence' ? wholeSentence(out, s) : null;
                 const tail = sentenceEnd(out, s, found);
-                // A sentence wrapped in its own tags goes with them.
                 if (whole && clean(whole, TALK_MARKS))
                     cuts.push(whole.start === s.start && whole.end === s.end
                         ? { start: edges.outerStart, end: edges.outerEnd, words: false }
@@ -8500,15 +6988,13 @@ function swapWords(text, rules, pick, cutMax = 100) {
             }
         }
     }
-    // Overlapping stretches are joined into one, and words inside a stretch
-    // go with it.
+    // Join overlaps; words inside go with them.
     cuts.sort((x, y) => x.start - y.start || y.end - x.end);
     const joined = [];
     for (const c of cuts) {
         const last = joined[joined.length - 1];
         if (last && c.start < last.end) {
-            // A stretch that puts its period back is not joined with another, so
-            // the period lands where it belongs.
+            // A cut that keeps a period is not joined.
             if (c.keep || last.keep)
                 continue;
             if (!c.words || !last.words) {
@@ -8519,8 +7005,7 @@ function swapWords(text, rules, pick, cutMax = 100) {
         }
         joined.push({ ...c });
     }
-    // Only sentences and their ends count against the limit. The words alone,
-    // where an end could not be found, are taken the same as any other swap.
+    // Only sentence and end cuts count against the limit.
     const taken = [];
     for (const c of joined) {
         const cost = c.words ? 0 : inkOf(out.slice(c.start, c.end));
@@ -8549,8 +7034,7 @@ function swapWords(text, rules, pick, cutMax = 100) {
             finds.push({ rule: rule, find: find });
     }
     finds.sort((a, b) => b.find.length - a.find.length);
-    // Inside the story parts, for the rules that reach them. They are written
-    // in place, with no stand-in, since nothing is cut from them.
+    // Story parts are edited in place, for the rules that reach them.
     const storyAt = Array.from(masked.story);
     for (const { rule, find } of finds) {
         if (!rule.inStory || !rule.puts.length)
@@ -8585,7 +7069,7 @@ function swapWords(text, rules, pick, cutMax = 100) {
                 return whole;
             if (rule.caps && (!capOf(found) || hyphenWord(all, offset + before.length, offset + before.length + found.length)))
                 return whole;
-            // No stand-in left for what would go in: this one and the rest stay.
+            // Out of stand-ins: stop here.
             if (parts.length >= SW_TOKENS_MAX) {
                 full = true;
                 return whole;
@@ -8608,85 +7092,61 @@ function swapWords(text, rules, pick, cutMax = 100) {
         return { text: text, swapped: [], full: full, held: held, words: 0, names: 0 };
     out = tidyGone(out);
     const done = swapUnmask(out, parts);
-    // Never an empty reply: a reply that would be left with no words keeps
-    // them all.
+    // Never leave a reply with no words.
     if (/[\p{L}\p{N}]/u.test(String(text)) && !/[\p{L}\p{N}]/u.test(done.replace(/<[^>]*>/g, '')))
         return { text: text, swapped: [], full: full, held: held + 1, words: 0, names: 0 };
     return { text: done, swapped: swapped, full: full, held: held, words: words, names: names };
 }
 // ---- cut filler ----
-// Cut filler asks the reader's Decision model about each sentence of a reply,
-// in one call, and takes out the sentences it is sure enough are filler. It
-// writes nothing of its own: a sentence is kept or taken out whole, the same
-// way a word swap takes out a whole sentence. With Trim the end of a sentence
-// on, it also asks about the end of each sentence that has one, and can take
-// out just that end, the same end a word swap takes.
-// Word swaps, Cut filler and Fresh names on every new reply with no refine.
-// Off by default: then they run with a refine, or from their own buttons.
+// The Decision model judges each sentence, and optionally each sentence end, in
+// one call; filler is removed whole and nothing is written.
+// swapAuto runs word swaps, Cut filler and Fresh names on every new reply
+// without a refine.
 let swapAuto = false;
 let fillerOn = false;
-// How sure the Decision model must be, in percent, for a sentence to go.
-// jev-latest gives filler 65% to 92%, mostly in the 70s, and few other
-// sentences more than 70%.
+// Percent. jev-latest rates filler 65 to 92, mostly 70s, and few other
+// sentences above 70.
 let fillerOver = 70;
-// The reader's own wording for the question. Null until the panel sends it,
-// which leaves FILLER_CHECK in use.
+// Null uses FILLER_CHECK.
 let fillerCheck = null;
-// Sentences with dialogue in them are not asked about.
 let fillerTalk = true;
-// The most of a reply, in percent, Cut filler may take out.
+// Percent of the reply.
 let fillerCutMax = 30;
-// Cut filler's cuts wait for a yes, the same way Ask before swapping holds
-// word swaps.
 let fillerAsk = false;
-// The end of a sentence is asked about too.
 let fillerEnds = true;
-// How sure the model must be, in percent, for the end of a sentence to go.
-// It is lower than fillerOver: jev-latest gives a filler end 64% to 78%, and
-// an end that says what happens 55% at most.
+// Percent. jev-latest rates a filler end 64 to 78, an end that says what
+// happens at most 55.
 let fillerEndOver = 60;
-// The reader's own wording for the question about an end. Null leaves
-// FILLER_END_CHECK in use.
+// Null uses FILLER_END_CHECK.
 let fillerEndCheck = null;
-// Before an end goes, what is left of its sentence is asked about again, in
-// a second call, with the question about a whole sentence. An end goes only
-// when what is left is not filler. When it still is, the whole sentence goes
-// if it was sure enough on its own, and otherwise the sentence stays.
+// Before an end is cut, what remains is checked in a second call; if it is
+// still filler, the whole sentence goes if sure enough, else stays.
 let fillerEndRecheck = true;
-// The sentences asked about in one call. Lumiverse takes up to 256
-// questions, a sentence and its end are two, and each one repeats its
-// sentence, so a very long reply has its first ones asked about and the Log
-// says how many were left.
+// Lumiverse takes up to 256 questions, and a sentence and its end are two, each
+// repeating the sentence.
 const FILLER_SENTENCES_MAX = 120;
-// The question asked about each sentence when the reader has not written
-// their own. The same text as the panel's box. {{sentence}} is where each
-// sentence goes, in quotation marks. A question without it has the sentence
-// added on a line of its own at the end, so every sentence is still named.
+// The same text as the panel's box. {{sentence}} is filled in quotes; without
+// it the sentence is appended.
 const FILLER_CHECK = 'This sentence from `reply` is filler: {{sentence}}\n' +
     'Filler is a stock line about the body or a pause, like a held breath or a lingering glance. A line that repeats an earlier sentence in `reply` is filler too. `reply` reads the same without it.';
 function fillerQuestion(check, sentence) {
     const quoted = JSON.stringify(sentence);
     return check.indexOf('{{sentence}}') >= 0 ? check.split('{{sentence}}').join(quoted) : check + '\n' + quoted;
 }
-// The question asked about the end of a sentence when the reader has not
-// written their own. The same text as the panel's box. {{end}} is where the
-// end goes and {{sentence}} the whole sentence, each in quotation marks. A
-// question without {{end}} has the end added on a line of its own.
+// The same text as the panel's box, with {{end}} and {{sentence}}. Without
+// {{end}} the end is appended.
 const FILLER_END_CHECK = 'The end of this sentence from `reply` is filler: {{end}}\n' +
     'The whole sentence is {{sentence}}\n' +
     'Filler is a stock line about the body or a pause, like a held breath or a lingering glance. The sentence reads the same without its end.';
 function fillerEndQuestion(check, sentence, end) {
     const s = JSON.stringify(sentence);
     const e = JSON.stringify(end);
-    // One pass, so a sentence that holds the text {{end}} is not filled in again.
+    // One pass, so {{end}} inside a sentence is not filled.
     const q = check.replace(/\{\{(sentence|end)\}\}/g, (_m, k) => (k === 'end' ? e : s));
     return check.indexOf('{{end}}') >= 0 ? q : q + '\n' + e;
 }
-// The end of a sentence Cut filler may ask about: from the last comma,
-// semicolon, dash, "and", "but", or "as" or "while" that starts a clause, to
-// the last word, when at least two words
-// come before it. It is the end a word swap takes with The end of the
-// sentence. Null when the sentence has no such end.
+// The same end a word swap takes: from the last comma, semicolon, dash, "and",
+// "but" or clause "as"/"while", with two words before. Null if none.
 function fillerEndOf(text, s) {
     const body = text.slice(s.start, s.end);
     const re = /[\p{L}\p{N}]+/gu;
@@ -8697,24 +7157,19 @@ function fillerEndOf(text, s) {
         return null;
     const word = { start: s.start + last.index, end: s.start + last.index + last[0].length };
     const end = sentenceEnd(text, s, word);
-    // An end with a quote mark in it could take the closing quote of the
-    // dialogue and leave it open, so it is not asked about.
+    // An end with a quote mark could take the closing quote, so it is not asked
+    // about.
     if (end && ANY_QUOTE.test(text.slice(end.start, end.end)))
         return null;
     return end;
 }
-// What a run of one of the three by hand says when it changed nothing.
 const NOTHING_FOR = { swaps: 'there was nothing to swap', filler: 'there was no filler to cut', names: 'there was no name to change' };
-// The reasons Cut filler could not ask that each account was already warned of.
+// Reasons each account was already warned of.
 const fillerTold = new Map();
-// Word swaps, Cut filler or Fresh names, any of which runs on a new reply
-// with no refine.
 function cutsWanted(only) {
     const on = { swaps: swapOn && swapList.length > 0, filler: fillerOn, names: namesOn };
     return only ? on[only] : on.swaps || on.filler || on.names;
 }
-// Every sentence of a text, in order, each on its own line, without the
-// spaces at either end.
 function sentencesOf(text) {
     const out = [];
     let at = 0;
@@ -8734,15 +7189,12 @@ function sentencesOf(text) {
     }
     return out;
 }
-// Cut filler on a whole reply. Answers with the reply as it is to be saved,
-// how many sentences went, and a line for each for the Log. Anything that
-// goes wrong leaves the reply as it was, and says why.
+// On any failure the reply is unchanged, with the reason.
 async function fillerCut(text, userId) {
     const none = { text: text, cuts: 0, said: [] };
     const trouble = (why) => {
         say('warn', why);
-        // Each reason warns once for each account until Auto Refine restarts,
-        // since it would otherwise come with every reply.
+        // Each reason warns once per account per restart.
         const told = fillerTold.get(userKey(userId)) || new Set();
         if (!told.has(why)) {
             told.add(why);
@@ -8760,12 +7212,11 @@ async function fillerCut(text, userId) {
     const asked = [];
     let left = 0;
     for (const found of sentencesOf(out0)) {
-        // Tags that only wrap the sentence from outside are not in it.
         const edges = tagEdges(out0, found, masked.parts);
         const s = { start: edges.start, end: edges.end };
         const t = out0.slice(s.start, s.end);
-        // A sentence with code, a link or a tag in it, or with no words, is not
-        // asked about. Nor is one with dialogue, while Leave dialogue alone is on.
+        // Skip sentences with code, links, tags or no words, and dialogue when
+        // Leave dialogue alone is on.
         if (t.indexOf(SW_OPEN) >= 0 || !/[\p{L}\p{N}]/u.test(t))
             continue;
         if (fillerTalk && (TALK_MARKS.test(t) || inTalk(out0, s.start)))
@@ -8782,12 +7233,12 @@ async function fillerCut(text, userId) {
     }
     if (left)
         say('info', left + (left === 1 ? ' sentence' : ' sentences') + ' at the end of a long reply ' + (left === 1 ? 'was' : 'were') + ' not asked about by Cut filler');
-    // One sentence is all a reply has, and it is never emptied.
+    // Never empty a one-sentence reply.
     if (asked.length < 2)
         return none;
     const check = (fillerCheck == null ? FILLER_CHECK : fillerCheck).trim() || FILLER_CHECK;
     const endCheck = (fillerEndCheck == null ? FILLER_END_CHECK : fillerEndCheck).trim() || FILLER_END_CHECK;
-    // The words of an end, without the comma, dash or space in front of them.
+    // Without the leading comma, dash or space.
     const endWords = (t) => swapUnmask(out0.slice(t.start, t.end), masked.parts).replace(/^[\s,;\u2014\u2013]+/u, '');
     const questions = {};
     for (const a of asked) {
@@ -8805,7 +7256,6 @@ async function fillerCut(text, userId) {
         return Number.isFinite(p) ? Math.round(Math.max(0, Math.min(1, p)) * 100) : null;
     };
     const wholeOf = (a, pct) => {
-        // A sentence wrapped in its own tags goes with them.
         const w = wholeSentence(out0, a);
         const all = w.start === a.start && w.end === a.end ? { start: a.outerStart, end: a.outerEnd } : w;
         return { ...all, pct: pct, tail: false };
@@ -8822,11 +7272,9 @@ async function fillerCut(text, userId) {
         if (pct != null && pct >= fillerOver)
             scored.push(wholeOf(a, pct));
     }
-    // What is left of each sentence once its end goes, asked about with the
-    // question about a whole sentence. Still filler, the end is not a clean
-    // cut: the whole sentence goes if it was sure enough, or the sentence
-    // stays. A second call that fails leaves the ends to go as the first call
-    // said.
+    // What remains once an end goes is asked about again. If still filler, the
+    // whole sentence goes if sure enough, else it stays. If this call fails, the
+    // ends go as first judged.
     let recheck = null;
     let recheckCost = 0;
     let recheckFailed = '';
@@ -8867,8 +7315,7 @@ async function fillerCut(text, userId) {
         else
             kept.push('"' + endWords(t).replace(/\s+/g, ' ').trim() + '"');
     }
-    // Named in the Log beside the cuts, since the reader may wonder why an end
-    // that was sure enough stayed.
+    // Logged, so the reader sees why a sure end stayed.
     const keptSaid = kept.length
         ? kept.slice(0, 5).join(', ') + (kept.length === 1 ? ' was' : ' were') + ' left in: what was left of the sentence was still filler, and the whole sentence was not sure enough to go'
         : '';
@@ -8878,7 +7325,7 @@ async function fillerCut(text, userId) {
         say('info', 'Cut filler asked about ' + asked.length + (asked.length === 1 ? ' sentence' : ' sentences') + ' and found none at or over ' + fillerOver + '%');
         return none;
     }
-    // The surest go first, while they fit under the limit.
+    // Surest first, within the limit.
     const budget = Math.floor((inkOf(String(text)) * fillerCutMax) / 100);
     let spent = 0;
     let held = 0;
@@ -8896,8 +7343,7 @@ async function fillerCut(text, userId) {
         spent += cost;
         taken.push(c);
     }
-    // "1 sentence and 2 ends of sentences", or with "more" after the first
-    // number: "1 more sentence and 2 ends of sentences".
+    // Such as "1 more sentence and 2 ends of sentences".
     const keptIn = (more) => {
         const parts = [];
         const m = more ? ' more' : '';
@@ -8913,8 +7359,7 @@ async function fillerCut(text, userId) {
         return { ...none, held: why };
     }
     taken.sort((x, y) => x.start - y.start);
-    // A cut that takes an emptied quotation with it says the least sure of
-    // the sentences in it.
+    // A cut taking an emptied quotation reports its least sure sentence.
     const made = widenEmptied(out0, taken, (c) => c.tail, masked.parts).map((c) => Object.assign({}, c, { pct: Math.min(...taken.filter((t) => t.start >= c.start && t.end <= c.end).map((t) => t.pct).concat([c.pct])) }));
     const said = made.map((c) => c.tail
         ? '"' + endWords(c).replace(/\s+/g, ' ').trim() + '" cut from the end of a sentence as filler, ' + c.pct + '% sure'
@@ -8931,43 +7376,32 @@ async function fillerCut(text, userId) {
     const done = swapUnmask(out, masked.parts);
     if (!/[\p{L}\p{N}]/u.test(done.replace(/<[^>]*>/g, '')))
         return none;
-    // Both calls, when the second one was made.
     const spentAll = (got.cost || 0) + recheckCost;
     if (spentAll)
         say('info', 'Cut filler cost ' + spentAll);
     return { text: done, cuts: taken.length, said: said.slice(0, 40) };
 }
 // ---- fresh names ----
-// Fresh names: a name from the reader's list of stock names that a reply
-// gives someone or somewhere new is changed to a real name that fits them.
-// What each new name is, and which naming tradition fits it, is worked out
-// here from the list and the story, or asked of the Decision model in one
-// call, as namesBy says. The new name is picked here, from NAME_POOL, and
-// put in with the word swaps, so Put it back, Ask before swapping and the
-// picks kept for each chat work the same way.
+// Replaces stock names a reply gives to someone or somewhere new with fitting
+// real names from NAME_POOL. Kind and tradition come from the list and story or
+// the Decision model (namesBy). Applied through word swaps, so put back, asking
+// and per-chat picks work the same.
 let namesOn = false;
 // How each name is worked out:
-//   free    no model is asked. A name whose kind the list does not give, or
-//           that may not be a name here, is left alone.
-//   hybrid  the Decision model is asked only what could not be worked out.
-//   model   the Decision model is asked about every new name.
+// - free: no model; a name of unknown kind or doubtful use is left
+// - hybrid: the model is asked only what could not be worked out
+// - model: the model is asked about every new name
 let namesBy = 'hybrid';
-// Ask before giving new names: the new names in a reply wait for a yes, the
-// same way Ask before swapping holds word swaps.
 let namesAsk = false;
-// The reader's own list, one name per line. Null until the panel sends it,
-// which leaves NAMES_LIST in use.
+// One name per line. Null uses NAMES_LIST.
 let namesList = null;
-// The reader's own wording for the two questions. Null leaves the built-in
-// text in use.
+// Null uses the built-in text.
 let namesWhat = null;
 let namesWhere = null;
-// The traditions the Decision model may pick from, by key. Null is all of
-// them.
+// Tradition keys the model may pick; null is all.
 let namesFrom = null;
-// The list when the reader has not written their own. The same text as the
-// panel's box. The word in brackets says what kind of name it is, so it can
-// be changed with no model call.
+// The same text as the panel's box. The bracketed kind lets a name change with
+// no model call.
 const NAMES_LIST = [
     'Voss (family)', 'Vance (family)', 'Vane (family)', 'Vex (person)', 'Chen (family)', 'Sharma (family)', 'Finch (family)', 'Blackwood (family)',
     'Blackbriar (family)', 'Lockwood (family)', 'Kincaid (family)', 'Kowalski (family)', 'Vasquez (family)', 'Okafor (family)', 'Lindqvist (family)', 'Sovalenko (family)',
@@ -9008,8 +7442,7 @@ const NAMES_LIST = [
     'Merrick (man)', 'Zanthar (man)', 'Eldoria (place)', 'Alyria (place)', 'Oakhaven (place)', 'Oakwood (place)', 'Whispering Woods (place)', 'Veridian (place)',
     'Thornewake (place)', 'Varidia (place)', 'Aethelgard (place)', 'Valoria (place)', 'Aerthos (place)', 'Sylvandell (place)',
 ].join('\n');
-// What is asked about each name, and the answers it may give. The same text
-// as the panel's box. {{name}} is where the name goes, in quotation marks.
+// The same text as the panel's box; {{name}} is filled in quotes.
 const NAMES_WHAT = 'In `reply`, {{name}} is a name that has not come up before. What does it name?\n' +
     'woman: the first name of a woman.\n' +
     'man: the first name of a man.\n' +
@@ -9020,10 +7453,9 @@ const NAMES_WHAT = 'In `reply`, {{name}} is a name that has not come up before. 
     'place: a place, such as a town or a river.\n' +
     'other: not a name here. It may be the first word of a sentence, or a word for an animal or an object.';
 const NAMES_KINDS = ['woman', 'man', 'person', 'woman_family', 'man_family', 'family', 'place', 'other'];
-// Which tradition fits a name. The same text as the panel's box.
+// The same text as the panel's box.
 const NAMES_WHERE = 'Which naming tradition fits {{name}} in `reply`? Go by where and when the story takes place, and where this person or place comes from. For an invented world, pick the tradition that its other names sound closest to.';
-// The traditions, in the order the panel lists them, with the words sent
-// for each. Each key has a list in NAME_POOL.
+// In panel order; each key has a list in NAME_POOL.
 const NAME_TRADITIONS = [
     ['english', 'English-speaking: Britain, the United States, Canada, Australia or New Zealand'],
     ['irish', 'Irish'],
@@ -9060,30 +7492,25 @@ const NAME_TRADITIONS = [
     ['southern_african', 'Southern African'],
     ['medieval_european', 'Medieval European, for a story set in the Middle Ages or a world like it'],
 ];
-// The most names asked about in one reply. Each is two questions, and a
-// reply with more new names than this is rare.
+// Each name is two questions.
 const NAMES_ASK_MAX = 12;
-// The last word of a place that names what kind of place it is. It stays,
-// so "the Whispering Woods" becomes "the Hartley Woods".
+// A place keeps its kind word: "the Whispering Woods" becomes "the Hartley
+// Woods".
 const PLACE_KINDS = new Set([
     'woods', 'wood', 'forest', 'forests', 'hills', 'hill', 'mountains', 'mountain', 'peaks', 'peak', 'vale', 'valley',
     'river', 'lake', 'marsh', 'marshes', 'fen', 'fens', 'moor', 'moors', 'isles', 'isle', 'island', 'islands', 'coast',
     'sea', 'pass', 'falls', 'glen', 'wastes', 'plains', 'fields', 'keep', 'castle', 'hold', 'city', 'bay', 'harbor',
     'heights', 'reach', 'downs', 'grove', 'hollow', 'crossing', 'ford', 'bridge', 'gate', 'tower', 'abbey', 'desert',
 ]);
-// The reasons Fresh names could not ask that each account was already
-// warned of.
+// Reasons each account was already warned of.
 const namesTold = new Map();
 function namesQuestion(check, name) {
     const quoted = JSON.stringify(name);
     return check.indexOf('{{name}}') >= 0 ? check.split('{{name}}').join(quoted) : check + '\n' + quoted;
 }
-// The kinds a line of the stock list may give in brackets after the name,
-// such as "Elara (woman)".
+// Kinds a stock list line may give in brackets.
 const STOCK_KINDS = ['woman', 'man', 'person', 'family', 'place'];
-// The stock names in use: the reader's list, or the built-in one. Each is a
-// name or a phrase, one per line, and may give its kind in brackets. A word
-// in brackets that is not a kind is left out, and the kind is not known.
+// One per line. An unknown bracketed word is dropped and the kind is unknown.
 function stockEntries() {
     const raw = namesList == null ? NAMES_LIST.split('\n') : namesList;
     const seen = new Set();
@@ -9123,9 +7550,8 @@ function poolOf(key) {
     poolRead.set(key, lists);
     return lists;
 }
-// A name from a list, more often one near the top, which is held by more
-// people, and never one in taken. A name of more than one word, such as a
-// place, is taken when any of its words is. Null when every name is taken.
+// Weighted toward the top (more common). Any taken word rules a name out; null
+// when all are taken.
 function pickFrom(list, taken, random = Math.random) {
     const free = list.filter((n) => {
         const low = n.toLowerCase();
@@ -9142,9 +7568,6 @@ function pickFrom(list, taken, random = Math.random) {
     }
     return free[free.length - 1];
 }
-// The new name for one found name: a first name, family name or place name,
-// from the tradition picked, for the kind of name the Decision model said.
-// A place keeps its last word when that word names a kind of place.
 function freshName(found, kind, role, tradition, taken) {
     const pool = poolOf(tradition);
     if (!pool)
@@ -9160,18 +7583,14 @@ function freshName(found, kind, role, tradition, taken) {
     const sex = /^woman/.test(kind) ? 'f' : /^man/.test(kind) ? 'm' : '';
     const family = role === 'family' || (role === 'any' && /family$/.test(kind));
     if (family) {
-        // Where a tradition writes family names one way for women and another
-        // for men, the form for men is used when the gender is not shown.
+        // Gendered family names use the male form when gender is unknown.
         const list = pool.fm.length ? (sex === 'f' ? pool.ff : pool.fm) : pool.ff;
         return pickFrom(list, taken);
     }
     const list = sex === 'f' ? pool.f : sex === 'm' ? pool.m : pool.u.length >= 10 ? pool.u : pool.f.concat(pool.m);
     return pickFrom(list, taken);
 }
-// Whether two names side by side are written family name first, as in many
-// Chinese, Japanese, Korean, Vietnamese and Hungarian names. It goes by the
-// tradition's own lists: a family name that is not also a first name in
-// front, or a first name that is not also a family name behind.
+// Whether two names are family name first, judged from the tradition's lists.
 function familyFirst(a, b, tradition) {
     const pool = poolOf(tradition);
     if (!pool)
@@ -9183,22 +7602,19 @@ function familyFirst(a, b, tradition) {
     const onlyFirst = (n) => first(n) && !fam(n);
     return Number(onlyFam(a)) + Number(onlyFirst(b)) - Number(onlyFirst(a)) - Number(onlyFam(b)) > 0;
 }
-// Every word with a capital letter in a text, in small letters, so a new
-// name is never one the chat already uses.
+// Capitalized words, lower case, so a new name is never one already used.
 function capitalWords(text) {
     const out = new Set();
     for (const m of String(text).matchAll(/\p{Lu}[\p{L}\p{M}'’-]*/gu))
         out.add(m[0].toLowerCase().replace(/['’]s$/, ''));
     return out;
 }
-// Titles in Spanish, Portuguese, French, German, Italian, Dutch and Polish.
-// Several of these languages write a title in small letters, so these count
-// either way. Polish pan is left out, since it is an everyday English word.
+// Some languages write titles in lower case, so either counts. Polish "pan" is
+// left out as an English word.
 const WOMAN_ABROAD = ['señora', 'señorita', 'sra', 'srta', 'doña', 'senhora', 'dona', 'mademoiselle', 'mme', 'mlle', 'frau', 'fräulein', 'signora', 'signorina', 'mevrouw', 'pani'];
 const MAN_ABROAD = ['señor', 'sr', 'senhor', 'monsieur', 'herr', 'signor', 'meneer'];
 const TITLES_ABROAD = new Set(WOMAN_ABROAD.concat(MAN_ABROAD, 'madame'));
-// Words written before a name that are not part of it. Some also say
-// whether the person is a woman or a man.
+// Titles before a name; some give gender.
 const NAME_TITLES = new Set([
     ...TITLES_ABROAD,
     'mr', 'mrs', 'ms', 'miss', 'mx', 'dr', 'doctor', 'sir', 'lady', 'lord', 'dame', 'madam', 'madame', 'master', 'mistress',
@@ -9209,8 +7625,8 @@ const NAME_TITLES = new Set([
 ]);
 const TITLE_WOMAN = new Set([...WOMAN_ABROAD, 'mrs', 'ms', 'miss', 'lady', 'dame', 'madam', 'madame', 'mistress', 'mother', 'sister', 'aunt', 'queen', 'princess', 'duchess', 'countess', 'baroness', 'empress', 'grandma']);
 const TITLE_MAN = new Set([...MAN_ABROAD, 'mr', 'sir', 'lord', 'master', 'father', 'brother', 'uncle', 'king', 'prince', 'duke', 'count', 'baron', 'emperor', 'grandpa']);
-// The word with a capital letter straight before a name, with a space and
-// at most a period between, and whether that word starts a sentence.
+// The capitalized word just before a name (space, maybe a period), and whether
+// it starts a sentence.
 function wordBefore(text, start) {
     const m = /(\p{Lu}[\p{L}\p{M}'’-]*)(\.?) $/u.exec(text.slice(Math.max(0, start - 40), start));
     if (!m)
@@ -9221,13 +7637,10 @@ function wordBefore(text, start) {
     const opens = at - gap.length <= 0 || /[.!?…:]$/.test(head.slice(0, head.length - gap.length)) || /[\n“(\[*"]/.test(gap);
     return { word: m[1], dot: !!m[2], opens: opens };
 }
-// Whether a name found in a reply may not be a name here, or may be part of
-// a longer one, so the code cannot be sure of it:
-//   - the same word is written with no capital letter in the reply or the
-//     story, as "raven" is when a raven is in the scene
-//   - a word with a capital letter that is not on the stock list sits right
-//     before or after it, as in "Nova Scotia" or "Port Raven". A title, such
-//     as Captain, and a word that starts a sentence do not count.
+// A find is doubtful when:
+// - the word also appears uncapitalized in the reply or story
+// - a capitalized non-stock word is right beside it, as in "Port Raven" (titles
+//   and sentence starts excepted)
 function nameDoubt(text, story, name, start, end, stock) {
     if (name.indexOf(' ') < 0) {
         const low = name.toLowerCase();
@@ -9243,8 +7656,7 @@ function nameDoubt(text, story, name, start, end, stock) {
         return true;
     return false;
 }
-// Whether a title before a name says it is a woman or a man: 'woman', 'man',
-// or '' when no title says, or two say different things.
+// '' when none or they disagree.
 function titleSex(text, starts) {
     let sex = '';
     for (const at of starts) {
@@ -9252,7 +7664,7 @@ function titleSex(text, starts) {
         if (!b)
             continue;
         const w = b[1].toLowerCase();
-        // An English title has a capital letter before a name.
+        // An English title must be capitalized.
         if (w === b[1] && !TITLES_ABROAD.has(w))
             continue;
         const got = TITLE_WOMAN.has(w) ? 'woman' : TITLE_MAN.has(w) ? 'man' : '';
@@ -9264,8 +7676,6 @@ function titleSex(text, starts) {
     }
     return sex;
 }
-// Every name in NAME_POOL, in small letters, with the traditions that hold
-// it. Made the first time it is needed.
 let poolIndex = null;
 function poolTraditions(word) {
     if (!poolIndex) {
@@ -9292,12 +7702,9 @@ function poolTraditions(word) {
     }
     return poolIndex.get(word) || [];
 }
-// Which naming tradition the names in the story sound like, with no model
-// call. Each word with a capital letter inside a sentence counts once, and
-// a name held by fewer traditions counts for more: one held by one
-// tradition adds 1, one held by four adds a quarter to each. sure is when
-// the top tradition has at least 2 and twice the next one. best is the top
-// one, or null when no name in the story is in any list.
+// The tradition the story's names sound like, with no model call. Rarer names
+// across traditions weigh more (1 divided by the number holding it). sure: top
+// has at least 2 and twice the next.
 function storyTradition(story, allowed, skip) {
     const words = new Set();
     for (const m of String(story).matchAll(/(?<=[\p{L}\p{N},;)] )\p{Lu}[\p{L}\p{M}'’-]*/gu))
@@ -9320,14 +7727,10 @@ function storyTradition(story, allowed, skip) {
     const next = ranked.length > 1 ? score[ranked[1]] : 0;
     return { best: ranked[0], sure: top >= 2 && top >= 2 * next };
 }
-// How many cards, books and entries Fresh names reads to see which names the
-// story already holds. Each card and each page of entries is a host call.
+// Each card and page of entries is a host call.
 const STORY_BOOKS_MAX = 24;
 const STORY_ENTRIES_MAX = 4000;
 const STORY_CHARS_MAX = 2000000;
-// Every string in a card or an entry, at any depth, so a name in any field
-// counts: the description, a greeting, an alternate greeting, the creator's
-// notes or a lorebook inside the card.
 function allStrings(v, out, depth = 0) {
     if (depth > 8 || v == null)
         return;
@@ -9344,7 +7747,6 @@ function allStrings(v, out, depth = 0) {
         for (const k of Object.keys(v))
             allStrings(v[k], out, depth + 1);
 }
-// The lorebooks a card brings, as Lumiverse records them on it.
 function cardBooks(card) {
     const ext = card && card.extensions;
     if (!ext)
@@ -9353,18 +7755,9 @@ function cardBooks(card) {
         return ext.world_book_ids.filter((x) => typeof x === 'string' && x);
     return typeof ext.world_book_id === 'string' && ext.world_book_id ? [ext.world_book_id] : [];
 }
-// What the story already holds, for Fresh names. A stock name found in any
-// of it was put there on purpose, and is left alone. Each part is read whole:
-// a name cut off the end of a long card is still the card's.
-//   - every other message, without its thinking
-//   - the name every message is posted under, this reply's included, so the
-//     character speaking counts even in the first reply
-//   - every card in the chat, each group member's too, every field
-//   - the persona's name and description
-//   - what the chat keeps of its own, such as an author's note
-//   - every entry of the chat's lorebooks: the cards' own, the chat's and the
-//     global ones, active or not, and the active lore besides
-// missed names each part that could not be read.
+// Stock names already in the story are left alone. Read in full: other messages
+// without thinking, every poster name, every card field, persona, chat metadata
+// and every lorebook entry, active or not. missed names unreadable parts.
 async function storyText(chatId, userId, msgs, at) {
     const parts = [];
     const missed = [];
@@ -9410,7 +7803,7 @@ async function storyText(chatId, userId, msgs, at) {
                 card = await spindle.characters.get(id, userId);
         }
         catch (_) {
-            // A card deleted since, or no permission. Said below once for all.
+            // Deleted or no permission; reported below.
             card = null;
         }
         if (!card) {
@@ -9433,9 +7826,8 @@ async function storyText(chatId, userId, msgs, at) {
         }
     }
     catch (_) {
-        // A Lumiverse without the macro. The persona's name is still read above.
+        // Without the macro, the persona name is still read above.
     }
-    // What the chat keeps of its own, such as an author's note.
     allStrings(meta, parts);
     if (Array.isArray(meta.chat_world_book_ids))
         for (const b of meta.chat_world_book_ids)
@@ -9451,8 +7843,7 @@ async function storyText(chatId, userId, msgs, at) {
         }
     }
     catch (_) {
-        // No permission. The global books cannot be listed, so a name in one
-        // could be missed.
+        // The global books cannot be listed without permission.
         booksMissed = true;
     }
     let entries = 0;
@@ -9485,21 +7876,16 @@ async function storyText(chatId, userId, msgs, at) {
         text = text.slice(0, STORY_CHARS_MAX);
     return { text: text, missed: missed };
 }
-// Endings joined to a name by a hyphen that keep it a name, such as the
-// "san" in "Ogawa-san".
+// Hyphenated endings that keep it a name, as in "Ogawa-san".
 const NAME_ENDINGS = new Set(['san', 'sama', 'kun', 'chan', 'dono', 'sensei', 'senpai', 'sempai', 'hime', 'ssi', 'nim', 'shi', 'ji', 'jan', 'ko']);
-// Whether the word from start to end is joined by a hyphen to a lowercase
-// word, as "Raven" is in "Raven-dark" and "pitch-Raven". Such a word is part
-// of a longer word, not a name.
+// Joined by a hyphen to a lowercase word ("Raven-dark"), so not a name.
 function hyphenWord(text, start, end) {
     const after = /^[-\u2010\u2011](\p{Ll}[\p{L}]*)/u.exec(text.slice(end, end + 30));
     if (after && !NAME_ENDINGS.has(after[1].toLowerCase()))
         return true;
     return /\p{Ll}[-\u2010\u2011]$/u.test(text.slice(Math.max(0, start - 2), start));
 }
-// Where a found name sits in a reply: the stock name, and where it starts
-// and ends. Only a find with a capital letter counts, and not one joined by
-// a hyphen to a lowercase word.
+// Only capitalized finds not hyphened to a lowercase word.
 function stockFinds(text, stock) {
     const out = [];
     for (const name of stock) {
@@ -9519,7 +7905,6 @@ function stockFinds(text, stock) {
     }
     return out.sort((a, b) => a.start - b.start);
 }
-// What a name is said as in the swap's line in the Log.
 function kindWords(kind) {
     return {
         woman: 'the first name of a woman',
@@ -9532,26 +7917,23 @@ function kindWords(kind) {
     }[kind] || 'a name';
 }
 const CUT_NAMES = { swaps: 'Word swaps', filler: 'Cut filler', names: 'Fresh names' };
-// The swaps that give new characters and places fresh names in one reply.
-// A stock name already in the chat, the card, the persona name or the lore
-// is left alone, since the story has already used it. So is one the reader
-// covers with a word swap of their own. A stock name given a new name
-// earlier in the chat gets the same one again. The rest are asked about.
+// Fresh names for one reply. A stock name the story already has, or the
+// reader's own word swap covers, is left alone, and one renamed earlier in the
+// chat keeps that name.
 async function freshNames(text, chatId, userId, all, at, covered, used = []) {
     const made = {};
     const none = { rules: [], made: made };
     const masked = swapMask(String(text));
     if (masked.full)
         return none;
-    // Names in story parts, such as code and tables, are read too, so one in
-    // an in-story letter is changed with the rest. Everything else that is
-    // protected, such as links and tags, stays hidden.
+    // Story parts such as code and tables are read too; other protected parts
+    // stay hidden.
     const body = withStory(masked);
     const finds = stockFinds(body, stockNames().filter((n) => !covered.has(swapKey(n))));
     if (!finds.length)
         return none;
-    // What the story already holds: the other messages, without their
-    // thinking, then the card, the persona name and the lore.
+    // The other messages without their thinking, then the card, persona name and
+    // lore.
     let msgs = [];
     try {
         msgs = await spindle.chat.getMessages(chatId);
@@ -9563,8 +7945,8 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
         return Object.assign({}, none, { failed: why });
     }
     const read = await storyText(chatId, userId, Array.isArray(msgs) ? msgs : [], at);
-    // A part of the story that could not be read could hold a main character's
-    // name, so nothing is changed. Said once for each account.
+    // An unread part of the story could hold a main character's name, so nothing
+    // is changed. Said once per account.
     if (read.missed.length) {
         const why = 'Fresh names could not read ' + read.missed.join(' or ') + ', so no name was changed. ' +
             'Check that Auto Refine has the Characters and World Books permissions under Extensions.';
@@ -9585,8 +7967,8 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
     const fresh = finds.filter((f) => !established.has(swapKey(f.name)));
     if (!fresh.length)
         return none;
-    // A new name is none the chat, the reply, the stock list or the reader's
-    // own word swaps already use, and none given in this chat before.
+    // A new name must be unused in the chat, reply, stock list, word swaps and
+    // earlier picks.
     const taken = capitalWords(story + '\n' + body);
     for (const n of stockNames().concat(used))
         for (const w of n.split(' '))
@@ -9597,7 +7979,6 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
                 taken.add(w.toLowerCase());
     const choices = {};
     const notes = {};
-    // Names given in this chat before get the same name again.
     for (const f of fresh)
         if (picks[pickKey(f.name)] && !choices[swapKey(f.name)])
             choices[swapKey(f.name)] = picks[pickKey(f.name)];
@@ -9621,9 +8002,8 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
         asks.push({ names: [f.name], shown: body.slice(f.start, f.end), starts: startsOf(f.name), kind: '', doubt: false });
         inAsk.add(swapKey(f.name));
     }
-    // What the code can tell with no model: the kind from the stock list, a
-    // title such as Lady before the name, and whether it may not be a name
-    // here. See nameDoubt.
+    // What code can tell without a model: kind, title, and whether it may not be
+    // a name. See nameDoubt.
     const entries = stockEntries();
     const kindOf = new Map(entries.map((e) => [swapKey(e.name), e.kind]));
     const stockKeys = new Set(entries.map((e) => swapKey(e.name)));
@@ -9631,8 +8011,8 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
         const kinds = a.names.map((n) => kindOf.get(swapKey(n)) || '');
         const sex = titleSex(body, a.starts);
         if (a.names.length === 2) {
-            // One person: the kind is the first name's. A pair with no first name
-            // the list gives a kind for, or with a place in it, is not known.
+            // A pair takes the first name's kind; with no first-name kind, or with a
+            // place in it, the kind is unknown.
             const firstKind = kinds.find((k) => k === 'woman' || k === 'man' || k === 'person') || '';
             a.kind = kinds.indexOf('place') >= 0 ? '' : firstKind;
             if (a.kind === 'person' && sex)
@@ -9654,17 +8034,16 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
         for (const w of n.split(' '))
             skip.add(w.toLowerCase());
     const guess = allowedKeys.length ? storyTradition(story, allowedKeys, skip) : { best: null, sure: false };
-    // A family name for someone whose gender is not known, in a tradition
-    // that writes family names one way for women and another for men, or in
-    // a tradition not known yet.
+    // A family name of unknown gender in a tradition with separate female and
+    // male forms, or in an unknown tradition.
     const twoForms = (a, from) => (a.kind === 'family' || (a.kind === 'person' && a.names.length === 2)) && (!from || ((poolOf(from) || { fm: [] }).fm.length > 0));
     const kindSure = (a) => !!a.kind && !a.doubt && !twoForms(a, guess.sure ? guess.best : null);
     if (asks.length && !allowed.length) {
         failed = 'Fresh names has no naming tradition to pick from, so no new name was given. Pick at least one under Naming traditions';
     }
     else if (asks.length) {
-        // The questions each name needs: none in Free, only what the code could
-        // not tell in Hybrid, both with Always ask.
+        // Free asks nothing, Hybrid asks only what code could not tell, Always ask
+        // asks both.
         const needWhat = (a) => namesBy === 'model' || (namesBy === 'hybrid' && !kindSure(a));
         const needFrom = (_a) => namesBy === 'model' || (namesBy === 'hybrid' && !guess.sure);
         const wanted = asks.filter((a) => needWhat(a) || needFrom(a));
@@ -9707,7 +8086,7 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
         asks.forEach((a) => {
             const i = asked.indexOf(a);
             const wantedHere = wanted.indexOf(a) >= 0;
-            // Past the most asked about in one reply, or the call failed.
+            // Over the per-reply ask limit, or the call failed.
             if (wantedHere && (i < 0 || got.error))
                 return;
             const askedWhat = i >= 0 && needWhat(a);
@@ -9727,8 +8106,8 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
             const free = !askedWhat && !askedFrom;
             let gave = false;
             a.names.forEach((n, j) => {
-                // Of two names side by side, one is a first name and the other a
-                // family name, in the order the tradition's lists show.
+                // Side by side names are first and family, in the order the tradition's
+                // lists show.
                 const flip = a.names.length === 2 && familyFirst(a.names[0], a.names[1], from);
                 const role = a.names.length === 2 ? ((j === 0) !== flip ? 'first' : 'family') : 'any';
                 const newName = freshName(n, kind, role, from, taken);
@@ -9750,8 +8129,7 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
     }
     if (failed) {
         say('warn', failed);
-        // Each reason warns once for each account until Auto Refine restarts,
-        // since it would otherwise come with every reply.
+        // Each reason warns once per account per restart.
         const told = namesTold.get(userKey(userId)) || new Set();
         if (!told.has(failed)) {
             told.add(failed);
@@ -9768,8 +8146,7 @@ async function freshNames(text, chatId, userId, all, at, covered, used = []) {
     }
     return { rules: rules, made: made, failed: failed };
 }
-// The picks made in each chat, kept on the account, so a name swapped in a
-// chat is swapped for the same name in every later reply of it.
+// Picks per chat, kept on the account, so later replies use the same new name.
 const SWAP_PICKS_FILE = 'swap-picks.json';
 const SWAP_PICK_CHATS_MAX = 300;
 const SWAP_PICKS_PER_CHAT = 300;
@@ -9786,8 +8163,8 @@ async function readSwapPicks(userId) {
             got = await readAccountJson(SWAP_PICKS_FILE, userId);
         }
         catch (e) {
-            // Not kept, so the next swap reads again, and nothing is saved over the
-            // account's picks until a read works.
+            // A failed read is not cached: the next swap reads again, and nothing is
+            // saved until a read works.
             const why = 'the names already picked for your word swaps could not be read, so new ones may be picked: ' + ((e && e.message) || 'no reason given');
             say('warn', why);
             replyTo(userId, { type: 'swap_trouble', why: why });
@@ -9806,7 +8183,7 @@ async function readSwapPicks(userId) {
                     picks[k] = one.picks[k];
             clean[chat] = { at: Number(one.at) || 0, picks: picks };
         }
-    // Read again if this one came in while another read was out.
+    // Another read may have finished first.
     const now = swapPicks.get(who);
     if (now)
         return now;
@@ -9814,8 +8191,7 @@ async function readSwapPicks(userId) {
     return clean;
 }
 function saveSwapPicks(userId) {
-    // Only once the account's picks were read, so a failed read never writes
-    // over them.
+    // Only after a successful read, so a failed one never overwrites the picks.
     if (!hasUserStorage() || !swapPicks.has(userKey(userId)))
         return Promise.resolve();
     return inTurn(swapPickWrites, userId, async () => {
@@ -9830,7 +8206,6 @@ function saveSwapPicks(userId) {
         }
     });
 }
-// The picks of a chat that is gone, taken off the account.
 async function forgetSwapPicks(userId, chatId) {
     const all = await readSwapPicks(userId);
     if (!all[chatId])
@@ -9838,10 +8213,9 @@ async function forgetSwapPicks(userId, chatId) {
     delete all[chatId];
     await saveSwapPicks(userId);
 }
-// The swaps on the body of a message in one chat. The picks are read from
-// the account. New ones are kept for the chat and saved, unless hold is set:
-// then they are handed back, to be kept with keepPicks once the write goes
-// ahead, such as after a yes to Ask before saving.
+// Word swaps on one message body. New picks are saved for the chat, unless hold
+// is set: then they are returned for keepPicks once the write goes ahead.
+//
 // Whether a swap's words are in a text, matched the way the swap matches.
 function swapFoundIn(text, find, exactCase) {
     const re = swapPattern(find, exactCase);
@@ -9851,11 +8225,9 @@ function swapFoundIn(text, find, exactCase) {
         return true;
     return false;
 }
-// The reader's swaps fitted to the chat around one message. A word the
-// reader wrote in the message a reply answers is left out of that reply's
-// swaps. A swap kept for habits leaves its first use in the reply alone,
-// unless one of the SWAP_HABIT_BACK replies before it has the words too.
-// Nothing is read when neither is wanted.
+// Fits the reader's swaps to the chat. Words the reader used in the message
+// being answered are not swapped, and a habit swap keeps its first use unless
+// one of the last SWAP_HABIT_BACK replies has the words.
 async function swapsForChat(own, chatId, userId, at) {
     const wantYours = swapYours && !at.mine && at.messageId != null;
     const wantHabit = own.some((r) => r.habit);
@@ -9908,12 +8280,12 @@ async function swapsForChat(own, chatId, userId, at) {
 }
 async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
     const made = {};
-    // Cut filler goes first, on a whole reply only, since a part of one has
-    // too little around it for the Decision model to judge.
+    // Cut filler runs first and only on a whole reply, since a part has too
+    // little context for the Decision model.
     let cuts = 0;
     let cutSaid = [];
     let failed;
-    // What the limit on a cut left in, said by a run by hand that changed nothing.
+    // What the cut limit left in, for a manual run that changed nothing.
     let held;
     if (fillerOn && whole && (!at.only || at.only === 'filler')) {
         const f = await fillerCut(text, userId);
@@ -9924,9 +8296,8 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
         held = f.held;
     }
     const own = swapOn && swapList.length && at.only !== 'filler' ? await swapsForChat(swapList, chatId, userId, at) : [];
-    // Fresh names, on a whole reply only: a name the reader writes is theirs,
-    // and a part of a reply would give one name two new names, one inside the
-    // part and one outside it.
+    // Whole replies only: a part would give one name two different new names, and
+    // names the reader writes are theirs.
     const wantNames = namesOn && !at.mine && whole && (!at.only || at.only === 'names');
     if (!own.length && !wantNames)
         return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, names: 0, failed: failed, held: held };
@@ -9934,7 +8305,6 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
     const chat = String(chatId);
     let rules = own;
     if (wantNames) {
-        // A name the reader swaps with a word swap of their own is theirs to swap.
         const covered = new Set();
         for (const r of own)
             for (const f of r.finds)
@@ -9947,8 +8317,8 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
         Object.assign(made, named.made);
         if (named.failed && !failed)
             failed = named.failed;
-        // With only Fresh names asked for, your own swaps are read above so their
-        // words are left alone, and not made.
+        // With only Fresh names asked for, your own swaps are read so their words
+        // are left alone, but not made.
         rules = at.only === 'names' ? named.rules : named.rules.concat(own);
         if (!rules.length)
             return { text: text, swapped: cutSaid, picks: made, cuts: cuts, words: 0, names: 0, failed: failed, held: held };
@@ -9967,7 +8337,7 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
         const kept = had && rule.puts.find((p) => p.toLowerCase() === had.toLowerCase());
         if (kept)
             return kept;
-        // A choice no other found word in this chat has already, while there is one.
+        // Prefer a choice no other found word in this chat has.
         const used = new Set();
         for (const o of Object.keys(kept0))
             if (o !== k)
@@ -9998,17 +8368,13 @@ async function swapIn(text, chatId, userId, hold, whole = true, at = {}) {
     }
     if (!hold)
         keepPicks(chat, userId, made, all);
-    // The list is kept to 40 lines. While there are swaps, Cut filler leaves
-    // room for at least one, so the list still shows the write holds swaps.
+    // At most 40 lines, leaving at least one for swaps when there are any.
     const swapped = cutSaid.slice(0, done.words + done.names ? 39 : 40).concat(done.swapped).slice(0, 40);
     return { text: done.text, swapped: swapped, picks: made, cuts: cuts, words: done.words, names: done.names, failed: failed, held: held };
 }
-// Whether what a run made waits for a yes. Ask before swapping holds new
-// names as well as word swaps.
+// Ask before swapping holds new names as well as word swaps.
 const cutsAsk = (sw) => (swapAsk && sw.words + sw.names > 0) || (fillerAsk && sw.cuts > 0) || (namesAsk && sw.names > 0);
-// How many of each a run made, for the write that saves it.
 const countsOf = (sw) => ({ words: sw.words, cuts: sw.cuts, names: sw.names });
-// New picks kept for a chat and saved to the account.
 function keepPicks(chatId, userId, made, all) {
     const keys = Object.keys(made);
     if (!keys.length)
@@ -10035,19 +8401,15 @@ function keepPicks(chatId, userId, made, all) {
     }
     saveSwapPicks(userId);
 }
-// Picks made for a rewrite waiting on Ask before saving, by message, kept
-// once the yes comes. A no sends nothing here, so they wait until a newer
-// rewrite of the same message replaces them, or the oldest are dropped past
-// HELD_PICKS_MAX. Either way they are never kept without a yes.
+// Picks for a rewrite awaiting Ask before saving, by message, saved only on a
+// yes. A no sends nothing, so they stay until replaced or dropped past
+// HELD_PICKS_MAX.
 const heldPicks = new Map();
 const HELD_PICKS_MAX = 50;
-// What a write waiting for a yes is, by message, so the yes saves it as the
-// same kind: word swaps on their own, or a refine, with the swaps for the Log.
+// The kind of each write awaiting a yes, by message.
 const heldWrites = new Map();
-// The swaps on a whole message, saved as their own write, for a reply no
-// refine wrote, or for any message when asked for by hand. Only the body:
-// the thinking at either end is left as it is. Each reason nothing was
-// written is said, for the by-hand button.
+// Word swaps on a whole message body, as their own write. Each reason nothing
+// was written is reported, for the button.
 async function swapMessage(chatId, messageId, userId, only) {
     if (!cutsWanted(only))
         return {
@@ -10090,8 +8452,8 @@ async function swapMessage(chatId, messageId, userId, only) {
         return { ok: false, why: 'the message has no text', same: true };
     const hold = swapAsk || fillerAsk || namesAsk;
     const sw = await swapIn(split.body, chatId, userId, hold, true, { messageId: m.id, mine: m.role === 'user', speakerId: speakerIdOf(m), only: only });
-    // A Cut filler or Fresh names call that failed is said in the result each
-    // time, for a run by hand. The warning sent for a new reply is given only once.
+    // A manual run reports a failed Cut filler or Fresh names call every time;
+    // the automatic warning is given once.
     const nothing = sw.failed && !sw.swapped.length
         ? { ok: false, why: sw.failed }
         : { ok: false, why: sw.held || (only ? NOTHING_FOR[only] : 'there was nothing to swap or cut'), same: true };
@@ -10116,7 +8478,6 @@ async function swapMessage(chatId, messageId, userId, only) {
             notes: '',
             kind: 'swap',
             swapped: sw.swapped.slice(0, 40),
-            // How many of each it holds, so the question names them.
             cuts: sw.cuts,
             words: sw.words,
             names: sw.names,
@@ -10124,14 +8485,13 @@ async function swapMessage(chatId, messageId, userId, only) {
         });
         return { ok: false, why: WHY_WAITING_YES };
     }
-    // Held for a yes that was not asked for, so they are kept now.
+    // No yes is being asked, so keep them now.
     if (hold && Object.keys(sw.picks).length)
         keepPicks(String(chatId), userId, sw.picks);
     return saveRefined(chatId, m, original, next, userId, 'swap', undefined, sw.swapped, countsOf(sw));
 }
-// A refine that wrote nothing still leaves the reply's swaps to do, since
-// they cost nothing. Not when it is waiting for a yes, or when it stood down
-// because the reply is being replaced, stopped or already holds its refine.
+// A refine that wrote nothing still leaves the swaps to do, unless it awaits a
+// yes or the reply is being replaced, stopped or already refined.
 async function swapAfter(done, chatId, messageId, userId) {
     if (done.ok || done.stood || done.why === WHY_WAITING_YES)
         return;
@@ -10148,14 +8508,9 @@ async function swapAfter(done, chatId, messageId, userId) {
         replyTo(userId, { type: 'swap_trouble', why: why });
     }
 }
-// The rewrite, moved onto a message whose thinking has changed since it was
-// read, or null when more than the thinking changed.
-//
-// The thinking at the start or end of a message can be moved while a refine
-// runs: into the Reasoning box, by the reader or by another extension on the
-// same event. The writing the refine was made from is still there, so the
-// refine is still good. It is put between the thinking as it is now, so the
-// write does not bring back what was moved out.
+// The rewrite moved onto a message whose thinking changed during the refine,
+// such as moved into the Reasoning box, or null when more than the thinking
+// changed.
 function onFreshThinking(original, next, fresh) {
     const was = splitThinking(original);
     const now = splitThinking(fresh);
@@ -10168,14 +8523,8 @@ function onFreshThinking(original, next, fresh) {
     const middle = next.slice(was.head.length, next.length - was.tail.length);
     return now.head + middle + now.tail;
 }
-// The rewrite, moved onto a message where only hidden pieces changed while it
-// was being written, or null when anything else changed.
-//
-// Another extension can rewrite its own block in a reply right after the reply
-// ends, at the same moment a refine starts, such as turning a block of data
-// into an anchor. The words the refine was made from are all still there, so
-// the refine is still good. Each hidden piece that changed is swapped for the
-// new one, so the write does not bring the old one back.
+// The rewrite moved onto a message where only hidden pieces changed, such as
+// another extension rewriting its block, or null when anything else changed.
 function onFreshHidden(original, next, fresh) {
     const was = shield(original);
     const now = shield(fresh);
@@ -10186,8 +8535,8 @@ function onFreshHidden(original, next, fresh) {
         const old = was.parts[i];
         if (old === now.parts[i])
             continue;
-        // Swapped only where it can be found once and only once, in the original
-        // and in the rewrite. Anything less certain leaves the refine refused.
+        // Each piece must occur exactly once in both texts, or the refine is
+        // refused.
         if (was.parts.indexOf(old) !== was.parts.lastIndexOf(old))
             return null;
         const at = out.indexOf(old);
@@ -10197,10 +8546,8 @@ function onFreshHidden(original, next, fresh) {
     }
     return out;
 }
-// The message changed during the rewrite only by losing hidden parts whole,
-// such as another extension taking its own block out once the reply ended.
-// The same parts come out of the rewrite, so the refine still lands and the
-// block stays gone. Anything else changed leaves the refine refused.
+// Like onFreshHidden, for a message that only lost whole hidden parts: the same
+// parts come out of the rewrite. Any other change refuses the refine.
 function onFreshDropped(original, next, fresh) {
     const was = shield(original);
     if (!was.parts.length)
@@ -10223,13 +8570,11 @@ function onFreshDropped(original, next, fresh) {
     }
     if (!dropped)
         return null;
-    // Taking a block out can leave an empty line where it stood.
     const tidy = (t) => t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     return tidy(o) === tidy(fresh) ? tidy(n) : null;
 }
-// What Put it back returns a message to, written down before a write. A swap
-// on a message whose last write was ours, and that still holds it, keeps the
-// text from before that write, so one Put it back undoes both.
+// Saves what Put it back restores. A swap on a message that still holds our
+// last write keeps the text from before it, so one Put it back undoes both.
 function keepBefore(k, chatId, messageId, original, next, userId, kind, addedAt, what) {
     const earlier = before.get(k);
     const stacks = kind === 'swap' && !!earlier && earlier.after === original && earlier.user === userKey(userId);
@@ -10237,8 +8582,8 @@ function keepBefore(k, chatId, messageId, original, next, userId, kind, addedAt,
     if (keepOriginal) {
         const kept = { text: from, at: Date.now(), user: userKey(userId), chatId: chatId, messageId: messageId, after: next };
         if (what) {
-            // Put back together, so the card shows both writes and names the parts
-            // of both. A record from before the parts were kept has none to add.
+            // A stacked record names the parts of both writes. Older records may have
+            // no parts.
             const had = stacks && earlier && earlier.what ? earlier.what : null;
             kept.what = stacks && earlier
                 ? {
@@ -10254,7 +8599,7 @@ function keepBefore(k, chatId, messageId, original, next, userId, kind, addedAt,
             kept.swipeAt = earlier.swipeAt;
         if (addedAt >= 0)
             kept.swipeAt = addedAt;
-        // Swaps on their own. Stacked on a refine, it is undone as the refine.
+        // A swap stacked on a refine is undone as the refine.
         if (kind === 'swap' && !(stacks && earlier && earlier.kind !== 'swap'))
             kept.kind = 'swap';
         keep(k, kept);
@@ -10264,35 +8609,19 @@ function keepBefore(k, chatId, messageId, original, next, userId, kind, addedAt,
     return { from: from, stacks: stacks };
 }
 async function saveRefined(chatId, m, original, next, userId, 
-// What the write was. A snip takes text out with no model call, so the panel
-// words it and counts it differently, but the way back is the same one.
-// A swap is the reader's word swaps on their own, also with no model call.
+// A snip or swap changes text with no model call; the panel words and counts
+// them differently.
 kind, 
-// The swipe the write is for, when it is not the one the message says is
-// showing. Only a snip passes this: it works on what is on screen, and the
-// screen can be on a different swipe from the one the message records.
-onSwipe, 
-// The word swaps made in this write, for the Log.
-swapped, 
-// How many word swaps, filler cuts and new names it holds.
-counts) {
+// Target swipe when it differs from the message's recorded one. Only a snip
+// passes it, since the screen can show another swipe.
+onSwipe, swapped, counts) {
     const k = key(chatId, m.id);
     const aimed = typeof onSwipe === 'number' && onSwipe >= 0;
-    // A snip never goes in as a swipe, whatever the swipe setting says. It is an
-    // edit to the writing on screen, and one added as a swipe landed out of
-    // sight, so the log said it happened and the next snip could not find its
-    // text. The kind check sits on the swipe branch below.
+    // A snip is never added as a swipe: the next snip must find its text on
+    // screen.
     //
-    // The message is read, sent to a model, and written back, and the model
-    // call takes seconds. Anything editing that message in the meantime would
-    // be reverted by this write with no message: the reader editing the reply while
-    // waiting, or another extension writing on the same event.
-    //
-    // So the message is read again here and the write is refused if it moved.
-    // A refine is worth less than somebody else's edit: the refine can be run
-    // again on the new text, and the edit cannot be recovered. The swipes are
-    // taken from that same read, so a swipe changed meanwhile is written back
-    // as it is now.
+    // The message is read again before writing and the write is refused if it
+    // changed during the model call, so another edit is never overwritten.
     try {
         const now = await messageNow(chatId, m.id);
         const fresh = now ? textOf((m = now), aimed ? onSwipe : -1) : null;
@@ -10304,28 +8633,18 @@ counts) {
             next = moved;
         }
         remember(ourWrites, k, next, OURS_MAX);
-        // A swap is not a refine, so it neither counts as a pass nor marks the
-        // reply as refined. A refine asked for after it still runs.
+        // A swap neither counts as a pass nor marks the reply refined, so a later
+        // refine still runs.
         if (kind !== 'swap')
             remember(passes, String(m.id), (passes.get(String(m.id)) || 0) + 1, PASSES_MAX);
         const patch = { content: next };
-        // A message can hold several swipes, and the one on screen is the one to
-        // write. Writing content alone leaves the active swipe holding the old text
-        // on a build that reads swipes first.
+        // Write the active swipe too: some builds read swipes over content.
         const listOn = swipeListOn(m);
         const atOn = swipeAtOn(m);
         const swipes = listOn ? m[listOn].slice() : null;
         const idx = aimed ? onSwipe : m && typeof m[atOn] === 'number' ? m[atOn] : 0;
-        // The rewrite as a swipe beside the reply rather than over it.
-        // Put it back is held in the server's memory, and an update or a restart
-        // of Lumiverse clears it unless it is kept through one. That is the right
-        // trade for an undo but a poor one for the writing itself: a refine you
-        // liked less than the original, noticed a day later, has nothing behind it.
-        // A swipe is Lumiverse's own way back, it survives a reload, and the arrows
-        // for it are already on the message.
-        //
-        // Only where the build gives the message a swipe list. Where it does not
-        // there is nothing to add to, and the content alone is written.
+        // Add the rewrite as a swipe, which survives a restart unlike Put it back.
+        // Only where the build gives the message a swipe list.
         let addedAt = -1;
         if (asSwipe && swipes && kind !== 'snip' && kind !== 'swap') {
             swipes.push(next);
@@ -10338,8 +8657,7 @@ counts) {
             patch[listOn] = swipes;
             patch[atOn] = idx;
         }
-        // Written down after the shape of the write is settled, so the way back
-        // knows which kind it is undoing.
+        // Recorded once the write's shape is settled, so undo knows its kind.
         const made = {
             kind: kind === 'snip' || kind === 'swap' ? kind : 'refine',
             mine: m.role === 'user',
@@ -10352,8 +8670,8 @@ counts) {
         const what = (keptNow && keptNow.after === next && keptNow.what) || made;
         tellLanding(userId, chatId, m.id, m.content, patch.content);
         await spindle.chat.updateMessage(chatId, m.id, patch);
-        // The mark follows the write when the reply was refined before it, so
-        // the reply still reads as holding its refine.
+        // A swap on an already refined reply keeps the refined mark on the new
+        // text.
         if (kind !== 'swap')
             remember(refined, String(m.id), markOf(next), REFINED_MAX);
         else if (refined.has(String(m.id)) && stacks)
@@ -10364,20 +8682,17 @@ counts) {
             messageId: m.id,
             before: from,
             after: next,
-            // The thinking held back from the refine, so the card can leave it out.
+            // So the card can leave the held working out.
             held: splitThinking(from).head,
             canUndo: keepOriginal,
             kind: kind === 'snip' || kind === 'swap' ? kind : 'refine',
             swapped: swapped && swapped.length ? swapped.slice(0, 40) : [],
-            // What the card shows and whose message it was, for its title and
-            // labels. It holds an earlier write too, when both are put back at once.
+            // For the card's title and labels. Holds an earlier write too when both
+            // are undone at once.
             what: what,
-            // This write alone, for the Log and the notification.
+            // This write alone, for the Log and notification.
             did: made,
-            // Whether this went in beside the reply rather than over it. The panel
-            // cannot work that out for itself: it depends on the setting and on
-            // whether this build gives the message a swipe list at all, and only the
-            // write knows both.
+            // Whether it was added as a swipe, which only the write knows.
             swiped: addedAt >= 0,
         });
         return { ok: true, why: '' };
@@ -10387,75 +8702,55 @@ counts) {
     }
 }
 // ---- the second model ----
-// In two-model mode a second, much smaller model reads a finished reply first
-// and says whether it needs a refine. It answers each check with the chance,
-// from 0 to 1, that a statement about the reply is true, and nothing else: it
-// writes no text, so there is nothing of its own to save over a reply. The
-// refine model then runs only on the replies it picks out.
-//
-// It is reached through one of the reader's Decision connections in
-// Lumiverse, with spindle.decisions. Lumiverse keeps the address and the key,
-// so this extension never sees either.
+// In two-model mode a small Decision model scores each check from 0 to 1 and
+// writes no text; the refine model runs only on replies it picks out. Lumiverse
+// holds the address and key.
 const JEV_REPLY_MAX = 60000;
-// Lumiverse takes 1 to 256 questions in one call. Far fewer are ever sent.
+// spindle.decisions takes 1 to 256 questions per call.
 const JEV_CHECKS_MAX = 20;
-// The one kind of question put to the second model: the chance, 0 to 1, that a
-// statement is true. Named so it does not read as one of the bridge's message
-// types.
+// Question kind: the chance that a statement is true. The name must not look
+// like a bridge message type.
 const NOUL = 'noul';
-// The kind of question Fresh names asks: which one of several answers fits.
-// Named for the same reason.
+// Question kind used by Fresh names: which answer fits. The name must not look
+// like a bridge message type.
 const CHOICE = 'choice';
 let judgeMode = 'one';
-// The Decision connection picked. Empty uses the reader's default Decision
-// connection in Lumiverse.
+// Empty uses the reader's default Decision connection.
 let judgeConnection = '';
 let judgeChecks = [];
 let judgeOver = 50;
 let judgeWorn = true;
-// Whether the reply before the one being read goes to the second model too, as
-// `previous_reply`, with the checks in judgeBeforeChecks. A check in the main
-// list can name it as well.
+// Also send the previous reply as `previous_reply`, with judgeBeforeChecks.
 let judgeBefore = false;
-// The reader's own comparison checks. Null until the panel sends the box,
-// which leaves BEFORE_CHECKS in use.
+// Null until the panel sends it; BEFORE_CHECKS applies meanwhile.
 let judgeBeforeChecks = null;
-// The reader's own wording for the worn-phrase check, the lead-in to
-// {{checks_found}} and the note in {{protect_notes}}. Null until the panel
-// sends them, which leaves the built-in text in use. Empty sends none.
+// Reader's worn-phrase check, {{checks_found}} lead-in and {{protect_notes}}
+// note. Null uses the built-in text; empty sends none.
 let judgeWornCheck = null;
 let judgeFoundLead = null;
 let protectNote = null;
-// Whether the second model also reads a reply before a refine somebody starts
-// with a button. Off, a refine asked for by hand goes ahead without it.
+// Whether the second model also reads before a manual refine.
 let judgeByHand = false;
-// Whether the second model reads the rewrite too, and a check still over the
-// line gets the reply one more refine.
+// Whether the second model reads the rewrite too; a check still over the line
+// gets one more refine.
 let judgeAfter = false;
-// The second model's name, for what the Log says. The model that answered,
-// without the maker in front of it, such as jev-latest for
-// ~typesafe/jev-latest. Before any answer, "the second model".
+// The answering model's name without the maker prefix, for the Log.
 function who(model) {
     const m = String(model || '').trim();
     if (!m)
         return 'the second model';
     return m.slice(m.lastIndexOf('/') + 1).replace(/^~/, '') || m;
 }
-// Whether this Lumiverse has Decision connections for extensions at all.
 function hasDecisions() {
     return !!(spindle.decisions && typeof spindle.decisions.evaluate === 'function');
 }
-// What went wrong with a Decision call, in words for the Log and the panel.
-// Lumiverse's own message is kept after it, so a problem with the provider
-// can still be read.
-// Lumiverse installs an extension as Personal, for the account that
-// installed it, or as Operator, for every account. A Personal one is refused
-// for every other account, with one of these messages. Auto Retry and Auto
-// Foley say the same.
+// A Decision error in words, keeping Lumiverse's message.
+//
+// A Personal install is refused for other accounts with one of these messages.
+// Auto Retry and Auto Foley match the same.
 const PERSONAL_INSTALL = /user-scoped|cannot access this user context|Extension owner is not set/i;
 const PERSONAL_WORDS = 'Auto Refine is installed as Personal, so Lumiverse lets only the account that installed it use it. Ask whoever runs Lumiverse to install it as Operator, under Extensions, so every account can use it';
-// The number Google gives for the limit on requests. It can list a limit on
-// tokens first, so the one whose metric names requests is used.
+// Google can list a token limit first, so take the metric that names requests.
 function requestsLimit(raw) {
     const pairs = /metric:\s*([^\s,]+)\s*,\s*limit:\s*(\d+)/gi;
     let first = '';
@@ -10470,14 +8765,10 @@ function requestsLimit(raw) {
     const one = /\blimit:\s*(\d+)/i.exec(raw);
     return one ? one[1] : '';
 }
-// Credits and rate limits, said the same way as in Auto Foley.
-// "Quota" alone is a rate limit: Google answers "You exceeded your current
-// quota" for its requests per minute and per day, whatever is in the
-// account, and names the limit or links its page on rate limits. OpenAI
-// answers an account with no money in the same words and names no limit.
-// Google's own answer is always read as a limit. OpenRouter's free limit
-// per day says to add credits, and is a limit.
-// Returns '' when the error is neither.
+// Credit and rate limit errors, worded as in Auto Foley; '' when neither.
+// "Quota" alone is a rate limit: Google uses it for request limits whatever the
+// balance, while OpenAI uses the same words for no credit and names no limit.
+// OpenRouter's free daily limit says to add credits but is a limit.
 function limitTrouble(raw, who) {
     const perDay = /per[ _-]?(?:model[ _]?per[ _]?)?day|daily/i.test(raw);
     const perMinute = /per[ _-]?minute/i.test(raw);
@@ -10522,8 +8813,6 @@ function decisionTrouble(e) {
         return limit + '. It said: ' + raw;
     return 'the second model could not be asked: ' + (raw || 'no answer');
 }
-// One ask of the second model, through the Decision connection picked.
-// Answers with what it said, or with why it could not be asked.
 async function askJev(userId, state, questions, signal) {
     if (!hasDecisions())
         return { error: 'this Lumiverse has no Decision connections for extensions. Update Lumiverse to use two models' };
@@ -10542,14 +8831,12 @@ async function askJev(userId, state, questions, signal) {
     if (!got || typeof got.answers !== 'object' || !got.answers)
         return { error: 'the second model sent back no answers' };
     const cost = Number(got.usage && got.usage.cost);
-    // The exact model that answered, from the connection. Asked by an alias,
-    // this is the only place that says which release the alias pointed at.
+    // For an alias, only this field says which release answered.
     const model = typeof got.model === 'string' ? got.model.slice(0, 100) : '';
     return { answers: got.answers, cost: Number.isFinite(cost) ? cost : 0, model: model };
 }
-// The server's branch, for the notice shown on a Lumiverse that runs main.
-// Only main and staging are passed on. A lookup that fails or stalls passes
-// nothing, and then no notice is shown.
+// Only 'main' or 'staging' is returned; a failed or slow lookup gives null and
+// no notice.
 async function lumiverseBranch() {
     let timer = null;
     try {
@@ -10568,8 +8855,7 @@ async function lumiverseBranch() {
         clearTimeout(timer);
     }
 }
-// The reader's Decision connections, for the panel's picker. Never the key:
-// Lumiverse says only whether one is saved.
+// The key is never exposed; Lumiverse only says whether one is saved.
 async function decisionConnections(userId) {
     if (!hasDecisions())
         return { list: [], state: 'old' };
@@ -10590,15 +8876,12 @@ async function decisionConnections(userId) {
         return { list: [], state: /permission is refused/.test(why) ? 'refused' : 'failed', why: why };
     }
 }
-// What is asked about the reply before this one, when that is sent and the
-// reader has not written their own. The same list as the panel's box, so a
-// reader who never opened it is asked what the panel shows. Each is about
-// repeating, so a reply that carries the same scene on is not caught by it.
-// The check sent with the worn-out phrases, when the reader has not written
-// their own. The same text as the panel's box.
+// Default checks on the previous reply, all about repetition. Same text as the
+// panel's box.
+//
+// Default worn-phrase check, same text as the panel's box.
 const WORN_CHECK = '`reply` contains at least one phrase listed in `worn_phrases`.';
-// What the refine model is told before the checks in {{checks_found}}, when
-// the reader has not written their own. The same text as the panel's box.
+// Default lead-in for {{checks_found}}, same text as the panel's box.
 // {{second_model}} and {{checks_line}} are filled in here.
 const FOUND_LEAD = 'Another model, {{second_model}}, read this passage before you and scored it against checks the user picked. ' +
     "The checks below reached the user's line of {{checks_line}}%, strongest first. " +
@@ -10612,14 +8895,9 @@ const BEFORE_CHECKS = [
     "`reply` opens the same way as `previous_reply`, such as both starting on a character's face or on the weather.",
     "`reply` ends the same way as `previous_reply`, such as both ending on a character waiting for an answer.",
 ];
-// The checks, and the worn phrases when there are any, put to the second model
-// about one reply. A check above the line is a reply worth refining.
+// A check naming `previous_reply` is left out when there is none.
 //
-// A check that names `previous_reply` is left out when there is no reply
-// before this one to send, since a question about input that is not there has
-// no answer worth reading.
-// A reply without another extension's blocks in it. The second model reads the
-// reply as a reader sees it, and those blocks are hidden on screen.
+// The reply without other extensions' blocks, which are hidden on screen.
 function withoutOthersBlocks(text) {
     return replaceOthers(String(text == null ? '' : text), () => '');
 }
@@ -10669,19 +8947,12 @@ async function judgeReply(userId, reply, worn, before, signal) {
         return { refine: true, failed: true, why: who(got.model) + ' sent back no usable answers', cost: got.cost, model: got.model };
     return { refine: scores.some((x) => x.pct >= judgeOver), scores: scores, cost: got.cost, model: got.model };
 }
-// The checks that reached the line, strongest first.
 function jevHits(scores, over) {
     return (scores || []).filter((x) => x.pct >= over).sort((a, b) => b.pct - a.pct);
 }
-// What {{checks_found}} puts in: the checks that reached the line, strongest
-// first. The lead-in is written here rather than left to the prompt because
-// the percentages and the line are this extension's own, and nothing in a chat
-// could describe them. The backticks the checks use to name the second model's
-// input are taken out, and `previous_reply` is put in words, since the refine
-// model is not given that input by those names. It says the checks are leads,
-// since the second model can be wrong, and a model told to fix each one would
-// change writing that was fine.
-// Empty when no check reached the line, which leaves the block out.
+// Text for {{checks_found}}: checks at or over the line, strongest first; empty
+// when none. Backticks are removed and `previous_reply` put in words, since the
+// refine model does not get those input names.
 function jevFoundText(scores, over, model) {
     const hits = jevHits(scores, over);
     if (!hits.length)
@@ -10695,8 +8966,7 @@ function jevFoundText(scores, over, model) {
             .map((x) => '- ' + x.check.replace(/`previous_reply`/g, 'the reply before it').replace(/`worn_phrases`/g, 'the worn-out list').replace(/`/g, '') + ' (' + x.pct + '%)')
             .join('\n'));
 }
-// Everything the manifest asks for, so the panel can name what is missing
-// rather than saying a permission is missing.
+// Every manifest permission, so the panel can name the missing ones.
 const NEEDED = [
     'generation',
     'chat_mutation',
@@ -10707,11 +8977,9 @@ const NEEDED = [
     'decisions',
 ];
 // ---- whose turn it is ----
-// One backend can serve several accounts, and the rules above are one set of
-// variables. So work runs one account at a time. Each account's settings are
-// kept apart and loaded when its turn starts, and another account's work waits
-// until the turn ends. Work for the same account still runs side by side, so an
-// install with one account never waits.
+// One backend can serve several accounts but has one set of rule variables, so
+// work runs one account at a time. Work for the same account still runs side by
+// side.
 const TURN_BEAT_MS = 4000;
 const rulesBy = new Map();
 const chatsOffBy = new Map();
@@ -10720,9 +8988,8 @@ let turnCount = 0;
 let loadedKey = null;
 const turnWaiters = [];
 const keyOf = (userId) => String(userId == null ? '' : userId);
-// Puts one account's settings and switched-off chats in place.
-// An account with nothing sent gets the defaults, never the account loaded
-// before it.
+// An account that sent nothing gets defaults, never the previous account's
+// rules.
 function loadRules(k) {
     if (loadedKey === k)
         return;
@@ -10730,18 +8997,14 @@ function loadRules(k) {
     chatsOff = chatsOffBy.get(k) || new Set();
     loadedKey = k;
 }
-// An account's panel sent its settings. Kept for its turns, and put in place
-// now unless another account's work is running.
+// Kept for the account's turns, and applied now unless another account's work
+// is running.
 function rememberRules(userId, s) {
     const k = keyOf(userId);
     rulesBy.set(k, s);
     dropOldKeys(userId);
-    // Said once, when it is saved. A pattern that cannot compile is a typo the
-    // reader can fix, and ignoring it would leave them believing a region is
-    // shielded when nothing is shielding it.
-    //
-    // Sent every time, an empty list included, so a warning goes away once the
-    // pattern is fixed.
+    // A pattern that does not compile would silently shield nothing. Sent even
+    // when empty, to clear an old warning.
     const bad = makePatterns(s.shieldAdd, 30).bad.concat(makePatterns(s.shieldKeep, 30).bad);
     replyTo(userId, { type: 'shield_bad', patterns: bad });
     replyTo(userId, { type: 'history_bad', patterns: makePatterns(s.historyCut, 30, 'gim').bad });
@@ -10751,10 +9014,8 @@ function rememberRules(userId, s) {
         loadedKey = k;
     }
 }
-// The keys an older version saved in Lumiverse's secure store for reaching a
-// second model itself, one per host and one per address. The second model is
-// now reached through a Decision connection, which keeps its own key, so these
-// are deleted, once per account each time the backend starts.
+// Keys an older version saved in the secure store for its own second model
+// calls. Deleted once per account per backend start.
 const OLD_KEY = /^jev_api_key(\.|$)/;
 const oldKeysChecked = new Set();
 async function dropOldKeys(userId) {
@@ -10777,17 +9038,13 @@ async function dropOldKeys(userId) {
         catch (_) { }
     }
 }
-// Runs work as one account. When another account has the turn, waits for it to
-// end, calling onWait every few seconds so the panel can say it is waiting.
-// Each account's connection markers, read at most once a minute.
+// Each account's connection markers, cached for a minute.
 const BOUND_FRESH_MS = 60000;
 const boundBy = new Map();
 const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// The markers from every connection that has its own Reasoning settings saved.
-// Lumiverse trims line breaks off both ends of each, and so does this. A marker
-// under 3 characters is skipped, as it could be ordinary punctuation in a
-// reply. The global Reasoning settings cannot be read by an extension, so a
-// marker set only there is not found here.
+// Reasoning markers from connections with their own settings. Trims line breaks
+// as Lumiverse does, and skips markers under 3 characters as likely
+// punctuation. Extensions cannot read the global Reasoning settings.
 function pairsFrom(list) {
     const out = [];
     if (!Array.isArray(list))
@@ -10819,15 +9076,12 @@ async function loadBoundPairs(userId) {
     catch (_) { /* no generation permission: the built-in formats still apply */ }
     boundBy.set(k, { at: Date.now(), pairs: pairs });
 }
-// How often the panel is told a refine is still waiting or working. The
-// panel waits for as long as this keeps coming, so a long refine with
-// several passes, retries and waits is never given up on while it runs.
+// Progress interval. The panel keeps waiting while these arrive.
 const WORKING_EVERY_MS = 10000;
 async function asAccount(userId, work, onWait) {
     const k = keyOf(userId);
     runningBy.set(k, (runningBy.get(k) || 0) + 1);
-    // A timer set again each time, rather than an interval, so it needs only
-    // setTimeout.
+    // setTimeout chain, so only setTimeout is needed.
     let beat = null;
     const tick = () => {
         beat = setTimeout(() => {
@@ -10883,14 +9137,9 @@ async function asAccountTurn(k, userId, work, onWait) {
         }
     }
 }
-// The panel's line while it waits for another account's work to finish.
 const sayQueued = (userId) => () => tell(userId, { type: 'refine_progress', stage: 'queued', waitMs: TURN_BEAT_MS * 2 });
-// Which account a finished reply belongs to. Lumiverse names it beside the
-// event, and some versions in the event itself. When neither does and only
-// one account uses this install, it is that one. With
-// several, each is asked whether it can see the chat, and the one that can is
-// the owner. When that cannot settle it, the account whose panel sent settings
-// last is used, and the server log says so.
+// The reply's account: from the event, else the only account, else the one that
+// can see the chat, else the last to send settings.
 async function ownerOf(p, userId) {
     if (userId)
         return String(userId);
@@ -10914,9 +9163,7 @@ async function ownerOf(p, userId) {
     return settingsUser;
 }
 // ---- one account's rules ----
-// Everything the panel sends as settings, put into the variables the refine
-// reads. Called when an account's turn starts, and when its panel sends new
-// settings while it has the turn.
+// Applies the panel's settings to the variables the refine reads.
 function applyRules(s) {
     masterOn = s.enabled !== false;
     refineOn = !!s.refineOn;
@@ -10930,8 +9177,7 @@ function applyRules(s) {
         s.thinkingMode === 'inherit' || s.thinkingMode === 'custom' ? s.thinkingMode : 'off';
     thinkingEffort = EFFORTS.indexOf(String(s.thinkingEffort)) >= 0 ? String(s.thinkingEffort) : 'low';
     waitFit = s.waitFit !== false;
-    // Not `|| 90`. Zero is a setting here, meaning never give up, and the
-    // short form would have turned it back into a minute and a half.
+    // Not `|| 90`: zero means never give up.
     timeoutSecs = Number.isFinite(Number(s.timeoutSecs)) ? Number(s.timeoutSecs) : 240;
     costIn = Number.isFinite(Number(s.costIn)) && Number(s.costIn) > 0 ? Number(s.costIn) : 0;
     costOut = Number.isFinite(Number(s.costOut)) && Number(s.costOut) > 0 ? Number(s.costOut) : 0;
@@ -10942,9 +9188,8 @@ function applyRules(s) {
     keepOriginal = s.keepOriginal !== false;
     keepPutBack = keepOriginal && !!s.keepPutBack;
     confirmBeforeSave = !!s.confirmBeforeSave;
-    // The prompt layout. Only a list of block-shaped things is taken; a
-    // corrupted or half-written value falls back to the default rather than
-    // building a prompt out of whatever came over the bridge.
+    // Only a list of block-shaped values; anything else falls back to the
+    // default.
     userBlocks = Array.isArray(s.userBlocks)
         ? s.userBlocks
             .filter((b) => b && typeof b === 'object' && b.id)
@@ -10969,8 +9214,7 @@ function applyRules(s) {
         : [];
     contextMessages = Number(s.contextMessages);
     contextMessages = Number.isFinite(contextMessages) ? contextMessages : 4;
-    // Absent on a panel older than this setting, where the labels were always
-    // on, so a missing value means on rather than off.
+    // Missing from older panels, where labels were always on.
     nameSpeakers = s.nameSpeakers === undefined ? true : !!s.nameSpeakers;
     loreNames = s.loreNames === undefined ? true : !!s.loreNames;
     maxLoreTokens = Number(s.maxLoreTokens);
@@ -10992,8 +9236,7 @@ function applyRules(s) {
         shieldAdd = add.list;
         shieldKeep = keep.list;
     }
-    // Multiline, so that ^ and $ match at each line, which is how a tracker
-    // line in a message is written.
+    // Multiline so ^ and $ match per line, for tracker lines.
     historyCut = makePatterns(s.historyCut, 30, 'gim').list;
     guardRefusal = s.guardRefusal !== false;
     skipRefusals = s.skipRefusals !== false;
@@ -11054,8 +9297,7 @@ function applyRules(s) {
     judgeAfter = s.judgeAfter === true;
     asSwipe = !!s.asSwipe;
     swapOn = s.swapOn === true;
-    // Ask before swapping is under Swap words in each reply, so it holds
-    // swaps only while that is on. Fresh names follows it the same way.
+    // Holds swaps only while Swap words is on. Fresh names follows it.
     swapAsk = s.swapAsk === true && swapOn;
     swapList = swapRulesFrom(s.swaps);
     fillerOn = s.fillerOn === true;
@@ -11073,7 +9315,7 @@ function applyRules(s) {
     fillerTalk = s.fillerTalk !== false;
     fillerCheck = typeof s.fillerCheck === 'string' ? s.fillerCheck.trim() : null;
     fillerEnds = s.fillerEnds !== false;
-    // Absent on a panel older than this setting, which means on.
+    // Missing from older panels, which means on.
     fillerEndRecheck = s.fillerEndRecheck !== false;
     fillerEndOver = Number(s.fillerEndOver);
     fillerEndOver = Number.isFinite(fillerEndOver) ? Math.max(1, Math.min(100, Math.round(fillerEndOver))) : 60;
@@ -11082,7 +9324,7 @@ function applyRules(s) {
     fillerOver = Number.isFinite(fillerOver) ? Math.max(1, Math.min(100, Math.round(fillerOver))) : 70;
     fillerCutMax = Number(s.fillerCutMax);
     fillerCutMax = Number.isFinite(fillerCutMax) ? Math.max(1, Math.min(100, Math.round(fillerCutMax))) : 30;
-    // Absent on a panel older than this setting, which means on.
+    // Missing from older panels, which means on.
     swapYours = s.swapYours !== false;
     swapCutMax = Number(s.swapCutMax);
     swapCutMax = Number.isFinite(swapCutMax) ? Math.max(1, Math.min(100, Math.round(swapCutMax))) : 30;
@@ -11091,20 +9333,14 @@ function applyRules(s) {
     wornBack = Number.isFinite(wornBack) && wornBack > 0 ? Math.min(200, Math.floor(wornBack)) : 60;
     wornLeast = Number(s.wornLeast);
     wornLeast = Number.isFinite(wornLeast) && wornLeast >= 2 ? Math.floor(wornLeast) : 3;
-    // Put through the same reading the phrases themselves go through, so a line
-    // typed with a period on the end still matches. Lowercasing alone left
-    // "a shiver ran down her spine." matching nothing and saying nothing about
-    // why, which is the worst way for a setting to not work.
+    // Normalized like the phrases, so a trailing period still matches.
     wornFine = Array.isArray(s.wornFine)
         ? s.wornFine
             .map((x) => wordsOf(String(x == null ? '' : x), new Set()).join(' '))
             .filter(Boolean)
         : [];
     manyPasses = String(s.passMode || 'one') === 'many';
-    // A pass with no blocks would send a prompt with nothing in it, and one
-    // with no block carrying {{message}} would never show the model the thing
-    // it is meant to rewrite. Both are dropped here rather than found halfway
-    // through a chain somebody is paying for.
+    // Drop passes with no blocks or no {{message}} before a paid chain starts.
     passList = passesFrom(s.passes);
     passListYours = passesFrom(s.passesYours);
     protectInline = !!s.protectInline;
@@ -11116,24 +9352,17 @@ function applyRules(s) {
     editsFormat = typeof s.editsFormat === 'string' ? s.editsFormat.trim() : null;
     streamProgress = s.streamProgress !== false;
 }
-// Whether a generation's end event is for an impersonation. Lumiverse names
-// the kind of generation on the event, and marks a draft written into the
-// input box as well.
+// Lumiverse names the generation kind on the event and also marks input box
+// drafts.
 function isImpersonation(p) {
     return !!p && (String(p.generationType || '').toLowerCase() === 'impersonate' || !!p.impersonateDraft);
 }
-// The automatic pass on one reply: every check that decides whether it runs,
-// the gap between refines, the refine, and what the panel is told. Used for a
-// reply that ends in the chat and for a reroll Auto Retry adds itself, which
-// raises no event of its own.
+// The automatic pass on one reply. Also used for a reroll Auto Retry adds
+// itself, which raises no event.
 async function autoPass(p, who) {
     const startedAt = Date.now();
-    // Every way out of this function says so, except an impersonation, which
-    // the panel does not wait on. The panel turns its spinner on the moment a
-    // reply lands, when the automatic pass is on, and waits for this answer to
-    // turn it off. A path that returned without one
-    // would leave the spinner running until the panel's watchdog gave up and
-    // wrongly reported that the backend is not running.
+    // Every exit except an impersonation must answer, or the panel's spinner runs
+    // until its watchdog reports the backend as not running.
     const stand = (why, messageId) => {
         replyTo(who, {
             type: 'refine_stood_down',
@@ -11142,20 +9371,17 @@ async function autoPass(p, who) {
             why: why,
         });
     };
-    // An impersonation writes your side: a draft in the input box, or a message
-    // of yours. It is not a reply, and a draft has no message, so the newest
-    // reply would stand in for it below. Nothing is said to the panel, which
-    // does not wait on an impersonation, and an answer would turn off the
-    // spinner of a refine started by hand that is still running.
+    // An impersonation is not a reply, and a draft has no message id, so the
+    // newest reply would be refined instead. No answer is sent, as it would stop
+    // the spinner of a running manual refine.
     if (isImpersonation(p))
         return;
     if (p.error)
         return stand('the reply itself failed, so there was nothing to refine');
     if (!masterOn)
         return stand('Auto Refine is switched off');
-    // With the automatic pass off, the word swaps, Cut filler and Fresh names
-    // run on the reply only while their own automatic switch is on. They go
-    // through the same checks below first.
+    // With the automatic pass off, swaps, cuts and names run only with their own
+    // automatic switch.
     const swapsOnly = !refineOn && swapAuto && cutsWanted();
     if (!refineOn && !swapsOnly)
         return stand('the automatic pass is switched off');
@@ -11166,8 +9392,8 @@ async function autoPass(p, who) {
     let messageId = p.messageId;
     let readWhy = '';
     if (!messageId) {
-        // Not every build puts the id on the end event, so the newest reply
-        // stands in. The greeting is ruled out inside refineMessage either way.
+        // Not every build puts the id on the end event, so the newest reply stands
+        // in. refineMessage rules out the greeting.
         try {
             const msgs = await spindle.chat.getMessages(p.chatId);
             if (Array.isArray(msgs))
@@ -11185,9 +9411,7 @@ async function autoPass(p, who) {
         return stand('the chat could not be read to find the new reply. Lumiverse said: ' + readWhy);
     if (!messageId)
         return stand('this build named no reply on the event and the chat had none to find');
-    // One generation is one reply, however many times it is announced. Where
-    // a build names no generation the message id stands in, which is the
-    // older guard and the only one available there.
+    // Dedupe per generation, or per message where the build names none.
     const run = p.runKey ? String(p.runKey) : p.generationId ? 'g:' + String(p.generationId) : 'm:' + String(messageId);
     if (answered.has(run))
         return stand('this reply was announced twice, and it was taken the first time', messageId);
@@ -11209,8 +9433,7 @@ async function autoPass(p, who) {
         await swapAfter({ ok: false, why: '' }, p.chatId, messageId, who);
         return stand('the automatic pass is switched off', messageId);
     }
-    // The gap between automatic refines. Waited out rather than skipped: the
-    // reply still gets its refine, a few seconds later.
+    // The gap is waited out, not skipped.
     const gapMs = refineGap * 1000;
     if (gapMs > 0) {
         const slot = Math.max(Date.now(), nextAutoAt.get(who || '') || 0);
@@ -11223,8 +9446,7 @@ async function autoPass(p, who) {
                 return stand('stopped while waiting for the gap between refines', messageId);
         }
     }
-    // A reply stopped in this chat while this pass was waiting its turn, such
-    // as in the gap between refines.
+    // Stopped while this pass was waiting.
     if ((stoppedAt.get(String(p.chatId)) || 0) >= startedAt)
         return stand(WHY_STOPPED, messageId);
     let done;
@@ -11232,18 +9454,15 @@ async function autoPass(p, who) {
         done = await refineMessage(p.chatId, messageId, who, false);
     }
     catch (e) {
-        // Caught here, because a throw that escapes ends the whole handler and
-        // leaves the panel sitting busy until the page is reloaded.
+        // An escaping throw would leave the panel stuck busy.
         done = { ok: false, why: 'something went wrong: ' + ((e && e.message) || String(e)) };
         say('warn', 'the automatic refine threw: ' + ((e && e.message) || String(e)));
     }
     if (done.stood && retryPending(p.chatId))
         leave();
     await swapAfter(done, p.chatId, messageId, who);
-    // Nothing reached a model, so nothing is reported as refused. The reply
-    // may well come back: Auto Retry swipes a refusal and the next one
-    // arrives as its own generation, with its own text, which this pass has
-    // never seen and does not skip.
+    // Nothing reached a model, so report no refusal. A later swipe is a new
+    // generation and still runs.
     if (done.stood) {
         stand(done.why, messageId);
     }
@@ -11257,8 +9476,7 @@ async function autoPass(p, who) {
             notes: done.notes || '',
         });
     }
-    // A refine that worked still has a report to hand over when the prompt
-    // asked for one, and the automatic pass has no other way to show it.
+    // The automatic pass has no other way to show a report.
     else if (done.ok && done.notes) {
         replyTo(who, { type: 'refine_notes', chatId: p.chatId, messageId: messageId, notes: done.notes });
     }
@@ -11274,14 +9492,12 @@ try {
                     while (genKinds.size > GEN_KINDS_MAX)
                         genKinds.delete(genKinds.keys().next().value);
                 }
-                // An impersonation writes the input box, not a message, so no reply in
-                // the chat is being written again.
+                // An impersonation rewrites no reply.
                 if (kind === 'impersonate')
                     return;
                 generating.set(String(p.chatId), p.targetMessageId == null ? '' : String(p.targetMessageId));
-                // A continue names no message. Lumiverse continues the latest reply,
-                // so that is the one being written. Until it is found, every reply in
-                // the chat counts, as for any start that names none.
+                // A continue names no message and writes the latest reply. Until it is
+                // found, every reply in the chat counts.
                 if (kind === 'continue' && p.targetMessageId == null) {
                     const chatId = String(p.chatId);
                     latestReplyId(chatId)
@@ -11291,14 +9507,10 @@ try {
                     })
                         .catch(() => { });
                 }
-                // A reply started, so any retry Auto Retry had set is under way or
-                // called off.
                 retrying.delete(String(p.chatId));
                 continuing.delete(String(p.chatId));
-                // The reply left for the retry is forgotten when this start writes it
-                // again. A new reply after it, such as the next member's in a group
-                // chat, leaves it, so it is still refined when Auto Retry says the
-                // retry is off.
+                // Forgotten when this start writes it again. A new reply after it, as
+                // in a group chat, leaves it to be refined if the retry is called off.
                 const left = leftForRetry.get(String(p.chatId));
                 if (left && replacing(p.chatId, left.messageId))
                     leftForRetry.delete(String(p.chatId));
@@ -11310,13 +9522,11 @@ try {
         try {
             if (p && p.chatId) {
                 const chatId = String(p.chatId);
-                // A stopped impersonation stopped no reply.
                 if (p.generationId != null && genKinds.get(String(p.generationId)) === 'impersonate')
                     return;
                 generating.delete(chatId);
                 heardVerdict(p.chatId);
-                // A reply stopped by hand while a reply in the same chat is being
-                // refined: the refine is called off too.
+                // Stopping a reply also calls off a refine running in the same chat.
                 stoppedAt.delete(chatId);
                 stoppedAt.set(chatId, Date.now());
                 while (stoppedAt.size > STOPPED_MAX)
@@ -11326,7 +9536,6 @@ try {
         }
         catch (_) { }
     });
-    // The message being refined is gone, or the swipe of it that was showing.
     spindle.on('MESSAGE_DELETED', (p, userId) => {
         try {
             if (!p || !p.chatId || p.messageId == null)
@@ -11344,11 +9553,9 @@ try {
                 return;
             const chatId = String(p.chatId);
             const id = String(p.message.id);
-            // Only when the swipe being refined is the one that went. Lumiverse
-            // also deletes the empty swipe it set up for a reply that failed,
-            // stalled or was stopped, and that swipe was never what was being
-            // refined. A run that has not read its text yet is called off, since
-            // which swipe it would read is not known.
+            // Only if the swipe being refined was removed: Lumiverse also deletes the
+            // empty swipe of a failed or stopped reply. A run that has not read its
+            // text yet is called off.
             const left = Array.isArray(p.message.swipes) ? p.message.swipes : [];
             callOff(userId, (run) => run.chatId === chatId &&
                 run.messageId === id &&
@@ -11375,18 +9582,13 @@ try {
             if (!p || !p.chatId)
                 return;
             generating.delete(String(p.chatId));
-            // The account this pass is for, and so whose settings it runs with.
-            // Read once, so the refine and anything it has to say afterward go to
-            // the same place.
+            // Read once, so settings and later messages go to the same account.
             who = await ownerOf(p, userId);
-            // The panel turns busy when a reply ends and waits a few seconds for
-            // word from here. What comes before the refine starts, such as reading
-            // the chat or waiting for Auto Retry's verdict, can take longer than
-            // that on a slow server, so the word goes now.
+            // Sent early: the panel waits only a few seconds, and the steps before
+            // the refine can take longer.
             replyTo(who, { type: 'refine_ack', chatId: p.chatId });
-            // An account whose panel has sent nothing since this backend started
-            // has its settings read from the account. With none saved there, the
-            // reply is left alone: refining is off until someone turns it on.
+            // An account with nothing sent since startup reads its saved settings;
+            // with none, refining is off.
             if (!rulesBy.has(keyOf(who)) && !(rulesBy.size === 1 && rulesBy.has(''))) {
                 let saved = null;
                 try {
@@ -11395,7 +9597,7 @@ try {
                 catch (e) {
                     const why = 'your settings could not be read from your account, so it was not refined. The reason given: ' + ((e && e.message) || String(e));
                     say('warn', 'a reply was not refined: ' + why);
-                    // The panel's spinner is waiting on this pass, as in the catch below.
+                    // The panel's spinner is waiting for this.
                     replyTo(who, { type: 'refine_stood_down', chatId: p.chatId, messageId: null, why: why });
                     return;
                 }
@@ -11411,8 +9613,7 @@ try {
         catch (e) {
             const why = 'something went wrong before the refine could start (' + ((e && e.message) || String(e)) + ')';
             say('warn', 'a reply could not be refined: ' + why);
-            // The panel's spinner is waiting on this pass. Without an answer it
-            // would say the refine never came back.
+            // The panel's spinner is waiting for an answer.
             try {
                 if (p && p.chatId)
                     replyTo(who, { type: 'refine_stood_down', chatId: p.chatId, messageId: null, why: why });
@@ -11425,34 +9626,27 @@ catch (_) {
     say('warn', 'could not listen for replies. Check that the generation permission is granted.');
 }
 // ---- the bridge ----
-// The messages that do work with the account's settings. Each runs in its
-// account's turn. The rest, such as saving settings or Stop, never wait.
+// Messages that use the account's settings run in its turn. The rest, such as
+// saving settings or Stop, never wait.
 const WORK = new Set([
     'reroll_added', 'retry_off', 'refine_now', 'swap_now', 'refine_all', 'refine_selection', 'snip_selection', 'try_refine',
     'preview_prompt', 'apply_refine', 'undo_refine', 'undo_part', 'jev_test', 'list_undoable', 'forget_undo',
 ]);
 spindle.onFrontendMessage((payload, userId) => {
-    // A reroll Auto Retry added turns the panel busy, as a reply that ends
-    // does, so it is told straight away that this backend has it.
     if (payload && payload.type === 'reroll_added')
         replyTo(userId, { type: 'refine_ack', chatId: payload.chatId });
     return payload && WORK.has(String(payload.type))
         ? asAccount(userId, () => onPanel(payload, userId), sayQueued(userId))
         : onPanel(payload, userId);
 });
-// On a server shared by several accounts, Lumiverse reads and writes any chat
-// by its id, whoever asks. So a chat named by the panel is first looked up
-// under the account that sent it, which finds only that account's own chats,
-// and a chat that is not there is not read, refined or written. A chat found
-// is remembered for a few minutes, so a run through a whole chat asks once.
-//
-// When the lookup cannot be made at all, because the chats permission is
-// refused or Lumiverse is too old to have it, the panel's chat is used as
-// before, since refining still works without that permission.
+// Lumiverse reads and writes any chat by id, whoever asks, so a chat named by
+// the panel is first looked up under the sending account. Found chats are
+// cached. If the lookup cannot be made (no chats permission or an old
+// Lumiverse), the chat is used anyway.
 const OWN_CHAT_MS = 5 * 60 * 1000;
 const ownChats = new Map();
-// Empty when the chat is the sender's, or cannot be checked, and otherwise
-// why it is not used, in words for the panel.
+// '' when the chat is the sender's or cannot be checked, else why it is not
+// used.
 async function chatIsTheirs(chatId, userId) {
     if (!userId || !spindle.chats || typeof spindle.chats.get !== 'function')
         return '';
@@ -11476,8 +9670,8 @@ async function chatIsTheirs(chatId, userId) {
         return 'Auto Refine could not check which account that chat belongs to, so it was not used. Lumiverse said: ' + ((e && e.message) || String(e));
     }
 }
-// The panel messages that name a chat to read or write, and what each one is
-// answered with when the chat is not the sender's.
+// Panel messages that name a chat, and the answer when the chat is not the
+// sender's.
 const NAMES_A_CHAT = {
     refine_now: 'refine_result',
     swap_now: 'swap_result',
@@ -11526,8 +9720,6 @@ async function onPanel(payload, userId) {
             notify(payload.kind, payload.text, userId, true);
             return;
         }
-        // Pick it for me asks for the drawer to close, so the chat behind it can
-        // be reached. The panel says to close it by hand when this cannot.
         if (payload.type === 'close_drawer') {
             let ok = false;
             try {
@@ -11545,9 +9737,8 @@ async function onPanel(payload, userId) {
             replyTo(userId, { type: 'close_drawer', requestId: payload.requestId, ok: ok });
             return;
         }
-        // Who wrote each message in a chat, so the panel can leave the button off
-        // the messages on the side What to refine has off. The page does not say
-        // whose a message is, and the chat does. Nothing is changed.
+        // Who wrote each message, which the page does not say, so the panel can
+        // leave the button off the side that is turned off.
         if (payload.type === 'message_roles') {
             const chatId = String(payload.chatId == null ? '' : payload.chatId);
             let roles = {};
@@ -11568,17 +9759,15 @@ async function onPanel(payload, userId) {
             replyTo(userId, { type: 'message_roles', requestId: payload.requestId, chatId: chatId, ok: ok, roles: roles });
             return;
         }
-        // Auto Retry added a reroll to a reply without a generation, so no end
-        // event announces it. The panel hears about it in the page and hands it
-        // here, and it goes through the automatic pass like any reply that ended.
-        // Keyed by the reroll, so the same one is never taken twice.
-        // Auto Retry has set a retry of this chat's reply. Held until the retry's
-        // reply starts, a reroll is added, or the retry is called off.
+        // An Auto Retry reroll raises no end event, so the panel passes it here.
+        // Keyed by reroll so it runs once.
+        //
+        // Auto Retry's pending retry, held until the reply starts, a reroll is
+        // added or it is called off.
         if (payload.type === 'retry_pending') {
             if (payload.chatId) {
                 retrying.set(String(payload.chatId), Date.now());
-                // Auto Retry 5.30.0 and later says when it is going to continue the
-                // reply rather than write it again.
+                // Auto Retry 5.30.0 and later says when it will continue the reply.
                 if (payload.continue === true)
                     continuing.add(String(payload.chatId));
                 else
@@ -11587,9 +9776,8 @@ async function onPanel(payload, userId) {
             }
             return;
         }
-        // Auto Retry is judging the reply being written in this chat, and then
-        // has judged it. Never queued behind the account's work: the automatic
-        // pass this answers is that work, and is waiting on it.
+        // Never queued: the automatic pass holds the account's turn and is waiting
+        // on this.
         if (payload.type === 'retry_judging') {
             if (payload.chatId)
                 judging.set(String(payload.chatId), Date.now());
@@ -11600,8 +9788,6 @@ async function onPanel(payload, userId) {
                 heardVerdict(payload.chatId);
             return;
         }
-        // Auto Retry called the retry off, so the reply stays. A reply the
-        // automatic pass left for the retry is refined after all.
         if (payload.type === 'retry_off') {
             if (!payload.chatId)
                 return;
@@ -11628,31 +9814,23 @@ async function onPanel(payload, userId) {
             }, userId);
             return;
         }
-        // The panel handing over what it has. Held here either way. Written to the
-        // account only when it is a change somebody made: a panel starting up, or
-        // answering this module coming back up, sends keep, since what it holds
-        // then is this browser's copy, which can be older than the account's.
-        // Written, a phone opened after the prompt was changed on a computer would
-        // put its old prompt back on every device.
+        // Saved to the account only for a user's change. A starting or reconnecting
+        // panel sends keep, since its browser copy may be older than the account's.
         if (payload.type === 'set_settings' && payload.settings && typeof payload.settings === 'object') {
             const s = payload.settings;
             settingsUser = userId;
             rememberRules(userId, s);
             if (payload.keep)
                 return;
-            // Keep them through an update, switched on or off: the file follows.
             const putBackOn = s.keepOriginal !== false && !!s.keepPutBack;
             const was = putBackWas.get(userKey(userId));
             putBackWas.set(userKey(userId), putBackOn);
-            // Emptied once after a start as well, while it is off, in case it was
-            // turned off while this backend was not running.
+            // Also emptied once after startup while off, in case it was turned off
+            // while the backend was down.
             if (putBackOn || was !== false)
                 savePutBack(userId, putBackOn);
-            // Written to the account as well as held here, so the next browser to
-            // ask gets these rather than a fresh install. One write at a time per
-            // account, in the order they were sent, so an older copy cannot finish
-            // last and stand. Failing to write is worth saying out loud: settings
-            // that look saved and are not is the worst shape this can take.
+            // One write at a time per account, in order, so an older copy cannot
+            // finish last. A failed write is reported.
             await inTurn(settingsWrites, userId, async () => {
                 try {
                     await writeUserJson(SETTINGS_FILE, s, userId);
@@ -11665,13 +9843,12 @@ async function onPanel(payload, userId) {
             });
             return;
         }
-        // The panel asking for the account's copy on load. This is the only path
-        // that can read it: the id arrives with a frontend message, and the read
-        // that runs at startup has no user to resolve.
+        // The only path that can read the account's copy: the startup read has no
+        // user id.
         if (payload.type === 'load_settings') {
             let saved = null;
-            // failed: the account could not be read, which is not the same as
-            // nothing saved there. The panel then keeps its copy and writes nothing.
+            // failed: the read failed, which is not the same as nothing saved. The
+            // panel then writes nothing.
             let failed = false;
             let why = '';
             try {
@@ -11686,9 +9863,7 @@ async function onPanel(payload, userId) {
             replyTo(userId, { type: 'loaded_settings', requestId: payload.requestId, settings: saved, failed: failed, why: why, who: whoMark(userId) });
             return;
         }
-        // In the order they were sent, for the same reason as the settings: two
-        // saves close together, written at once, can finish the older one last and
-        // leave it as the copy every browser loads.
+        // Writes go in order, so an older one cannot finish last.
         if (payload.type === 'save_presets') {
             await inTurn(presetWrites, userId, async () => {
                 try {
@@ -11704,8 +9879,8 @@ async function onPanel(payload, userId) {
         }
         if (payload.type === 'load_presets') {
             let saved = null;
-            // failed: the account could not be read, which is not the same as
-            // nothing saved there. The panel then keeps its copy and writes nothing.
+            // failed: the read failed, which is not the same as nothing saved. The
+            // panel then writes nothing.
             let failed = false;
             let why = '';
             try {
@@ -11748,8 +9923,8 @@ async function onPanel(payload, userId) {
         }
         if (payload.type === 'load_state') {
             let saved = null;
-            // failed: the account could not be read, which is not the same as
-            // nothing saved there. The panel then keeps its copy and writes nothing.
+            // failed: the read failed, which is not the same as nothing saved. The
+            // panel then writes nothing.
             let failed = false;
             let why = '';
             try {
@@ -11766,8 +9941,8 @@ async function onPanel(payload, userId) {
         }
         if (payload.type === 'load_setups') {
             let saved = null;
-            // failed: the account could not be read, which is not the same as
-            // nothing saved there. The panel then keeps its copy and writes nothing.
+            // failed: the read failed, which is not the same as nothing saved. The
+            // panel then writes nothing.
             let failed = false;
             let why = '';
             try {
@@ -11782,18 +9957,10 @@ async function onPanel(payload, userId) {
             replyTo(userId, { type: 'loaded_setups', requestId: payload.requestId, setups: saved, failed: failed, why: why, who: whoMark(userId) });
             return;
         }
-        // Stopping whatever is in flight for this reader. Answered even when there
-        // was nothing to stop, so the panel can say so rather than claiming it
-        // stopped something.
-        // A scan of pasted text, with no model call behind it, so it costs nothing
-        // to run and answers at once.
-        // Every reply already in the chat, oldest first, one at a time.
+        // Stop answers even when nothing was running.
         //
-        // One at a time on purpose. Firing them together would be quicker and would
-        // also mean a provider's rate limit turning half a chat into a row of
-        // failures with no way to tell which half. In order means the count on
-        // screen is true, a stop lands between two messages rather than inside one,
-        // and a chat left half done is picked up from the top.
+        // Refine every reply one at a time, oldest first: parallel calls would hit
+        // rate limits, and in order a stop lands between messages.
         if (payload.type === 'refine_all') {
             replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
             const who = String(userId == null ? '' : userId);
@@ -11815,9 +9982,7 @@ async function onPanel(payload, userId) {
                 return;
             }
             const greetingId = greetingIdOf(msgs);
-            // Replies, or with mine set your own messages, and never the greeting.
-            // One kind at a time, since each has its own prompt and the reader asked
-            // for one of them.
+            // Replies, or your own messages with mine set, never the greeting.
             const role = payload.mine === true ? 'user' : 'assistant';
             const todo = (Array.isArray(msgs) ? msgs : []).filter((x) => x &&
                 x.role === role &&
@@ -11827,8 +9992,7 @@ async function onPanel(payload, userId) {
             let skipped = 0;
             const why = [];
             for (let i = 0; i < todo.length; i++) {
-                // Checked between messages, so a stop ends the run at the next boundary
-                // rather than abandoning a rewrite half written.
+                // Checked between messages, so no rewrite is left half written.
                 if (stopAll.has(who))
                     break;
                 replyTo(userId, {
@@ -11846,8 +10010,7 @@ async function onPanel(payload, userId) {
                     saved++;
                 else {
                     skipped++;
-                    // The reasons, not one per message. A chat where forty replies all
-                    // failed the same check is one thing to read, not forty.
+                    // Unique reasons only, up to 4.
                     if (done.why && why.indexOf(done.why) < 0 && why.length < 4)
                         why.push(done.why);
                 }
@@ -11865,10 +10028,7 @@ async function onPanel(payload, userId) {
             return;
         }
         if (payload.type === 'cancel_refine') {
-            // Both, because Stop is one button and a reader pressing it means the
-            // whole thing: the call in flight, and the queue behind it if there is
-            // one. Marked before the abort, or the sweep would move to the next
-            // message on the way past.
+            // Mark before aborting, or the run moves on to the next message.
             stopAll.add(String(userId == null ? '' : userId));
             const n = stopRuns(userId);
             replyTo(userId, { type: 'refine_stopped', requestId: payload.requestId, stopped: n });
@@ -11883,14 +10043,10 @@ async function onPanel(payload, userId) {
                 chatsOff = off;
             return;
         }
-        // Refine one message on request, which is the path both buttons use.
         if (payload.type === 'refine_now') {
             replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
-            // The latest reply is named here when the panel sent no id, so the
-            // result carries the same id as every other message about this refine.
-            // The panel matches them by id, and an empty one matches nothing.
-            // With mine set and no id, it is your latest message rather than the
-            // latest reply.
+            // Name the latest reply (or your latest message with mine) when no id was
+            // sent: the panel matches messages by id.
             const mine = payload.mine === true;
             const id = payload.messageId == null || payload.messageId === ''
                 ? await latestReplyId(payload.chatId, mine ? 'user' : 'assistant')
@@ -11906,8 +10062,8 @@ async function onPanel(payload, userId) {
                 });
                 return;
             }
-            // A preset picked for this refine. One with nothing to send is refused,
-            // rather than another prompt being used in its place.
+            // A picked preset with nothing to send is refused, not replaced by
+            // another prompt.
             const preset = payload.preset ? pickedPreset(payload.preset) : null;
             const done = payload.preset && !preset
                 ? { ok: false, why: 'no block in that preset contains {{message}}, so the model would never see the message' }
@@ -11923,17 +10079,15 @@ async function onPanel(payload, userId) {
                 same: !!done.same,
                 stood: !!done.stood,
                 notes: done.notes || '',
-                // Held for a yes, so the panel's instruction box empties.
                 waiting: done.why === WHY_WAITING_YES,
             });
             return;
         }
-        // Word swaps, Cut filler and Fresh names on one message, by hand, with no refine.
-        // No id means the latest reply, or with mine set your latest message.
+        // Swaps, cuts and names on one message without a refine. No id means the
+        // latest one.
         if (payload.type === 'swap_now') {
             replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
             const mine = payload.mine === true;
-            // One of the three on its own, or whatever is on.
             const only = Object.prototype.hasOwnProperty.call(CUT_NAMES, String(payload.only)) ? payload.only : undefined;
             const id = payload.messageId == null || payload.messageId === ''
                 ? await latestReplyId(payload.chatId, mine ? 'user' : 'assistant')
@@ -11963,14 +10117,11 @@ async function onPanel(payload, userId) {
             return;
         }
         // The confirmation coming back with a yes.
-        // A refine asked for on part of a reply. The same pass as any other, and the
-        // same refusals: the only difference is what the model is given and where the
-        // answer goes back.
+        //
+        // Refine part of a reply.
         if (payload.type === 'refine_selection') {
             const picked = String(payload.picked == null ? '' : payload.picked);
-            // Nothing picked is not a reason to rewrite the whole reply. Falling
-            // through to an ordinary refine here would rewrite the whole reply on a
-            // selection that had already been cleared.
+            // An empty selection must not fall through to refining the whole reply.
             if (!picked.trim()) {
                 replyTo(userId, {
                     type: 'refine_result',
@@ -11983,9 +10134,7 @@ async function onPanel(payload, userId) {
                 return;
             }
             replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
-            // ahead, not before: before already names the original content in
-            // apply_refine, and one field meaning two things across two messages is a
-            // trap for whoever reads this next.
+            // Named ahead, since before means the original content in apply_refine.
             const ordinal = ordinalOf(String(payload.ahead == null ? '' : payload.ahead), picked);
             const done = await refineMessage(payload.chatId, payload.messageId, userId, true, {
                 text: picked,
@@ -12005,9 +10154,7 @@ async function onPanel(payload, userId) {
             });
             return;
         }
-        // Taking a selection out, with no model call. The panel sends what was
-        // selected and the text in front of it, exactly as a refine of a selection
-        // does, so the span is found the same way.
+        // The span is found the same way as for refining a selection.
         if (payload.type === 'snip_selection') {
             const picked = String(payload.picked == null ? '' : payload.picked);
             if (!picked.trim()) {
@@ -12040,12 +10187,9 @@ async function onPanel(payload, userId) {
                     replyTo(userId, { type: 'refine_result', requestId: payload.requestId, ok: false, why: 'that message is gone' });
                     return;
                 }
-                // The text the rewrite was made from, as the panel had it, not
-                // whatever the message holds now. saveRefined refuses a write onto a
-                // message that moved, and handing it the current content as the
-                // original asks it to compare a value against itself, which it always
-                // passes: a reply swiped while the card sat waiting for a yes would
-                // have had a rewrite of the swipe before it written over the new one.
+                // The text the rewrite was made from, as the panel had it. The current
+                // content would always pass saveRefined's check and could overwrite
+                // another swipe.
                 const from = typeof payload.before === 'string'
                     ? payload.before
                     : String(m.content == null ? '' : m.content);
@@ -12063,10 +10207,6 @@ async function onPanel(payload, userId) {
             }
             return;
         }
-        // Put a refined message back the way it was.
-        // The page asks for its list when it starts, so a reload, or leaving the
-        // app on a phone, does not lose what can still be put back. Only this
-        // account's are sent.
         if (payload.type === 'list_undoable') {
             await readPutBack(userId);
             replyTo(userId, {
@@ -12086,11 +10226,8 @@ async function onPanel(payload, userId) {
             });
             return;
         }
-        // Dismissed in the panel, so it does not come back on the next reload.
-        //
-        // Marked as dismissed first, so a read of the saved copy that has not
-        // happened yet, or is still on its way, does not bring it back. After a
-        // restart the dismiss can come before that read.
+        // Marked dismissed first, so a pending read of the saved copy cannot bring
+        // it back.
         if (payload.type === 'forget_undo') {
             const items = Array.isArray(payload.items) ? payload.items.slice(0, 200) : [];
             const gone = goneFor(userId);
@@ -12105,10 +10242,8 @@ async function onPanel(payload, userId) {
             }
             while (gone.size > 400)
                 gone.delete(gone.values().next().value);
-            // Answered once it is kept: on the account with Keep them through an
-            // update on, in memory with it off. The panel sends it again until then,
-            // so a write that failed, or a saved copy that could not be read, is
-            // not answered.
+            // Answered only once stored, on the account or in memory; the panel
+            // resends until then.
             if (keepsFor(userId) && !(await savePutBack(userId, true)))
                 return;
             if (typeof payload.saveId === 'string' && payload.saveId)
@@ -12120,24 +10255,16 @@ async function onPanel(payload, userId) {
             const found = before.get(k);
             // Only the account that refined it can put it back.
             const kept = found && found.user === userKey(userId) ? found : undefined;
-            // Which message this is about, on every answer, the failures included.
-            //
-            // The panel keys what it can put back by chat and message, so an answer
-            // carrying neither leaves its delete skipped: the reply really is
-            // restored, and the panel goes on offering to restore it, the floating
-            // button stays an undo button, and Put it back looks like a button that
-            // does nothing.
+            // Sent on every answer, failures too: the panel matches by chat and
+            // message.
             const about = { chatId: payload.chatId, messageId: payload.messageId };
             if (!kept) {
-                // gone marks the answers the panel cannot act on again. There is no
-                // second attempt at any of these, so the row offering one comes off
-                // the tab rather than sitting there for the rest of the session.
+                // gone: the panel cannot retry this, so it drops the row.
                 replyTo(userId, { type: 'undo_result', requestId: payload.requestId, ...about, ok: false, gone: true, why: 'nothing was kept for that message' });
                 return;
             }
-            // Whether the reply still holds the write is read from the mark of
-            // it. After a restart the mark is gone, and the text the write left
-            // answers instead. An older entry saved without it is let through.
+            // The mark is lost on restart, so the written text is compared instead.
+            // Older entries without it are allowed.
             try {
                 const msgs = await spindle.chat.getMessages(payload.chatId);
                 const m = Array.isArray(msgs) ? msgs.find((x) => x && x.id === payload.messageId) : null;
@@ -12147,11 +10274,8 @@ async function onPanel(payload, userId) {
                     replyTo(userId, { type: 'undo_result', requestId: payload.requestId, ...about, ok: false, gone: true, why: 'that message is gone' });
                     return;
                 }
-                // Only over the refine itself. Between the refine and this button the
-                // reply can be swiped, regenerated or edited, and all three leave the
-                // message id alone. Writing the kept text in regardless would put a
-                // rewrite of one swipe on top of a different swipe, and there is no way
-                // back from that: the text this was holding is the only copy.
+                // Only over the refine itself: a swipe, reroll or edit keeps the
+                // message id, and overwriting it cannot be undone.
                 const mark = refined.get(String(payload.messageId));
                 const holds = String(m.content == null ? '' : m.content);
                 if (mark != null ? markOf(holds) !== mark : (kept.after !== '' || kept.kind === 'swap') && holds !== kept.after) {
@@ -12171,14 +10295,8 @@ async function onPanel(payload, userId) {
                 const patch = { content: kept.text };
                 const swipes = Array.isArray(m.swipes) ? m.swipes.slice() : null;
                 const idx = typeof m.swipe_id === 'number' ? m.swipe_id : 0;
-                // The refine was added as a swipe of its own, so putting it back is
-                // taking that swipe off again rather than writing the original over
-                // it. A write would leave two swipes saying the same thing.
-                //
-                // Only when it is still the last one and still holds what the refine
-                // wrote. Anything else means the reader has been swiping or regenerating
-                // since, and cutting the end off a list somebody has been working in is
-                // not an undo.
+                // A refine added as a swipe is undone by removing it, only while it is
+                // still last and unchanged.
                 const wroteAt = typeof kept.swipeAt === 'number' ? kept.swipeAt : -1;
                 if (swipes &&
                     wroteAt >= 0 &&
@@ -12206,15 +10324,9 @@ async function onPanel(payload, userId) {
             }
             return;
         }
-        // One change of a refine put back, keeping the rest. The panel works out
-        // the text from the before and after it shows: the refine with that one
-        // change undone. It sends the after it worked from, so a card that is out
-        // of date writes nothing.
-        //
-        // The kept text from before the refine stays as it was, so Put it back
-        // still brings back the whole reply. What the refine left becomes the new
-        // text, so the card, and the check that the message still holds the
-        // refine, follow it.
+        // Undo one change of a refine. The panel sends the new text and the after
+        // it worked from, so a stale card writes nothing. The pre-refine text is
+        // kept, so Put it back still restores the whole reply.
         if (payload.type === 'undo_part') {
             const k = key(payload.chatId, payload.messageId);
             const found = before.get(k);
@@ -12236,9 +10348,7 @@ async function onPanel(payload, userId) {
                     refined.delete(String(payload.messageId));
                     return answer(false, 'that message is gone', { gone: true });
                 }
-                // The same test Put it back makes: the message still holds what the
-                // refine left. A reply swiped, regenerated or edited since is left as
-                // it is.
+                // The message must still hold what the refine left.
                 const holds = String(m.content == null ? '' : m.content);
                 if (holds !== kept.after) {
                     dropKept(k, userId);
@@ -12267,10 +10377,8 @@ async function onPanel(payload, userId) {
                 return answer(false, 'the change could not be put back: ' + ((e && e.message) || 'Lumiverse gave no reason'));
             }
         }
-        // What the request actually looks like, without sending it anywhere. Built
-        // by the same function a real refine uses, so it cannot drift into being a
-        // pretty description of something else. No model is called and nothing is
-        // written; this costs nothing but a chat read.
+        // Builds the request the way a real refine does, without calling a model or
+        // writing.
         if (payload.type === 'preview_prompt') {
             try {
                 const stand = 'The message being refined would go here.';
@@ -12278,9 +10386,7 @@ async function onPanel(payload, userId) {
                 let scene = NO_SCENE;
                 let real = false;
                 let isUser = false;
-                // The message previewed, for the thinking that goes with it.
                 let previewMsg = null;
-                // Why {{overused}} came out empty, when it did.
                 let wornWhy = '';
                 if (payload.chatId) {
                     let msgs = [];
@@ -12291,8 +10397,7 @@ async function onPanel(payload, userId) {
                         msgs = [];
                     }
                     if (Array.isArray(msgs) && msgs.length) {
-                        // The message asked for, or the newest one there is, so a preview
-                        // works on a chat the reader has only just opened.
+                        // The requested message, or the newest.
                         const want = payload.messageId
                             ? msgs.find((x) => x && x.id === payload.messageId)
                             : null;
@@ -12315,9 +10420,7 @@ async function onPanel(payload, userId) {
                             context: at > 0 ? await gatherHistory(msgs, at, card.name, userId, youName) : '',
                             lore: lore,
                             memory: await gatherMemory(payload.chatId, userId),
-                            // Worked out the way a refine works it out, from the replies
-                            // before this one, so {{overused}} shows here what a refine of
-                            // this reply would send. Empty while the setting is off.
+                            // Built from earlier replies, as a refine would. Empty while off.
                             worn: gatherWorn(msgs, at, card.name, card.text + '\n' + lore),
                             name: card.name,
                             chatId: payload.chatId,
@@ -12327,33 +10430,23 @@ async function onPanel(payload, userId) {
                             wornWhy = wornEmptyWhy(msgs, at);
                     }
                 }
-                // The same two steps a real refine takes before it builds anything, in
-                // the same order, because this is the card that claims to show what
-                // gets sent. Without them it showed the passage with its markup still
-                // in it and its reasoning still on it, neither of which a model ever
-                // sees, and {{protect_notes}} resolved to nothing and vanished: the one
-                // macro that puts words in the prompt was the one the preview never
-                // showed.
+                // The same two steps as a real refine, in the same order, so the
+                // preview shows what is sent, including {{protect_notes}}.
                 const split = splitThinking(text);
                 const armed = shieldReply(split.body);
                 if (armed.text.search(TOKEN_ANY) >= 0)
                     scene = { ...scene, shieldNote: protectNote == null ? SHIELD_NOTE : protectNote };
-                // The instruction in the panel's box, as the next refine by hand
-                // would send it.
                 const typed = instructionFrom(payload.instruction);
                 if (typed)
                     scene = { ...scene, instruction: typed };
-                // The reply's thinking, as a refine of it would send it.
                 if (real && !isUser && previewMsg)
                     scene = {
                         ...scene,
                         replyThinking: (await fitThinking(replyThinkingOf(previewMsg, split.head), maxThinkingTokens, userId)).text,
                     };
                 const blockParts = [];
-                // With several passes, a refine sends each pass's own prompt and never
-                // the one on the Prompt tab. The first pass is built here as it would
-                // go out. The ones after it are handed the rewrite the one before wrote,
-                // which does not exist until a refine runs, so they are named instead.
+                // With several passes, only the first prompt can be built. Later ones
+                // need the previous rewrite, so they are only named.
                 const chain = chainFor(isUser);
                 const allBlocks = [];
                 if (chain)
@@ -12362,22 +10455,11 @@ async function onPanel(payload, userId) {
                             allBlocks.push(b);
                 const messages = await buildPrompt(armed.text, isUser, scene, userId, blockParts, chain ? chain[0].blocks : undefined);
                 const whichPrompt = isUser ? 'yours' : 'replies';
-                // Counted here rather than in the panel, because the tokenizer lives on
-                // this side and characters over four is the number this card exists to
-                // stop somebody having to work out for themselves. A preview is a press
-                // with a wait already attached, so the extra calls cost nothing anybody
-                // notices.
-                // Per block rather than per message, since blocks with the same role are
-                // joined on the way out and counting the messages would report every
-                // rule as one lump. The total is the sum of the parts, which is what a
-                // breakdown that does not add up would otherwise cost somebody an
-                // afternoon working out.
+                // Counted here because the tokenizer is on this side. Per block, since
+                // same-role blocks are joined when sent; the total is their sum.
                 const tokens = await countRequest(blockParts.map((b) => b.text), userId);
-                // The passage on its own, so the panel can reckon what comes back
-                // without having to guess which message holds it. Blocks are the
-                // reader's to reorder, so "the last one" is not the passage in every
-                // layout, and a cost worked out from a rule block would be wrong with
-                // nothing on screen to say so.
+                // The passage counted alone to estimate the reply size, since blocks
+                // can be in any order.
                 const passage = await countSaying(armed.text, userId);
                 replyTo(userId, {
                     type: 'prompt_preview',
@@ -12396,17 +10478,14 @@ async function onPanel(payload, userId) {
                     wrapOutput: wrapOutput,
                     connectionId: (chain && chain[0].model ? chain[0].model.connectionId : connectionId) || '',
                     reasoning: reasoningFor(chain ? chain[0].model : null),
-                    // The model setup the first pass runs on, and its prices, so the
-                    // panel prices this request at what that model charges.
+                    // The first pass's model setup, so the panel uses that model's
+                    // prices.
                     setup: chain && chain[0].model ? chain[0].model.setup : '',
                     prices: chain && chain[0].model ? { in: chain[0].model.costIn, out: chain[0].model.costOut } : null,
-                    // A preview never asks the second model, so a block holding
-                    // {{checks_found}} comes out empty here and is left out, where a real
-                    // refine it read would
-                    // send it. Flagged so the panel can say so.
+                    // A preview never asks the second model, so {{checks_found}} is
+                    // empty; the panel is told.
                     jevFoundLeftOut: !isUser && judgeMode === 'two' && wantsFound(false, chain ? allBlocks : undefined),
-                    // A block holding {{overused}} that came out empty is left out too,
-                    // and the panel says why, so a missing Worn Out block is explained.
+                    // Tells the panel why an empty {{overused}} block was left out.
                     wornLeftOut: wornWhy && promptWants(OVERUSED_MACRO, isUser, chain ? allBlocks : undefined) ? wornWhy : '',
                     passes: chain ? chain.map((one) => one.name) : [],
                 });
@@ -12421,12 +10500,9 @@ async function onPanel(payload, userId) {
             }
             return;
         }
-        // Which build this half is on. Asked on every panel load rather than only
-        // announced at startup: this module comes up once and stays up, so a panel
-        // opened at any point after that missed the announcement.
-        // The phrases the open chat has worn out, for the list on the Guardrails
-        // tab. Counted across the whole chat the same way a refine counts them, so
-        // the list shows what the next refine would send.
+        // Asked on every panel load, which can miss the startup announcement.
+        //
+        // The open chat's worn-out phrases, counted as a refine counts them.
         if (payload.type === 'list_worn') {
             const rid = payload.requestId;
             const chatId = payload.chatId ? String(payload.chatId) : '';
@@ -12459,21 +10535,18 @@ async function onPanel(payload, userId) {
                 ? 'This chat has ' + replies + (replies === 1 ? ' reply' : ' replies') + '. A phrase has to be in ' + wornLeast + ' replies to count.'
                 : 'No phrase is in ' + wornLeast + ' of the last ' + replies + ' replies yet.');
         }
-        // The server's branch, for the notice shown on a Lumiverse on main.
         if (payload.type === 'lumiverse_branch') {
             replyTo(userId, { type: 'lumiverse_branch', requestId: payload.requestId, branch: await lumiverseBranch() });
             return;
         }
-        // The reader's Decision connections, for the panel's picker.
         if (payload.type === 'list_decision_connections') {
             const got = await decisionConnections(userId);
             replyTo(userId, { type: 'decision_connections', requestId: payload.requestId, list: got.list, state: got.state, why: got.why || '' });
             return;
         }
-        // One small question with nothing from any chat in it, so a connection can
-        // be checked before a reply depends on it.
+        // A test with no chat content.
         if (payload.type === 'jev_test') {
-            // Plainly true, so a working model scores it near 100%.
+            // True of the test reply, so a working model scores it near 100%.
             const check = 'The cat in `reply` knocks things off the table.';
             const got = await askJev(userId, { reply: 'The cat looked me right in the eye, then slowly pushed my coffee off the table. Then the spoon. Then my phone.' }, { cat: { type: NOUL, instructions: check } });
             const v = got.answers && got.answers.cat && got.answers.cat.noul;
@@ -12491,10 +10564,8 @@ async function onPanel(payload, userId) {
             });
             return;
         }
-        // A panel back from the background, still showing a run. It is told
-        // whether anything is still running for this account, and sent the
-        // messages that ended a run lately, with when each was sent, so it can
-        // take any it missed while the tab was asleep.
+        // A panel back from the background learns what is still running and gets
+        // recent run-ending messages it may have missed.
         if (payload.type === 'run_check') {
             const k = String(userId == null ? '' : userId);
             replyTo(userId, {
@@ -12510,9 +10581,7 @@ async function onPanel(payload, userId) {
             replyTo(userId, { type: 'backend_version', requestId: payload.requestId, version: VERSION });
             return;
         }
-        // What the host is actually letting this extension do. Asked rather than
-        // assumed: a permission can be granted or taken away while the extension is
-        // running, and nothing restarts when it happens.
+        // Asked each time, since permissions can change while running.
         if (payload.type === 'get_permissions') {
             let granted = [];
             try {
@@ -12522,8 +10591,7 @@ async function onPanel(payload, userId) {
                         granted = got.map((x) => String(x));
                 }
                 else if (spindle.permissions && typeof spindle.permissions.has === 'function') {
-                    // A host with only the local cache. Less authoritative and still an
-                    // answer.
+                    // Older hosts have only the local cache.
                     granted = NEEDED.filter((n) => {
                         try {
                             return spindle.permissions.has(n);
@@ -12535,8 +10603,7 @@ async function onPanel(payload, userId) {
                 }
             }
             catch (_) {
-                // Could not ask. Answering with nothing would say every permission is
-                // refused, which is a worse lie than saying it is not known.
+                // Unknown, not refused.
                 replyTo(userId, { type: 'permissions', requestId: payload.requestId, known: false, granted: [] });
                 return;
             }
@@ -12548,19 +10615,14 @@ async function onPanel(payload, userId) {
             });
             return;
         }
-        // Which chat is open, asked rather than assumed. The panel cannot see this
-        // for itself: it knows the last chat a reply arrived in, which is not the
-        // same as the chat somebody is looking at now.
+        // The panel only knows the last chat a reply arrived in, not the open one.
         if (payload.type === 'active_chat') {
             let chatId = payload.chatId || null;
             let resolved = false;
             let character = null;
             let hasCharacter = false;
-            // Whether a chat actually came back. The panel reads an id out of the
-            // address bar when a chat has just been made, since the server does not
-            // call it the active one yet, and this is what tells that guess from a
-            // real chat: an id that looks the part but names nothing is not a chat to
-            // start refining into.
+            // The panel may guess an id from the address bar for a new chat, so
+            // report whether it names a real chat.
             let found = false;
             try {
                 let chat = null;
@@ -12575,9 +10637,8 @@ async function onPanel(payload, userId) {
                 }
                 found = !!(chat && chat.id);
                 const cardId = chat && chat.character_id;
-                // Whether the chat has a card at all, which is a different question
-                // from what it is called: the name needs the characters permission and
-                // the lookup below comes back empty without it.
+                // Whether there is a card at all; the name lookup below also needs the
+                // characters permission.
                 const cards = chat && chat.metadata && chat.metadata.character_ids;
                 hasCharacter = !!cardId || (Array.isArray(cards) && cards.length > 0);
                 if (cardId && spindle.characters && typeof spindle.characters.get === 'function') {
@@ -12587,8 +10648,7 @@ async function onPanel(payload, userId) {
                 }
             }
             catch (_) {
-                // No chats or characters permission. Answer with what is known, so the
-                // panel can tell "nobody is in a chat" from "I was not allowed to look".
+                // No chats or characters permission: answer with what is known.
             }
             replyTo(userId, {
                 type: 'active_chat',
@@ -12601,8 +10661,7 @@ async function onPanel(payload, userId) {
             });
             return;
         }
-        // Refine a draft: text the panel holds rather than a saved message. The
-        // answer goes back to the panel and nowhere near the chat.
+        // Refine a draft held by the panel. Nothing is written to the chat.
         if (payload.type === 'try_refine') {
             replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
             const text = String(payload.text || '');
@@ -12610,14 +10669,9 @@ async function onPanel(payload, userId) {
                 replyTo(userId, { type: 'try_result', requestId: payload.requestId, ok: false, why: 'there is no text to refine' });
                 return;
             }
-            // A draft belongs to no saved message, so there is no card and no history
-            // to send with it. The prompt for your own writing is the one that
-            // applies: a draft is your hand, not the story's voice.
-            //
-            // One ask, and no retry loop around it, but the run still has to be
-            // opened or nothing counts what this one costs.
+            // No saved message, so no card or history; uses the prompt for your own
+            // writing. startUsed is needed to count its cost.
             startUsed(userId);
-            // The reader's instruction for this refine, the same as for a message.
             const asked = instructionFrom(payload.instruction);
             if (asked && !promptWants(INSTRUCTION_MACRO, true)) {
                 replyTo(userId, { type: 'try_result', requestId: payload.requestId, ok: false, why: whyNoInstructionBlock(true) });
@@ -12643,8 +10697,6 @@ async function onPanel(payload, userId) {
             });
             return;
         }
-        // The connections the reader can pick between, so the panel offers real
-        // names rather than asking somebody to paste an id.
         if (payload.type === 'list_connections') {
             let list = [];
             try {
@@ -12666,9 +10718,7 @@ async function onPanel(payload, userId) {
     catch (e) {
         const why = (e && e.message) || String(e);
         say('warn', 'a message from the panel could not be handled: ' + why);
-        // The panel is waiting. Hiding this in a log line left it spinning
-        // with no way to know the answer was never coming, so whatever it asked
-        // for is answered with the failure.
+        // Answer with the failure, or the panel waits forever.
         try {
             const kind = payload && payload.type === 'try_refine'
                 ? 'try_result'
@@ -12683,8 +10733,7 @@ async function onPanel(payload, userId) {
                                 : payload && payload.type === 'refine_all'
                                     ? 'refine_all_done'
                                     : 'refine_result';
-            // A sweep that died has to leave the panel's counter behind it, or the
-            // card sits there saying "reply 4 of 30" for the rest of the session.
+            // Clear the panel's progress counter after a failed run.
             if (kind === 'refine_all_done')
                 stopAll.delete(String(userId == null ? '' : userId));
             replyTo(userId, {
@@ -12700,11 +10749,8 @@ async function onPanel(payload, userId) {
         catch (_) { }
     }
 }
-// Said once this module is listening. A panel has no way to know the backend
-// was not up yet, or has restarted since and forgotten everything it was told.
-// Hearing this, it says it all again.
-// A grant given or taken away while the extension is running changes what the
-// panel should be saying, and nothing restarts when it happens.
+// Sent once listening, so the panel resends its settings after a backend start.
+// Permission changes need no restart.
 try {
     if (spindle.permissions && typeof spindle.permissions.onChanged === 'function') {
         spindle.permissions.onChanged(() => {
@@ -12722,8 +10768,6 @@ try {
     spindle.sendToFrontend({ type: 'backend_ready' });
 }
 catch (_) { }
-// Sent unprompted as well as on request, so a panel that was already open when
-// this module restarted hears about a build change without asking again.
 try {
     spindle.sendToFrontend({ type: 'backend_version', version: VERSION });
 }
@@ -12733,14 +10777,10 @@ try {
 }
 catch (_) { }
 // NAME_POOL START
-// The names Fresh names picks from, by naming tradition. Written by
-// scripts/names.ts from Wikidata, which is CC0: the given names and family
-// names of the people who hold a citizenship in each tradition's countries,
-// most held first, and the names of small places there. f and m are first
-// names mostly held by women and by men, u ones held by both. ff holds the
-// family names, and where a tradition writes them one way for women and
-// another for men, ff holds the forms for women and fm those for men. Each
-// list is one string, with | between the names.
+// Names for Fresh names by tradition, written by scripts/names.ts from Wikidata
+// (CC0), most common first. f: female first names, m: male, u: both, ff: family
+// names, fm: male family forms where they differ (ff then holds the female
+// ones), places: small places. Each list is one |-separated string.
 const NAME_POOL = {
     english: {
         f: 'Mary|Elizabeth|Margaret|Sarah|Anne|Susan|Jane|Ann|Helen|Barbara|Louise|Anna|Catherine|Marie|Alice|Laura|Ruth|Emily|Patricia|Nancy|Karen|Frances|Linda|Emma|Dorothy|Jessica|Rachel|Caroline|Rebecca|Kate|Julie|Joan|Amy|Michelle|Katherine|Carol|Christine|Maria|Ellen|Lucy|Janet|Charlotte|Kathleen|Judith|Nicole|Amanda|Grace|Stephanie|Martha|Victoria|Claire|Rose|Diane|Lauren|Hannah|Heather|Florence|Angela|Edith|Annie|Deborah|Alison|Sara|Sally|Sophie|Alexandra|Eleanor|Betty|Wendy|Sandra|Melissa|Virginia|Katie|Diana|Natalie|Danielle|Sue|Pamela|Kathryn|Sharon|Carolyn|Andrea|Evelyn|Megan|Jill|Cynthia|Samantha|Harriet|Olivia|Jacqueline|Jenny|Joyce|Irene|Christina|Elaine|Donna|Denise|Josephine|Marjorie|Ethel|Judy|May|Shirley|Erin|Beth|Joanne|Eva|Clara|Esther|Eileen|Valerie|Nina|Fiona|Sheila|Agnes|Marilyn|Sylvia|Pauline|Gertrude|Ella|Joanna|Phyllis|Brenda|Rosemary|Paula|Doris|Clare|Lillian|Liz|Audrey|Beatrice|Joy|Isabelle|Vanessa|Molly|Isabel|Jeanne|Eliza|Kathy|Jessie|Melanie|Anita|Janice|June|Constance|Mabel|Lois|Maureen|Monica|Gail|Peggy|Cheryl|Yvonne|Katharine|Gloria|Holly|Naomi|Dawn|Kimberly|Elisabeth|Allison|Mildred|Kay|Ida|Miriam|Teresa|Sophia|Georgia|Maggie|Tina|Louisa|Leah|Carrie|Lydia|Gillian|Cathy|Lorraine|Natasha|Rita|Madeleine|Monique|Gladys|Lily|Erica|Jo|Debbie|Amber|Tara|Cindy|Edna|Bonnie|Carole|Brooke|Claudia|Isabella|Lynne|Chloe|Annette|Beverly|Amelia|Abigail|Marguerite|Debra|Courtney|Alicia|Zoe|Lori|Heidi|Theresa|Nicola|Gabrielle|Brittany|Lesley|Gina|Violet|Winifred|Carmen|Elsie|Muriel|Vera',
@@ -13016,7 +11056,5 @@ const NAME_POOL = {
     },
 };
 // NAME_POOL END
-// No exports here on purpose. This file has no imports either, so Lumiverse
-// evaluates it as a classic script, and one export would make it a module and
-// change how it loads. The checks drive it the way the host does: they run the
-// built file against a stub spindle and watch what it writes.
+// No exports or imports: Lumiverse loads this as a classic script, and one
+// export would make it a module.

@@ -1,13 +1,5 @@
-// Keeping panel text readable on a theme nobody here has seen.
-//
-// Every color on the tab comes from the reader's Lumiverse theme, and a theme
-// can set its accent to anything. The panel measures what it has been handed
-// and repaints only what fails, so this math decides whether a label is legible
-// or a blank strip where a label should be.
-//
-// The browser checks measure the rendered result across a matrix of hostile
-// themes, which is the real guard. These cover the math under it, where a
-// wrong answer is a number rather than a screenshot.
+// The math behind repainting unreadable text on any theme; the browser checks
+// cover the rendered result.
 import { expect, test, describe } from "bun:test";
 import { __testing } from "../src/frontend";
 
@@ -123,14 +115,8 @@ describe("picking ink that can be read", () => {
     }
   });
 
-  // What it says it achieved is what it achieved. The sweep decides whether to
-  // repaint again from this number, so a ratio that does not match the color
-  // beside it sends the panel round a second time or leaves a label short.
-  //
-  // It answers in three forms: a solid hex when the softened ink falls below
-  // the floor, rgba() when the softened one clears it, and rgb() for a mix on
-  // the way between. Only the last two go back through parseColor, which reads
-  // what the browser reports and nothing else.
+  // The reported ratio must match the color. The answer is hex, rgba() or
+  // rgb(), and parseColor reads only the last two.
   const inkOf = (color: string) => {
     if (color === "#fff") return rgb(255, 255, 255);
     if (color === "#000") return rgb(0, 0, 0);

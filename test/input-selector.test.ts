@@ -1,9 +1,5 @@
-// The selectors that find the chat input box.
-//
-// Refining a draft is the one part of this extension that reads Lumiverse's own
-// layout, so a release that moves the box breaks it. The reader can put their
-// own selectors in front of the built-in list without waiting for a release,
-// and this covers the splitting that makes that safe to type into.
+// Refining a draft reads Lumiverse's own layout, so the reader can put
+// selectors in front of the built-in list; this covers splitting them safely.
 import { test, expect, describe } from "bun:test";
 import { __testing } from "../src/frontend";
 

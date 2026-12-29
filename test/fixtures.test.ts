@@ -2,14 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// The HTML in test/ is the host's own markup, copied out of a running install
-// so the checks run against what Lumiverse really draws. Copying it is the only
-// way to get it, and what comes with it is a live chat id, a connection somebody
-// named, and whatever else was on screen. None of that is what the file is for,
-// and this repository is public.
-//
-// One file made it in with a real chat id and a real connection name before
-// anybody looked. This is what stands between that and the next paste.
+// The HTML in test/ is copied from a running install into a public repository,
+// so it must carry no real chat id or connection name.
 describe("a pasted fixture carries nothing real", () => {
   const dir = join(import.meta.dir);
   const files = readdirSync(dir).filter((f) => f.endsWith(".html"));

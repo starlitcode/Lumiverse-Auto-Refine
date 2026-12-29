@@ -1,12 +1,6 @@
-// The refine pass, driven for real.
-//
-// This extension hands somebody's writing to a model and saves whatever comes
-// back over it. Almost everything worth checking is about refusing to save the
-// wrong thing, and none of it can be checked by reading the source: it depends
-// on what the model answers with. So these load the built backend against a
-// stub host, feed it answers a model really gives, and watch what it writes.
-//
-// The greeting block is the one that matters most. A person wrote that message.
+// The refine pass, run against the built backend with a stub host and canned
+// model answers, checking what it writes. The greeting case matters most, since
+// a person wrote that message.
 import { expect, test, describe } from "bun:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -652,12 +646,10 @@ async function armed(answers: string[], over: any = {}, messages = chat(), opts 
 }
 
 
-// Two questions that look like one. A build that announces the same generation
-// twice must never buy a second refine, whatever the setting says. Going back
-// to a reply that has since been swiped or regenerated is a different thing,
-// and that one is the reader's to choose.
-// With no connection picked, a call that names none goes to Lumiverse's
-// default connection, which is not always the one the chat uses.
+// A generation announced twice must never buy a second refine; refining a
+// swiped or regenerated reply again is the reader's setting. With no connection
+// picked, a call goes to Lumiverse's default connection, which may not be the
+// chat's.
 describe("the connection a refine goes to", () => {
   const reply = ["She stepped through and the cold hit her."];
 
@@ -827,9 +819,7 @@ describe("a reply Auto Retry is going to retry", () => {
     expect(h.stood().join(" ")).toMatch(/Auto Retry is going to retry this reply/);
   });
 
-  // Auto Retry 5.30.0 can continue a cut-off reply rather than write it
-  // again, and says so. The reply is left the same way, and the reason says
-  // continue.
+  // Auto Retry 5.30.0 can continue a cut-off reply, and says so.
   test("a reply Auto Retry is going to continue is left, and the reason says continue", async () => {
     const h = await armed(["She stepped through and the cold hit her."]);
     await h.front({ type: "retry_pending", chatId: "c1", continue: true });
@@ -2001,8 +1991,8 @@ test("the line is the reader's own, not a fixed half", async () => {
     expect(refused.sent.find((m: any) => m.type === "decision_connections").state).toBe("refused");
   });
 
-  // An older version kept a key per host in the secure store, to reach the
-  // second model itself. Those are deleted. Anything else kept there stays.
+  // Older versions kept a key per host in the secure store for the second
+  // model; only those are deleted.
   test("the keys an older version saved are deleted, and nothing else", async () => {
     const vault: Record<string, string> = {
       "u1:jev_api_key": "sk-made-up-old",
@@ -2194,11 +2184,8 @@ describe("answers that must not be saved", () => {
     });
   }
 
-  // The built-in prompt says a passage that already reads well comes back exactly
-  // as it was. Calling that "the model changed nothing" reported the extension's
-  // own instruction as a fault, and on a short piece of writing, which is most
-  // of what an input box holds, it was the usual answer: the button looked
-  // broken every time somebody had written a clean line.
+  // The built-in prompt returns good passages unchanged, so that is not a
+  // fault.
   test("the same text back is an outcome, not a refusal", async () => {
     const h = await armed([original]);
     await h.ended({ chatId: "c1", messageId: "m2" });
@@ -2730,13 +2717,8 @@ describe("trying it before turning it on", () => {
 // that a thing was said and not which block said it.
 const said = (h: any) => (h.asked[0].messages || []).map((m: any) => m.content).join("\n\n");
 
-// A macro is for dropping what is already in the chat into the prompt: the
-// passage, the pages before it, the lorebook, the card. One of them was not
-// doing that. {{whose}} expanded into two sentences of the extension's own
-// writing, chosen by the extension, and slid into a prompt the reader wrote
-// without appearing anywhere they could read it, let alone reword it. The
-// same words are in the built-in prompt for your own messages, where they can
-// be read, reworded or deleted.
+// A macro drops chat content into the prompt and must not add wording the
+// reader cannot see or change, as {{whose}} could.
 describe("what a macro is allowed to put in the prompt", () => {
   const MINE = ["in their own hand", "the story is written in more than one", "the story in its own voice"];
 
@@ -3240,12 +3222,8 @@ describe("seeing what gets sent", () => {
     expect(got.messages[got.messages.length - 1].role).toBe("user");
   });
 
-  // The card says it shows what gets sent, and it is the only place anybody can
-  // check what a prompt actually costs or carries. It skipped the two steps a
-  // real refine takes on the passage first, so it showed markup that never
-  // reaches a model, reasoning that is cut off before the call, and no
-  // {{protect_notes}} at all: the one macro that puts words rather than chat
-  // into the prompt was the one the preview never showed.
+  // The preview must apply the same steps as a real refine: markup and
+  // reasoning removed, and {{protect_notes}} filled.
   test("the preview shows the passage protected, the way the model gets it", async () => {
     const h = await armed(["x"], {}, [
       { id: "m1", role: "user", content: "i walk through it" },
@@ -3376,12 +3354,8 @@ describe("seeing what gets sent", () => {
   // says it too, in every prompt, whether anything was protected or not.
   const NOTE_ONLY = "Do not change, split, translate or remove any of them.";
 
-  // The note about the tokens is a block of its own in every built-in prompt, so
-  // it can carry a tag like the other macros do. The two below are the pair that
-  // decides whether that block was worth having: it has to arrive wrapped when
-  // there is something to say, and it has to leave the prompt entirely when
-  // there is not. An empty tag pair sent on every refine is what moving it out
-  // of How to Answer was for.
+  // The token note is its own tagged block: wrapped when there is something to
+  // say, absent when not.
   test("the built-in prompt wraps the token note in a tag of its own", async () => {
     const h = await armed(["x"], { blocks: DEFAULT_BLOCKS }, [
       { id: "m1", role: "user", content: "i walk through it" },
@@ -3696,18 +3670,9 @@ describe("protecting what is not prose", () => {
     expect(h.body("m2")).toContain("Then she stopped, slowly.");
   });
 
-  // The shield runs its rules one after another over text that already has
-  // tokens in it, and one of those rules is for wiki-style brackets, which is
-  // the shape of a token. So it hid its own work: a reply with inline code came
-  // out as [[AR1]], the bracket rule hid that as [[AR2]], and a model that
-  // copied every token back perfectly was still turned down for dropping one
-  // piece of formatting. Every model, every time.
-  //
-  // One case per rule that runs before the bracket one, because being right
-  // about the first shape and wrong about the rest is the shape of the bug.
-  // Every token the model was actually shown, which is what a model that copies
-  // them all back would send. Read off the prompt rather than assumed, so the
-  // check is about what the shield did and not about the fixture's tag names.
+  // The wiki bracket rule matches the shape of a token, so it must not hide
+  // tokens from earlier rules. One case per rule that runs before it, reading
+  // the tokens off the prompt.
   const tokensShown = (h: any): string[] => {
     const turn = h.asked[0].messages[h.asked[0].messages.length - 1].content;
     return String(turn).match(/\[\[AR\d+\]\]/g) || [];
@@ -5514,9 +5479,8 @@ describe("the reply's thinking, for a block that asks for it", () => {
   });
 });
 
-// A reply stopped or deleted while it, or a reply beside it, is being refined.
-// The model call is ended, nothing is saved, and it is reported as called off
-// with the reason, not as a failed refine.
+// A reply stopped or deleted while it or a neighbor is being refined: the call
+// ends, nothing is saved, and it is reported as called off.
 describe("a refine is called off by what happens to its reply", () => {
   const slow = { delays: [400] };
   const better = ["She stepped through and the cold hit her."];
@@ -5799,9 +5763,7 @@ describe("a rewrite that swapped the word for a softer one", () => {
     expect(h.skipped().join(" ")).toMatch(/unalived for killed/i);
   });
 
-  // Both halves, or nothing. These two are the whole reason ordinary English
-  // can sit on the list at all, and each of them fired on an earlier draft that
-  // only looked at one end.
+  // Both halves are required, so ordinary English can be on the list.
   test("the soft word arriving on its own is not softening", async () => {
     const h = await armed(
       [
@@ -5894,12 +5856,8 @@ describe("a rewrite that swapped the word for a softer one", () => {
   });
 });
 
-// A judgment call over prose is only as good as what it leaves alone, so this
-// runs both directions. The quiet half is the one that matters: a check that
-// fires on ordinary writing gets switched off, and then it catches nothing.
-//
-// Every soft term that is also ordinary English gets a line here, because those
-// are the ones a one-ended check would have fired on.
+// Checks both directions, with a line for every soft term that is also ordinary
+// English.
 describe("the swap check against prose that only looks like softening", () => {
   const reply = (text: string): Msg[] => [
     { id: "m0", role: "assistant", content: "The gate stands open." },
@@ -6724,13 +6682,8 @@ describe("going through every reply in a chat", () => {
   });
 });
 
-// What the pass does when it is not its turn.
-//
-// The panel turns its spinner on the moment a reply lands, before this side has
-// said anything, so that every turn does not open with a second of nothing. The
-// price of that is every way out of the automatic pass having to answer. A path
-// that returned in silence left the panel spinning until its watchdog gave up
-// and reported a backend that was not running, which was untrue.
+// Every way out of the automatic pass must answer, since the panel turns its
+// spinner on when a reply lands.
 describe("standing down instead of refining", () => {
   test("a reply still holding its refine is stood down, and says so", async () => {
     const h = await armed(["She stepped through and the cold hit her."]);
@@ -6897,12 +6850,8 @@ describe("putting a refine back", () => {
   });
 });
 
-// A provider that stays busy on every try.
-//
-// This is the common case for anybody not paying per token: a free tier meters
-// per minute, a shared key runs out, a local server answers 503 while it is
-// loading a model. None of those is a bad answer, because there was no answer;
-// nothing was spent, and waiting is what fixes them.
+// A provider that stays busy on every try, such as a rate limited free tier or
+// a local server answering 503.
 describe("a provider that will not take the call", () => {
   test("a rate limit is waited out and the refine lands", async () => {
     const h = await armed(
@@ -7100,14 +7049,9 @@ describe("a provider that will not take the call", () => {
   });
 });
 
-// What Lumiverse remembers of the chat, reaching the prompt.
-//
-// This is the one macro whose answer comes from a call rather than from the
-// chat in front of it, so it is also the one with the most ways to come back
-// with nothing: a build without the call, a reader who switched memory off, a
-// chat with nothing vectorized yet, and the call throwing. Every one of those
-// has to leave the block out and let the refine go ahead, because a heading
-// wrapped around nothing reads to a model as "nothing has happened".
+// Lumiverse's chat memory in the prompt. A missing call, memory off, nothing
+// vectorized or a throwing call must each drop the block and let the refine go
+// ahead.
 describe("what Lumiverse remembers of the chat", () => {
   const withMemory = (extra: any = {}) => ({
     blocks: PROMPT.concat([
@@ -7338,8 +7282,8 @@ describe("adding the refine as a swipe", () => {
     await h.ended({ chatId: "c1", messageId: "m2" });
     await wait(60);
     const wrote = h.patches.length;
-    // The reader rolled another one after the refine, so it is no longer the
-    // last, and what the message holds is not what the refine wrote.
+    // A later swipe, so the refine is no longer the last and the message does
+    // not hold what it wrote.
     h.addSwipe("m2", "A third one they rolled themselves.");
     await h.front({ type: "undo_refine", requestId: "u1", chatId: "c1", messageId: "m2" });
     await wait(60);
@@ -7363,12 +7307,8 @@ describe("adding the refine as a swipe", () => {
   });
 });
 
-// A stop on something that has gone wrong.
-//
-// The content mark answers "is this new writing" correctly, and a swipe really
-// is new writing. What it cannot see is a loop: another extension rewriting
-// what this one wrote, a build re-announcing generations, a chat being swiped
-// through fast. None of those is worth a model call each, and the reader pays.
+// A cap per reply guards against loops that the content mark cannot see, such
+// as another extension rewriting the text.
 describe("the ceiling on one reply", () => {
   test("the automatic pass stops after twelve, and says so", async () => {
     const h = await armed(new Array(20).fill("").map((_, i) => "<REFINED>Rewrite number " + i + ", which is long enough to keep.</REFINED>"));
@@ -7396,12 +7336,8 @@ describe("the ceiling on one reply", () => {
   });
 });
 
-// Refining part of a reply rather than the whole of it.
-//
-// A selection is made in rendered markdown and has to be written back into the
-// raw source, which is a different string: emphasis markers style the text
-// rather than appearing in it. Everything here is about the two staying in step,
-// and about the rest of the reply coming through untouched.
+// A selection is made in rendered markdown and written back into the raw
+// source, leaving the rest untouched.
 describe("refining what you selected", () => {
   const reply = (text: string): Msg[] => [
     { id: "m0", role: "assistant", content: "The yard gate was already open when she got there." },
@@ -7721,12 +7657,8 @@ describe("refining what you selected", () => {
   });
 });
 
-// Your own messages, and the one message that is never touched.
-//
-// A whole-message refine already treats these three differently: your messages
-// have their own prompt list, the greeting is refused outright, and neither is
-// picked up by the automatic pass. A selection goes through the same pass, so
-// the question is whether it inherits all of that or works around it.
+// A selection must follow the whole-message rules: your messages use their own
+// prompts, the greeting is refused, and neither is automatic.
 describe("selecting inside your own message", () => {
   const mine = (text: string): Msg[] => [
     { id: "m0", role: "assistant", content: "The yard gate was already open when she got there." },
@@ -8564,12 +8496,9 @@ describe("the built-in prompt carries the new macros", () => {
   });
 });
 
-// What each pass of a chain did. One before and one after, with three calls
-// somewhere between them, says a chain came out worse and never says which link
-// did it.
-// A pass on a model setup of its own, with "Each pass uses its preset's model
-// setup" on. The panel sends the setup's values with the pass. A pass without
-// one runs on the Model tab's settings.
+// What each pass of a chain did. With "Each pass uses its preset's model setup"
+// on, the panel sends the setup's values with a pass; a pass without one uses
+// the Model tab's settings.
 describe("a pass on its own model setup", () => {
   const reply = (text: string): Msg[] => [
     { id: "m0", role: "assistant", content: "The ferry was late again, and the dock was cold." },
@@ -9238,19 +9167,9 @@ describe("taking out what you selected", () => {
   });
 });
 
-// The two buttons sit next to each other on a message, so what one refuses the
-// other has to refuse too. A snip is a person's own edit rather than a model
-// rewrite, which is an argument for allowing it, but not an argument anybody
-// could guess from two marks side by side.
-// A snip is an edit to the writing on screen, never another version of it.
-//
-// It does not follow the swipe setting. Written as a new swipe, it would sit
-// one arrow away: the screen would not change, the log would say it had, and
-// the next snip would read the hidden swipe and report that the selection was
-// not in the message.
-// Marks around the words taken out go with them when everything inside
-// them is taken: backticks around code, and a color tag. Reported by the
-// owner as a cut that left the backticks or the font tag behind.
+// A snip refuses what a refine refuses, edits in place whatever the swipe
+// setting, and takes with it marks whose whole content is taken, such as
+// backticks or a color tag.
 describe("a snip takes the marks around what it takes out", () => {
   const one = (text: string): Msg[] => {
     const msgs = chat() as any[];
@@ -9515,12 +9434,9 @@ describe("several rewrites at once", () => {
   });
 });
 
-// A reroll Auto Retry adds with Several tries at once is written straight into
-// the chat, so no end event announces it. The panel hands it over instead, and
-// it goes through the automatic pass like a reply that ended.
-// What to refine holds for a refine asked for by hand too. The panel hides the
-// buttons for the side that is off, and the backend refuses that side for any
-// way in the panel does not cover.
+// A reroll Auto Retry writes straight to the chat is handed over by the panel
+// and goes through the automatic pass. What to refine also holds for manual
+// refines.
 describe("what to refine, asked for by hand", () => {
   const result = (h: any) => h.sent.filter((m: any) => m.type === "refine_result").pop();
 
@@ -12068,7 +11984,7 @@ describe("word swaps that take out a sentence or its end", () => {
     expect(h.body("m2")).toBe("Tamsin leaned on the post.");
     h = await run("Tamsin leaned on the post, her knuckles white.", end("knuckles white"));
     expect(h.body("m2")).toBe("Tamsin leaned on the post.");
-    h = await run("Tamsin leaned on the post — knuckles white.", end("knuckles white"));
+    h = await run("Tamsin leaned on the post \u2014 knuckles white.", end("knuckles white"));
     expect(h.body("m2")).toBe("Tamsin leaned on the post.");
     h = await run("Tamsin leaned on the post and her knuckles went white.", end("knuckles went white"));
     expect(h.body("m2")).toBe("Tamsin leaned on the post.");

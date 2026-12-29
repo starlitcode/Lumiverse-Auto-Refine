@@ -1,15 +1,7 @@
-// Two things Auto Refine must never do to the Lumiverse it runs in.
-//
-// It must not get in the way of Lumiverse's own memory. Lumiverse stops its
-// memory work for a chat when a reply in that chat is stopped or a new one
-// starts, and it reads a message into memory again when the message is edited.
-// So Auto Refine never stops or starts a reply in a chat, never deletes or
-// adds a message, never asks Lumiverse to skip reading an edited message into
-// memory, and hands every prompt back exactly as it came.
-//
-// And its built-in prompts must not ask the model to write out its reasoning
-// or thinking. Some providers decline a request that does, as
-// "reasoning_extraction", and the call is still paid for.
+// Auto Refine must not disturb Lumiverse's memory (never stopping or starting
+// replies, adding or deleting messages, skipping memory on edits, or changing
+// prompts), and its prompts must not ask for written reasoning, which some
+// providers decline as "reasoning_extraction".
 //
 // Run with: bun test
 
