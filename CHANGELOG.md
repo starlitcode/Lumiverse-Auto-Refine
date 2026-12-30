@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.89.0
+
+_2026-12-30_
+
+### Added
+
+- **A line under each of the two switches for swaps, filler and names**, above the tabs, that says when each one counts. **On every new reply automatically** is for a reply as it comes in, refined or not. **With each refine** is for a refine, including one you press. **Show help** hides both lines. See [Above the tabs](docs/settings.md#above-the-tabs).
+
+---
+
 ## 1.88.2
 
 _2026-12-30_

@@ -9,7 +9,7 @@ declare function clearTimeout(handle: any): void;
 
 // An update restarts the backend but does not reload an open tab, so the panel
 // asks for this version and prints both.
-const VERSION = '1.88.2';
+const VERSION = '1.89.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything arrives over the bridge: a storage read here

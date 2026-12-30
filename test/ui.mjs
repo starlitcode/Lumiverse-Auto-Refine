@@ -23785,6 +23785,26 @@ for (const [viewport, touch, name] of [[{ width: 360, height: 900 }, true, "narr
     const each = await withBox();
     ok(name + ": and opens again, on to start and named after what is on", each.shown && each.checked && each.inside && each.words === "Word swaps with each refine", JSON.stringify(each));
     if (touch) ok(name + ": the box for each refine is tall enough to tap", each.h >= 32, String(each.h));
+    // The line under each box, which Show help hides.
+    const lines = () => page.evaluate(() => {
+      const d = document.querySelector("#drawer").getBoundingClientRect();
+      return ["swapauto", "swaprefine"].map((k) => {
+        const row = document.querySelector("#drawer [data-arf-" + k + "]").closest("[data-arf-hangs]");
+        const n = row.nextElementSibling;
+        const r = n.getBoundingClientRect();
+        return { text: n.textContent, shown: !n.hidden && r.height > 0, under: r.top >= row.getBoundingClientRect().bottom - 1, inside: r.left >= d.left && r.right <= d.right + 1 };
+      });
+    });
+    const told = await lines();
+    ok(name + ": each box has a line under it that says when it counts", told.every((x) => x.shown && x.under && x.inside) && /^When a new reply comes in/.test(told[0].text) && /^When a refine runs/.test(told[1].text), JSON.stringify(told));
+    await goTab(page, "Setup");
+    await settle(page);
+    await page.evaluate(() => document.querySelector('#drawer [data-arf-field="showHelp"]').click());
+    await page.waitForTimeout(900);
+    const hushed = await lines();
+    ok(name + ": and Show help hides both", hushed.every((x) => !x.shown), JSON.stringify(hushed));
+    await page.evaluate(() => document.querySelector('#drawer [data-arf-field="showHelp"]').click());
+    await page.waitForTimeout(900);
     await page.evaluate(() => document.querySelector("#drawer [data-arf-swaprefine]").scrollIntoView({ block: "center" }));
     if (touch) await page.tap("#drawer [data-arf-swaprefine]");
     else await page.click("#drawer [data-arf-swaprefine]");

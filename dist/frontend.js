@@ -1,6 +1,6 @@
 // Auto Refine frontend: one drawer tab, where every change saves at once. It
 // collects settings, hands them to the backend and shows what came back.
-const VERSION = "1.88.2";
+const VERSION = "1.89.0";
 // Page event Auto Retry raises when it adds a reroll. Spelled the same in both.
 const REROLL_EVENT = "auto-retry:reroll-added";
 // Page events Auto Retry raises when it sets or calls off a retry. Spelled the
@@ -9799,15 +9799,28 @@ export function setup(ctx, overrides) {
         // Outside the two groups, since a refine of your own message counts too.
         // Fresh names never runs on yours, so it does not count there.
         const withRefine = cutsBox("swapRefine", !refinesReplies(), " with each refine", "data-arf-swaprefine", () => withAtPaint);
+        const cutsHelp = (key, text, shows) => {
+            const n = hangsOff(note(text), () => shows() && helpOn(), "help:" + key);
+            n.setAttribute("data-arf-help", "1");
+            return n;
+        };
+        const autoHelp = cutsHelp("swapAuto", "When a new reply comes in, refined or not.", () => cutsAtPaint);
+        const withHelp = cutsHelp("swapRefine", "When a refine runs, including one you press. Off, a refine you press only rewrites.", () => withAtPaint);
         // On its own line in the Replies group, so it does not move with panel
         // width. Replies only, since your messages are never refined automatically.
         (replies.parentElement || wrap).appendChild(auto);
         (replies.parentElement || wrap).appendChild(autoCuts);
+        (replies.parentElement || wrap).appendChild(autoHelp);
         wrap.appendChild(withRefine);
-        if (cutsWas !== null)
+        wrap.appendChild(withHelp);
+        if (cutsWas !== null) {
             autoCuts.hidden = !cutsWas;
-        if (withWas !== null)
+            autoHelp.hidden = !cutsWas || !helpOn();
+        }
+        if (withWas !== null) {
             withRefine.hidden = !withWas;
+            withHelp.hidden = !withWas || !helpOn();
+        }
         if (cutsWas !== null || withWas !== null)
             requestAnimationFrame(() => reveal());
         // Why the button is grayed, written out since phones have no tooltip; the

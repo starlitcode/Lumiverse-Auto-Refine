@@ -75,7 +75,16 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 Below them:
 
 - **An instruction for this refine** is a fold with a box. What you type there goes with the next refine you start with a button, then the box empties. The same box opens from **Refine with an instruction**, in the Extras menu and the floating button's menu. See [An instruction for one refine](prompt.md#an-instruction-for-one-refine).
-- **Swaps, filler and names with each refine** shows while Word swaps, Cut filler or Fresh names is on. It is on by default. On, every refine you start or that runs by itself gets them on its rewrite. Off, a refine saves its rewrite without them. An automatic refine of a new reply still gets them while **Swaps, filler and names on every new reply automatically** is on. Its name lists only the ones that are on.
+- **Swaps, filler and names with each refine** shows while Word swaps, Cut filler or Fresh names is on. It is on by default. On, every refine you start or that runs by itself gets them on its rewrite. Off, a refine saves its rewrite without them. An automatic refine of a new reply still gets them while **Swaps, filler and names on every new reply automatically** is on. Its name lists only the ones that are on. With **Refine every new reply automatically** on too, the two boxes work out like this:
+
+  | On every new reply automatically | With each refine | A new reply | A refine you press |
+  | --- | --- | --- | --- |
+  | On | On | Gets them | Gets them |
+  | On | Off | Gets them | Only rewrites |
+  | Off | On | Gets them | Gets them |
+  | Off | Off | Only rewrites | Only rewrites |
+
+  A new reply never gets them twice.
 - **Refines you can put back** lists the last 5 refines in this chat, each with **Put it back** and **Dismiss**. The tab shows a badge with the count.
   - **Put back one change at a time** is a fold under the before and after of a refine with two changes or more. See [One change at a time](guardrails.md#one-change-at-a-time).
   - Each refine also has **Expand**. It opens the before, the after and what changed in a large window. Press **Close**, press Escape, or tap outside it to close it.
