@@ -43,7 +43,8 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
   - With both on, the card can cover the notification. That depends on **Toast position** in Lumiverse's own settings under **Notifications**.
   - Messages about a problem, such as a refine that could not run, show either way.
   - A notification that comes while you are away waits until you are back. See [When you are away](model.md#when-you-are-away).
-- The sound is off by default. With no file chosen, it is a short built-in sound.
+- The sound is off by default. With no file or link of your own, it is a short built-in sound.
+- A file you attach or a link you paste is saved with your settings, so it follows your account and stays after an update.
 
 ## Ways to reach it
 

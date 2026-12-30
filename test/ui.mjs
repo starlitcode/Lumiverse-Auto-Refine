@@ -3612,6 +3612,54 @@ console.log("\nboxes ticked in a list come down from the account");
   });
 }
 
+console.log("\nevery setting comes back from the account as it was saved");
+{
+  // What a load leaves in this browser is what the panel then uses.
+  const load = (page, settings) =>
+    page.evaluate(async (settings) => {
+      const ask = window.__sent.filter((m) => m.type === "load_settings").pop();
+      window.__fromBackend({ type: "loaded_settings", requestId: ask.requestId, settings, failed: false });
+      await new Promise((r) => setTimeout(r, 150));
+      const key = Object.keys(localStorage).find((k) => {
+        try {
+          return "soundUrl" in JSON.parse(localStorage.getItem(k));
+        } catch (_) {
+          return false;
+        }
+      });
+      return key ? JSON.parse(localStorage.getItem(key)) : null;
+    }, settings);
+  let stock = null;
+  await inTab(browser, { saved: { enabled: true } }, async (page) => {
+    stock = await load(page, { enabled: true });
+  });
+  const changed = {};
+  for (const [k, v] of Object.entries(stock || {})) {
+    if (typeof v === "boolean") changed[k] = !v;
+    else if (typeof v === "number") changed[k] = v + 1;
+    else if (typeof v === "string") changed[k] = v ? v + " lantern" : "lantern";
+    else if (Array.isArray(v)) changed[k] = ["lantern"];
+    else changed[k] = { lantern: false };
+  }
+  Object.assign(changed, {
+    soundUrl: "https://example.com/bell.mp3",
+    samplers: { temperature: 0.7 },
+    backupSamplers: { temperature: 0.4 },
+    blocks: [{ id: "b1", on: false, role: "user", text: "Keep the lantern lit.", name: "Lantern" }],
+    userBlocks: [{ id: "b2", on: true, role: "system", text: "Keep the tide out.", name: "" }],
+    presetPick: "Lantern",
+    presetPickYours: "Tide",
+  });
+  delete changed.swaps;
+  let back = null;
+  await inTab(browser, { saved: { enabled: true } }, async (page) => {
+    back = await load(page, changed);
+  });
+  const lost = Object.keys(changed).filter((k) => JSON.stringify(changed[k]) !== JSON.stringify((back || {})[k]));
+  ok("more than a hundred settings were compared", Object.keys(changed).length > 100, Object.keys(changed).length);
+  ok("none is dropped or changed", !!back && lost.length === 0, lost.map((k) => k + ": " + JSON.stringify((back || {})[k])).join(", "));
+}
+
 console.log("\nthe extras, which are off until asked for");
 {
   await inTab(browser, {}, async (page) => {
@@ -13479,6 +13527,41 @@ console.log("\nthe preset menu shows one list at a time");
       ok("and on your own messages too", hasMine(onYours), JSON.stringify(onYours));
     },
   );
+}
+
+console.log("\na sound in a file that cannot be used leaves yours alone");
+{
+  const mine = "https://example.com/bell.mp3";
+  const bring = async (soundUrl) => {
+    let kept = null;
+    await inTab(browser, { saved: { enabled: true, soundOn: true, soundUrl: mine, soundVolume: 30 } }, async (page) => {
+      kept = await page.evaluate(async (soundUrl) => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        [...document.querySelectorAll("#drawer [role=tab]")].find((t) => t.textContent.trim() === "Setup").click();
+        await wait(300);
+        const input = document.querySelector('#drawer [data-arf-file="import"]');
+        const dt = new DataTransfer();
+        dt.items.add(new File([JSON.stringify({ extension: "auto-refine", settings: { soundUrl, soundVolume: 45 } })], "s.json", { type: "application/json" }));
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        await wait(600);
+        for (const k of Object.keys(localStorage)) {
+          try {
+            const got = JSON.parse(localStorage.getItem(k));
+            if (got && "soundUrl" in got) return { url: got.soundUrl, vol: got.soundVolume };
+          } catch (_) {}
+        }
+        return null;
+      }, soundUrl);
+    });
+    return kept || {};
+  };
+  const link = await bring("https://example.org/other.mp3");
+  ok("a link in a file is not taken, and yours stays", link.url === mine && link.vol === 45, JSON.stringify(link));
+  const audio = await bring("data:audio/wav;base64,UklGRg==");
+  ok("an attached sound in a file is taken", audio.url === "data:audio/wav;base64,UklGRg==", JSON.stringify(audio));
+  const none = await bring("");
+  ok("a file with the built-in sound puts that back", none.url === "" && none.vol === 45, JSON.stringify(none));
 }
 
 console.log("\nimporting the same file twice");

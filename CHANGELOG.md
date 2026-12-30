@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.88.2
+
+_2026-12-30_
+
+### Fixed
+
+- **A link to your own sound was lost each time the page loaded**, such as after an update. The built-in sound played instead, and the next change you made saved it that way. Now the link stays. If yours is gone, paste it again under **Play a sound** on the Setup tab.
+- **Importing a file took your sound away** when the sound in the file could not be used, such as a link. Now yours stays.
+
+---
+
 ## 1.88.1
 
 _2026-12-30_

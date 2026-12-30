@@ -5,7 +5,7 @@
 // written, or the greeting unless Refine the greeting is on.
 // An update restarts the backend but does not reload an open tab, so the panel
 // asks for this version and prints both.
-const VERSION = '1.88.1';
+const VERSION = '1.88.2';
 // ---- what the reader set ----
 // Mirrors the panel. Everything arrives over the bridge: a storage read here
 // runs before any user is known and comes back empty.

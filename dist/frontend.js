@@ -1,6 +1,6 @@
 // Auto Refine frontend: one drawer tab, where every change saves at once. It
 // collects settings, hands them to the backend and shows what came back.
-const VERSION = "1.88.1";
+const VERSION = "1.88.2";
 // Page event Auto Retry raises when it adds a reroll. Spelled the same in both.
 const REROLL_EVENT = "auto-retry:reroll-added";
 // Page events Auto Retry raises when it sets or calls off a retry. Spelled the
@@ -3528,7 +3528,7 @@ export function setup(ctx, overrides) {
             else if (key === "soundUrl") {
                 if (typeof got !== "string")
                     continue;
-                out.soundUrl = /^data:audio\//.test(got) && got.length <= SOUND_MAX * 2 ? got : "";
+                out.soundUrl = /^(?:https?:\/\/|data:audio\/)/i.test(got) ? got : "";
             }
             else if (typeof want === "boolean")
                 out[key] = !!got;
@@ -15952,10 +15952,13 @@ export function setup(ctx, overrides) {
                 took++;
             }
             else if (key === "soundUrl") {
-                // Only audio data URLs, up to the picker's cap.
+                // A link is not taken, since a file from someone else could then make
+                // the browser load an address.
                 if (typeof got !== "string")
                     continue;
-                cfg.soundUrl = /^data:audio\//.test(got) && got.length <= SOUND_MAX * 2 ? got : "";
+                if (got && !(/^data:audio\//i.test(got) && got.length <= SOUND_MAX * 2))
+                    continue;
+                cfg.soundUrl = got;
                 took++;
             }
             else if (Array.isArray(want)) {
