@@ -186,7 +186,7 @@ const PARTS = [
         id: "swaps",
         label: "Word swaps, Cut filler and Fresh names",
         what: "The words and phrases swapped in each reply, Cut filler and Fresh names. The names already picked in each chat stay on your account and are not in a file.",
-        keys: ["swapOn", "swapAsk", "swapCutMax", "swapYours", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndRecheck", "fillerEndCheck", "namesOn", "namesAsk", "namesBy", "namesList", "namesWhat", "namesWhere", "namesFrom"],
+        keys: ["swapOn", "swapAsk", "swapCutMax", "swapYours", "joinTalk", "swaps", "fillerOn", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndRecheck", "fillerEndCheck", "namesOn", "namesAsk", "namesBy", "namesList", "namesWhat", "namesWhere", "namesFrom"],
     },
     {
         id: "switches",
@@ -684,6 +684,9 @@ const CONFIG = {
     swapCutMax: 30,
     // Words you wrote in the answered message are not swapped in the reply.
     swapYours: true,
+    // For word swaps and Cut filler: dialogue a cut leaves side by side becomes
+    // one quotation.
+    joinTalk: false,
     swaps: [],
     // Cut filler: sentences the Decision model is sure are filler are removed.
     fillerOn: false,
@@ -2571,6 +2574,17 @@ const FILLER_CONNECTION = {
     under: true,
     hint: "Cut filler asks through it. The same one is used for two models on the Model tab.",
 };
+// One setting for both, so it has a row under each switch.
+const joinField = (on) => ({
+    key: "joinTalk",
+    label: "Join dialogue left side by side",
+    type: "bool",
+    needs: { key: on },
+    under: true,
+    hint: "Off by default. On, when everything between two pieces of dialogue is taken out, they become one. It can join two people's lines if nothing shows who is talking. " +
+        (on === "swapOn" ? "Cut filler" : "Word swaps") +
+        " uses the same setting.",
+});
 const FILLER_FIELDS = [
     {
         key: "fillerAsk",
@@ -2610,6 +2624,7 @@ const FILLER_FIELDS = [
         under: true,
         hint: "30 by default. The sentences it is surest about are cut first. A reply is never emptied.",
     },
+    joinField("fillerOn"),
     {
         key: "fillerCheck",
         label: "What it asks about each sentence",
@@ -11663,6 +11678,9 @@ export function setup(ctx, overrides) {
             box.addEventListener("change", () => {
                 cfg[f.key] = !!box.checked;
                 persist(true);
+                // A setting with a row in two cards.
+                for (const twin of Array.from(tab.root.querySelectorAll('[data-arf-field="' + f.key + '"]')))
+                    twin.checked = box.checked;
                 // Or the description would stay with its "?" gone.
                 if (f.key === "showHelp" && !box.checked)
                     hideHint();
@@ -13734,6 +13752,7 @@ export function setup(ctx, overrides) {
             under: true,
             hint: "On by default. A word you wrote in the message a reply answers is not swapped in that reply.",
         }));
+        wrap.appendChild(fieldRow(joinField("swapOn")));
         const under = hangsOff(el("div", "arf-col arf-under"), "swapOn", "word swaps");
         under.setAttribute("data-arf-swaps", "1");
         const list = el("div", "arf-col");

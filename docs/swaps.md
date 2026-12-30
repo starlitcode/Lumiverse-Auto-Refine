@@ -151,17 +151,17 @@ A tag that only wraps the sentence from outside does not count as in it. This is
 
 ### Joining dialogue
 
-When a cut takes everything between two quotations, they become one. This is for every kind of cut, and for [Cut filler](filler.md) too.
+**Join dialogue left side by side** is under **Swap words in each reply**, off by default. On, when a cut takes everything between two quotations, they become one. This is for every kind of cut. [Cut filler](filler.md) has the same switch, and it is one setting for both.
 
-| Before | Taken out | After |
-| --- | --- | --- |
-| `"Cold out?" She rubbed her hands. "The pond froze."` | She rubbed her hands. | `"Cold out? The pond froze."` |
-| `"The pond froze," she said. "Bring the jug."` | she said | `"The pond froze. Bring the jug."` |
-| `"If the pond froze," she said, "bring the jug."` | she said | `"If the pond froze, bring the jug."` |
+| Before | Taken out | Off | On |
+| --- | --- | --- | --- |
+| `"Cold out?" She rubbed her hands. "The pond froze."` | She rubbed her hands. | `"Cold out?" "The pond froze."` | `"Cold out? The pond froze."` |
+| `"The pond froze," she said. "Bring the jug."` | she said | `"The pond froze." "Bring the jug."` | `"The pond froze. Bring the jug."` |
+| `"If the pond froze," she said, "bring the jug."` | she said | `"If the pond froze," "bring the jug."` | `"If the pond froze, bring the jug."` |
 
 Tags or asterisks around both, such as the `<font>` tags that color dialogue, are joined as well.
 
-They stay as two quotations when:
+With it on, they still stay as two quotations when:
 
 - something is still between them, or they are on two lines
 - their tags differ, such as two colors
@@ -170,7 +170,7 @@ They stay as two quotations when:
 - one has curly single quotes, or the two have different kinds of quotation marks
 - they were already side by side before the cut
 
-A reply with no colors does not always say who is talking. When it cannot be told, one paragraph is taken to be one speaker.
+A reply with no colors does not always say who is talking. When it cannot be told, one paragraph is taken to be one speaker, so two people's lines can be joined. Leave the switch off if that happens in your chats.
 
 ### The limit
 

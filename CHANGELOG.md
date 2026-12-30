@@ -12,11 +12,11 @@ _2026-12-30_
 
 ### Added
 
-- **Dialogue joins into one quotation when everything between two parts of it is taken out**, by Word swaps or Cut filler. `"Cold out?" She rubbed her hands. "The pond froze."` used to become `"Cold out?" "The pond froze."` Now it becomes `"Cold out? The pond froze."` Tags that color the dialogue are joined too. Two parts stay apart when their colors differ, or when the names around them say that two people are talking. See [Joining dialogue](docs/swaps.md#joining-dialogue).
+- **Join dialogue left side by side**, on the Guardrails tab under Word swaps and under Cut filler. It is one setting for both, and off by default. On, when a cut takes out everything between two pieces of dialogue, they become one. `"Cold out?" She rubbed her hands. "The pond froze."` becomes `"Cold out? The pond froze."` instead of `"Cold out?" "The pond froze."` Tags that color the dialogue are joined too. Two pieces stay apart when their colors differ, or when the names around them say that two people are talking. See [Joining dialogue](docs/swaps.md#joining-dialogue).
 
 ### Fixed
 
-- **Taking out a speech tag could leave a comma and a period outside the quotation marks.** With "she said" taken out, `"The pond froze," she said. "Bring the jug."` became `"The pond froze,". "Bring the jug."` Now it becomes `"The pond froze. Bring the jug."`
+- **Taking out a speech tag could leave a comma and a period outside the quotation marks.** With "she said" taken out, `"The pond froze," she said. "Bring the jug."` became `"The pond froze,". "Bring the jug."` Now it becomes `"The pond froze." "Bring the jug."`, or one quotation with **Join dialogue left side by side** on.
 
 ---
 

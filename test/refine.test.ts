@@ -1,7 +1,7 @@
 // The refine pass, run against the built backend with a stub host and canned
 // model answers, checking what it writes. The greeting case matters most, since
 // a person wrote that message.
-import { expect, test, describe } from "bun:test";
+import { beforeEach, expect, test, describe } from "bun:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { __testing } from "../src/frontend";
@@ -10720,6 +10720,7 @@ describe("the order on a new reply", () => {
 describe("dialogue is joined when what was between it is taken out", () => {
   const box: any = vm.createContext({ spindle: new Proxy({}, { get: () => new Proxy(() => {}, { get: () => () => {} }) }), console, setTimeout, clearTimeout });
   vm.runInContext(SRC, box);
+  beforeEach(() => vm.runInContext("joinTalk = true", box));
   const cut = (text: string, find: string, how = "sentence") => box.swapWords(text, box.swapRulesFrom([{ find, cut: how }]), () => "", 100).text;
   const A = '<font color="#AABBCC">';
   const B = '<font color="#112233">';
@@ -10757,6 +10758,18 @@ describe("dialogue is joined when what was between it is taken out", () => {
   });
   test("two titles stay two when the word between them goes", () => {
     expect(cut(`She read "Low Tide" and "The Pond" twice.`, "and", "words")).toBe(`She read "Low Tide" "The Pond" twice.`);
+  });
+  test.each([
+    [`"Cold out?" She rubbed her hands. "The pond froze."`, "rubbed", "sentence", `"Cold out?" "The pond froze."`],
+    [`"The pond froze," she said. "Bring the jug."`, "she said", "words", `"The pond froze." "Bring the jug."`],
+    [`"If the pond froze," she said, "bring the jug."`, "she said", "words", `"If the pond froze," "bring the jug."`],
+    [`${A}"Cold out?"${Z} she said. ${A}"Bring the jug."${Z}`, "she said", "words", `${A}"Cold out?"${Z} ${A}"Bring the jug."${Z}`],
+    [`"The pond froze," she said.`, "she said", "words", `"The pond froze."`],
+    ["\u201cThe pond froze,\u201d she said. Orla sat.", "she said", "words", "\u201cThe pond froze.\u201d Orla sat."],
+    [`She called it "the pond" softly.`, "softly", "words", `She called it "the pond".`],
+  ])("with the switch off, %s stays in its own quotation marks, with no marks left over", (text, find, how, want) => {
+    vm.runInContext("joinTalk = false", box);
+    expect(cut(text, find, how)).toBe(want);
   });
   test("a word taken out at the end of the first one does not leave it without a period", () => {
     const rules = box.swapRulesFrom([{ find: ", friend", cut: "words" }, { find: "she said", cut: "words" }]);
@@ -10805,8 +10818,13 @@ describe("Cut filler", () => {
     expect(said.canUndo).toBe(true);
   });
 
-  test("a sentence cut from between two parts of dialogue joins them, and the Log names only the sentence", async () => {
-    const h = await run({ fillerCutMax: 100 }, 'Bram lit the stove. "Cold out?" His pulse quickened. "The pond froze over."');
+  test("a sentence cut from between two parts of dialogue joins them only with its switch on", async () => {
+    const said = 'Bram lit the stove. "Cold out?" His pulse quickened. "The pond froze over."';
+    expect((await run({ fillerCutMax: 100 }, said)).body("m2")).toBe('Bram lit the stove. "Cold out?" "The pond froze over."');
+    const swapped = { fillerOn: false, swapOn: true, swapCutMax: 100, swaps: [{ find: "pulse quickened", put: "", same: true, cut: "sentence" }] };
+    expect((await run(swapped, said)).body("m2")).toBe('Bram lit the stove. "Cold out?" "The pond froze over."');
+    expect((await run({ ...swapped, joinTalk: true }, said)).body("m2")).toBe('Bram lit the stove. "Cold out? The pond froze over."');
+    const h = await run({ fillerCutMax: 100, joinTalk: true }, said);
     expect(h.body("m2")).toBe('Bram lit the stove. "Cold out? The pond froze over."');
     expect(h.sent.find((x: any) => x.type === "refined").swapped).toEqual(['"His pulse quickened." cut as filler, 97% sure']);
   });

@@ -6517,6 +6517,9 @@ let swapAsk = false;
 let swapCutMax = 30;
 // Words from the message a reply answers are not swapped.
 let swapYours = true;
+// For word swaps and Cut filler: two quotations left side by side by a cut
+// become one.
+let joinTalk = false;
 const SWAP_HABIT_BACK = 5;
 
 function swapRulesFrom(raw: any): SwapRule[] {
@@ -7236,21 +7239,50 @@ function widenJoined<T extends { start: number; end: number; keep?: string }>(te
   return out;
 }
 
+const GONE_GAP = /[ \t\u00a0.,;:!?\u2026\u3002\u3001\u2014\u2013\uE002\uE003-]/;
 // The same for words taken out, when only marks are left between two
 // quotations.
 function joinGone(text: string, parts: string[]): string {
   let out = text;
-  const gap = /[ \t\u00a0.,;:!?\u2026\u3002\u3001\u2014\u2013\uE002\uE003-]/;
   for (let at = out.search(/[\uE002\uE003]/); at >= 0 && at < out.length; ) {
     let from = at;
     let to = at + 1;
-    while (from > 0 && gap.test(out[from - 1])) from--;
-    while (to < out.length && gap.test(out[to])) to++;
+    while (from > 0 && GONE_GAP.test(out[from - 1])) from--;
+    while (to < out.length && GONE_GAP.test(out[to])) to++;
     const hit = joinedTalk(out, from, to, null, parts);
     if (hit) out = out.slice(0, hit.start) + hit.keep + out.slice(hit.end);
     const next = hit ? hit.start + hit.keep.length : to;
     const more = out.slice(next).search(/[\uE002\uE003]/);
     at = more < 0 ? -1 : next + more;
+  }
+  return out;
+}
+
+// A speech tag taken out leaves the marks around it. The mark that ended the
+// tag takes the place of a comma inside the quotation, or goes.
+function tidySpeech(text: string, parts: string[]): string {
+  let out = text;
+  for (let at = out.search(/[\uE002\uE003]/); at >= 0; ) {
+    let from = at;
+    let to = at + 1;
+    while (from > 0 && GONE_GAP.test(out[from - 1])) from--;
+    while (to < out.length && GONE_GAP.test(out[to])) to++;
+    const stretch = out.slice(from, to);
+    const left = marksFrom(out, from, -1, CLOSE_MARK, parts);
+    const shut = left.at - 1;
+    const inner = marksFrom(out, shut, -1, CLOSE_MARK, parts).at;
+    // Only after a quotation that ended with a mark, so one word in quotes at
+    // the end of a sentence keeps its period.
+    const last = shut > 0 && ANY_QUOTE.test(out[shut]) && inTalk(out, shut) && !inTalk(out, shut + 1) ? out[inner - 1] || '' : '';
+    if (/[,.!?\u2026\u3002\uff01\uff1f\u2014\u2013-]/.test(last) && /[.,!?\u2026\u3002]/.test(stretch)) {
+      const end = /[.!?\u2026\u3002]/.exec(stretch);
+      const bare = stretch.replace(/[.,;:!?\u2026\u3002\u3001]/g, '');
+      const fixed = last === ',' && end ? out.slice(0, inner - 1) + end[0] + out.slice(inner, from) : out.slice(0, from);
+      out = fixed + bare + out.slice(to);
+      to = fixed.length + bare.length;
+    }
+    const more = out.slice(to).search(/[\uE002\uE003]/);
+    at = more < 0 ? -1 : to + more;
   }
   return out;
 }
@@ -7400,7 +7432,7 @@ function swapWords(
   }
   const cutsMade = widenEmptied(out, taken, (c) => c.words, parts);
   for (const c of cutsMade) note(out.slice(c.start, c.end));
-  for (const c of widenJoined(out, cutsMade, (c) => c.words, parts).reverse()) {
+  for (const c of (joinTalk ? widenJoined(out, cutsMade, (c) => c.words, parts) : cutsMade.slice()).reverse()) {
     any = true;
     if (c.words) out = out.slice(0, c.start) + (capOf(out.slice(c.start, c.end)) ? SW_GONE_CAP : SW_GONE) + out.slice(c.end);
     else out = cutOut(out, c.start, c.end, c.keep);
@@ -7458,7 +7490,7 @@ function swapWords(
     });
   }
   if (!any) return { text: text, swapped: [], full: full, held: held, words: 0, names: 0 };
-  out = tidyGone(joinGone(out, parts));
+  out = tidyGone(tidySpeech(joinTalk ? joinGone(out, parts) : out, parts));
   const done = swapUnmask(out, parts);
   // Never leave a reply with no words.
   if (/[\p{L}\p{N}]/u.test(String(text)) && !/[\p{L}\p{N}]/u.test(done.replace(/<[^>]*>/g, '')))
@@ -7750,7 +7782,7 @@ async function fillerCut(text: string, userId: string | undefined, run?: any): P
   if (keptSaid) said.push(keptSaid);
   if (recheckFailed) said.push(recheckFailed);
   let out = out0;
-  for (const c of widenJoined(out0, made, (c) => c.tail, masked.parts).reverse()) out = cutOut(out, c.start, c.end, c.keep);
+  for (const c of (joinTalk ? widenJoined(out0, made, (c) => c.tail, masked.parts) : made.slice()).reverse()) out = cutOut(out, c.start, c.end, c.keep);
   const done = swapUnmask(out, masked.parts);
   if (!/[\p{L}\p{N}]/u.test(done.replace(/<[^>]*>/g, ''))) return none;
   const spentAll = (got.cost || 0) + recheckCost;
@@ -9688,6 +9720,7 @@ function applyRules(s: any): void {
   fillerCutMax = Number.isFinite(fillerCutMax) ? Math.max(1, Math.min(100, Math.round(fillerCutMax))) : 30;
   // Missing from older panels, which means on.
   swapYours = s.swapYours !== false;
+  joinTalk = s.joinTalk === true;
   swapCutMax = Number(s.swapCutMax);
   swapCutMax = Number.isFinite(swapCutMax) ? Math.max(1, Math.min(100, Math.round(swapCutMax))) : 30;
   wornOn = !!s.wornOn;

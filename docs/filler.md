@@ -10,7 +10,7 @@
 - It costs one Decision call for each reply, and a second, shorter call when the model is sure enough that an end is filler.
 - What it asks the model is in a box you can read and change, with **Use the built-in text** to go back.
 - **Leave dialogue alone** is on by default, so a sentence with dialogue in it is not sent or cut. With it off, a sentence cut from a longer quote leaves the quote's opening or closing mark, so the rest of the quote stays in quotation marks.
-- When a cut takes everything between two parts of dialogue, they are joined into one quotation. See [Joining dialogue](swaps.md#joining-dialogue).
+- **Join dialogue left side by side** is off by default. On, two pieces of dialogue become one when a cut takes everything between them. It is the same setting as the one under Word swaps. See [Joining dialogue](swaps.md#joining-dialogue).
 - **Most of a reply it may take out** is 30% by default. A reply is never emptied.
 - It is off by default. Turn it on in the **Cut filler** card on the **Guardrails** tab.
 
@@ -138,6 +138,7 @@ All of these are under **Cut filler from each reply**, and show only while it is
 | **Cut when it is at least this sure (%)** | 70 | A sentence is cut when the model is at least this sure it is filler. From 1 to 100. |
 | **Leave dialogue alone** | On | A sentence with dialogue in it is not sent or cut. |
 | **Most of a reply it may take out (%)** | 30 | The sentences the model is surest about are cut first while they fit under this. From 1 to 100. |
+| **Join dialogue left side by side** | Off | Two pieces of dialogue become one when a cut takes out everything between them. The same setting as under Word swaps. See [Joining dialogue](swaps.md#joining-dialogue). |
 | **What it asks about each sentence** | The built-in text | The question sent for each sentence. **Use the built-in text** puts the built-in one back. |
 | **Trim the end of a sentence** | On | The end of a sentence is asked about too, and can be cut by itself. See [The end of a sentence](#the-end-of-a-sentence). |
 | **Cut an end when it is at least this sure (%)** | 60 | An end is cut when the model is at least this sure it is filler. From 1 to 100. Shows while **Trim the end of a sentence** is on. |

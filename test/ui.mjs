@@ -419,11 +419,12 @@ async function goTab(page, label) {
 // Whether a setting is on the card to be used. A row that hangs off a switch is
 // built either way and hidden when the switch is off, so being in the tree is
 // not the question; being drawn is.
+// A setting can have a row in two cards, so any of them counts.
 async function onScreen(page, key) {
-  return page.evaluate((k) => {
-    const box = document.querySelector('#drawer [data-arf-field="' + k + '"]');
-    return !!box && !!box.offsetParent;
-  }, key);
+  return page.evaluate(
+    (k) => Array.from(document.querySelectorAll('#drawer [data-arf-field="' + k + '"]')).some((box) => !!box.offsetParent),
+    key,
+  );
 }
 
 // What the sweep had to repair.
@@ -21745,6 +21746,45 @@ for (const [label, viewport, touch, zoom] of [
 // make the "?" find the outer row, and the description would open above that
 // whole block, far from the button. So every "?" on every tab finds a row
 // that holds no other "?".
+console.log("\nJoin dialogue left side by side is one setting in two cards");
+for (const [label, viewport, touch] of [
+  ["phone", { width: 390, height: 860 }, true],
+  ["laptop", { width: 1280, height: 900 }, false],
+]) {
+  await inTab(browser, { viewport, touch, saved: { enabled: true, swapOn: true, fillerOn: true } }, async (page, errors) => {
+    await goTab(page, "Guardrails");
+    await settle(page);
+    const boxes = () => page.evaluate(() => Array.from(document.querySelectorAll('#drawer [data-arf-field="joinTalk"]')).map((b) => ({ shown: !!b.offsetParent, on: b.checked })));
+    const start = await boxes();
+    ok(label + ": it has a row under both switches, off", start.length === 2 && start.every((b) => b.shown && !b.on), JSON.stringify(start));
+    for (const at of [0, 1]) {
+      await page.evaluate((i) => {
+        const b = document.querySelectorAll('#drawer [data-arf-field="joinTalk"]')[i];
+        b.scrollIntoView({ block: "center" });
+        b.click();
+      }, at);
+      await settle(page);
+      const now = await boxes();
+      const sent = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").pop().settings.joinTalk);
+      const want = at === 0;
+      ok(label + ": pressed in card " + (at + 1) + ", both rows and the saved setting are " + (want ? "on" : "off"), now.length === 2 && now.every((b) => b.on === want) && sent === want, JSON.stringify([now, sent]));
+    }
+    if (process.env.JOIN_SHOT) {
+      await page.evaluate(() => document.querySelector('#drawer [data-arf-field="joinTalk"]').scrollIntoView({ block: "center" }));
+      await page.screenshot({ path: process.env.JOIN_SHOT + "-" + label + ".png" });
+    }
+    // Each row follows the switch it is under.
+    for (const [key, want] of [["swapOn", [false, true]], ["fillerOn", [false, false]], ["swapOn", [true, false]]]) {
+      await page.evaluate((k) => document.querySelector('#drawer [data-arf-field="' + k + '"]').click(), key);
+      await settle(page);
+      await page.waitForTimeout(500);
+      const now = (await boxes()).map((b) => b.shown);
+      ok(label + ": " + key + " pressed, the rows shown are " + want.join(" and "), JSON.stringify(now) === JSON.stringify(want), JSON.stringify(now));
+    }
+    ok(label + ": no errors", errors.length === 0, errors.join("; "));
+  });
+}
+
 console.log("\nCut filler on the Guardrails tab");
 for (const [label, viewport, touch, zoom] of [
   ["phone", { width: 390, height: 860 }, true, 1],
@@ -21755,7 +21795,7 @@ for (const [label, viewport, touch, zoom] of [
   await inTab(browser, { viewport, touch, css: zoom === 1 ? "" : "html{zoom:" + zoom + "}", saved: { enabled: true } }, async (page, errors) => {
     await goTab(page, "Guardrails");
     await settle(page);
-    const rows = ["judgeConnection", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndRecheck", "fillerEndCheck"];
+    const rows = ["judgeConnection", "fillerAsk", "fillerOver", "fillerTalk", "fillerCutMax", "joinTalk", "fillerCheck", "fillerEnds", "fillerEndOver", "fillerEndRecheck", "fillerEndCheck"];
     const seen = async () => {
       const out = {};
       for (const k of rows) out[k] = await onScreen(page, k);

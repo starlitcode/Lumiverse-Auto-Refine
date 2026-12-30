@@ -75,6 +75,7 @@ See [Word swaps](swaps.md).
 - **Swap words in each reply** is off by default. On, each refine gets the swaps under it while **Swaps, filler and names with each refine** is on, as it is by default. Each new reply gets them while **Swaps, filler and names on every new reply automatically** is on. Both boxes are above the tabs. No model is asked, so it costs nothing.
   - **Ask before swapping** is under it, and off by default. On, a reply's swaps wait for your yes, the same way **Ask before saving a refine** holds a refine. A refine with swaps in it asks once for both. See [Asking first](swaps.md#asking-first).
   - **Most of a reply a cut may take out (%)** is under it, 30 by default. It counts swaps that take out a whole sentence or part of one up to its end. See [The limit](swaps.md#the-limit).
+  - **Join dialogue left side by side** is under it, and off by default. On, two pieces of dialogue become one when a cut takes out everything between them. It is one setting for Word swaps and Cut filler. See [Joining dialogue](swaps.md#joining-dialogue).
 - **Add a swap** adds one. Each swap has **Find**, **Put instead**, **What to take out** (shown while **Put instead** is empty), **Keep the same pick in a chat**, **Leave dialogue alone** and **Match capitals**. **Delete** asks first.
 
 ### Cut filler
@@ -82,7 +83,7 @@ See [Word swaps](swaps.md).
 See [Cut filler](filler.md).
 
 - **Cut filler from each reply** is off by default. On, a reply's sentences go to your Decision model in one call, with each refine while **Swaps, filler and names with each refine** is on, and with each new reply while **Swaps, filler and names on every new reply automatically** is on, and the ones it is sure are filler are taken out. It costs one Decision call per reply, and one more when an end of a sentence is sure enough to go while **Check what is left of the sentence** is on.
-  - Under it: **Ask before cutting**, **Cut when it is at least this sure (%)**, **Leave dialogue alone**, **Most of a reply it may take out (%)**, **What it asks about each sentence**, with **Use the built-in text**, and **Trim the end of a sentence**, on by default.
+  - Under it: **Ask before cutting**, **Cut when it is at least this sure (%)**, **Leave dialogue alone**, **Most of a reply it may take out (%)**, **Join dialogue left side by side**, off by default, **What it asks about each sentence**, with **Use the built-in text**, and **Trim the end of a sentence**, on by default.
   - Under **Trim the end of a sentence**: **Cut an end when it is at least this sure (%)**, 60 by default, and **What it asks about the end of a sentence**, with **Use the built-in text**. See [The settings](filler.md#the-settings).
   - Under it: **Which Decision connection**, the same setting as on the Model tab. Empty uses your default Decision connection. If it cannot be asked, a line under it says why.
 
