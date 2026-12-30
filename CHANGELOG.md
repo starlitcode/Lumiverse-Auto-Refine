@@ -14,6 +14,16 @@ _2026-12-30_
 
 - **A word swap that found a comma and a word joined the new word to the one before it.** With ", friend" under **Find** and "pal" under **Put instead**, "Good night, friend" became "Good nightpal". Now it becomes "Good night pal".
 - **Words of your own to watch** and **Swaps of your own to watch** on the Guardrails tab missed two kinds of words. One was a word with an apostrophe, when the list had a straight one and the reply a curly one, or the other way around. The other was a word in writing without spaces, such as Japanese, Chinese or Thai. Both are now found.
+- **Taking words out could leave marks behind.** Empty quotation marks or brackets, a dash beside another dash, a stray period, or an empty line or list entry stayed in the reply. Now they go with the words. This is for Word swaps and Cut filler.
+- **A cut at the start of a quotation could take the wrong quotation marks with it** when two lines of dialogue stood next to each other. Now both keep theirs.
+- **Refining a draft wrote over what you typed meanwhile.** Now the box is left as you have it, and a card offers the refined draft with **Put it in the box** and **Leave it**.
+- **Stop did not reach every part of a refine.** Cut filler and Fresh names went on asking, swaps run from a button could not be stopped, and a refine that was waiting its turn still started. A call could also still go out, and be paid for, when Stop was pressed just before it. Now Stop ends all of these.
+- **Put it back could show the wrong swipe** when the refine was added as a swipe. Now it shows the swipe the refine was made from, after a restart too.
+- **A refined reply could be refined a second time after a swap on it**, by **Refine every reply here**. This was with **Keep what a refine replaced** off. Now it still counts as refined.
+- **A message that was all in quotation marks could lose them in a refine.** Now it keeps them.
+- **An answer that started and ended with a code block lost the first and last fence.** Now it keeps them.
+- **A rewrite could be turned down as softened when only its apostrophes changed** from straight to curly or the other way around. Now it is not.
+- **Boxes ticked in a list did not come down from your account**, such as **Show in the Log** or where Fresh names come from. On another device they were at their defaults. Now they come down with the other settings.
 
 ---
 

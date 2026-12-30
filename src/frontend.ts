@@ -3711,6 +3711,11 @@ export function setup(ctx: Ctx, overrides?: any) {
         if (typeof got === "string") out[key] = got;
       } else if (Array.isArray(want)) {
         if (Array.isArray(got)) out[key] = got.slice();
+      } else if (want && typeof want === "object") {
+        if (!got || typeof got !== "object" || Array.isArray(got)) continue;
+        const clean: Record<string, boolean> = {};
+        for (const k of Object.keys(got)) if (typeof got[k] === "boolean") clean[k] = got[k];
+        out[key] = clean;
       }
     }
     return out;
@@ -11344,6 +11349,36 @@ export function setup(ctx: Ctx, overrides?: any) {
       after: after,
       // The widget's put-back, so the button's arrow comes off too.
       back: putDraftBack,
+    });
+  }
+
+  // For a box that changed meanwhile. Nothing is written unless it is asked for.
+  function offerDraft(before: string, after: string) {
+    showCard({
+      key: "draft:" + Date.now(),
+      title: "Your refined draft",
+      parts: ["Prompt"],
+      before: before,
+      after: after,
+      always: true,
+      first: {
+        label: "Put it in the box",
+        mark: "data-arf-draft-use",
+        act: () => {
+          const box = composer();
+          const had = box ? String(box.value == null ? "" : box.value) : "";
+          if (!box || !setComposer(box, after)) {
+            toast("Could not write to the input box.", true, "error");
+            return;
+          }
+          lastDraft = { before: had, after: after, at: Date.now(), node: box };
+          watchDraft(box);
+          log("answer", "put the refined draft in the input box", true);
+          paintFloat();
+          paint();
+        },
+      },
+      second: { label: "Leave it", mark: "data-arf-draft-leave", act: () => {} },
     });
   }
 
@@ -21128,6 +21163,10 @@ export function setup(ctx: Ctx, overrides?: any) {
               } else if (!node) {
                 log("problem", "the input box went away before the refine came back");
                 toast("The input box went away before it came back.", true, "warning");
+              } else if (String(node.value || "").trim() !== inputBefore) {
+                log("left", "the input box changed while your draft was being refined, so it was left alone");
+                toast("You changed the input box while your draft was being refined, so it was left alone.", true, "info");
+                offerDraft(inputBefore, String(msg.after || ""));
               } else if (setComposer(node, String(msg.after || ""))) {
                 log("refine", "refined what you were typing", true);
                 toast("Your draft was refined.");

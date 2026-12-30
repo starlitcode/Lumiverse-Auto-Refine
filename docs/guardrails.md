@@ -53,7 +53,7 @@ Each check is described further down this page from [The greeting](#the-greeting
 - **Add the refine as a swipe instead of writing over the reply** is off by default.
   - On, the rewrite is added as a new swipe, and the original stays one swipe back.
   - The original stays in the chat, so this way back survives an update and a restart with no other setting.
-  - **Put it back** then removes that swipe. It refuses if you have added another swipe since.
+  - **Put it back** then removes that swipe and shows the one the refine was made from. It refuses if you have added another swipe since.
   - **Where the next-swipe arrow is** is under it. You only need it if a Lumiverse update changes the swipe arrows. It works like **Where the input box is** under **Refining the draft in your input box**. Its **Pick it for me** takes the next / swipe arrow you hold on a reply.
 - **Keep what a refine replaced** keeps the original, so you can put it back. It is on by default. **Keep them through an update** is under it. See [Putting one back](#putting-one-back).
 - **Ask before saving a refine** holds every refine until you decide.

@@ -39,10 +39,10 @@ const SOURCE = readFileSync(bundle, "utf8") + "\nwindow.__setup = setup;\nwindow
 // one-class selector, and phones get a 16px floor on text boxes.
 const HOST_CSS = `
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-img,picture,video,canvas,svg{display:block;max-width:100%;-webkit-user-select:none;user-select:none}
+img,picture,video,canvas,svg{display:block;max-width:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
 input,button,textarea,select{font:inherit;color:inherit}
 @media screen and (max-width:600px){input,textarea,select{font-size:max(16px,1em)!important}}
-button,a,[role="button"]{-webkit-user-select:none;user-select:none}
+button,a,[role="button"]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{cursor:pointer;border:none;background:none}
 a{color:inherit;text-decoration:none}
 ul,ol{list-style:none}
@@ -3548,6 +3548,67 @@ console.log("\nanother extension's input box is never written into");
     ok("with only the other extension's box on the page, nothing is sent", out.alone === 0, JSON.stringify(out));
     ok("with the chat's box there too, the chat's box is read", /i walk through it/.test(out.text || ""), JSON.stringify(out));
     ok("and the other extension's box is left as it was", out.theirs === "a message for the other extension", JSON.stringify(out));
+  });
+}
+
+console.log("\na draft changed while it was being refined");
+{
+  await inTab(browser, { saved: { inputRefine: true, popup: false } }, async (page) => {
+    // Typed on after the refine was asked for, then answered.
+    const run = (press) =>
+      page.evaluate(async (press) => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const box = () => document.querySelector('[data-component="InputArea"] textarea[name="chat-message"]');
+        if (!box()) window.__makeComposer("");
+        box().value = "i walk to the pier, suddenly";
+        window.__sent.length = 0;
+        window.__inputClick();
+        await wait(60);
+        const ask = window.__sent.filter((m) => m.type === "try_refine").pop();
+        box().value = "i walk to the pier, suddenly and i wave";
+        window.__fromBackend({ type: "try_result", requestId: ask.requestId, ok: true, after: "I walk to the pier." });
+        await wait(200);
+        const kept = box().value;
+        const button = document.querySelector("[" + press + "]");
+        const r = button ? button.getBoundingClientRect() : null;
+        const seen = !!r && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+        if (button) button.click();
+        await wait(500);
+        return { kept, seen, after: box().value, cardGone: !document.querySelector("[" + press + "]") };
+      }, press);
+    const left = await run("data-arf-draft-leave");
+    ok("what you typed meanwhile is not written over", left.kept === "i walk to the pier, suddenly and i wave", JSON.stringify(left));
+    ok("Leave it closes the card and leaves the box as it is", left.seen && left.cardGone && left.after === left.kept, JSON.stringify(left));
+    const used = await run("data-arf-draft-use");
+    ok("Put it in the box writes the refined draft", used.seen && used.cardGone && used.after === "I walk to the pier.", JSON.stringify(used));
+    await settle(page);
+    const back = await page.evaluate(async () => {
+      const b = [...document.querySelectorAll('#drawer [data-arf-draft-undo="1"] button')].find((x) => x.textContent.trim() === "Put it back");
+      if (!b) return null;
+      b.click();
+      await new Promise((r) => setTimeout(r, 60));
+      return document.querySelector('[data-component="InputArea"] textarea[name="chat-message"]').value;
+    });
+    ok("and Put it back brings back what was in the box", back === "i walk to the pier, suddenly and i wave", JSON.stringify(back));
+  });
+}
+
+console.log("\nboxes ticked in a list come down from the account");
+{
+  await inTab(browser, { saved: { enabled: true } }, async (page) => {
+    const kept = await page.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const load = window.__sent.filter((m) => m.type === "load_settings").pop();
+      if (load) window.__fromBackend({ type: "loaded_settings", requestId: load.requestId, settings: { enabled: true, logShow: { setup: false } }, failed: false });
+      await wait(100);
+      [...document.querySelectorAll("#drawer [role=tab]")].find((t) => t.textContent.trim() === "Log").click();
+      await wait(400);
+      const box = document.querySelector('#drawer [data-arf-part="logShow:setup"]');
+      const other = document.querySelector('#drawer [data-arf-part="logShow:found"]');
+      const on = (b) => (b ? (b.matches("input") ? b.checked : (b.querySelector("input") || {}).checked) : null);
+      return { setup: on(box), found: on(other) };
+    });
+    ok("the one turned off is off, and the rest are on", kept.setup === false && kept.found === true, JSON.stringify(kept));
   });
 }
 

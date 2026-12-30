@@ -166,6 +166,8 @@ type Kept = {
   text: string;
   at: number;
   swipeAt?: number;
+  // The swipe it was made from, which putting back shows again.
+  swipeFrom?: number;
   user: string;
   chatId: any;
   messageId: any;
@@ -345,6 +347,7 @@ async function readPutBack(userId: string | undefined, on: boolean = keepPutBack
         text: one.text,
         at: Number(one.at) || 0,
         swipeAt: Number.isFinite(one.swipeAt) ? one.swipeAt : undefined,
+        swipeFrom: Number.isFinite(one.swipeFrom) ? one.swipeFrom : undefined,
         user: who,
         chatId: one.chatId,
         messageId: one.messageId,
@@ -3305,7 +3308,7 @@ function strongIn(text: string): Record<string, number> {
   const list = STRONG.concat(extraStrong);
   for (const raw of words) {
     const whole = raw.replace(/’/g, "'");
-    for (const w of list.indexOf(whole) >= 0 ? [whole] : raw.split('’')) if (list.indexOf(w) >= 0) seen[w] = (seen[w] || 0) + 1;
+    for (const w of list.indexOf(whole) >= 0 ? [whole] : raw.split(/['’]/)) if (list.indexOf(w) >= 0) seen[w] = (seen[w] || 0) + 1;
   }
   // Writing without spaces is one long word above, so these are looked for anywhere.
   for (const w of extraStrong) if (NO_SPACE_CHAR.test(w) && low.indexOf(w) >= 0) seen[w] = low.split(w).length - 1;
@@ -3762,10 +3765,12 @@ function rateWait(attempt: number, err: any): number {
   return Math.round(grown * (0.85 + Math.random() * 0.3));
 }
 
-// A model may wrap the whole answer in quotes.
-function unwrapQuotes(t: string): string {
+// A model may wrap the whole answer in quotes. A line that was in quotes to
+// begin with keeps them.
+function unwrapQuotes(t: string, original: string = ''): string {
   const s = t.trim();
-  if (s.length < 2) return s;
+  const was = evenMarks(original.trim());
+  if (s.length < 2 || (/^["\u201c`]/.test(was) && /["\u201d`]$/.test(was))) return s;
   const open = s[0];
   const close = s[s.length - 1];
   const pairs: Record<string, string> = { '"': '"', '“': '”', '`': '`' };
@@ -3779,7 +3784,8 @@ function unwrapQuotes(t: string): string {
 
 function unfence(t: string): string {
   const m = t.match(/^\s*```[a-zA-Z]*\n([\s\S]*?)\n```\s*$/);
-  return m ? m[1] : t;
+  // With another fence inside, the first and last belong to two blocks.
+  return m && m[1].indexOf('```') < 0 ? m[1] : t;
 }
 
 interface Verdict {
@@ -3880,7 +3886,7 @@ function judgeTagged(got: { text: string; outside: string }, original: string, w
 
 function judgeInner(answer: any, original: string, worn?: string[], exact?: boolean): Verdict {
   const raw = String(answer == null ? '' : answer);
-  let text = exact ? raw.trim() : unwrapQuotes(unfence(stripControlTokens(stripThinkingFrom(raw)))).trim();
+  let text = exact ? raw.trim() : unwrapQuotes(unfence(stripControlTokens(stripThinkingFrom(raw))), original).trim();
   const orig = original.trim();
 
   if (!text) return { ok: false, text: '', why: 'the model sent nothing back' };
@@ -5167,6 +5173,9 @@ function dropRun(userId: string | undefined, controller: any): void {
 // Accounts that asked a whole-chat sweep to stop. Read between messages, so
 // nothing is half written.
 const stopAll = new Set<string>();
+// Stops pressed, per account, so work still waiting its turn is dropped too.
+const stopsBy = new Map<string, number>();
+const WHY_STOPPED_WAITING = 'stopped before it started';
 
 // Returns how many were stopped.
 function stopRuns(userId: string | undefined): number {
@@ -5389,6 +5398,17 @@ async function askModel(
     const think = reasoningFor(model);
     if (think && !(drop && drop.indexOf('reasoning') >= 0)) req.reasoning = think;
     if (controller) req.signal = controller.signal;
+    // Stop may have come while the prompt was being built, and the call is paid
+    // for once it is sent.
+    const halt = () => {
+      const byRun = run && run.stopped;
+      if (!byRun && !(controller && controller.signal.aborted)) return;
+      if (byRun && controller && !controller.__arfWhy) controller.__arfWhy = 'stopped';
+      const e: any = new Error('stopped');
+      e.name = 'AbortError';
+      throw e;
+    };
+    halt();
 
     // Stream when the host can, only for progress; the whole answer is judged.
     const canStream =
@@ -5450,6 +5470,7 @@ async function askModel(
       stage: (model ? model.thinkingMode : thinkingMode) === 'off' ? 'asking' : 'thinking',
       waitSecs: fitted.secs,
     });
+    halt();
     let result: any;
     try {
       result = await spindle.generate.quiet(req);
@@ -6316,8 +6337,10 @@ async function refineRun(
         messageId: m.id,
         mine: m.role === 'user',
         speakerId: speakerIdOf(m),
+        run: run,
       })
     : { text: back.text, swapped: [], picks: {}, cuts: 0, words: 0, names: 0 };
+  if (run.stopped) return { ok: false, stood: true, notes: notes, why: 'stopped before the rewrite was saved' };
   const askFirst = confirmBeforeSave || cutsAsk(sw);
   const whole =
     (pickAt
@@ -6580,6 +6603,10 @@ const SW_TOKEN_ANY = /\uE000([\uE100-\uF8FF])\uE001/g;
 // Past this many stand-ins the rest of the reply is left as is.
 const SW_TOKENS_MAX = 0xf8ff - 0xe100 + 1;
 
+const BRACKET_PAIRS: Record<string, string> = { '(': ')', '[': ']', '{': '}', '\uff08': '\uff09' };
+const DASH_END = /[ \t\u00a0]*(?:[\u2014\u2013]|--)$/;
+const DASH_START = /^(?:[\u2014\u2013]|--)[ \t\u00a0]*/;
+
 // Words taken out leave clean spacing and punctuation, and a capital if they
 // started a sentence.
 function tidyGone(text: string): string {
@@ -6588,7 +6615,7 @@ function tidyGone(text: string): string {
     const m = /[ \t\u00a0]*([\uE002\uE003])[ \t\u00a0]*/.exec(out);
     if (!m) break;
     const startsCap = m[1] === SW_GONE_CAP;
-    const hadSpace = /[ \t\u00a0]/.test(m[0]);
+    let hadSpace = /[ \t\u00a0]/.test(m[0]);
     let left = out.slice(0, m.index);
     let right = out.slice(m.index + m[0].length);
     // Markup that held only the removed words goes too.
@@ -6599,6 +6626,21 @@ function tidyGone(text: string): string {
         left = left.slice(0, wrap.index).replace(/[ \t\u00a0]+$/, '');
         right = shut[1] + right.slice(shut[0].length);
       }
+    }
+    // So do quotes or brackets. A mark inside them stays only at the end of the
+    // sentence.
+    const shut = /^([.,;:!?\u2026]*)(.)[ \t\u00a0]*/u.exec(right);
+    const open = left[left.length - 1];
+    if (shut && open && (BRACKET_PAIRS[open] === shut[2] || (!/[ \t\u00a0]/.test(m[0]) && (QUOTE_PAIRS[open] || '').indexOf(shut[2]) >= 0 && opensHere(left + right, left.length)))) {
+      if (/[ \t\u00a0]$/.test(shut[0]) || /[ \t\u00a0]$/.test(left.slice(0, -1))) hadSpace = true;
+      left = left.slice(0, -1).replace(/[ \t\u00a0]+$/, '');
+      right = right.slice(shut[0].length);
+      if (!right || /^(?:\n|["\u201c\u201e\u00ab(*_]|\p{Lu})/u.test(right)) right = shut[1] + (shut[1] && right && right[0] !== '\n' ? ' ' : '') + right;
+    }
+    // One dash of a pair stays, and none before a closing mark.
+    if (DASH_END.test(left)) {
+      if (DASH_START.test(right)) right = right.replace(DASH_START, '');
+      else if (!right || /^[\n.,;:!?\u2026]/.test(right)) left = left.replace(DASH_END, '');
     }
     const lineStart = !left || /\n$/.test(left);
     // Look behind opening marks (*, quotes, list markers) to find a sentence
@@ -6611,13 +6653,27 @@ function tidyGone(text: string): string {
       listed ||
       (!!opened && (!behind || /\n$/.test(behind))) ||
       /[.!?\u2026\u3002\uff01\uff1f]["'\u201d\u2019)*_]*$/.test(behind);
-    if (sentenceStart && /^[,;:]/.test(right)) right = right.replace(/^[,;:][ \t]*/, '');
-    else if (/[,;:]$/.test(left) && /^[.!?\u2026]/.test(right)) left = left.slice(0, -1);
+    if (sentenceStart && /^[.,;:!?\u2026]/.test(right)) {
+      right = right.replace(/^[.,;:!?\u2026]+/, '');
+      if (/^[ \t\u00a0]/.test(right)) hadSpace = true;
+      right = right.replace(/^[ \t\u00a0]+/, '');
+    }
+    // A line or list entry left with nothing goes with its line break.
+    if (lineStart || listed) {
+      if (!right || /^\n/.test(right)) {
+        if (listed) left = left.replace(/[ \t]*\S+$/, '');
+        const above = left.replace(/\n+$/, '');
+        const below = right.replace(/^\n+/, '');
+        const gap = left.length - above.length > 1 || right.length - below.length > 1 ? '\n\n' : '\n';
+        out = above + (above && below ? gap : '') + below;
+        continue;
+      }
+    } else if (/[,;:]$/.test(left) && /^[.!?\u2026]/.test(right)) left = left.slice(0, -1);
     else if (/[,;:]$/.test(left) && /^[,;:]/.test(right)) right = right.replace(/^[,;:][ \t]*/, '');
     let join = '';
     if (lineStart || !right || /^[\n\uE002\uE003]/.test(right)) join = '';
     else if (/^[,.;:!?\u2026)\]}]/.test(right)) join = '';
-    else if (/[(\[{]$/.test(left)) join = '';
+    else if (/[(\[{]$/.test(left) || (opened && !/^[ \t\u00a0]/.test(m[0]))) join = '';
     else if (hadSpace || /[,;:]$/.test(left)) join = ' ';
     if (startsCap && sentenceStart) {
       const chars = Array.from(right);
@@ -6956,6 +7012,13 @@ function sentenceRest(
 // Cuts that would empty a quotation take its quote marks and wrapping tags too,
 // so no "" is left. words marks a words-only cut, which never empties one.
 const QUOTE_PAIRS: Record<string, string> = { '"': '"', '\u201c': '\u201d', '\u201e': '\u201c\u201d', '\u00ab': '\u00bb', '\u00bb': '\u00ab', '\u300c': '\u300d', '\u300e': '\u300f' };
+// Whether the quote mark just before a position opens a quotation. In a line
+// with a mark missing, one after a space counts as opening.
+function opensHere(text: string, at: number): boolean {
+  if (inTalk(text, at)) return true;
+  const end = text.indexOf('\n', at);
+  return !/\S/.test(text[at - 2] || ' ') && inTalk(text, end < 0 ? text.length : end);
+}
 function widenEmptied<T extends { start: number; end: number; keep?: string }>(text: string, cuts: T[], words: (c: T) => boolean, parts: string[]): T[] {
   const sorted = cuts.slice().sort((x, y) => x.start - y.start);
   const out: T[] = [];
@@ -6980,7 +7043,7 @@ function widenEmptied<T extends { start: number; end: number; keep?: string }>(t
       let y = b;
       while (y < text.length && /[ \t\u00a0]/.test(text[y])) y++;
       const open = text[x - 1];
-      if (x > 0 && QUOTE_PAIRS[open] && text[y] && QUOTE_PAIRS[open].indexOf(text[y]) >= 0) {
+      if (x > 0 && QUOTE_PAIRS[open] && text[y] && QUOTE_PAIRS[open].indexOf(text[y]) >= 0 && opensHere(text, x)) {
         a = x - 1;
         b = y + 1;
         quoted = true;
@@ -7319,7 +7382,7 @@ function sentencesOf(text: string): Array<{ start: number; end: number }> {
 }
 
 // On any failure the reply is unchanged, with the reason.
-async function fillerCut(text: string, userId: string | undefined): Promise<{ text: string; cuts: number; said: string[]; failed?: string; held?: string }> {
+async function fillerCut(text: string, userId: string | undefined, run?: any): Promise<{ text: string; cuts: number; said: string[]; failed?: string; held?: string }> {
   const none = { text: text, cuts: 0, said: [] as string[] };
   const trouble = (why: string) => {
     say('warn', why);
@@ -7377,7 +7440,8 @@ async function fillerCut(text: string, userId: string | undefined): Promise<{ te
     questions[a.id] = { type: NOUL, instructions: fillerQuestion(check, sentence) };
     if (a.tail) questions[a.tail.id] = { type: NOUL, instructions: fillerEndQuestion(endCheck, sentence, endWords(a.tail)) };
   }
-  const got = await askJev(userId, { reply: String(text).slice(0, JEV_REPLY_MAX) }, questions);
+  const got = await askJev(userId, { reply: String(text).slice(0, JEV_REPLY_MAX) }, questions, undefined, run);
+  if (got.stopped) return none;
   if (got.error) return trouble('Cut filler could not ask the Decision model, so the reply was left as it was: ' + got.error);
   const pctOf = (id: string): number | null => {
     const ans = got.answers && got.answers[id];
@@ -7417,7 +7481,8 @@ async function fillerCut(text: string, userId: string | undefined): Promise<{ te
       const left = cut.slice(a.start, a.end - (out0.length - cut.length));
       again['r' + a.id.slice(1)] = { type: NOUL, instructions: fillerQuestion(check, swapUnmask(left, masked.parts).trim()) };
     }
-    const got2 = await askJev(userId, { reply: String(text).slice(0, JEV_REPLY_MAX) }, again);
+    const got2 = await askJev(userId, { reply: String(text).slice(0, JEV_REPLY_MAX) }, again, undefined, run);
+    if (got2.stopped) return none;
     if (got2.error) {
       recheckFailed = 'what was left of a sentence could not be checked, so each end was cut or kept by the first answer: ' + got2.error;
       say('info', 'Cut filler: ' + recheckFailed);
@@ -8023,7 +8088,7 @@ function kindWords(kind: string): string {
 }
 
 // mine marks the reader's own message.
-type SwapAt = { messageId?: any; mine?: boolean; speakerId?: string; only?: CutKind };
+type SwapAt = { messageId?: any; mine?: boolean; speakerId?: string; only?: CutKind; run?: any };
 type CutKind = 'swaps' | 'filler' | 'names';
 const CUT_NAMES: Record<CutKind, string> = { swaps: 'Word swaps', filler: 'Cut filler', names: 'Fresh names' };
 
@@ -8175,8 +8240,9 @@ async function freshNames(
         if (needWhat(a)) questions['what_' + i] = { type: CHOICE, instructions: namesQuestion(what, a.shown), criteria: kinds };
         if (needFrom(a)) questions['from_' + i] = { type: CHOICE, instructions: namesQuestion(where, a.shown), criteria: traditions };
       });
-      got = await askJev(userId, { reply: withoutOthersBlocks(String(text)).slice(0, JEV_REPLY_MAX) }, questions);
-      if (got.error) {
+      got = await askJev(userId, { reply: withoutOthersBlocks(String(text)).slice(0, JEV_REPLY_MAX) }, questions, undefined, at.run);
+      if (got.stopped) got = { answers: {} };
+      else if (got.error) {
         failed =
           namesBy === 'model' || asked.length === asks.length
             ? 'Fresh names could not ask the Decision model, so no new name was given: ' + got.error
@@ -8386,13 +8452,16 @@ async function swapIn(
   // What the cut limit left in, for a manual run that changed nothing.
   let held: string | undefined;
   if (fillerOn && whole && (!at.only || at.only === 'filler')) {
-    const f = await fillerCut(text, userId);
+    const f = await fillerCut(text, userId, at.run);
     text = f.text;
     cuts = f.cuts;
     cutSaid = f.said;
     failed = f.failed;
     held = f.held;
   }
+  // Stopped: the caller saves nothing, so nothing more is asked or kept.
+  const dropped = () => ({ text: text, swapped: cutSaid, picks: {}, cuts: cuts, words: 0, names: 0 });
+  if (at.run && at.run.stopped) return dropped();
   const own = swapOn && swapList.length && at.only !== 'filler' ? await swapsForChat(swapList, chatId, userId, at) : [];
   // Whole replies only: a part would give one name two different new names, and
   // names the reader writes are theirs.
@@ -8407,6 +8476,7 @@ async function swapIn(
     const used: string[] = [];
     for (const r of own) for (const p of r.puts) used.push(p);
     const named = await freshNames(text, chat, userId, all, at, covered, used);
+    if (at.run && at.run.stopped) return dropped();
     Object.assign(made, named.made);
     if (named.failed && !failed) failed = named.failed;
     // With only Fresh names asked for, your own swaps are read so their words
@@ -8495,6 +8565,16 @@ const heldWrites = new Map<string, { kind: 'refine' | 'swap'; swapped: string[];
 // Word swaps on a whole message body, as their own write. Each reason nothing
 // was written is reported, for the button.
 async function swapMessage(chatId: string, messageId: any, userId?: string, only?: CutKind): Promise<RefineOutcome> {
+  const run: any = { stopped: false, abort: () => (run.stopped = true) };
+  holdRun(userId, run);
+  try {
+    return await swapRun(run, chatId, messageId, userId, only);
+  } finally {
+    dropRun(userId, run);
+  }
+}
+
+async function swapRun(run: any, chatId: string, messageId: any, userId?: string, only?: CutKind): Promise<RefineOutcome> {
   if (!cutsWanted(only))
     return {
       ok: false,
@@ -8527,7 +8607,8 @@ async function swapMessage(chatId: string, messageId: any, userId?: string, only
   const split = splitThinking(original);
   if (!split.body.trim()) return { ok: false, why: 'the message has no text', same: true };
   const hold = swapAsk || fillerAsk || namesAsk;
-  const sw = await swapIn(split.body, chatId, userId, hold, true, { messageId: m.id, mine: m.role === 'user', speakerId: speakerIdOf(m), only: only });
+  const sw = await swapIn(split.body, chatId, userId, hold, true, { messageId: m.id, mine: m.role === 'user', speakerId: speakerIdOf(m), only: only, run: run });
+  if (run.stopped) return { ok: false, stood: true, same: true, why: 'you stopped it' };
   // A manual run reports a failed Cut filler or Fresh names call every time;
   // the automatic warning is given once.
   const nothing = sw.failed && !sw.swapped.length
@@ -8648,6 +8729,7 @@ function keepBefore(
   kind: string | undefined,
   addedAt: number,
   what?: Wrote,
+  madeFrom?: number,
 ): { from: string; stacks: boolean } {
   const earlier = before.get(k);
   const stacks = kind === 'swap' && !!earlier && earlier.after === original && earlier.user === userKey(userId);
@@ -8668,8 +8750,14 @@ function keepBefore(
           }
         : what;
     }
-    if (stacks && earlier && typeof earlier.swipeAt === 'number') kept.swipeAt = earlier.swipeAt;
-    if (addedAt >= 0) kept.swipeAt = addedAt;
+    if (stacks && earlier && typeof earlier.swipeAt === 'number') {
+      kept.swipeAt = earlier.swipeAt;
+      kept.swipeFrom = earlier.swipeFrom;
+    }
+    if (addedAt >= 0) {
+      kept.swipeAt = addedAt;
+      kept.swipeFrom = madeFrom;
+    }
     // A swap stacked on a refine is undone as the refine.
     if (kind === 'swap' && !(stacks && earlier && earlier.kind !== 'swap')) kept.kind = 'swap';
     keep(k, kept);
@@ -8741,15 +8829,16 @@ async function saveRefined(
       cuts: counts ? counts.cuts : 0,
       names: counts ? counts.names : 0,
     };
-    const { from, stacks } = keepBefore(k, chatId, m.id, original, next, userId, kind, addedAt, made);
+    const { from, stacks } = keepBefore(k, chatId, m.id, original, next, userId, kind, addedAt, made, idx);
     const keptNow = before.get(k);
     const what: Wrote = (keptNow && keptNow.after === next && keptNow.what) || made;
     tellLanding(userId, chatId, m.id, m.content, patch.content);
     await spindle.chat.updateMessage(chatId, m.id, patch);
     // A swap on an already refined reply keeps the refined mark on the new
-    // text.
-    if (kind !== 'swap') remember(refined, String(m.id), markOf(next), REFINED_MAX);
-    else if (refined.has(String(m.id)) && stacks) remember(refined, String(m.id), markOf(next), REFINED_MAX);
+    // text. On any other text, the mark is out of date.
+    if (kind !== 'swap' || (stacks && refined.has(String(m.id))) || refined.get(String(m.id)) === markOf(original))
+      remember(refined, String(m.id), markOf(next), REFINED_MAX);
+    else refined.delete(String(m.id));
     replyTo(userId, {
       type: 'refined',
       chatId: chatId,
@@ -8902,18 +8991,27 @@ async function askJev(
   state: Record<string, string>,
   questions: Record<string, any>,
   signal?: any,
-): Promise<{ answers?: any; cost?: number; model?: string; error?: string }> {
+  run?: any,
+): Promise<{ answers?: any; cost?: number; model?: string; error?: string; stopped?: boolean }> {
   if (!hasDecisions())
     return { error: 'this Lumiverse has no Decision connections for extensions. Update Lumiverse to use two models' };
+  // With no signal given, Stop reaches the call through one of its own.
+  const own: any = !signal && typeof (globalThis as any).AbortController === 'function' ? new (globalThis as any).AbortController() : null;
+  const stopped = () => (run && run.stopped) || (own && own.__arfWhy);
+  holdRun(userId, own, run);
   let got: any;
   try {
     const input: any = { state: state, questions: questions };
     if (judgeConnection) input.connection_id = judgeConnection;
     if (userId) input.userId = userId;
-    got = await spindle.decisions.evaluate(input, signal ? { signal: signal } : undefined);
+    const use = signal || (own && own.signal);
+    got = await spindle.decisions.evaluate(input, use ? { signal: use } : undefined);
   } catch (e: any) {
-    return { error: decisionTrouble(e) };
+    return stopped() ? { error: 'you stopped it', stopped: true } : { error: decisionTrouble(e) };
+  } finally {
+    dropRun(userId, own);
   }
+  if (stopped()) return { error: 'you stopped it', stopped: true };
   if (!got || typeof got.answers !== 'object' || !got.answers) return { error: 'the second model sent back no answers' };
   const cost = Number(got.usage && got.usage.cost);
   // For an alias, only this field says which release answered.
@@ -9162,7 +9260,7 @@ async function loadBoundPairs(userId: string | undefined): Promise<void> {
 // Progress interval. The panel keeps waiting while these arrive.
 const WORKING_EVERY_MS = 10000;
 
-async function asAccount<T>(userId: string | undefined, work: () => Promise<T>, onWait?: () => void): Promise<T> {
+async function asAccount<T>(userId: string | undefined, work: (stopped: boolean) => Promise<T>, onWait?: () => void): Promise<T> {
   const k = keyOf(userId);
   runningBy.set(k, (runningBy.get(k) || 0) + 1);
   // setTimeout chain, so only setTimeout is needed.
@@ -9185,7 +9283,8 @@ async function asAccount<T>(userId: string | undefined, work: () => Promise<T>, 
   }
 }
 
-async function asAccountTurn<T>(k: string, userId: string | undefined, work: () => Promise<T>, onWait?: () => void): Promise<T> {
+async function asAccountTurn<T>(k: string, userId: string | undefined, work: (stopped: boolean) => Promise<T>, onWait?: () => void): Promise<T> {
+  const stops = stopsBy.get(k) || 0;
   await loadBoundPairs(userId);
   while (turnCount > 0 && turnKey !== k) {
     try { if (onWait) onWait(); } catch (_) {}
@@ -9204,7 +9303,7 @@ async function asAccountTurn<T>(k: string, userId: string | undefined, work: () 
   }
   turnCount++;
   try {
-    return await work();
+    return await work((stopsBy.get(k) || 0) !== stops);
   } finally {
     turnCount--;
     if (turnCount === 0) {
@@ -9656,7 +9755,14 @@ try {
         if (!rulesBy.has(keyOf(who))) rulesBy.set(keyOf(who), saved);
       }
       if (rulesBy.size === 1 && rulesBy.has('') && !rulesBy.has(keyOf(who))) who = undefined;
-      await asAccount(who, () => autoPass(p, who), sayQueued(who));
+      await asAccount(
+        who,
+        async (stopped) => {
+          if (stopped) replyTo(who, { type: 'refine_stood_down', chatId: p.chatId, messageId: null, why: WHY_STOPPED_WAITING });
+          else await autoPass(p, who);
+        },
+        sayQueued(who),
+      );
     } catch (e: any) {
       const why = 'something went wrong before the refine could start (' + ((e && e.message) || String(e)) + ')';
       say('warn', 'a reply could not be refined: ' + why);
@@ -9675,12 +9781,12 @@ try {
 // saving settings or Stop, never wait.
 const WORK = new Set([
   'reroll_added', 'retry_off', 'refine_now', 'swap_now', 'refine_all', 'refine_selection', 'snip_selection', 'try_refine',
-  'preview_prompt', 'apply_refine', 'undo_refine', 'undo_part', 'jev_test', 'list_undoable', 'forget_undo',
+  'preview_prompt', 'apply_refine', 'undo_refine', 'undo_part', 'jev_test', 'list_undoable', 'forget_undo', 'list_worn',
 ]);
 spindle.onFrontendMessage((payload: any, userId?: string) => {
   if (payload && payload.type === 'reroll_added') replyTo(userId, { type: 'refine_ack', chatId: payload.chatId });
   return payload && WORK.has(String(payload.type))
-    ? asAccount(userId, () => onPanel(payload, userId), sayQueued(userId))
+    ? asAccount(userId, (stopped) => onPanel(payload, userId, stopped), sayQueued(userId))
     : onPanel(payload, userId);
 });
 // Lumiverse reads and writes any chat by id, whoever asks, so a chat named by
@@ -9721,6 +9827,7 @@ const NAMES_A_CHAT: Record<string, string> = {
   snip_selection: 'snip_result',
   preview_prompt: 'prompt_preview',
   message_roles: 'message_roles',
+  list_worn: 'worn_list',
   reroll_added: '',
   retry_pending: '',
   retry_off: '',
@@ -9728,7 +9835,7 @@ const NAMES_A_CHAT: Record<string, string> = {
   retry_judged: '',
 };
 
-async function onPanel(payload: any, userId?: string): Promise<void> {
+async function onPanel(payload: any, userId?: string, stopped?: boolean): Promise<void> {
   try {
     if (!payload) return;
 
@@ -9751,9 +9858,35 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
           messageId: payload.messageId == null ? null : payload.messageId,
           ok: false,
           roles: answer === 'message_roles' ? {} : undefined,
+          list: answer === 'worn_list' ? [] : undefined,
           why: why,
         });
       return;
+    }
+    // Stopped while it waited behind another account's refine.
+    if (stopped) {
+      const type = String(payload.type);
+      const answer =
+        type === 'refine_now' || type === 'refine_selection' ? 'refine_result'
+        : type === 'swap_now' ? 'swap_result'
+        : type === 'refine_all' ? 'refine_all_done'
+        : type === 'try_refine' ? 'try_result'
+        : type === 'reroll_added' || type === 'retry_off' ? 'refine_stood_down'
+        : '';
+      if (answer) {
+        if (answer !== 'refine_stood_down' && answer !== 'try_result') replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
+        replyTo(userId, {
+          type: answer,
+          requestId: payload.requestId,
+          chatId: payload.chatId,
+          messageId: payload.messageId == null ? null : payload.messageId,
+          ok: false,
+          stood: true,
+          ...(answer === 'refine_all_done' ? { saved: 0, skipped: 0, stopped: true } : {}),
+          why: WHY_STOPPED_WAITING,
+        });
+        return;
+      }
     }
 
     if (payload.type === 'notify') {
@@ -10067,6 +10200,7 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
     if (payload.type === 'cancel_refine') {
       // Mark before aborting, or the run moves on to the next message.
       stopAll.add(String(userId == null ? '' : userId));
+      stopsBy.set(keyOf(userId), (stopsBy.get(keyOf(userId)) || 0) + 1);
       const n = stopRuns(userId);
       replyTo(userId, { type: 'refine_stopped', requestId: payload.requestId, stopped: n });
       return;
@@ -10361,10 +10495,11 @@ async function onPanel(payload: any, userId?: string): Promise<void> {
           swipes &&
           wroteAt >= 0 &&
           wroteAt === swipes.length - 1 &&
-          markOf(swipes[wroteAt]) === refined.get(String(payload.messageId))
+          (mark != null ? markOf(swipes[wroteAt]) === mark : swipes[wroteAt] === kept.after)
         ) {
           swipes.pop();
-          const back = Math.max(0, Math.min(swipes.length - 1, wroteAt - 1));
+          const madeFrom = typeof kept.swipeFrom === 'number' ? kept.swipeFrom : wroteAt - 1;
+          const back = Math.max(0, Math.min(swipes.length - 1, madeFrom));
           patch.swipes = swipes;
           patch.swipe_id = back;
           patch.content = String(swipes[back] == null ? kept.text : swipes[back]);

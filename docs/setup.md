@@ -160,6 +160,8 @@ Lumiverse shows curly quotes and apostrophes as straight ones. Your selection is
 
 **Refining the draft in your input box** is off by default, because it writes into the box you type in. On, **Refine what I am typing** appears above the tabs and in the Extras menu, or in the floating button's menu when that is on screen. It is grayed out when no chat is open, because there is no input box to read. Like every button above the tabs, it is also grayed out while the panel is waiting to be told which chat you are in. **Your draft, refined** then shows at the top of the tab, with **Put it back**, **Dismiss** and **Read it in full**.
 
+If you change the box while the draft is being refined, it is left as you have it. A card then shows the refined draft with **Put it in the box** and **Leave it**.
+
 While the floating button is on screen, its menu holds **Refine with an instruction**, **Refine with a preset**, **Refine my latest message**, **Refine what I am typing**, **Refine the part I selected** and **Take out what I selected**. With the button off, they are in the chat input's Extras menu instead, while **Refining the draft in your input box** is on. That is how you reach them on a phone.
 
 In the Extras menu, each entry has a mark of its own, so it is not mistaken for another one, Auto Retry's among them:

@@ -13063,3 +13063,237 @@ describe("every prompt block is sent, however many there are", () => {
     expect(JSON.stringify(h.asked)).toContain("Rule number 64 of the list.");
   });
 });
+
+describe("Stop reaches every part of a refine", () => {
+  const REPLY = "Tamsin closed the shutters against the rain. Her breath caught. The lamp flickered on the sill.";
+  const msgs = (): Msg[] => [
+    { id: "m0", role: "assistant", content: "The inn is half empty tonight." },
+    { id: "m1", role: "user", content: "i sit by the window" },
+    { id: "m2", role: "assistant", content: REPLY },
+  ];
+  const settings = { fillerOn: true, fillerCutMax: 100, fillerEndRecheck: false };
+  const sure = (init: any) => {
+    const answers: Record<string, any> = {};
+    for (const id of Object.keys(JSON.parse(init.body).questions)) answers[id] = { type: "noul", noul: 0.97 };
+    return { status: 200, body: JSON.stringify({ answers }) };
+  };
+
+  test("while Cut filler asks, in a refine by hand", async () => {
+    let h: any = null;
+    let signal: any = null;
+    h = await armed(["<REFINED>Tamsin shut the shutters on the rain. Her breath caught. The lamp flickered on the sill.</REFINED>"], settings, msgs(), {
+      jev: async (_u: string, init: any) => {
+        signal = init.signal;
+        await h.front({ type: "cancel_refine", requestId: "s" });
+        return sure(init);
+      },
+    });
+    await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2" });
+    expect(h.jevCalls.length).toBe(1);
+    expect(!!signal && signal.aborted).toBe(true);
+    expect(h.writes.length).toBe(0);
+    expect(h.sent.find((m: any) => m.type === "refine_result").stood).toBe(true);
+    expect(h.sent.find((m: any) => m.type === "refine_stopped").stopped).toBeGreaterThan(0);
+  });
+
+  test("while Cut filler asks, from its own button", async () => {
+    let h: any = null;
+    h = await armed([], settings, msgs(), {
+      jev: async (_u: string, init: any) => {
+        await h.front({ type: "cancel_refine", requestId: "s" });
+        return sure(init);
+      },
+    });
+    await h.front({ type: "swap_now", requestId: "r", chatId: "c1", messageId: "m2", only: "filler" });
+    expect(h.writes.length).toBe(0);
+    const done = h.sent.find((m: any) => m.type === "swap_result");
+    expect([done.ok, done.why]).toEqual([false, "you stopped it"]);
+    expect(h.sent.some((m: any) => m.type === "swap_trouble")).toBe(false);
+  });
+
+  test("before the paid call is sent", async () => {
+    const h = await armed(["<REFINED>x</REFINED>"], {}, msgs());
+    const going = h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2" });
+    // The panel hears of the ask just before it goes out.
+    for (let i = 0; i < 400 && !h.sent.some((m: any) => m.type === "refine_progress"); i++) await Promise.resolve();
+    expect(h.sent.some((m: any) => m.type === "refine_progress")).toBe(true);
+    await h.front({ type: "cancel_refine", requestId: "s" });
+    await going;
+    expect(h.asked.length).toBe(0);
+    expect(h.writes.length).toBe(0);
+  });
+
+  test("work still waiting behind another account", async () => {
+    let open: any;
+    const gate = new Promise<void>((r) => (open = r));
+    const chatOf: any = msgs();
+    const h = host(chatOf, ["<REFINED>Tamsin shut the shutters on the rain. Her breath caught. The lamp flickered on the sill.</REFINED>"], { asking: () => gate } as any);
+    await h.front({ type: "set_settings", settings: { ...RULES } }, "u1");
+    await h.front({ type: "set_settings", settings: { ...RULES } }, "u2");
+    const first = h.front({ type: "refine_now", requestId: "a", chatId: "c1", messageId: "m2" }, "u1");
+    await wait(20);
+    const types = ["refine_now", "refine_all", "swap_now", "refine_selection", "try_refine"];
+    const waiting = types.map((type, i) => h.front({ type, requestId: "w" + i, chatId: "c1", messageId: "m2", picked: "The lamp flickered", text: "i wait" }, "u2"));
+    await wait(20);
+    await h.front({ type: "cancel_refine", requestId: "s" }, "u2");
+    open();
+    await first;
+    await Promise.all(waiting);
+    expect(h.asked.filter((a: any) => a.userId === "u2").length).toBe(0);
+    const ends = types.map((_t, i) => h.sent.find((m: any) => m.requestId === "w" + i && m.type !== "refine_ack"));
+    expect(ends.map((m: any) => m && m.why)).toEqual(types.map(() => "stopped before it started"));
+    expect(ends[1].stopped).toBe(true);
+    // The first account's refine is untouched.
+    expect(h.writes.length).toBe(1);
+  });
+});
+
+describe("putting a refine back after swaps, swipes and a restart", () => {
+  const NEW = "She stepped through and the cold hit her.";
+  const last = (h: any, type: string) => h.sent.filter((m: any) => m.type === type).pop();
+
+  test("a swap on text written since the refine can be put back", async () => {
+    const h = await armed([NEW], { swapAuto: false, swapOn: true, swaps: [{ find: "lantern", put: "lamp" }] });
+    await h.front({ type: "refine_now", chatId: "c1", messageId: "m2", requestId: "a" });
+    h.edit("m2", "She held the lantern up high.");
+    await h.front({ type: "swap_now", chatId: "c1", messageId: "m2", requestId: "b" });
+    expect(h.body("m2")).toBe("She held the lamp up high.");
+    await h.front({ type: "undo_refine", chatId: "c1", messageId: "m2", requestId: "c" });
+    expect(last(h, "undo_result").ok).toBe(true);
+    expect(h.body("m2")).toBe("She held the lantern up high.");
+  });
+
+  const threeSwipes = () => {
+    const m: any = chat();
+    m[2].swipes = [m[2].content, "The gate stood open.", "The road was empty."];
+    m[2].swipe_id = 0;
+    return m;
+  };
+
+  test("a refine added as a swipe goes back to the swipe it was made from", async () => {
+    const h = await armed([NEW], { asSwipe: true }, threeSwipes());
+    const was = h.body("m2");
+    await h.front({ type: "refine_now", chatId: "c1", messageId: "m2", requestId: "a" });
+    expect(h.lastPatch("m2").swipe_id).toBe(3);
+    await h.front({ type: "undo_refine", chatId: "c1", messageId: "m2", requestId: "c" });
+    const patch = h.lastPatch("m2");
+    expect([patch.swipes.length, patch.swipe_id, patch.content]).toEqual([3, 0, was]);
+  });
+
+  test("and after a restart its swipe goes too, not only its text", async () => {
+    const perUser: any = {};
+    const h = await armed([NEW], { asSwipe: true, keepOriginal: true, keepPutBack: true }, threeSwipes(), { perUser });
+    await h.front({ type: "refine_now", chatId: "c1", messageId: "m2", requestId: "a" });
+    await wait(30);
+    const now = threeSwipes();
+    now[2].swipes.push(NEW);
+    now[2].swipe_id = 3;
+    now[2].content = NEW;
+    const again = host(now, [], { perUser: Object.assign({}, h.perUser) } as any);
+    await again.front({ type: "set_settings", settings: { ...RULES, asSwipe: true, keepOriginal: true, keepPutBack: true } });
+    await again.front({ type: "list_undoable", requestId: "l" });
+    await again.front({ type: "undo_refine", chatId: "c1", messageId: "m2", requestId: "c" });
+    expect(last(again, "undo_result").ok).toBe(true);
+    expect([again.lastPatch("m2").swipes.length, again.lastPatch("m2").swipe_id]).toEqual([3, 0]);
+  });
+});
+
+describe("dialogue and code blocks at both ends of an answer", () => {
+  const LINE = '"You are late, Bram, and the tide is, suddenly, just out past the second marker already."';
+  const BETTER = '"You are late, Bram, and the tide is out past the second marker already."';
+
+  test("a reply that is one line of dialogue keeps its quotes", async () => {
+    const m: any = chat();
+    m[2].content = LINE;
+    const h = await armed(["<REFINED>" + BETTER + "</REFINED>"], {}, m);
+    await h.front({ type: "refine_now", chatId: "c1", messageId: "m2", requestId: "a" });
+    expect(h.body("m2")).toBe(BETTER);
+  });
+
+  test("so does a selected one", async () => {
+    const m: any = chat();
+    m[2].content = "She turned. " + LINE + " The door shut.";
+    const h = await armed(["<REFINED>" + BETTER + "</REFINED>"], {}, m);
+    await h.front({ type: "refine_selection", chatId: "c1", messageId: "m2", requestId: "a", picked: LINE, ahead: "She turned. " });
+    expect(h.body("m2")).toBe("She turned. " + BETTER + " The door shut.");
+  });
+
+  test("a code block at each end keeps its fences", async () => {
+    const at = (story: string) => '```json\n{"time":"21:40"}\n```\n\n' + story + "\n\n```\nlamp oil: two jars\n```";
+    const m: any = chat();
+    m[2].content = at("Orla set the lamp down and, suddenly, just looked at the road.");
+    const h = await armed(["<REFINED>" + at("Orla set the lamp down and looked at the road.") + "</REFINED>"], { protectOn: false }, m);
+    await h.front({ type: "refine_now", chatId: "c1", messageId: "m2", requestId: "a" });
+    expect(h.body("m2")).toBe(at("Orla set the lamp down and looked at the road."));
+  });
+});
+
+test("only apostrophes changing is not a softened rewrite", async () => {
+  const m: any = chat();
+  m[2].content = "For fuck\u2019s sake, she suddenly said. The shit\u2019s gone and the bastard\u2019s just gone too.";
+  const h = await armed(["For fuck's sake, she said. The shit's gone and the bastard's gone too."], {}, m);
+  await h.front({ type: "refine_now", chatId: "c1", messageId: "m2", requestId: "a" });
+  expect(h.body("m2")).toBe("For fuck's sake, she said. The shit's gone and the bastard's gone too.");
+});
+
+test("the worn phrases of another account's chat are not listed", async () => {
+  const h = host(chat(), [], { chatOwner: "u1" } as any);
+  await h.front({ type: "set_settings", settings: { ...RULES } }, "u2");
+  await h.front({ type: "list_worn", chatId: "c1", requestId: "w" }, "u2");
+  const got = h.sent.find((m: any) => m.type === "worn_list");
+  expect([got.requestId, got.list]).toEqual(["w", []]);
+  expect(got.why).toContain("could not find that chat on your account");
+});
+
+describe("what is left where words were taken out", () => {
+  const swap = async (text: string, one: any, more: any = {}) => {
+    const m: any = chat();
+    m[2].content = text;
+    const h = await armed([], { swapOn: true, swapCutMax: 100, swaps: [one], ...more }, m);
+    await h.front({ type: "swap_now", chatId: "c1", messageId: "m2", requestId: "a", only: "swaps" });
+    return h.body("m2");
+  };
+  const hitched = { find: "breath hitched", put: "", cut: "sentence" };
+  const barely = { find: "barely above a whisper", put: "" };
+
+  test("a sentence between two quotations leaves both quotations", async () => {
+    expect(await swap('"Go." Her breath hitched. "Now."', hitched)).toBe('"Go." "Now."');
+    expect(await swap("\u00abGo.\u00bb Her breath hitched. \u00abNow.\u00bb", hitched)).toBe("\u00abGo.\u00bb \u00abNow.\u00bb");
+    expect(await swap("\u00bbGo.\u00ab Her breath hitched. \u00bbNow.\u00ab", hitched)).toBe("\u00bbGo.\u00ab \u00bbNow.\u00ab");
+  });
+
+  test("a quotation whose every sentence is cut still goes with its quotes", async () => {
+    // Cut filler, since a sentence swap leaves speech alone.
+    const cut = async (text: string) => {
+      const m: any = chat();
+      m[2].content = text;
+      const h = await armed([], { fillerOn: true, fillerTalk: false, fillerCutMax: 100, fillerEndRecheck: false }, m, {
+        jev: (_u: string, init: any) => {
+          const answers: any = {};
+          const asked = JSON.parse(init.body).questions;
+          for (const id of Object.keys(asked)) answers[id] = { type: "noul", noul: /breath hitched/.test(String(asked[id].instructions).slice(-300)) ? 0.99 : 0.01 };
+          return { status: 200, body: JSON.stringify({ answers }) };
+        },
+      });
+      await h.front({ type: "swap_now", chatId: "c1", messageId: "m2", requestId: "a", only: "filler" });
+      return h.body("m2");
+    };
+    expect(await cut('She sat. "Her breath hitched." She left.')).toBe("She sat. She left.");
+    expect(await cut("She sat. \u00bbHer breath hitched.\u00ab She left.")).toBe("She sat. She left.");
+    // One quote mark short earlier in the line.
+    expect(await cut('"Go, she said. "Her breath hitched." She left.')).toBe('"Go, she said. She left.');
+    expect(await cut('"Go." Her breath hitched. "Now."')).toBe('"Go." "Now."');
+  });
+
+  test("words alone leave no empty pair, doubled dash or stray mark", async () => {
+    expect(await swap("She spoke (barely above a whisper).", barely)).toBe("She spoke.");
+    expect(await swap('She said "barely above a whisper" and left.', barely)).toBe("She said and left.");
+    expect(await swap("She spoke \u2014 barely above a whisper \u2014 and left.", barely)).toBe("She spoke \u2014 and left.");
+    expect(await swap("She spoke\u2014barely above a whisper.", barely)).toBe("She spoke.");
+    expect(await swap("She spoke... barely above a whisper.", barely)).toBe("She spoke...");
+    expect(await swap("She spoke. Barely above a whisper. He left.", barely)).toBe("She spoke. He left.");
+    expect(await swap("One line.\n\nBarely above a whisper.\n\nNext line.", barely)).toBe("One line.\n\nNext line.");
+    expect(await swap("- barely above a whisper\n- the rain", barely)).toBe("- the rain");
+    expect(await swap('"Barely above a whisper is enough," he said.', barely)).toBe('"Is enough," he said.');
+  });
+});
