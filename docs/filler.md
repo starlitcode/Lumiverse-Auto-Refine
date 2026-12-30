@@ -10,6 +10,7 @@
 - It costs one Decision call for each reply, and a second, shorter call when the model is sure enough that an end is filler.
 - What it asks the model is in a box you can read and change, with **Use the built-in text** to go back.
 - **Leave dialogue alone** is on by default, so a sentence with dialogue in it is not sent or cut. With it off, a sentence cut from a longer quote leaves the quote's opening or closing mark, so the rest of the quote stays in quotation marks.
+- When a cut takes everything between two parts of dialogue, they are joined into one quotation. See [Joining dialogue](swaps.md#joining-dialogue).
 - **Most of a reply it may take out** is 30% by default. A reply is never emptied.
 - It is off by default. Turn it on in the **Cut filler** card on the **Guardrails** tab.
 

@@ -33,6 +33,10 @@ paths:
   just happened.
 - A cut that would leave a quotation with nothing in it takes the quotation
   marks and the tags that wrap only it (`widenEmptied`).
+- A cut that takes everything between two quotations joins them into one
+  (`widenJoined`, and `joinGone` for words), only when they read as one
+  speaker (`joinedTalk`). Two people's lines are never joined on purpose, so a
+  doubt that can be seen in the text leaves them apart.
 - Cut filler asks the Decision connection in `judgeConnection`, the same one
   two models use, with one `noul` question for each sentence in one call.
   **Which Decision connection** shows on the Model tab while two models are

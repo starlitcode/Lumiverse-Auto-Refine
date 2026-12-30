@@ -1,6 +1,6 @@
 // Auto Refine frontend: one drawer tab, where every change saves at once. It
 // collects settings, hands them to the backend and shows what came back.
-const VERSION = "1.89.0";
+const VERSION = "1.90.0";
 // Page event Auto Retry raises when it adds a reroll. Spelled the same in both.
 const REROLL_EVENT = "auto-retry:reroll-added";
 // Page events Auto Retry raises when it sets or calls off a retry. Spelled the

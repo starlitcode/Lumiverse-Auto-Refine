@@ -10716,6 +10716,54 @@ describe("the order on a new reply", () => {
   });
 });
 
+// Everything between two quotations taken out makes them one.
+describe("dialogue is joined when what was between it is taken out", () => {
+  const box: any = vm.createContext({ spindle: new Proxy({}, { get: () => new Proxy(() => {}, { get: () => () => {} }) }), console, setTimeout, clearTimeout });
+  vm.runInContext(SRC, box);
+  const cut = (text: string, find: string, how = "sentence") => box.swapWords(text, box.swapRulesFrom([{ find, cut: how }]), () => "", 100).text;
+  const A = '<font color="#AABBCC">';
+  const B = '<font color="#112233">';
+  const Z = "</font>";
+  test.each([
+    ["the same color", `Orla set the jug down. ${A}"Cold out?"${Z} She rubbed her hands. ${A}"The pond froze."${Z}`, `Orla set the jug down. ${A}"Cold out? The pond froze."${Z}`],
+    ["words cut short", `${A}"Freezin' out?"${Z} She rubbed her hands. ${A}"Nah, I'm fine. Pond ain't even froze."${Z}`, `${A}"Freezin' out? Nah, I'm fine. Pond ain't even froze."${Z}`],
+    ["two sentences between", `"Cold out?" She rubbed her hands. She rubbed them twice. "The pond froze."`, `"Cold out? The pond froze."`],
+    ["three quotations", `"Cold out?" She rubbed her hands. "Very." She rubbed them twice. "Come in."`, `"Cold out? Very. Come in."`],
+    ["curly quotes", "\u201cCold out?\u201d She rubbed her hands. \u201cThe pond froze.\u201d", "\u201cCold out? The pond froze.\u201d"],
+    ["asterisks", `*"Cold out?"* She rubbed her hands. *"The pond froze."*`, `*"Cold out? The pond froze."*`],
+    ["color codes in brackets", `[color=#AABBCC]"Cold out?"[/color] She rubbed her hands. [color=#AABBCC]"The pond froze."[/color]`, `[color=#AABBCC]"Cold out? The pond froze."[/color]`],
+    ["dots on both sides", `"I thought..." She rubbed her hands. "...that you left."`, `"I thought... that you left."`],
+    ["the same name after", `"Cold out?" Bram rubbed his hands. "The pond froze," said Bram.`, `"Cold out? The pond froze," said Bram.`],
+  ])("joined: %s", (_n, text, want) => {
+    expect(cut(text, "rubbed")).toBe(want);
+  });
+  test.each([
+    ["two colors", `${A}"Cold out?"${Z} She rubbed her hands. ${B}"The pond froze."${Z}`, `${A}"Cold out?"${Z} ${B}"The pond froze."${Z}`],
+    ["something still between", `"Cold out?" She rubbed her hands. She sat. "The pond froze."`, `"Cold out?" She sat. "The pond froze."`],
+    ["another name after", `"Cold out?" Bram rubbed his hands. "The pond froze," said Orla.\n\nShe looked at Bram.`, `"Cold out?" "The pond froze," said Orla.\n\nShe looked at Bram.`],
+    ["one name before and another after", `Bram waved. "Cold out?" She rubbed her hands. "You are late," said Orla.`, `Bram waved. "Cold out?" "You are late," said Orla.`],
+    ["he before and she between", `He set the jug down. "Cold out?" She rubbed her hands. "The pond froze."`, `He set the jug down. "Cold out?" "The pond froze."`],
+    ["two lines", `"Cold out?"\n\nShe rubbed her hands.\n\n"The pond froze."`, `"Cold out?"\n\n"The pond froze."`],
+    ["side by side already", `"Cold out?" "Very." She rubbed her hands.`, `"Cold out?" "Very."`],
+  ])("left apart: %s", (_n, text, want) => {
+    expect(cut(text, "rubbed")).toBe(want);
+  });
+  test.each([
+    [`"The pond froze," she said. "Bring the jug."`, `"The pond froze. Bring the jug."`],
+    [`"If the pond froze," she said, "bring the jug."`, `"If the pond froze, bring the jug."`],
+    [`${A}"Cold out?"${Z} she said. ${A}"Bring the jug."${Z}`, `${A}"Cold out? Bring the jug."${Z}`],
+  ])("a speech tag taken out of %s", (text, want) => {
+    expect(cut(text, "she said", "words")).toBe(want);
+  });
+  test("two titles stay two when the word between them goes", () => {
+    expect(cut(`She read "Low Tide" and "The Pond" twice.`, "and", "words")).toBe(`She read "Low Tide" "The Pond" twice.`);
+  });
+  test("a word taken out at the end of the first one does not leave it without a period", () => {
+    const rules = box.swapRulesFrom([{ find: ", friend", cut: "words" }, { find: "she said", cut: "words" }]);
+    expect(box.swapWords(`"Bring the jug, friend," she said. "Hurry."`, rules, () => "", 100).text).toBe(`"Bring the jug. Hurry."`);
+  });
+});
+
 // Cut filler: the Decision model is asked about each sentence of a new reply
 // in one call, and the sentences it is sure enough are filler are taken out.
 describe("Cut filler", () => {
@@ -10755,6 +10803,12 @@ describe("Cut filler", () => {
     expect(said.kind).toBe("swap");
     expect(said.swapped).toEqual(['"His pulse quickened." cut as filler, 97% sure', '"A long moment passed." cut as filler, 93% sure']);
     expect(said.canUndo).toBe(true);
+  });
+
+  test("a sentence cut from between two parts of dialogue joins them, and the Log names only the sentence", async () => {
+    const h = await run({ fillerCutMax: 100 }, 'Bram lit the stove. "Cold out?" His pulse quickened. "The pond froze over."');
+    expect(h.body("m2")).toBe('Bram lit the stove. "Cold out? The pond froze over."');
+    expect(h.sent.find((x: any) => x.type === "refined").swapped).toEqual(['"His pulse quickened." cut as filler, 97% sure']);
   });
 
   test("with a refine, Cut filler and word swaps work on the rewrite, in the same write, after the refine's own checks", async () => {

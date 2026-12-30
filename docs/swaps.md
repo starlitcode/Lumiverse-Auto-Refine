@@ -149,6 +149,29 @@ A tag that only wraps the sentence from outside does not count as in it. This is
 - An asterisk that opens or closes a longer action stays. "*Tamsin coiled the rope. Her pulse skipped a beat.*" becomes "*Tamsin coiled the rope.*"
 - A sentence that was a whole paragraph takes its line with it. No third blank line is left.
 
+### Joining dialogue
+
+When a cut takes everything between two quotations, they become one. This is for every kind of cut, and for [Cut filler](filler.md) too.
+
+| Before | Taken out | After |
+| --- | --- | --- |
+| `"Cold out?" She rubbed her hands. "The pond froze."` | She rubbed her hands. | `"Cold out? The pond froze."` |
+| `"The pond froze," she said. "Bring the jug."` | she said | `"The pond froze. Bring the jug."` |
+| `"If the pond froze," she said, "bring the jug."` | she said | `"If the pond froze, bring the jug."` |
+
+Tags or asterisks around both, such as the `<font>` tags that color dialogue, are joined as well.
+
+They stay as two quotations when:
+
+- something is still between them, or they are on two lines
+- their tags differ, such as two colors
+- a reply does not use two or more dialogue colors, and the names, or "he" and "she", around the quotations differ. This is taken to be two people talking.
+- only a word was between them and nothing there or in the first one ends it, such as "and" between two titles
+- one has curly single quotes, or the two have different kinds of quotation marks
+- they were already side by side before the cut
+
+A reply with no colors does not always say who is talking. When it cannot be told, one paragraph is taken to be one speaker.
+
 ### The limit
 
 **Most of a reply a cut may take out (%)** is under **Ask before swapping**. It is 30 by default, from 1 to 100.

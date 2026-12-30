@@ -6,6 +6,20 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.90.0
+
+_2026-12-30_
+
+### Added
+
+- **Dialogue joins into one quotation when everything between two parts of it is taken out**, by Word swaps or Cut filler. `"Cold out?" She rubbed her hands. "The pond froze."` used to become `"Cold out?" "The pond froze."` Now it becomes `"Cold out? The pond froze."` Tags that color the dialogue are joined too. Two parts stay apart when their colors differ, or when the names around them say that two people are talking. See [Joining dialogue](docs/swaps.md#joining-dialogue).
+
+### Fixed
+
+- **Taking out a speech tag could leave a comma and a period outside the quotation marks.** With "she said" taken out, `"The pond froze," she said. "Bring the jug."` became `"The pond froze,". "Bring the jug."` Now it becomes `"The pond froze. Bring the jug."`
+
+---
+
 ## 1.89.0
 
 _2026-12-30_

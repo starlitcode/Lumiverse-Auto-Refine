@@ -9,7 +9,7 @@ declare function clearTimeout(handle: any): void;
 
 // An update restarts the backend but does not reload an open tab, so the panel
 // asks for this version and prints both.
-const VERSION = '1.89.0';
+const VERSION = '1.90.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything arrives over the bridge: a storage read here
@@ -7067,6 +7067,194 @@ function widenEmptied<T extends { start: number; end: number; keep?: string }>(t
   return out;
 }
 
+// ---- joining dialogue ----
+// When everything between two quotations is taken out, they become one: one pair
+// of quote marks, and one pair of the tags or markup around them.
+type MarkWalk = { items: string[]; at: number };
+// Tag stand-ins and asterisk runs from a position outward, nearest first.
+function marksFrom(text: string, from: number, step: 1 | -1, mark: RegExp, parts: string[], most = 20): MarkWalk {
+  const items: string[] = [];
+  let at = from;
+  for (;;) {
+    let p = at;
+    while (/[ \t\u00a0]/.test((step > 0 ? text[p] : text[p - 1]) || '')) p += step;
+    if (items.length >= most) return { items: items, at: p };
+    const a = step > 0 ? p : p - 3;
+    if (a >= 0 && text[a] === SW_OPEN && text[a + 2] === SW_CLOSE) {
+      const part = parts[text.charCodeAt(a + 1) - 0xe100];
+      if (typeof part !== 'string' || !mark.test(part)) return { items: items, at: p };
+      items.push(part);
+      at = p + 3 * step;
+      continue;
+    }
+    const run = step > 0 ? /^(?:\*+|_+)/.exec(text.slice(p, p + 8)) : /(?:\*+|_+)$/.exec(text.slice(Math.max(0, p - 8), p));
+    if (!run) return { items: items, at: p };
+    items.push(run[0]);
+    at = p + run[0].length * step;
+  }
+}
+
+// Capitalized words seen in the middle of a sentence, so a sentence's first
+// word is not taken for a name.
+function namesSeen(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/[\p{L}\p{N},;]["'\u2019\u201d]?\s+(\p{Lu}[\p{L}\u2019'-]+)/gu)) {
+    const name = m[1].replace(/['\u2019]s?$/, '');
+    if (name.length > 1 && !/^I['\u2019]/.test(name)) out.add(name);
+  }
+  return out;
+}
+// Who some narration is about: the names and he or she that start its
+// sentences, and any beside a speaking word.
+function whoIn(narration: string, names: Set<string>): { names: string[]; she: string[] } {
+  const who: string[] = [];
+  const she: string[] = [];
+  for (const one of narration.replace(SW_TOKEN_ANY, ' ').split(/[.!?\u2026]+/)) {
+    const words = one.match(/[\p{L}\p{N}\u2019'-]+/gu) || [];
+    for (const w of SPEECH_WORD.test(one) ? words : words.slice(0, 1)) {
+      const name = w.replace(/['\u2019]s?$/, '');
+      if (names.has(name)) who.push(name);
+      else if (/^(?:he|she)$/i.test(name)) she.push(name.toLowerCase());
+    }
+  }
+  return { names: who, she: she };
+}
+
+// Who a speech tag such as "said Orla" names, and who some narration may name
+// going by the first word of each sentence, known as a name or not.
+const NOT_A_NAME = /^(?:the|an?|his|her|hers|their|its?|my|your|our|he|she|they|we|you|i|this|that|these|those|there|here|then|now|and|but|or|so|yet|when|while|as|if|after|before|once|until|with|without|in|on|at|by|for|from|to|of|over|under|behind|beside|outside|inside|across|above|below|between|through|not|no|nothing|something|someone|somewhere|one|two|both|all|another|every|each|some|only|still|just|even|again|maybe|perhaps|suddenly|slowly|finally|silence)$/i;
+const bareName = (w: string) => w.replace(/['\u2019]s?$/, '');
+function speakerIn(tail: string): string[] {
+  const words = (tail.replace(SW_TOKEN_ANY, ' ').match(/[\p{L}\p{N}\u2019'-]+/gu) || []).map(bareName);
+  const at = words.findIndex((w) => SPEECH_WORD.test(w));
+  const isName = (w: string | undefined) => !!w && /^\p{Lu}/u.test(w) && !NOT_A_NAME.test(w);
+  return at < 0 ? [] : [words[at - 1], words[at + 1]].filter(isName).slice(0, 1);
+}
+function firstNames(narration: string): string[] {
+  return narration
+    .replace(SW_TOKEN_ANY, ' ')
+    .split(/[.!?\u2026]+/)
+    .map((one) => bareName((/^[^\p{L}]*(\p{Lu}[\p{L}\u2019'-]+)/u.exec(one) || ['', ''])[1]))
+    .filter((w) => w && !NOT_A_NAME.test(w));
+}
+
+// The span to replace so that the quotations on both sides of from and to read
+// as one, or null. gone is what the cut took, or null when only marks are left
+// there.
+function joinedTalk(text: string, from: number, to: number, gone: string | null, parts: string[]): { start: number; end: number; keep: string } | null {
+  const lineStart = text.lastIndexOf('\n', from - 1) + 1;
+  let lineEnd = text.indexOf('\n', to);
+  if (lineEnd < 0) lineEnd = text.length;
+  const left = marksFrom(text, from, -1, CLOSE_MARK, parts);
+  const right = marksFrom(text, to, 1, OPEN_MARK, parts);
+  const shut = left.at - 1;
+  const open = right.at;
+  if (shut <= lineStart || open >= lineEnd || left.items.length !== right.items.length) return null;
+  // One quotation closes just before, and another of the same kind opens after.
+  if (!inTalk(text, shut) || inTalk(text, shut + 1) || inTalk(text, open) || !inTalk(text, open + 1)) return null;
+  const kind = text[open];
+  if (!QUOTE_PAIRS[kind] || QUOTE_PAIRS[kind].indexOf(text[shut]) < 0) return null;
+  const first = text.lastIndexOf(kind, shut - 1);
+  let last = open + 1;
+  while (last < lineEnd && QUOTE_PAIRS[kind].indexOf(text[last]) < 0) last++;
+  if (first < lineStart || last >= lineEnd || (kind === '"' && text.slice(lineStart, lineEnd).split('"').length % 2 === 0)) return null;
+  // The same tags around both, and the same tag just inside both.
+  const n = left.items.length;
+  const before = marksFrom(text, first, -1, OPEN_MARK, parts, n).items;
+  const after = marksFrom(text, last + 1, 1, CLOSE_MARK, parts, n).items;
+  if (before.reverse().join('\n') !== right.items.join('\n') || after.reverse().join('\n') !== left.items.join('\n')) return null;
+  const inside = (at: number) => marksFrom(text, at + 1, 1, OPEN_MARK, parts).items.join('\n');
+  if (inside(first) !== inside(open)) return null;
+
+  // With two or more dialogue colors in the reply, one color is one speaker.
+  // Otherwise the names and he or she around the quotations have to agree.
+  const tagged = right.items.concat(marksFrom(text, open + 1, 1, OPEN_MARK, parts).items).some((t) => t[0] !== '*' && t[0] !== '_');
+  const colors = new Set<string>();
+  for (const m of text.matchAll(/\uE000([\uE100-\uF8FF])\uE001["\u201c\u201e\u00ab\u00bb\u300c\u300e]|["\u201c\u201e\u00ab\u00bb\u300c\u300e]\uE000([\uE100-\uF8FF])\uE001/g)) {
+    const part = parts[(m[1] || m[2]).charCodeAt(0) - 0xe100];
+    if (typeof part === 'string' && OPEN_MARK.test(part)) colors.add(part);
+  }
+  if (!tagged || colors.size < 2) {
+    const names = namesSeen(text);
+    const lead = text.slice(lineStart, first).replace(/"[^"]*"|\u201c[^\u201d]*\u201d|\u201e[^\u201c\u201d]*[\u201c\u201d]|\u00ab[^\u00bb]*\u00bb|\u00bb[^\u00ab]*\u00ab|\u300c[^\u300d]*\u300d|\u300e[^\u300f]*\u300f/g, ' ');
+    const rest = text.slice(last + 1, lineEnd);
+    const stop = /["\u201c\u201e\u00ab\u00bb\u300c\u300e]|[.!?\u2026](?=\s|$)/.exec(rest);
+    const tail = stop ? rest.slice(0, stop.index) : rest;
+    const a = whoIn(lead, names);
+    const b = whoIn(gone || '', names);
+    const c = SPEECH_WORD.test(tail) ? whoIn(tail, names) : { names: [], she: [] };
+    const apart = (x: string[], y: string[]) => x.length > 0 && y.length > 0 && !x.some((w) => y.indexOf(w) >= 0);
+    if (apart(a.names, b.names) || apart(a.she, b.she)) return null;
+    if (apart(c.names, a.names.concat(b.names)) || apart(c.she, a.she.concat(b.she))) return null;
+    // A tag that names who speaks, after narration that starts with someone
+    // else.
+    if (apart(speakerIn(tail), a.names.concat(b.names, firstNames(lead), firstNames(gone || '')))) return null;
+    // What the cut took is not known here, so a name after it settles nothing.
+    if (gone === null && (c.names.length || c.she.length) && !a.names.length && !a.she.length) return null;
+  }
+
+  // The first quotation ends the way the words between ended.
+  const cjk = /[\u300c\u300e]/.test(kind);
+  const between = gone === null ? text.slice(from, to) : gone;
+  const ended = gone === null ? /[.!?\u2026\u3002]/.test(between) : /[.!?\u2026\u3002]["'\u2019\u201d*_)]*\s*$/.test(between);
+  const next = /[\p{L}\p{N}]/u.exec(text.slice(open + 1, last).replace(SW_TOKEN_ANY, '   '));
+  const small = !!next && /\p{Ll}/u.test(next[0]);
+  let start = shut;
+  while (/[ \t\u00a0\uE002\uE003]/.test(text[start - 1])) start--;
+  let mark = '';
+  if (/[\p{L}\p{N}]/u.test(text[start - 1])) mark = ended && !small ? (cjk ? '\u3002' : '.') : small && between.indexOf(',') >= 0 ? ',' : '';
+  else if (text[start - 1] === ',' && ended && !small) {
+    start--;
+    mark = '.';
+  }
+  // Two titles or words in quotes, such as "Low Tide" and "The Pond".
+  if (!mark && /[\p{L}\p{N}]/u.test(text[start - 1])) return null;
+  let end = open + 1;
+  while (/[ \t\u00a0]/.test(text[end] || '')) end++;
+  // One pause, when both sides were written with it.
+  const pause = /(?:\.{3}|\u2026|[\u2014\u2013])$/.exec(text.slice(Math.max(0, start - 3), start));
+  if (pause && text.startsWith(pause[0], end)) end += pause[0].length;
+  return { start: start, end: end, keep: mark + (cjk ? '' : ' ') };
+}
+
+// Cuts that take all there is between two quotations take the marks there too.
+function widenJoined<T extends { start: number; end: number; keep?: string }>(text: string, cuts: T[], words: (c: T) => boolean, parts: string[]): T[] {
+  const sorted = cuts.slice().sort((x, y) => x.start - y.start);
+  const out: T[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    let j = i;
+    const plain = (c: T) => !words(c) && !c.keep;
+    if (plain(sorted[i]))
+      while (j + 1 < sorted.length && plain(sorted[j + 1]) && sorted[j + 1].start >= sorted[j].end && !/[^ \t\u00a0]/.test(text.slice(sorted[j].end, sorted[j + 1].start))) j++;
+    const hit = plain(sorted[i]) ? joinedTalk(text, sorted[i].start, sorted[j].end, text.slice(sorted[i].start, sorted[j].end), parts) : null;
+    // Two joins cannot share a mark.
+    const last = out[out.length - 1];
+    if (hit && (!last || last.end <= hit.start) && (j + 1 >= sorted.length || sorted[j + 1].start >= hit.end)) out.push(Object.assign({}, sorted[j], hit));
+    else for (let k = i; k <= j; k++) out.push(sorted[k]);
+    i = j;
+  }
+  return out;
+}
+
+// The same for words taken out, when only marks are left between two
+// quotations.
+function joinGone(text: string, parts: string[]): string {
+  let out = text;
+  const gap = /[ \t\u00a0.,;:!?\u2026\u3002\u3001\u2014\u2013\uE002\uE003-]/;
+  for (let at = out.search(/[\uE002\uE003]/); at >= 0 && at < out.length; ) {
+    let from = at;
+    let to = at + 1;
+    while (from > 0 && gap.test(out[from - 1])) from--;
+    while (to < out.length && gap.test(out[to])) to++;
+    const hit = joinedTalk(out, from, to, null, parts);
+    if (hit) out = out.slice(0, hit.start) + hit.keep + out.slice(hit.end);
+    const next = hit ? hit.start + hit.keep.length : to;
+    const more = out.slice(next).search(/[\uE002\uE003]/);
+    at = more < 0 ? -1 : next + more;
+  }
+  return out;
+}
+
 // Removes a stretch and tidies spaces, blank lines and emptied lines. keep is
 // put back in its place, such as a period.
 function cutOut(text: string, start: number, end: number, keep: string = ''): string {
@@ -7212,7 +7400,7 @@ function swapWords(
   }
   const cutsMade = widenEmptied(out, taken, (c) => c.words, parts);
   for (const c of cutsMade) note(out.slice(c.start, c.end));
-  for (const c of cutsMade.slice().reverse()) {
+  for (const c of widenJoined(out, cutsMade, (c) => c.words, parts).reverse()) {
     any = true;
     if (c.words) out = out.slice(0, c.start) + (capOf(out.slice(c.start, c.end)) ? SW_GONE_CAP : SW_GONE) + out.slice(c.end);
     else out = cutOut(out, c.start, c.end, c.keep);
@@ -7270,7 +7458,7 @@ function swapWords(
     });
   }
   if (!any) return { text: text, swapped: [], full: full, held: held, words: 0, names: 0 };
-  out = tidyGone(out);
+  out = tidyGone(joinGone(out, parts));
   const done = swapUnmask(out, parts);
   // Never leave a reply with no words.
   if (/[\p{L}\p{N}]/u.test(String(text)) && !/[\p{L}\p{N}]/u.test(done.replace(/<[^>]*>/g, '')))
@@ -7562,7 +7750,7 @@ async function fillerCut(text: string, userId: string | undefined, run?: any): P
   if (keptSaid) said.push(keptSaid);
   if (recheckFailed) said.push(recheckFailed);
   let out = out0;
-  for (const c of made.slice().reverse()) out = cutOut(out, c.start, c.end, c.keep);
+  for (const c of widenJoined(out0, made, (c) => c.tail, masked.parts).reverse()) out = cutOut(out, c.start, c.end, c.keep);
   const done = swapUnmask(out, masked.parts);
   if (!/[\p{L}\p{N}]/u.test(done.replace(/<[^>]*>/g, ''))) return none;
   const spentAll = (got.cost || 0) + recheckCost;
