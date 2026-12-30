@@ -3,7 +3,7 @@
 ## In short
 
 - **Cut filler** takes sentences out of a reply when your Decision model is sure they are filler.
-- It runs with a refine, or from **Swaps, filler and names on the latest reply**. On each new reply it runs only while **Swaps, filler and names on every new reply automatically** is on.
+- It runs with a refine while **Swaps, filler and names with each refine** is on, as it is by default, or from **Swaps, filler and names on the latest reply**. On each new reply it runs only while **Swaps, filler and names on every new reply automatically** is on.
 - Nothing is rewritten. A sentence is kept as it is, taken out whole, or loses its end.
 - **Trim the end of a sentence** is on by default. The part after the last comma, dash, "and", "but", "as" or "while" can be cut by itself, such as ", jaw tight".
 - **Check what is left of the sentence** is on by default. Before an end is cut, the rest of its sentence is asked about again. If the rest is also filler, the end is not cut by itself. The whole sentence is cut if it scored high enough. If not, nothing is cut.
@@ -23,7 +23,7 @@
 6. Leave **Cut an end when it is at least this sure (%)** at 60 to start. It is the same kind of number for the end of a sentence.
 7. To use a Decision connection other than your default one, pick it under **Which Decision connection**, straight under the switch. It is the same setting as the one for two models on the **Model** tab.
 8. To see each reply's cuts before they are saved, turn on **Ask before cutting**.
-9. To have every new reply checked, turn on **Cut filler on every new reply automatically** above the tabs. Off, Cut filler runs when you refine a reply, or when you press **Cut filler on the latest reply**. With Word swaps or Fresh names on as well, both names list them too, such as **Swaps, filler and names on every new reply automatically**.
+9. To have every new reply checked, turn on **Cut filler on every new reply automatically** above the tabs. Off, Cut filler runs when you refine a reply, or when you press **Cut filler on the latest reply**. To keep it out of a refine, turn off **Cut filler with each refine**, also above the tabs. With Word swaps or Fresh names on as well, both names list them too, such as **Swaps, filler and names on every new reply automatically**.
 10. When something is cut, the before and after card comes up, with **Put it back**. The Log shows each sentence or end that was cut, and how sure the model was.
 
 ## What it sends
@@ -170,7 +170,7 @@ Another Decision model can score the same sentences higher or lower. If it cuts 
 Cut filler runs after the refine and before the word swaps. See [What happens to a new reply](settings.md#what-happens-to-a-new-reply) for the whole order.
 
 - **A new reply**, whether or not the automatic refine is on.
-- **A refine of a whole reply.** The cuts are made on the rewrite in the same write.
+- **A refine of a whole reply**, while **Swaps, filler and names with each refine** is on above the tabs. The cuts are made on the rewrite in the same write.
 - Not on **a refine of part of a reply**, since a part has too little text for the model to tell what is filler.
 - Not on the greeting, unless **Refine the greeting** is on.
 - **Your own messages** only when **What to refine**, on the Setup tab, includes them, and only from a refine or a button you press.

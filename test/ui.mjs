@@ -21391,7 +21391,7 @@ for (const [label, viewport, touch, zoom] of [
     });
     ok(
       label + ": What to take out is a dropdown with the drawn arrow, starting at Only the words",
-      cutBox.wrapped && cutBox.value === "words" && cutBox.options.join("|") === "Only the words|The end of the sentence|The whole sentence",
+      cutBox.wrapped && cutBox.value === "words" && cutBox.options.join("|") === "Only the words|The end of the sentence|From the words to the end|The whole sentence",
       JSON.stringify(cutBox),
     );
     await page.evaluate(() => {
@@ -23626,6 +23626,28 @@ for (const [viewport, touch, name] of [[{ width: 360, height: 900 }, true, "narr
     }
     const closing = await flip("fillerOn", false);
     ok(name + ": turning the last one off closes it with its name still on it", closing[closing.length - 1].t === "" && closing.every((x) => !x.t || x.t === "Cut filler" + tail) && closing.some((x) => x.t), JSON.stringify([...new Set(closing.map((x) => x.t))]));
+    // With each refine: on to start, shown and named with the box above it.
+    const withBox = () => page.evaluate(() => {
+      const b = document.querySelector("#drawer [data-arf-swaprefine]");
+      const row = b && b.closest("[data-arf-hangs]");
+      const r = row && row.getBoundingClientRect();
+      const d = document.querySelector("#drawer").getBoundingClientRect();
+      return { shown: !!row && !row.hidden && r.height > 0, checked: !!b && b.checked, words: row ? row.textContent : "", h: r ? Math.round(r.height) : 0, inside: !!r && r.left >= d.left && r.right <= d.right + 1 };
+    });
+    const gone = await withBox();
+    ok(name + ": the box for each refine closes with the last of the three", !!gone.words && !gone.shown, JSON.stringify(gone));
+    await flip("swapOn", false);
+    await settle(page);
+    const each = await withBox();
+    ok(name + ": and opens again, on to start and named after what is on", each.shown && each.checked && each.inside && each.words === "Word swaps with each refine", JSON.stringify(each));
+    if (touch) ok(name + ": the box for each refine is tall enough to tap", each.h >= 32, String(each.h));
+    await page.evaluate(() => document.querySelector("#drawer [data-arf-swaprefine]").scrollIntoView({ block: "center" }));
+    if (touch) await page.tap("#drawer [data-arf-swaprefine]");
+    else await page.click("#drawer [data-arf-swaprefine]");
+    await settle(page);
+    const eachSent = await page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings").pop().settings);
+    const eachNow = await withBox();
+    ok(name + ": pressed, it is saved as off and the box for new replies is not touched", eachSent.swapRefine === false && eachSent.swapAuto === true && !eachNow.checked && eachNow.shown, JSON.stringify([eachSent.swapRefine, eachSent.swapAuto, eachNow]));
     ok(name + ": ticking it saves it as on", after > before && sent && sent.settings && sent.settings.swapAuto === true, JSON.stringify(sent && sent.settings && sent.settings.swapAuto));
   });
 }

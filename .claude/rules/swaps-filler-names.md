@@ -13,10 +13,12 @@ paths:
 - Word swaps call no model. They are matched in code, on the server.
 - Word swaps, Cut filler and Fresh names run on each new reply only while
   `swapAuto`, **Swaps, filler and names on every new reply automatically**, is
-  on. It is off by default. Off, they run with a refine, on its rewrite, or
-  from **Swaps, filler and names on the latest reply**. The box, the buttons
-  and the menu entries name only the ones that are on (`cutsName`), such as
-  **Word swaps on the latest reply**, and the new name fades in (`cutsWords`).
+  on. It is off by default. Off, they run with a refine, on its rewrite, while
+  `swapRefine`, **Swaps, filler and names with each refine**, is on, as it is by
+  default, or from **Swaps, filler and names on the latest reply**. The boxes,
+  the buttons and the menu entries name only the ones that are on (`cutsName`),
+  such as **Word swaps on the latest reply**, and the new name fades in
+  (`cutsWords`).
 - Each of the three also has a button of its own in its card on the Guardrails
   tab (`cutAlone`), for the latest reply and for your latest message. It sends
   `only`, and the backend then runs that one alone. The floating button's menu
@@ -39,6 +41,9 @@ paths:
 - Cut filler's question is in the panel, **What it asks about each sentence**,
   with `{{sentence}}` where each sentence goes, and **Use the built-in text**
   to go back. Nothing else is sent with it but the reply.
+- **From the words to the end** (`cut: 'rest'`, `sentenceRest`) is the one cut
+  that works inside dialogue. It takes a whole piece or leaves the sentence: it
+  never falls back to only the words, which would run two clauses together.
 - A whole sentence is never taken out when it holds dialogue, code, a link or
   a tag. A tag that only wraps the sentence from outside, such as the `<font>`
   tags that color dialogue, is not in it (`tagEdges`). A reply is never

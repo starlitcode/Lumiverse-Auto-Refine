@@ -11861,7 +11861,68 @@ describe("word swaps that take out a sentence or its end", () => {
     expect(inside.body("m2")).toBe("Tamsin let go. Her <b>pulse</b> skipped a beat. She waited.");
   });
 
-  test("the three choices of What to take out, on the same reply", async () => {
+  const rest = (find: string, more: any = {}) => [{ find, put: "", same: true, cut: "rest", ...more }];
+  test("from the words to the end takes the rest of the sentence and keeps its punctuation", async () => {
+    const after = " Tamsin coiled the rope.";
+    for (const [find, reply, want] of [
+      // Dialogue: up to the closing quotation mark, whatever mark it is.
+      [", like", '"So, you talk to the gulls now, like they ever answer anybody?"', '"So, you talk to the gulls now?"'],
+      [", like", "\u201cYou keepin\u2019 the lamp, like you savin\u2019 it for somethin\u2019?\u201d", "\u201cYou keepin\u2019 the lamp?\u201d"],
+      [", like", "\u2018You\u2019re keeping the lamp, like you\u2019re told?\u2019 Odo said.", "\u2018You\u2019re keeping the lamp?\u2019 Odo said."],
+      [", like", "\u300cBoat, like raft?\u300d", "\u300cBoat?\u300d"],
+      [", like", '"\'Cause the tide is in, like you got nothin\' to do?"', '"\'Cause the tide is in?"'],
+      // The speech tag after it stays, with its comma.
+      [", like", '"Take the lamp, like I asked," Odo said, turning away.', '"Take the lamp," Odo said, turning away.'],
+      [", like", '"Take the lamp, like I asked. The tide is in."', '"Take the lamp. The tide is in."'],
+      [", like", '"Take the lamp, like\u2014"', '"Take the lamp\u2014"'],
+      [", like", '<font color="#9ad">"Boat, like raft?"</font>', '<font color="#9ad">"Boat?"</font>'],
+      // Narration.
+      [", like", "It was the wind, like a loose board on the pier.", "It was the wind."],
+      [", like", '"Hold it," Odo said, like always.', '"Hold it," Odo said.'],
+      ["like a loose", "It was the wind, like a loose board on the pier.", "It was the wind."],
+      ["like", "It was the wind (like a loose board).", "It was the wind."],
+      [", like", "*It was the wind, like a loose board.*", "*It was the wind.*"],
+      [", like", "It was the wind, like a *loose* board.", "It was the wind."],
+      [", like", "It was the wind, like a board that was *loose*.", "It was the wind."],
+      [", like", "It was the wind, like a board, like a gull.", "It was the wind."],
+      [", like", "It was the wind, like a loose board", "It was the wind"],
+    ]) {
+      const h = await run(reply + "\n\n" + after.trim(), rest(find));
+      expect(h.body("m2")).toBe(want + "\n\n" + after.trim());
+    }
+  });
+
+  test("from the words to the end leaves a sentence it would break", async () => {
+    for (const [find, reply] of [
+      // Nothing is left in front of the words.
+      ["like you", '"Like you could stay." Tamsin waited.'],
+      ["like you", 'Odo said, "like you could stay." Tamsin waited.'],
+      // Dialogue, a tag, code, a bracket, markup or a quotation is cut in two.
+      [", like", 'Tamsin nodded, like always, and said, "Hold it."'],
+      [", like", "It was the wind, like a <b>loose</b> board."],
+      [", like", "It was the wind, like `a board`."],
+      [", like", "It was the wind (a gull, like before) and it stopped."],
+      [", like", "It was *the wind, like a board* and it stopped."],
+      [", like", "\"He said 'the wind, like a board' and left.\""],
+      [", like", "\u2018Take the lamp, like \u2018now\u2019 or sooner.\u2019"],
+      [", like", "It was a gull, likely."],
+    ]) {
+      const h = await run(reply, rest(find));
+      expect(h.body("m2")).toBe(reply);
+    }
+  });
+
+  test("from the words to the end follows Leave dialogue alone, the limit and Only once it is a habit", async () => {
+    const said = '"Boat, like raft?" Tamsin asked. It was the wind, like a loose board.';
+    expect((await run(said, rest(", like", { noTalk: true }))).body("m2")).toBe('"Boat, like raft?" Tamsin asked. It was the wind.');
+    expect((await run(said, rest(", like"))).body("m2")).toBe('"Boat?" Tamsin asked. It was the wind.');
+    expect((await run(said, rest(", like"), { swapCutMax: 10 })).body("m2")).toBe(said);
+    expect((await run(said, rest(", like", { habit: true }))).body("m2")).toBe('"Boat, like raft?" Tamsin asked. It was the wind.');
+    // Something to put instead turns the choice off, as with the others.
+    expect((await run(said, [{ find: ", like", put: ", and", same: true, cut: "rest" }])).body("m2")).toBe('"Boat, and raft?" Tamsin asked. It was the wind, and a loose board.');
+  });
+
+  test("the other three choices of What to take out, on the same reply", async () => {
     const reply = "Tamsin coiled the rope, her pulse skipping. She looked at the water.";
     const words = await run(reply, [{ find: "her pulse skipping", put: "", same: true, cut: "words" }]);
     expect(words.body("m2")).toBe("Tamsin coiled the rope. She looked at the water.");
@@ -12867,6 +12928,64 @@ describe("swaps and cuts on every new reply only while their own switch is on", 
     const h = await armed(["<REFINED>Bram put the kettle on the stove.</REFINED>"], { ...swaps, swapAuto: false, swapYours: false }, reply());
     await h.front({ type: "refine_now", requestId: "r", chatId: "c1", messageId: "m2" });
     await wait(150);
+    expect(h.body("m2")).toBe("Bram put the pot on the stove.");
+  });
+});
+
+describe("whether swaps, cuts and names go with a refine", () => {
+  const swaps = { swapOn: true, swapYours: false, swaps: [{ find: "kettle", put: "pot", same: true }] };
+  const chat = () => [{ id: "m1", role: "user", content: "I set the kettle down by the stove." }, { id: "m2", role: "assistant", content: "Bram set the kettle on the stove." }];
+  const wrote = "<REFINED>Bram put the kettle on the stove.</REFINED>";
+  const byHand = async (h: any, more: any = {}) => {
+    await h.front({ type: "refine_now", requestId: "r" + Math.random(), chatId: "c1", messageId: "m2", ...more });
+    await wait(150);
+  };
+  const finished = async (h: any) => {
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g-" + Math.random() });
+    await wait(150);
+  };
+  test("off, a refine by hand leaves the words in, whatever the box for new replies says", async () => {
+    for (const swapAuto of [false, true]) {
+      const h = await armed([wrote], { ...swaps, refineOn: false, swapAuto, swapRefine: false }, chat());
+      await byHand(h);
+      expect(h.body("m2")).toBe("Bram put the kettle on the stove.");
+    }
+  });
+  test("off, a refine by hand that saves nothing does not swap either", async () => {
+    const h = await armed([""], { ...swaps, refineOn: false, swapAuto: false, swapRefine: false }, chat());
+    await byHand(h);
+    expect(h.body("m2")).toBe("Bram set the kettle on the stove.");
+    const on = await armed([""], { ...swaps, refineOn: false, swapAuto: false }, chat());
+    await byHand(on);
+    expect(on.body("m2")).toBe("Bram set the pot on the stove.");
+  });
+  test("off, a refine of your own message leaves the words in", async () => {
+    const mine = "<REFINED>I put the kettle down by the stove.</REFINED>";
+    const at = { messageId: "m1", mine: true };
+    const off = await armed([mine], { ...swaps, refineOn: false, refineSide: "both", swapRefine: false }, chat());
+    await byHand(off, at);
+    expect(off.body("m1")).toBe("I put the kettle down by the stove.");
+    const on = await armed([mine], { ...swaps, refineOn: false, refineSide: "both" }, chat());
+    await byHand(on, at);
+    expect(on.body("m1")).toBe("I put the pot down by the stove.");
+  });
+  test("off, the automatic refine swaps only while the box for new replies is on", async () => {
+    const off = await armed([wrote], { ...swaps, refineOn: true, swapAuto: false, swapRefine: false }, chat());
+    await finished(off);
+    expect(off.body("m2")).toBe("Bram put the kettle on the stove.");
+    const on = await armed([wrote], { ...swaps, refineOn: true, swapAuto: true, swapRefine: false }, chat());
+    await finished(on);
+    expect(on.body("m2")).toBe("Bram put the pot on the stove.");
+  });
+  test("off, the button for the latest reply still swaps", async () => {
+    const h = await armed([], { ...swaps, refineOn: false, swapAuto: false, swapRefine: false }, chat());
+    await h.front({ type: "swap_now", requestId: "s", chatId: "c1", messageId: "m2" });
+    await wait(80);
+    expect(h.body("m2")).toBe("Bram set the pot on the stove.");
+  });
+  test("settings saved before the box existed keep swapping with a refine", async () => {
+    const h = await armed([wrote], { ...swaps, refineOn: true, swapAuto: false }, chat());
+    await finished(h);
     expect(h.body("m2")).toBe("Bram put the pot on the stove.");
   });
 });

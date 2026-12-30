@@ -250,6 +250,17 @@ The reply is refined, the same as with one model. The Log says why it could not 
 
 They run on each new reply only while **Swaps, filler and names on every new reply automatically** is on. It is above the tabs, and off by default. Off, they run when you refine a reply, on the rewrite, or when you press **Swaps, filler and names on the latest reply**. Both names list only the ones that are on. See [Above the tabs](settings.md#above-the-tabs).
 
+**Why did a refine make my word swaps when the box for new replies is off?**
+
+That box is only for new replies. A refine has a box of its own, **Swaps, filler and names with each refine**, above the tabs. It is on by default. Turn it off to refine without them. See [Above the tabs](settings.md#above-the-tabs).
+
+**Why does a swap leave a line of dialogue alone?**
+
+- **Leave dialogue alone** is on for that swap.
+- Or **What to take out** is **The whole sentence**, which never takes a sentence with dialogue in it. To cut part of a spoken line, pick **From the words to the end** and turn **Leave dialogue alone** off.
+
+See [Taking out a sentence or its end](swaps.md#taking-out-a-sentence-or-its-end).
+
 **Can I run only word swaps, or only Cut filler, on a reply?**
 
 Yes. On the Guardrails tab, each one has its own button right under its switch, such as **Word swaps on the latest reply**. It runs that one and leaves the others out, even while they are on. See [By hand](swaps.md#by-hand).

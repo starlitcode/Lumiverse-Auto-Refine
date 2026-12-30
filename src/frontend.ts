@@ -8,7 +8,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.87.3";
+const VERSION = "1.88.0";
 // Page event Auto Retry raises when it adds a reroll. Spelled the same in both.
 const REROLL_EVENT = "auto-retry:reroll-added";
 // Page events Auto Retry raises when it sets or calls off a retry. Spelled the
@@ -63,7 +63,7 @@ const SWAP_SEARCH_FROM = 6;
 // cut: what goes when put is empty. noTalk skips dialogue, exactCase matches
 // capitals, habit keeps a reply's first use unless one of the last 5 replies
 // has the words.
-type Swap = { find: string; put: string; same: boolean; cut: "words" | "end" | "sentence"; noTalk: boolean; exactCase: boolean; habit: boolean };
+type Swap = { find: string; put: string; same: boolean; cut: "words" | "end" | "rest" | "sentence"; noTalk: boolean; exactCase: boolean; habit: boolean };
 function cleanSwaps(got: any[]): Swap[] {
   return got
     .filter((r: any) => r && typeof r === "object")
@@ -71,7 +71,7 @@ function cleanSwaps(got: any[]): Swap[] {
       find: String(r.find == null ? "" : r.find),
       put: String(r.put == null ? "" : r.put),
       same: r.same !== false,
-      cut: r.cut === "end" || r.cut === "sentence" ? r.cut : "words",
+      cut: r.cut === "end" || r.cut === "rest" || r.cut === "sentence" ? r.cut : "words",
       noTalk: r.noTalk === true,
       exactCase: r.exactCase === true,
       habit: r.habit === true,
@@ -204,7 +204,7 @@ const PARTS: Array<{ id: string; label: string; what: string; keys: string[] }> 
     id: "switches",
     label: "The on and off switches",
     what: "Whether it is running at all, whether the automatic pass is on, and what it goes back to.",
-    keys: ["enabled", "refineOn", "swapAuto", "refineAgain", "refineGreeting"],
+    keys: ["enabled", "refineOn", "swapAuto", "swapRefine", "refineAgain", "refineGreeting"],
   },
 ];
 
@@ -668,9 +668,10 @@ const CONFIG = {
   inputSelector: INPUT_PICKS.join(", "),
   // Off by default: it rewrites saved messages.
   refineOn: false,
-  // Swaps, cuts and names on every new reply without a refine. Off, only with a
-  // refine or from their own buttons.
+  // Swaps, cuts and names on every new reply, with or without a refine.
   swapAuto: false,
+  // Off, a refine leaves its rewrite without swaps, cuts and names.
+  swapRefine: true,
   refineAgain: false,
   // The greeting is the card author's, so it is left alone unless turned on.
   refineGreeting: false,
@@ -9069,6 +9070,9 @@ export function setup(ctx: Ctx, overrides?: any) {
   // after the rebuild, since opening first held the rebuild and the new rows
   // then appeared at once.
   let cutsAtPaint = false;
+  // The same for the box about each refine, where Fresh names does not count
+  // while only your messages are refined.
+  let withAtPaint = false;
   // On a pointer tap, visible cards show at once and the rest one per frame
   // after the mark arrives. Other rebuilds build all at once.
   let tapped = false;
@@ -9115,6 +9119,7 @@ export function setup(ctx: Ctx, overrides?: any) {
   // Built as it showed before, so reveal() animates the change on the next
   // frame.
   let cutsWas: boolean | null = null;
+  let withWas: boolean | null = null;
   function paint(was?: Map<string, boolean>) {
     // Wait while something is leaving, then rebuild once.
     if (leaving > 0) {
@@ -9127,6 +9132,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     const cutsNow = !!(cfg.swapOn || cfg.fillerOn || cfg.namesOn);
     cutsWas = paints > 1 && cutsNow !== cutsAtPaint ? cutsAtPaint : null;
     cutsAtPaint = cutsNow;
+    const withNow = !!(cfg.swapOn || cfg.fillerOn || (cfg.namesOn && refinesReplies()));
+    withWas = paints > 1 && withNow !== withAtPaint ? withAtPaint : null;
+    withAtPaint = withNow;
     holdSide();
     // This rebuild covers the pending log repaint and settle.
     if (logPaintSoon) {
@@ -9654,36 +9662,42 @@ export function setup(ctx: Ctx, overrides?: any) {
     });
     auto.appendChild(autoBox);
     auto.appendChild(autoWords);
-    // The same for word swaps, Cut filler and Fresh names. Shown while any is
-    // on.
-    const autoCuts = document.createElement("div");
-    autoCuts.className = "arf-row arf-note";
-    autoCuts.style.cssText = "display:inline-flex;align-self:flex-start;width:fit-content;max-width:100%;flex-wrap:nowrap";
-    const autoCutsWords = cutsWords("swapAuto", false, " on every new reply automatically", () => cutsAtPaint);
-    autoCutsWords.id = nextId() + "-name";
-    autoCutsWords.style.minWidth = "0";
-    const autoCutsBox = document.createElement("input");
-    autoCutsBox.type = "checkbox";
-    autoCutsBox.setAttribute("aria-labelledby", autoCutsWords.id);
-    autoCutsBox.checked = !!cfg.swapAuto;
-    autoCutsBox.className = "arf-box";
-    autoCutsBox.setAttribute("data-arf-swapauto", "1");
-    autoCutsBox.addEventListener("change", () => {
-      cfg.swapAuto = !!autoCutsBox.checked;
-      persist(true);
-      reveal();
-      settle();
-    });
-    autoCuts.appendChild(autoCutsBox);
-    autoCuts.appendChild(autoCutsWords);
+    // When word swaps, Cut filler and Fresh names run. Shown while any is on.
+    const cutsBox = (key: "swapAuto" | "swapRefine", mine: boolean, rest: string, attr: string, shows: () => boolean) => {
+      const line = document.createElement("div");
+      line.className = "arf-row arf-note";
+      line.style.cssText = "display:inline-flex;align-self:flex-start;width:fit-content;max-width:100%;flex-wrap:nowrap";
+      const words = cutsWords(key, mine, rest, shows);
+      words.id = nextId() + "-name";
+      words.style.minWidth = "0";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.setAttribute("aria-labelledby", words.id);
+      box.checked = !!cfg[key];
+      box.className = "arf-box";
+      box.setAttribute(attr, "1");
+      box.addEventListener("change", () => {
+        cfg[key] = !!box.checked;
+        persist(true);
+        reveal();
+        settle();
+      });
+      line.appendChild(box);
+      line.appendChild(words);
+      return hangsOff(line, shows, key);
+    };
+    const autoCuts = cutsBox("swapAuto", false, " on every new reply automatically", "data-arf-swapauto", () => cutsAtPaint);
+    // Outside the two groups, since a refine of your own message counts too.
+    // Fresh names never runs on yours, so it does not count there.
+    const withRefine = cutsBox("swapRefine", !refinesReplies(), " with each refine", "data-arf-swaprefine", () => withAtPaint);
     // On its own line in the Replies group, so it does not move with panel
     // width. Replies only, since your messages are never refined automatically.
     (replies.parentElement || wrap).appendChild(auto);
-    (replies.parentElement || wrap).appendChild(hangsOff(autoCuts, () => cutsAtPaint, "swapAuto"));
-    if (cutsWas !== null) {
-      autoCuts.hidden = !cutsWas;
-      requestAnimationFrame(() => reveal());
-    }
+    (replies.parentElement || wrap).appendChild(autoCuts);
+    wrap.appendChild(withRefine);
+    if (cutsWas !== null) autoCuts.hidden = !cutsWas;
+    if (withWas !== null) withRefine.hidden = !withWas;
+    if (cutsWas !== null || withWas !== null) requestAnimationFrame(() => reveal());
     // Why the button is grayed, written out since phones have no tooltip; the
     // master switch needs no text. Always built, so it can open and close in
     // place; while closing it keeps its last words.
@@ -13801,7 +13815,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         key: "swapOn",
         label: "Swap words in each reply",
         type: "bool",
-        hint: "Off by default. On, each refine gets the swaps below, and so does each new reply while the box above the tabs is on.",
+        hint: "Off by default. On, the swaps below can be made. The two boxes above the tabs pick when: on every new reply, and with each refine.",
       }),
     );
     wrap.appendChild(cutAlone("swaps"));
@@ -13825,7 +13839,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         max: 100,
         needs: { key: "swapOn" },
         under: true,
-        hint: "30 by default. Counts swaps that take out a whole sentence or the end of one. A reply is never emptied.",
+        hint: "30 by default. Counts swaps that take out a whole sentence or part of one up to its end. A reply is never emptied.",
       }),
     );
     wrap.appendChild(
@@ -13950,7 +13964,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       cutCol.appendChild(
         labelRow({
           label: "What to take out",
-          hint: "Only the words by default. The end of the sentence starts at the comma, dash, \"and\" or \"as\" before the words.",
+          hint: "Only the words by default. The end of the sentence starts at the comma, dash, \"and\" or \"as\" before the words. From the words to the end takes them and the rest of the sentence.",
         }),
       );
       const cutSel = document.createElement("select");
@@ -13960,6 +13974,7 @@ export function setup(ctx: Ctx, overrides?: any) {
       for (const [value, text] of [
         ["words", "Only the words"],
         ["end", "The end of the sentence"],
+        ["rest", "From the words to the end"],
         ["sentence", "The whole sentence"],
       ]) {
         const o = document.createElement("option");
@@ -13967,10 +13982,10 @@ export function setup(ctx: Ctx, overrides?: any) {
         o.textContent = text;
         cutSel.appendChild(o);
       }
-      cutSel.value = one.cut === "end" || one.cut === "sentence" ? one.cut : "words";
+      cutSel.value = one.cut || "words";
       cutSel.addEventListener("change", () => {
         const v = cutSel.value;
-        one.cut = v === "end" || v === "sentence" ? v : "words";
+        one.cut = v === "end" || v === "rest" || v === "sentence" ? v : "words";
         save(true);
       });
       cutCol.appendChild(selectBox(cutSel));
@@ -14626,7 +14641,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     if (on("settings")) {
       lines.push("");
       lines.push("[settings]");
-      lines.push("on: " + (cfg.enabled ? "yes" : "no") + ", automatic: " + (cfg.refineOn ? "yes" : "no") + ", swaps and cuts automatic: " + (cfg.swapAuto ? "yes" : "no"));
+      lines.push("on: " + (cfg.enabled ? "yes" : "no") + ", automatic: " + (cfg.refineOn ? "yes" : "no") + ", swaps and cuts automatic: " + (cfg.swapAuto ? "yes" : "no") + ", swaps and cuts with a refine: " + (cfg.swapRefine ? "yes" : "no"));
       lines.push(
         "connection: " +
           (cfg.connectionId ? "picked" : "none picked, so the one the chat's replies use") +

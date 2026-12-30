@@ -75,6 +75,7 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 Below them:
 
 - **An instruction for this refine** is a fold with a box. What you type there goes with the next refine you start with a button, then the box empties. The same box opens from **Refine with an instruction**, in the Extras menu and the floating button's menu. See [An instruction for one refine](prompt.md#an-instruction-for-one-refine).
+- **Swaps, filler and names with each refine** shows while Word swaps, Cut filler or Fresh names is on. It is on by default. On, every refine you start or that runs by itself gets them on its rewrite. Off, a refine saves its rewrite without them. An automatic refine of a new reply still gets them while **Swaps, filler and names on every new reply automatically** is on. Its name lists only the ones that are on.
 - **Refines you can put back** lists the last 5 refines in this chat, each with **Put it back** and **Dismiss**. The tab shows a badge with the count.
   - **Put back one change at a time** is a fold under the before and after of a refine with two changes or more. See [One change at a time](guardrails.md#one-change-at-a-time).
   - Each refine also has **Expand**. It opens the before, the after and what changed in a large window. Press **Close**, press Escape, or tap outside it to close it.
@@ -98,7 +99,7 @@ The greeting is not refined unless **Refine the greeting** is on. Your own messa
 
 - Auto Retry goes first. A reply it is about to retry is not refined.
 - With the automatic refine on, the reply is rewritten first with the prompt from the preset that is loaded.
-- Then **Cut filler** reads the rewrite, and then **Word swaps** run on it.
+- Then **Cut filler** reads the rewrite, and then **Word swaps** run on it, unless both boxes for them above the tabs are off.
 - With no refine, **Cut filler** and **Word swaps** run on the reply as it came in only while **Swaps, filler and names on every new reply automatically** is on.
 - Everything is saved in one write, so one **Put it back** undoes all of it.
 - A preset only sets the prompt. It never turns **Cut filler** or **Word swaps** on or off, and never changes their settings.

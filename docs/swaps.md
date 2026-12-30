@@ -6,7 +6,7 @@
 - They are for words a model keeps writing word for word, such as the same few names for new characters, or a phrase like "barely above a whisper".
 - Each swap has what to find and what to put instead. With several choices, one is picked at random.
 - **Keep the same pick in a chat** gives a found word the same choice in every later reply of that chat, so a character is not renamed partway through.
-- A swap with nothing to put instead takes the words out. It can also take out the whole sentence, or the end of the sentence.
+- A swap with nothing to put instead takes the words out. It can also take out the whole sentence, the end of the sentence, or everything from the words to the end.
 - **Leave dialogue alone** keeps a swap away from words inside quotation marks.
 - **Match capitals** makes a swap find only words with the capitals you typed.
 - **Only once it is a habit** leaves the first use in a reply alone, unless one of the last 5 replies has it too.
@@ -22,13 +22,13 @@
 3. Press **Add a swap**.
 4. Under **Find**, type a word or a phrase. Put several on their own lines to swap them all with the same choices.
 5. Under **Put instead**, type a choice. Put several on their own lines to have one picked at random. Leave it empty to take the words out.
-6. With **Put instead** empty, **What to take out** shows. Pick **Only the words**, **The end of the sentence** or **The whole sentence**. See [Taking out a sentence or its end](#taking-out-a-sentence-or-its-end).
+6. With **Put instead** empty, **What to take out** shows. Pick **Only the words**, **The end of the sentence**, **From the words to the end** or **The whole sentence**. See [Taking out a sentence or its end](#taking-out-a-sentence-or-its-end).
 7. Leave **Keep the same pick in a chat** on for names. Turn it off for words where a new pick each time is fine.
 8. To leave words inside quotation marks alone, turn on **Leave dialogue alone**.
 9. To swap a word only when its capitals match, such as a name that is also a common word, turn on **Match capitals**.
 10. To let a phrase stay once in a while, and only swap it when it keeps coming back, turn on **Only once it is a habit**.
 11. To see each reply's swaps before they are saved, turn on **Ask before swapping** under **Swap words in each reply**.
-12. To have every new reply swapped, turn on **Word swaps on every new reply automatically** above the tabs. Off, the swaps are made when you refine a reply, or when you press **Word swaps on the latest reply**. With Cut filler or Fresh names on as well, both names list them too, such as **Swaps, filler and names on every new reply automatically**.
+12. To have every new reply swapped, turn on **Word swaps on every new reply automatically** above the tabs. Off, the swaps are made when you refine a reply, or when you press **Word swaps on the latest reply**. With Cut filler or Fresh names on as well, both names list them too, such as **Swaps, filler and names on every new reply automatically**. To keep swaps out of a refine, turn off **Word swaps with each refine**, also above the tabs.
 13. The Log says what was swapped.
 
 ### A long list
@@ -102,10 +102,11 @@ A swap with nothing under **Put instead** takes the words out, and tidies what i
 
 ## Taking out a sentence or its end
 
-**What to take out** shows when **Put instead** is empty. It has three choices.
+**What to take out** shows when **Put instead** is empty. It has four choices.
 
 - **Only the words**, the default. The words are taken out, as in [Taking out words](#taking-words-out).
 - **The end of the sentence.** The words go, and so does the part of the sentence before them, back to the last comma, semicolon, dash, "and", "but", or "as" or "while" that starts a clause. "Tamsin leaned on the post, knuckles white." becomes "Tamsin leaned on the post." "Tamsin waited at the gate as her pulse raced." becomes "Tamsin waited at the gate." A comma, semicolon or dash just before the "and", "but", "as" or "while" goes with the end, so no comma is left before the period.
+- **From the words to the end.** The words go, and so does the rest of the sentence after them. Its closing punctuation stays. With a swap for ", like", "The fog came in, like wool off a spindle." becomes "The fog came in."
 - **The whole sentence.** The sentence that holds the words goes. "Her pulse skipped a beat." is taken out whole with the space next to it.
 
 ### When the end of a sentence cannot be taken
@@ -118,6 +119,20 @@ The end of the sentence is only taken when:
 - the part taken out has no dialogue in it
 
 If one of these does not hold, only the words are taken out. "Tamsin stood, knuckles white, and let go." becomes "Tamsin stood, and let go."
+
+### From the words to the end
+
+This choice also works in the middle of dialogue, with **Leave dialogue alone** off on that swap.
+
+- In dialogue, it stops at the closing quotation mark. With a swap for ", like", `"You row slowly, like an old man," Odo said.` becomes `"You row slowly," Odo said.`
+- A comma, semicolon, colon or dash just before the words goes with them, so "like an" and ", like an" under **Find** cut the same sentence the same way.
+- It cuts at every place the words come up, so ", like" also turns "He left, like he said he would." into "He left." Typing more words, such as ", like wool", finds fewer places. **Only once it is a habit** leaves the first one in a reply alone, unless one of the last 5 replies has it too.
+
+The sentence is left as it is when:
+
+- nothing is left in front of the words, in the sentence or in its dialogue. `"Like an old man," he said.` stays
+- the part taken out holds code, a link or a tag
+- the cut would take only part of a quotation, a pair of brackets or a pair of asterisks
 
 ### When a whole sentence cannot be taken
 
@@ -138,7 +153,7 @@ A tag that only wraps the sentence from outside does not count as in it. This is
 
 **Most of a reply a cut may take out (%)** is under **Ask before swapping**. It is 30 by default, from 1 to 100.
 
-- It counts the letters, numbers and punctuation taken out by **The end of the sentence** and **The whole sentence**. Spaces are not counted.
+- It counts the letters, numbers and punctuation taken out by **The end of the sentence**, **From the words to the end** and **The whole sentence**. Spaces are not counted.
 - Cuts are made in the order they come in the reply. A cut that would go past the limit is left as it is, and the Log says how many were left.
 - **Only the words** is not counted, since it takes out a few words at a time.
 - A reply is never emptied. If the swaps would leave no words, the reply is left as it was.
@@ -215,8 +230,9 @@ An example, with a swap for "dock" and "wharf", both to "pier". You write "i wai
 Word swaps are the last step before a reply is saved. See [What happens to a new reply](settings.md#what-happens-to-a-new-reply) for the whole order.
 
 - **A new reply.** Swaps are made on each new reply while **Swaps, filler and names on every new reply automatically** is on, above the tabs. It is off by default.
-- **A refine.** A refine gets the swaps in the same write, on the rewrite. A refine of part of a reply swaps only in the part that was rewritten.
-- **A refine that wrote nothing.** A reply that was not refined, such as one a check turned away, still gets its swaps, as their own write.
+- **A refine.** A refine gets the swaps in the same write, on the rewrite, while **Swaps, filler and names with each refine** is on. It is above the tabs, and on by default. A refine of part of a reply swaps only in the part that was rewritten.
+- **A refine that wrote nothing.** A reply that was not refined, such as one a check turned away, still gets its swaps, as their own write, while that same box is on.
+- **An automatic refine of a new reply** gets the swaps while either box is on.
 - **Rerolls from Auto Retry.** A reroll is a new reply, so it gets its swaps. A reply that Auto Retry is about to retry is left alone, since it is being replaced.
 - **With Auto Foley.** With Auto Foley's **Autoplay new replies** or **Prepare replies ahead** on, a reply is spoken after its swaps. Auto Foley waits for the reply to stop changing before it directs it.
 - **Your own messages** only get swaps when **What to refine**, on the Setup tab, includes them, and only from a refine or a button you press.

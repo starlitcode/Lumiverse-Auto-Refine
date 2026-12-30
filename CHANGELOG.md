@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.88.0
+
+_2026-12-30_
+
+### Added
+
+- **A word swap can cut from its words to the end of the sentence.** Under **What to take out**, pick **From the words to the end**. The words go with the rest of their sentence, and the punctuation stays. A swap for ", like" turns `"You row slowly, like an old man."` into `"You row slowly."` In dialogue it stops at the closing quotation mark, so a speech tag after it stays. It works in dialogue only while **Leave dialogue alone** is off on that swap. A sentence with nothing in front of the words is left as it is. See [From the words to the end](docs/swaps.md#from-the-words-to-the-end).
+- **Swaps, filler and names with each refine**, a box above the tabs, on by default. Off, a refine leaves Word swaps, Cut filler and Fresh names out of its rewrite. They then run on a new reply while **Swaps, filler and names on every new reply automatically** is on, or when you press one of their buttons. Its name lists only the ones that are on. See [Above the tabs](docs/settings.md#above-the-tabs).
+
+---
+
 ## 1.87.3
 
 _2026-12-29_

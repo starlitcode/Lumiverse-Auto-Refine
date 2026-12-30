@@ -5,7 +5,7 @@
 // written, or the greeting unless Refine the greeting is on.
 // An update restarts the backend but does not reload an open tab, so the panel
 // asks for this version and prints both.
-const VERSION = '1.87.3';
+const VERSION = '1.88.0';
 // ---- what the reader set ----
 // Mirrors the panel. Everything arrives over the bridge: a storage read here
 // runs before any user is known and comes back empty.
@@ -6251,11 +6251,13 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
     // Put the working and closing markers back around the rewrite; a selection
     // goes back into place. Word swaps run on the rewrite only, held while a yes
     // may be asked.
-    const sw = await swapIn(back.text, chatId, userId, confirmBeforeSave || swapAsk || fillerAsk || namesAsk, !pickAt, {
-        messageId: m.id,
-        mine: m.role === 'user',
-        speakerId: speakerIdOf(m),
-    });
+    const sw = cutsWithRefine(byHand)
+        ? await swapIn(back.text, chatId, userId, confirmBeforeSave || swapAsk || fillerAsk || namesAsk, !pickAt, {
+            messageId: m.id,
+            mine: m.role === 'user',
+            speakerId: speakerIdOf(m),
+        })
+        : { text: back.text, swapped: [], picks: {}, cuts: 0, words: 0, names: 0 };
     const askFirst = confirmBeforeSave || cutsAsk(sw);
     const whole = (pickAt
         ? split.head + split.body.slice(0, pickAt.start) + sw.text + split.body.slice(pickAt.end)
@@ -6416,7 +6418,7 @@ function swapRulesFrom(raw) {
         if (!finds.length)
             continue;
         const puts = lines(r.put);
-        const cut = !puts.length && (r.cut === 'end' || r.cut === 'sentence') ? r.cut : 'words';
+        const cut = !puts.length && (r.cut === 'end' || r.cut === 'rest' || r.cut === 'sentence') ? r.cut : 'words';
         out.push({ finds: finds, puts: puts, same: r.same !== false, cut: cut, noTalk: r.noTalk === true, exactCase: r.exactCase === true, habit: r.habit === true });
     }
     return out;
@@ -6799,28 +6801,101 @@ function sentenceEnd(text, s, found) {
     }
     if ((head.slice(0, cut).match(/[\p{L}\p{N}]+/gu) || []).length < 2)
         return null;
-    // Markup opened inside the end closes with it; if only one mark of a pair
-    // would go, the end stays.
-    let end = found.end;
+    return withClosers(text, s.start + cut, found.end, head.slice(cut));
+}
+// Markup opened inside a cut closes with it; if only one mark of a pair would
+// go, nothing does. inside is the part of the cut read for markup.
+function withClosers(text, start, end, inside) {
     const open = [];
-    for (const run of head.slice(cut).match(/\*+|_+/g) || []) {
+    for (const run of inside.match(/\*+|_+/g) || []) {
         if (open.length && open[open.length - 1] === run)
             open.pop();
         else
             open.push(run);
     }
-    if (open.length) {
-        const closers = open.slice().reverse().join('');
-        const after = text.slice(found.end);
-        if (!after.startsWith(closers)) {
-            const stop = /^[.!?\u2026]+/.exec(after);
-            if (!stop || after.slice(stop[0].length, stop[0].length + closers.length) !== closers)
-                return null;
-            return { start: s.start + cut, end: found.end + stop[0].length + closers.length, keep: stop[0] };
+    if (!open.length)
+        return { start: start, end: end };
+    const closers = open.slice().reverse().join('');
+    const after = text.slice(end);
+    if (after.startsWith(closers))
+        return { start: start, end: end + closers.length };
+    const stop = /^[.!?\u2026]+/.exec(after);
+    if (!stop || after.slice(stop[0].length, stop[0].length + closers.length) !== closers)
+        return null;
+    return { start: start, end: end + stop[0].length + closers.length, keep: stop[0] };
+}
+// A quotation in single quotes that opens in front and closes in the rest. A
+// word such as 'cause or 'em does not open one.
+const SINGLE_OPEN = /(?:^|[^\p{L}\p{N}])['\u2018](?!(?:bout|cause|cos|coz|cuz|em|fore|kay|n|neath|nother|round|s|til|till|tis|twas)(?!\p{L}))(?=\p{L})/giu;
+const SINGLE_CLOSE = /\S['\u2019](?!\p{L})/u;
+function splitsSingle(front, rest) {
+    let last = -1;
+    for (const m of front.matchAll(SINGLE_OPEN))
+        last = (m.index || 0) + m[0].length;
+    return last >= 0 && !SINGLE_CLOSE.test(front.slice(last)) && SINGLE_CLOSE.test(rest);
+}
+// The found words and the rest of their sentence, up to its closing punctuation
+// or, in dialogue, the closing quotation mark. Null when nothing is left in
+// front, or when a quotation, bracket, markup pair or protected part would be
+// broken.
+function sentenceRest(text, s, found) {
+    const talk = inTalk(text, found.start);
+    let from = s.start;
+    let end = s.end;
+    if (talk) {
+        for (let i = found.start; i > s.start; i--)
+            if (!inTalk(text, i - 1)) {
+                from = i;
+                break;
+            }
+        for (let i = found.start; i < s.end; i++) {
+            // An apostrophe reads as a closing mark when the line is cut after it.
+            if (text[i] === '\u2019' && /\p{L}/u.test(text[i + 1] || ''))
+                continue;
+            if (!inTalk(text, i + 1)) {
+                end = i;
+                break;
+            }
         }
-        end = found.end + closers.length;
     }
-    return { start: s.start + cut, end: end };
+    for (; end > found.start; end--) {
+        const ch = text[end - 1];
+        if (/[\s.!?\u2026,;:\u2014\u2013\-~*_)\]\u3002\uff01\uff1f\uff0c\u3001\uff09]/.test(ch))
+            continue;
+        if (/["\u201d\u00bb\u300d\u300f]/.test(ch))
+            continue;
+        // An apostrophe that ends a word, as in "goin'", stays with the word.
+        if (/['\u2019]/.test(ch) && !/\p{L}/u.test(text[end - 2] || ''))
+            continue;
+        break;
+    }
+    if (end <= found.start)
+        return null;
+    let start = found.start;
+    const back = () => {
+        while (start > from && /[\s,;:\u2014\u2013\uff0c\u3001]/.test(text[start - 1]))
+            start--;
+    };
+    back();
+    if (start > from && /[(\[\uff08]/.test(text[start - 1]) && /[)\]\uff09]/.test(text[end] || '')) {
+        start--;
+        end++;
+        back();
+    }
+    const front = text.slice(from, start);
+    const rest = text.slice(start, end);
+    if (!/[\p{L}\p{N}]/u.test(front))
+        return null;
+    if (/["\u201c\u201d\u00ab\u00bb\u300c\u300d\u300e\u300f]/.test(rest) || (!talk && rest.indexOf('\u2018') >= 0))
+        return null;
+    if ((rest.match(/[(\[\uff08]/g) || []).length !== (rest.match(/[)\]\uff09]/g) || []).length)
+        return null;
+    const inner = rest.lastIndexOf('\u2018');
+    if (inner >= 0 && !SINGLE_CLOSE.test(rest.slice(inner)))
+        return null;
+    if (rest.indexOf(SW_OPEN) >= 0 || splitsSingle(front, rest))
+        return null;
+    return withClosers(text, start, end, rest);
 }
 // Cuts that would empty a quotation take its quote marks and wrapping tags too,
 // so no "" is left. words marks a words-only cut, which never empties one.
@@ -6984,6 +7059,12 @@ function swapWords(text, rules, pick, cutMax = 100) {
                     continue;
                 const edges = tagEdges(out, sentenceAt(out, found.start), parts);
                 const s = { start: edges.start, end: edges.end };
+                if (rule.cut === 'rest') {
+                    const rest = sentenceRest(out, s, found);
+                    if (rest)
+                        cuts.push({ ...rest, words: false });
+                    continue;
+                }
                 // A sentence with dialogue, or an end with any quote mark, stays.
                 const clean = (r, marks) => {
                     const t = out.slice(r.start, r.end);
@@ -7117,6 +7198,9 @@ function swapWords(text, rules, pick, cutMax = 100) {
 // swapAuto runs word swaps, Cut filler and Fresh names on every new reply
 // without a refine.
 let swapAuto = false;
+// Off, a refine leaves the three out of its rewrite, and only swapAuto or a
+// button runs them.
+let swapRefine = true;
 let fillerOn = false;
 // Percent. jev-latest rates filler 65 to 92, mostly 70s, and few other
 // sentences above 70.
@@ -7183,6 +7267,11 @@ const fillerTold = new Map();
 function cutsWanted(only) {
     const on = { swaps: swapOn && swapList.length > 0, filler: fillerOn, names: namesOn };
     return only ? on[only] : on.swaps || on.filler || on.names;
+}
+// Whether word swaps, Cut filler and Fresh names go with a refine. A refine of
+// a new reply takes them for swapAuto too.
+function cutsWithRefine(byHand) {
+    return swapRefine || (!byHand && swapAuto);
 }
 function sentencesOf(text) {
     const out = [];
@@ -8506,7 +8595,9 @@ async function swapMessage(chatId, messageId, userId, only) {
 }
 // A refine that wrote nothing still leaves the swaps to do, unless it awaits a
 // yes or the reply is being replaced, stopped or already refined.
-async function swapAfter(done, chatId, messageId, userId) {
+async function swapAfter(done, chatId, messageId, userId, byHand) {
+    if (!cutsWithRefine(byHand))
+        return;
     if (done.ok || done.stood || done.why === WHY_WAITING_YES)
         return;
     if (!cutsWanted() || messageId == null)
@@ -9182,6 +9273,7 @@ function applyRules(s) {
     masterOn = s.enabled !== false;
     refineOn = !!s.refineOn;
     swapAuto = s.swapAuto === true;
+    swapRefine = s.swapRefine !== false;
     repliesOn = s.refineSide !== 'mine';
     mineOn = s.refineSide !== 'replies';
     refineAgain = !!s.refineAgain;
@@ -10019,7 +10111,7 @@ async function onPanel(payload, userId) {
                     skipped: skipped,
                 });
                 const done = await refineMessage(payload.chatId, todo[i].id, userId, true);
-                await swapAfter(done, payload.chatId, todo[i].id, userId);
+                await swapAfter(done, payload.chatId, todo[i].id, userId, true);
                 if (done.ok)
                     saved++;
                 else {
@@ -10082,7 +10174,7 @@ async function onPanel(payload, userId) {
             const done = payload.preset && !preset
                 ? { ok: false, why: 'no block in that preset contains {{message}}, so the model would never see the message' }
                 : await refineMessage(payload.chatId, id, userId, true, undefined, payload.instruction, preset || undefined);
-            await swapAfter(done, payload.chatId, id, userId);
+            await swapAfter(done, payload.chatId, id, userId, true);
             replyTo(userId, {
                 type: 'refine_result',
                 requestId: payload.requestId,
