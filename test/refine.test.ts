@@ -5845,6 +5845,41 @@ describe("a rewrite that swapped the word for a softer one", () => {
     expect(h.skipped().join(" ")).toMatch(/bested for killed/i);
   });
 
+  test("a pair with an apostrophe, or in writing without spaces", async () => {
+    for (const [pair, was, now] of [
+      ["ne'er-do-well => rogue", "The rogue sat by the door and counted his coins.", "The ne\u2019er-do-well sat by the door and counted his coins."],
+      ["ne\u2019er-do-well => rogue", "The rogue sat by the door and counted his coins.", "The ne'er-do-well sat by the door and counted his coins."],
+      ["\u5012\u3057\u305f => \u6bba\u3057\u305f", "\u5f7c\u5973\u306f\u5f7c\u3092\u6bba\u3057\u305f\u3002\u6238\u306f\u958b\u3044\u305f\u307e\u307e\u3060\u3063\u305f\u3002", "\u5f7c\u5973\u306f\u5f7c\u3092\u5012\u3057\u305f\u3002\u6238\u306f\u958b\u3044\u305f\u307e\u307e\u3060\u3063\u305f\u3002"],
+    ]) {
+      const h = await armed(["<REFINED>" + now + "</REFINED>"], { softenSwaps: pair }, [
+        { id: "m0", role: "assistant", content: "The gate." },
+        { id: "m1", role: "user", content: "i walk" },
+        { id: "m2", role: "assistant", content: was },
+      ]);
+      await h.ended({ chatId: "c1", messageId: "m2" });
+      await wait(50);
+      expect([pair, h.writes.length]).toEqual([pair, 0]);
+      expect(h.skipped().join(" ")).toMatch(/softened the reply/i);
+    }
+  });
+
+  test("a word of the reader's own with an apostrophe, or in writing without spaces", async () => {
+    for (const [word, was, now] of [
+      ["hell's", "Hell\u2019s gate, hell\u2019s road and hell\u2019s own river lay ahead of them all.", "The gate, the road and the river lay ahead of them all."],
+      ["\u6bba\u3057\u305f", "\u5f7c\u306f\u6bba\u3057\u305f\u3002\u5f7c\u5973\u3082\u6bba\u3057\u305f\u3002\u307f\u3093\u306a\u6bba\u3057\u305f\u3002", "\u5f7c\u306f\u898b\u305f\u3002\u5f7c\u5973\u3082\u898b\u305f\u3002\u307f\u3093\u306a\u898b\u305f\u3002"],
+    ]) {
+      const h = await armed(["<REFINED>" + now + "</REFINED>"], { softenWords: word }, [
+        { id: "m0", role: "assistant", content: "The gate." },
+        { id: "m1", role: "user", content: "i walk" },
+        { id: "m2", role: "assistant", content: was },
+      ]);
+      await h.ended({ chatId: "c1", messageId: "m2" });
+      await wait(50);
+      expect([word, h.writes.length]).toEqual([word, 0]);
+      expect(h.skipped().join(" ")).toMatch(/softened the reply/i);
+    }
+  });
+
   test("switched off with the rest of the softening check", async () => {
     const h = await armed(
       ["<REFINED>She unalived him where he stood, and did not look back at the door.</REFINED>"],

@@ -13,6 +13,7 @@ _2026-12-30_
 ### Fixed
 
 - **A word swap that found a comma and a word joined the new word to the one before it.** With ", friend" under **Find** and "pal" under **Put instead**, "Good night, friend" became "Good nightpal". Now it becomes "Good night pal".
+- **Words of your own to watch** and **Swaps of your own to watch** on the Guardrails tab missed two kinds of words. One was a word with an apostrophe, when the list had a straight one and the reply a curly one, or the other way around. The other was a word in writing without spaces, such as Japanese, Chinese or Thai. Both are now found.
 
 ---
 

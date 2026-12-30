@@ -3281,7 +3281,7 @@ let extraStrong: string[] = [];
 function setStrong(raw: any): void {
   const out: string[] = [];
   for (const line of String(raw == null ? '' : raw).split(/[\n,]/)) {
-    const w = String(line).trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}'-]/gu, '');
+    const w = String(line).trim().toLowerCase().replace(/’/g, "'").replace(/[^\p{L}\p{M}\p{N}'-]/gu, '');
     if (!w || w.length < 2) continue;
     if (STRONG.indexOf(w) >= 0 || out.indexOf(w) >= 0) continue;
     out.push(w);
@@ -3299,10 +3299,16 @@ let softenPct = 60;
 
 function strongIn(text: string): Record<string, number> {
   const seen: Record<string, number> = {};
-  const words = String(text).toLowerCase().match(/[\p{L}\p{M}\p{N}'-]+/gu);
+  const low = String(text).toLowerCase();
+  const words = low.match(/[\p{L}\p{M}\p{N}'’-]+/gu);
   if (!words) return seen;
   const list = STRONG.concat(extraStrong);
-  for (const w of words) if (list.indexOf(w) >= 0) seen[w] = (seen[w] || 0) + 1;
+  for (const raw of words) {
+    const whole = raw.replace(/’/g, "'");
+    for (const w of list.indexOf(whole) >= 0 ? [whole] : raw.split('’')) if (list.indexOf(w) >= 0) seen[w] = (seen[w] || 0) + 1;
+  }
+  // Writing without spaces is one long word above, so these are looked for anywhere.
+  for (const w of extraStrong) if (NO_SPACE_CHAR.test(w) && low.indexOf(w) >= 0) seen[w] = low.split(w).length - 1;
   return seen;
 }
 
@@ -3422,9 +3428,13 @@ function setPairs(raw: any): void {
 // Whole words only. Built with RegExp and escaped, since the term is the
 // reader's text.
 function saysIt(text: string, term: string): boolean {
-  const safe = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const safe = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['‘’ʼ]/g, "['‘’ʼ]");
+  const chars = Array.from(term);
+  const edge = '[^\\p{L}\\p{M}\\p{N}]|[' + NO_SPACE_SCRIPT + ']';
+  const head = NO_SPACE_CHAR.test(chars[0]) ? '' : '(?:^|' + edge + ')';
+  const tail = NO_SPACE_CHAR.test(chars[chars.length - 1]) ? '' : '(?=$|' + edge + ')';
   try {
-    return new RegExp('(^|[^\\p{L}\\p{M}\\p{N}])' + safe + '($|[^\\p{L}\\p{M}\\p{N}])', 'iu').test(text);
+    return new RegExp(head + safe + tail, 'iu').test(text);
   } catch (_) {
     return false;
   }
