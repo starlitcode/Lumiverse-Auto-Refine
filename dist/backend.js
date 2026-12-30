@@ -5,7 +5,7 @@
 // written, or the greeting unless Refine the greeting is on.
 // An update restarts the backend but does not reload an open tab, so the panel
 // asks for this version and prints both.
-const VERSION = '1.88.0';
+const VERSION = '1.88.1';
 // ---- what the reader set ----
 // Mirrors the panel. Everything arrives over the bridge: a storage read here
 // runs before any user is known and comes back empty.
@@ -6437,6 +6437,8 @@ const SWAP_WORDISH = /[\p{L}\p{M}\p{N}_]/u;
 // a gap next to other scripts.
 const NO_SPACE_SCRIPT = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}';
 const NO_SPACE_CHAR = new RegExp('[' + NO_SPACE_SCRIPT + ']', 'u');
+// Whether a character next to another of its kind reads as one word.
+const joins = (c) => !!c && SWAP_WORDISH.test(c) && !NO_SPACE_CHAR.test(c);
 // Spaces match runs or line breaks, quotes match curly forms, and letter or
 // number ends need a word edge.
 function swapPattern(find, exactCase = false) {
@@ -6452,9 +6454,8 @@ function swapPattern(find, exactCase = false) {
             src += ch.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
     }
     const chars = Array.from(find);
-    const wordish = (c) => SWAP_WORDISH.test(c) && !NO_SPACE_CHAR.test(c);
-    const head = wordish(chars[0]) ? '(^|[^\\p{L}\\p{M}\\p{N}_]|[' + NO_SPACE_SCRIPT + '])' : '()';
-    const tail = wordish(chars[chars.length - 1]) ? '(?=$|[^\\p{L}\\p{M}\\p{N}_]|[' + NO_SPACE_SCRIPT + '])' : '';
+    const head = joins(chars[0]) ? '(^|[^\\p{L}\\p{M}\\p{N}_]|[' + NO_SPACE_SCRIPT + '])' : '()';
+    const tail = joins(chars[chars.length - 1]) ? '(?=$|[^\\p{L}\\p{M}\\p{N}_]|[' + NO_SPACE_SCRIPT + '])' : '';
     try {
         return new RegExp(head + '(' + src + ')' + tail, exactCase ? 'gu' : 'giu');
     }
@@ -7179,8 +7180,11 @@ function swapWords(text, rules, pick, cutMax = 100) {
                 swapped.push('"' + found.replace(/\s+/g, ' ') + '" for ' + (put ? '"' + put + '"' : 'nothing') + (rule.note ? '. ' + rule.note : ''));
             if (!put)
                 return before + (capOf(found) ? SW_GONE_CAP : SW_GONE);
+            // Words found from a mark on, such as ", friend", take the space in front of
+            // the word with them.
+            const gap = /^[^\p{L}\p{N}\s]+\s/u.test(found) && joins(all[offset + before.length - 1]) && joins(Array.from(put)[0]) ? ' ' : '';
             parts.push(put);
-            return before + swToken(parts.length - 1);
+            return before + gap + swToken(parts.length - 1);
         });
     }
     if (!any)

@@ -10301,6 +10301,21 @@ describe("word swaps", () => {
 
   // By hand: the swaps on any message, with no refine, even while the
   // automatic pass refines replies.
+  test("a swap that finds a mark, a space and a word keeps the words apart", async () => {
+    for (const [find, put, reply, want] of [
+      [", friend.", "friend.", '"Good night, friend."', '"Good night friend."'],
+      [", friend", "pal", '"Good night, friend, and good luck."', '"Good night pal, and good luck."'],
+      ["\u2014 friend", "pal", '"Good night \u2014 friend."', '"Good night pal."'],
+      // Nothing to keep apart: a mark goes in, or the mark was inside a word.
+      [", friend", ", pal", '"Good night, friend."', '"Good night, pal."'],
+      ["@", "a", "The c@t sat.", "The cat sat."],
+      ["\uff0c \u670b\u53cb", "\u54e5", "\u665a\u5b89\uff0c \u670b\u53cb\u3002", "\u665a\u5b89\u54e5\u3002"],
+    ]) {
+      const h = await run(reply, [{ find, put, same: true, cut: "words" }]);
+      expect(h.body("m2")).toBe(want);
+    }
+  });
+
   test("a word swap longer than 200 characters is used whole", async () => {
     const long = "The gate at the end of the road had been painted green once, then gray, then green again, and every coat was peeling now, in long curls that the wind lifted and dropped all night against the iron bars of it.";
     expect(long.length).toBeGreaterThan(200);

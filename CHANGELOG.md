@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.88.1
+
+_2026-12-30_
+
+### Fixed
+
+- **A word swap that found a comma and a word joined the new word to the one before it.** With ", friend" under **Find** and "pal" under **Put instead**, "Good night, friend" became "Good nightpal". Now it becomes "Good night pal".
+
+---
+
 ## 1.88.0
 
 _2026-12-30_
