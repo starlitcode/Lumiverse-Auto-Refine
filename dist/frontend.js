@@ -1,6 +1,6 @@
 // Auto Refine frontend: one drawer tab, where every change saves at once. It
 // collects settings, hands them to the backend and shows what came back.
-const VERSION = "1.90.0";
+const VERSION = "1.91.0";
 // Page event Auto Retry raises when it adds a reroll. Spelled the same in both.
 const REROLL_EVENT = "auto-retry:reroll-added";
 // Page events Auto Retry raises when it sets or calls off a retry. Spelled the
@@ -336,6 +336,9 @@ const NAMES_LIST = [
     "Lucien (man)", "Eldrin (man)", "Edric (man)", "Brannoc (man)", "Galathiel (woman)", "Elandriel (person)", "Faeliel (person)", "Valen (man)",
     "Merrick (man)", "Zanthar (man)", "Eldoria (place)", "Alyria (place)", "Oakhaven (place)", "Oakwood (place)", "Whispering Woods (place)", "Veridian (place)",
     "Thornewake (place)", "Varidia (place)", "Aethelgard (place)", "Valoria (place)", "Aerthos (place)", "Sylvandell (place)",
+    "Thorn (family)", "Solace (family)", "Bennett (family)", "Hemlock (person)", "Senna (person)", "Caelen (person)", "Marta (woman)", "Lysa (woman)",
+    "Lissa (woman)", "Nyxara (woman)", "Aureline (woman)", "Dot (woman)", "Corbin (man)", "Corvus (man)", "Vorlag (man)", "Heston (man)",
+    "Thalric (man)", "Vaelen (man)", "Bram (man)", "Borin (man)", "Grom (man)", "Torvald (man)", "Thornfield (place)",
 ].join("\n");
 // Fresh names question and answers, same text as the backend's. {{name}} is
 // filled in.
@@ -2060,6 +2063,14 @@ const MOVED_DEFAULTS = [
             "other: not a name here, such as a word at the start of a sentence, an animal or a thing.",
         label: "What it asks about each name",
         why: "the question is worded more plainly with the same meaning.",
+        needs: { key: "namesOn", is: true },
+    },
+    {
+        key: "namesList",
+        // The 1.90.0 list. New names go at the end.
+        was: NAMES_LIST.split("\n").slice(0, 302).join("\n"),
+        label: "Stock names",
+        why: "the built-in list has 23 more names that models use too often, such as Torvald, Senna and Solace.",
         needs: { key: "namesOn", is: true },
     },
 ];

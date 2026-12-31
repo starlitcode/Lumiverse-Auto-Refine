@@ -9,7 +9,7 @@ declare function clearTimeout(handle: any): void;
 
 // An update restarts the backend but does not reload an open tab, so the panel
 // asks for this version and prints both.
-const VERSION = '1.90.0';
+const VERSION = '1.91.0';
 
 // ---- what the reader set ----
 // Mirrors the panel. Everything arrives over the bridge: a storage read here
@@ -7851,6 +7851,9 @@ const NAMES_LIST = [
   'Lucien (man)', 'Eldrin (man)', 'Edric (man)', 'Brannoc (man)', 'Galathiel (woman)', 'Elandriel (person)', 'Faeliel (person)', 'Valen (man)',
   'Merrick (man)', 'Zanthar (man)', 'Eldoria (place)', 'Alyria (place)', 'Oakhaven (place)', 'Oakwood (place)', 'Whispering Woods (place)', 'Veridian (place)',
   'Thornewake (place)', 'Varidia (place)', 'Aethelgard (place)', 'Valoria (place)', 'Aerthos (place)', 'Sylvandell (place)',
+  'Thorn (family)', 'Solace (family)', 'Bennett (family)', 'Hemlock (person)', 'Senna (person)', 'Caelen (person)', 'Marta (woman)', 'Lysa (woman)',
+  'Lissa (woman)', 'Nyxara (woman)', 'Aureline (woman)', 'Dot (woman)', 'Corbin (man)', 'Corvus (man)', 'Vorlag (man)', 'Heston (man)',
+  'Thalric (man)', 'Vaelen (man)', 'Bram (man)', 'Borin (man)', 'Grom (man)', 'Torvald (man)', 'Thornfield (place)',
 ].join('\n');
 
 // The same text as the panel's box; {{name}} is filled in quotes.
@@ -8056,6 +8059,12 @@ function wordBefore(text: string, start: number): { word: string; dot: boolean; 
   const opens = at - gap.length <= 0 || /[.!?…:]$/.test(head.slice(0, head.length - gap.length)) || /[\n“(\[*"]/.test(gap);
   return { word: m[1], dot: !!m[2], opens: opens };
 }
+
+// Stock names that are more often plain words. Where every one starts a
+// sentence, as in "Hemlock grew by the wall", its capital says nothing.
+const WORD_NAMES = new Set(['thorn', 'solace', 'hemlock', 'dot']);
+const startsSentence = (text: string, at: number): boolean =>
+  /(?:^|[\n.!?\u2026:\u2014"\u201c\u00ab])[\s"\u201c\u201d'\u2018\u2019*_(\[]*$/.test(text.slice(0, at));
 
 // A find is doubtful when:
 // - the word also appears uncapitalized in the reply or story
@@ -8422,6 +8431,7 @@ async function freshNames(
       const k = kinds[0];
       a.kind = k === 'family' ? (sex ? sex + '_family' : 'family') : k === 'person' && sex ? sex : k;
       a.doubt = finds.some((f) => swapKey(f.name) === swapKey(a.names[0]) && nameDoubt(body, story, a.names[0], f.start, f.end, stockKeys));
+      if (WORD_NAMES.has(a.names[0].toLowerCase()) && a.starts.every((at) => startsSentence(body, at))) a.doubt = true;
     }
   }
 

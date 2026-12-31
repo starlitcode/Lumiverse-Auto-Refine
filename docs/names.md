@@ -3,7 +3,7 @@
 ## In short
 
 - Models give new characters the same few names, such as Elara, Kael or Thorne. **Fresh names** changes those names to real names that fit.
-- It looks for the names on a list you can read and change. The built-in list has 302 first names, family names and places. Each line says what kind of name it is, such as `Elara (woman)`.
+- It looks for the names on a list you can read and change. The built-in list has 325 first names, family names and places. Each line says what kind of name it is, such as `Elara (woman)`.
 - Only a name a model makes up for someone or somewhere new is changed, such as a guard or a village. Main characters, your own character, and anyone named before keep their names. See [When a name is left alone](#when-a-name-is-left-alone).
 - For each new name, it needs two things: what kind of name it is, such as the first name of a woman or a place, and which naming tradition fits it, such as Irish or Japanese.
 - Auto Refine then picks a real name of that kind, held by real people of that tradition.
@@ -59,6 +59,7 @@ It is unsure of the kind when:
 
 - the line gives no kind, or gives a word that is not one of the five
 - the same word is written with no capital letter in the reply or the story, as "raven" is when a raven is in the scene
+- it is Thorn, Solace, Hemlock or Dot, and only ever starts a sentence in the reply, as in "Hemlock grew by the wall". These are ordinary words too.
 - a word with a capital letter that is not on the list sits right before or after it, as in "Nova Scotia". A title, such as Captain, does not count.
 - it is a family name with no title, and the tradition writes family names one way for women and another for men. Four traditions do: see [Where the names come from](#where-the-names-come-from).
 

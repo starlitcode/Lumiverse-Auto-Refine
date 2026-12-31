@@ -14974,6 +14974,19 @@ console.log("\nwhen a default moves under somebody who was on it");
     ok("with the swipe switch off, the old list is not told about", (await seen(page)) === null, JSON.stringify(await seen(page)));
   });
 
+  // The Stock names list from 1.90.0, which had 302 names.
+  const OLD_NAMES = STOCK_DEFAULTS.namesList.split("\n").slice(0, 302).join("\n");
+  await inTab(browser, { saved: { namesOn: true, namesList: OLD_NAMES } }, async (page) => {
+    const said = await seen(page);
+    ok("the old list of stock names is told about, by its name", !!said && said.indexOf("Stock names: ") >= 0, JSON.stringify(said));
+    await press(page, "take");
+    const now = await page.evaluate(() => JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1")).namesList);
+    ok("and Take it puts in the new list", now === STOCK_DEFAULTS.namesList && now.split("\n").length === 325, String(now).slice(-80));
+  });
+  await inTab(browser, { saved: { namesOn: true, namesList: OLD_NAMES + "\nQuill (person)" } }, async (page) => {
+    ok("a list the reader changed is not told about", (await seen(page)) === null, JSON.stringify(await seen(page)));
+  });
+
   // Keep mine puts it away without changing the setting.
   await inTab(browser, { moved: ROWS, saved: { judgeMode: "two", judgeChecks: OLD } }, async (page) => {
     await press(page, "keep");

@@ -11789,8 +11789,33 @@ describe("Fresh names", () => {
     test("the built-in list gives a kind for every name", () => {
       const at = SRC.indexOf("const NAMES_LIST = [");
       const lines = SRC.slice(at, SRC.indexOf("].join(", at)).match(/'[^']+'/g) || [];
-      expect(lines.length).toBe(302);
+      expect(lines.length).toBe(325);
+      expect(new Set(lines.map((l) => l.replace(/ \(.*/, "").toLowerCase())).size).toBe(325);
       for (const l of lines) expect(l).toMatch(/ \((woman|man|person|family|place)\)'$/);
+    });
+
+    test("the names added in 1.91.0 are changed, with no model asked", async () => {
+      const at = SRC.indexOf("const NAMES_LIST = [");
+      const added = (SRC.slice(at, SRC.indexOf("].join(", at)).match(/'[^']+'/g) || []).map((l) => l.replace(/^'| \(.*/g, "")).slice(302);
+      expect(added.length).toBe(23);
+      for (const name of added) {
+        const h = await go("They asked for " + name + " at the dock.", { namesBy: "free" }, noCall, { cards: { ch1: { ...CARD, description: setIn("japanese") } } });
+        expect([name, newName(h, "They asked for ", " at the dock.") !== name]).toEqual([name, true]);
+      }
+    });
+
+    test("a stock name that is also a plain word is in doubt while it only starts sentences", async () => {
+      const cards = { cards: { ch1: { ...CARD, description: setIn("japanese") } } };
+      for (const plain of ["Hemlock grew by the wall.", "The rain stopped. Solace came slowly.", 'She read, "Thorn and bramble grew there."']) {
+        expect((await go(plain, { namesBy: "free" }, noCall, cards)).body("m2")).toBe(plain);
+        const asked = await go(plain, {}, decide({ Hemlock: "other", Solace: "other", Thorn: "other" }, {}), cards);
+        expect(Object.keys(asked.jevCalls[0].body.questions)).toEqual(["what_0"]);
+        expect(asked.body("m2")).toBe(plain);
+      }
+      const named = await go("Hemlock sat down. Nobody had seen Hemlock in a week.", { namesBy: "free" }, noCall, cards);
+      expect(named.body("m2")).not.toContain("Hemlock");
+      const pair = await go("Kael Thorn waved from the dock.", { namesBy: "free" }, noCall, cards);
+      expect(pair.body("m2")).not.toMatch(/Kael|Thorn/);
     });
 
     test("Hybrid is the default, and with a story that shows its tradition, no model is asked", async () => {

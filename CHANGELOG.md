@@ -6,6 +6,17 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.91.0
+
+_2026-12-31_
+
+### Added
+
+- **23 more names on Stock names**, the list Fresh names looks for, so it now has 325. They are names people see models give new characters again and again, such as Torvald, Senna, Aureline, Thorn and Solace. If your list is the built-in one from before, the panel tells you about the new one and can switch you to it. If you changed your list, it stays as it is. **Use the built-in text** under it gives you the new list, and replaces yours.
+  - Thorn, Solace, Hemlock and Dot are ordinary words too. When one only starts a sentence, as in "Hemlock grew by the wall", Free leaves it alone, and Hybrid asks your Decision model whether it is a name.
+
+---
+
 ## 1.90.0
 
 _2026-12-30_
