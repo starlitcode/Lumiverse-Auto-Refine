@@ -6,6 +6,21 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
+## 1.92.0
+
+_2026-12-31_
+
+### Added
+
+- **More trackers are kept out of the rewrite by themselves** with **Hide markup from the model** on, with no name to add. These are JSON over several lines, and plain tags that hold a tracker, such as `<ledger_state>` or `<monitor>`, even when the reply stopped inside one. Word swaps and Cut filler leave them alone too, with that switch on or off. A tag around the whole reply, or one named for something in the story such as `<text_message>`, is still refined. See [Protecting what is not prose](docs/prompt.md#protecting-what-is-not-prose).
+- **Blocks in double square brackets are always kept out of the rewrite**, such as `[[ledger:room]]` … `[[/ledger:room]]`, the same as a tag with a hyphen or a colon in its name.
+
+### Fixed
+
+- **Some dialogue was never refined.** This was a quotation on a line of its own with a tag in square brackets on both sides, such as a line colored with `[color=#aabbcc]` or `[[copper:low]]`. The whole line was hidden as a tracker. Now only the tags are hidden.
+
+---
+
 ## 1.91.0
 
 _2026-12-31_

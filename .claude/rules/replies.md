@@ -20,6 +20,16 @@ paths:
 
 ## Trackers and tags
 
+- Trackers with no dash or colon in the tag name are found by the code between
+  the marks `tracker blocks` and `end of tracker blocks`: tags in double square
+  brackets (`bracketTags`), JSON with no tag around it (`jsonSpans`) and a
+  preset's own plain tags (`dataBlocks`). It is the same text in all three
+  extensions, and a test checks it by its mark, so a change goes into all
+  three with the new mark in each test. It never takes the whole reply, and a
+  quotation in a tag is story.
+  `replaceOthers` and `replaceData` use it. JSON and plain tags follow **Hide
+  markup from the model**, and the word swaps skip them either way. Blocks in
+  brackets are always hidden.
 - A tag name with a colon is not always a tracker. A preset can set the color
   and tone of a line with one, `<copper:low>"..."</copper:low>`, closed by the
   whole name or by the color alone. `othersIn` tells the two apart, and its

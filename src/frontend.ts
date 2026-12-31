@@ -8,7 +8,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.91.0";
+const VERSION = "1.92.0";
 // Page event Auto Retry raises when it adds a reroll. Spelled the same in both.
 const REROLL_EVENT = "auto-retry:reroll-added";
 // Page events Auto Retry raises when it sets or calls off a retry. Spelled the
@@ -504,7 +504,8 @@ const TRACKER_SHAPES: RegExp[] = [
   // Block character bars, such as ▓▓▓░░.
   /^.*[\u2588\u2593\u2592\u2591\u25a0\u25a1]{3,}.*$/gm,
   // A line that is only data in braces or brackets.
-  /^[ \t]*[{\[].*[}\]][ \t]*$/gm,
+  // Tags in brackets on both sides of a quotation are not data.
+  /^[ \t]*(?:\{.*|\[(?!.*\][ \t]*[*_]{0,3}["\u201c\u201e\u00ab\u300c\u300e].*\[).*)[}\]][ \t]*$/gm,
   // Braced data wrapped in a tag, such as <state>{"door": "shut"}</state>.
   /^[ \t]*<[a-zA-Z][^<>\n]*>[ \t]*\{.*\}[ \t]*<\/[a-zA-Z][^<>\n]*>[ \t]*$/gm,
   // A stat change on its own line, such as (Affection +2).

@@ -44,6 +44,27 @@ const REPLIES: Array<[string, string, string[], string[]]> = [
   ["a tracker in a code block with no name, left open", `${STORY}\n\n\`\`\`\noil: lamp oil\nmood: wary`, ["emptied out"], ["lamp oil", "wary"]],
   ["a finished code block, then the last of the story", `${A}\n\`\`\`json\n{"oil": "lamp oil"}\n\`\`\`\n${Z}`, ["pushed the lamp", "emptied out"], ["lamp oil"]],
   ["the closing mark of a code block alone, then story", `${A}\n\`\`\`\n\n${Z}`, ["pushed the lamp", "emptied out"], []],
+  // Trackers with no dash or colon in the tag name. A name in double square
+  // brackets is a tracker's over whole lines, and a color's around a quotation.
+  ["a tracker in double square brackets", `${STORY}\n\n[[quay_log]]\n[[quay:room]]\n[[place]]Tannery loft[[/place]] [[hour]]6:10 PM[[/hour]]\n[[/quay:room]]\n[[quay:rant]]\n[[vent]]The dice were loud, honestly.[[/vent]]\n[[/quay:rant]]\n[[/quay_log]]`, ["pushed the lamp", "emptied out"], ["Tannery loft", "dice were loud", "quay"]],
+  ["a tracker in double square brackets, first", `[[quay:room]]\nTannery loft\n[[/quay:room]]\n\n${STORY}`, ["pushed the lamp", "emptied out"], ["Tannery loft", "quay"]],
+  ["a tracker in double square brackets, left open", `${STORY}\n\n[[quay_log]]\n[[quay:room]]\nTannery loft\n[[/quay:room]]\n[[quay:rant]]\n[[vent]]The dice were`, ["pushed the lamp", "emptied out"], ["Tannery loft", "dice were", "quay"]],
+  ["a tag in double square brackets, left open in the name", `${STORY}\n\n[[quay_log]]\n[[quay:room]]\nTannery loft\n[[/quay:room]]\n[[quay:ra`, ["pushed the lamp", "emptied out"], ["Tannery loft", "quay"]],
+  ["lines colored with double square brackets", `${A}\n\n[[russet:low]]"Stay here."[[/russet:low]] He stood.\n\n[[dusk]]"Which door?"[[/dusk]]\n\n${Z}`, ["Stay here", "He stood", "Which door", "emptied out"], ["russet", "dusk"]],
+  ["a link in double square brackets", `${A} He read about [[Old Ferry]] twice.\n\n${Z}`, ["pushed the lamp", "emptied out"], []],
+  ["JSON with no tag around it", `${STORY}\n\n{\n  "sky": "Tannery fog",\n  "list": [\n    "wet rope"\n  ]\n}`, ["pushed the lamp", "emptied out"], ["Tannery fog", "wet rope"]],
+  ["JSON between comments", `${A}\n\n<!-- SKY_START -->{"sky": "Tannery fog", "note": "Nobody minds."}<!-- SKY_END -->\n\n${Z}`, ["pushed the lamp", "emptied out"], ["Tannery fog", "Nobody minds"]],
+  ["JSON with no tag around it, left open", `${STORY}\n\n{\n  "sky": "Tannery fog",\n  "list": [\n    "wet rope`, ["pushed the lamp", "emptied out"], ["Tannery fog", "wet rope"]],
+  ["a tracker in plain tags", `${STORY}\n\n<quay_hud day="3">\n<roster>\nPell | ferry | asleep\n</roster>\n<mind_engine who="Pell">\nPull: "He kept the key."\n</mind_engine>\n<heart>Steady, and a little warmer.</heart>\n</quay_hud>`, ["pushed the lamp", "emptied out"], ["asleep", "kept the key", "little warmer"]],
+  ["a tracker in plain tags with no tag around them", `${STORY}\n\n<roster>\nPell | ferry | asleep\n</roster>\n<heart>Steady, and a little warmer.</heart>\n<quay_engine>T=3</quay_engine>`, ["pushed the lamp", "emptied out"], ["asleep", "little warmer", "T=3"]],
+  ["choices in a plain tag", `${STORY}\n\n<quay_choices>\n1. I ask Pell who poured it.\n2. I step back and watch.\n</quay_choices>`, ["pushed the lamp", "emptied out"], ["ask Pell", "step back"]],
+  ["a card of plain tags in front of the story", `<quaycard>\n<spot>Tannery loft</spot>\n<guest><coat>gray wool coat</coat></guest>\n</quaycard>\n\n${STORY}`, ["pushed the lamp", "emptied out"], ["Tannery loft", "gray wool"]],
+  // Plain tags that hold the story.
+  ["story in a tag of its own", `<tale>\n${STORY}\n</tale>`, ["pushed the lamp", "emptied out"], []],
+  ["story tags around a tracker", `<narration>\n${A}\n</narration>\n<mood>wary</mood>\n<reply>\n${Z}\n</reply>`, ["pushed the lamp", "emptied out"], ["wary"]],
+  ["a text message in a tag", `${STORY}\n\n<text_message>Bring rope to the ferry.</text_message>`, ["emptied out", "Bring rope"], []],
+  ["a colored line after a tracker", `${A}\n\n<mood>wary</mood>\n<dusk>"Fine, then."</dusk>`, ["pushed the lamp", "Fine, then"], ["wary"]],
+  ["a quotation between tags in brackets", `${A}\n\n[whispers] "Stay by the lamp." [laughs]\n\n[color=#aabbcc]"Which door?"[/color]\n\n${Z}`, ["Stay by the lamp", "Which door", "emptied out"], ["aabbcc"]],
   ["words with an effect", `${A} "<span data-look="shake">Stay here,</span>" he said. ${Z}`, ["Stay here", "emptied out"], []],
 ];
 

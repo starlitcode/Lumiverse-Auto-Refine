@@ -700,8 +700,19 @@ Tracker lines are hidden too. They are printed to the same shape in every reply,
 - a line that is only data in braces or square brackets, such as `[Time: Dusk | Mood: Tense]`, or data in braces inside a tag, such as `<state>{"hp": 30}</state>`
 - a change to a stat on a line of its own, such as `(Affection +2)`
 - a tag named for a tracker, such as `<mood>wary</mood>`, with what is in it
+- JSON over one or more lines, such as `{"hp": 30, "bag": ["rope"]}`, even one the reply stopped inside
+- a plain tag that holds a tracker, such as `<ledger_state>` … `</ledger_state>`
 
 The tracker labels are: location, place, time, date, day, weather, season, mood, emotion, feeling, outfit, clothing, wearing, inventory, status, trust, relationship, arousal, position, thought, goal, objective, quest, condition, injury, scene, note, present, appearance and tracker. A line of dialogue, such as `Bram: Run!`, is not hidden, since nobody in a scene is named after one of these. Auto Retry and Auto Foley use the same list.
+
+**A plain tag counts as a tracker** when its opening tag starts a line, its closing tag ends one, and one of these is true:
+
+- It is named for a tracker: mood, status, stats, tracker, info, hud, location, time, weather, thoughts, roster, monitor, tempo, wardrobe, inventory, choices, footnotes, payload, relationships, outfits or quests.
+- It holds only more tags that are not HTML, such as `<ledger><room>Cellar</room></ledger>`.
+- Its name has an underscore, and it is the first or last thing in the reply, such as `<ledger_state>`. A name with a word for something in the story, such as `<text_message>` or `<letter_home>`, does not count.
+- It comes straight after or between other trackers at the start or end of the reply, and holds no quotation.
+
+A tag around the whole reply is never taken as a tracker, since it holds the story.
 
 A tracker that some cards print under every reply, a divider line and then the stats in a code fence, is two of these, so all of it comes back as it was.
 
@@ -726,6 +737,7 @@ Another extension can ask the model to write data into a reply, inside a tag tha
 
 - A block whose tag name has a hyphen or a colon in it, such as `<tide-note>` or `<ledger:room>`, is hidden whole with everything inside it. HTML has no tag names with either, so a name with one belongs to somebody. Some presets write their tracker as a run of these blocks with no tag around them. A block left open, with no closing tag, is hidden to the end of the reply. This happens when a reply stops part-way through a tracker.
 - A tag name with a colon can also set how a line of dialogue is drawn: a color, then a tone, as in `<copper:low>"Stay here."</copper:low>`, or the same line closed with `</copper>`. That is story text, so its words are refined and only the tags are hidden. When other blocks in the reply share the first part of the name and hold no dialogue, such as `<ledger:room>`, all of them count as a tracker.
+- A block in double square brackets on lines of its own, such as `[[ledger:room]]` … `[[/ledger:room]]`, is hidden the same way. Around a quotation, as in `[[copper:low]]"Stay here."[[/copper:low]]`, the marks only set a color, so the words are refined and the marks are hidden.
 - Blocks like these on lines of their own at the start or the end of a reply are not sent to the model at all, not even as stand-ins. They go back around the rewrite as they were, so a model cannot lose them. The same goes for a tag with nothing inside it on a line of its own, such as a cue an extension has the model end a reply with. In the middle of a reply, each one is a stand-in that has to come back.
 - This happens even with **Hide markup from the model** off. The block is not your writing, and a changed block can make that extension act on it twice.
 - A line under **Patterns to keep visible** that matches the whole block lets the model see the words inside it. With **Hide markup from the model** on, the tags around them stay hidden. Use this for a tracker your preset or card writes, not for a block another extension reads.
