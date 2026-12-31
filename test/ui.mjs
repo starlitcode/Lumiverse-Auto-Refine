@@ -4847,6 +4847,47 @@ console.log("\nwhy rewrites were dropped, in full");
   });
 }
 
+console.log("\na long web address in an error stays inside its box");
+{
+  // The drawer hides what runs past it, so the page never scrolls sideways and
+  // the text itself is measured against its card.
+  const address = "https://example.test/dashboard_models_that_were_removed_this_week.php#unsupported-parameter-reference-and-more";
+  const why = "Made-up host generate failed (403): that model was removed. See " + address;
+  for (const [label, viewport, touch] of [["phone", { width: 380, height: 760 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    const errors = await inTab(browser, { viewport, touch, saved: { judgeMode: "two" } }, async (page) => {
+      await page.evaluate(() => { document.querySelector("#drawer").style.maxWidth = "380px"; });
+      await goTab(page, "Log");
+      await settle(page);
+      const measure = () => page.evaluate((address) => {
+        const out = { over: [], seen: 0 };
+        for (const card of document.querySelectorAll("#drawer .arf-card")) {
+          const edge = card.getBoundingClientRect().right;
+          const walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            if (n.data.indexOf(address) < 0 || !n.parentElement.getClientRects().length) continue;
+            const r = document.createRange();
+            r.selectNodeContents(n);
+            out.seen++;
+            const right = Math.max(...Array.from(r.getClientRects()).map((b) => b.right));
+            if (right > edge) out.over.push(card.getAttribute("data-arf-card") + " by " + Math.round(right - edge));
+          }
+        }
+        return out;
+      }, address);
+      await page.evaluate((why) => {
+        window.__fromBackend({ type: "refine_skipped", chatId: "c1", messageId: "m2", why });
+        window.__fromBackend({ type: "judge_said", chatId: "c1", messageId: "m3", refine: true, failed: true, why, scores: [], cost: 0, model: "fast-judge", over: 50 });
+      }, why);
+      await page.waitForTimeout(400);
+      await settle(page);
+      const got = await measure();
+      ok(label + ": in the Log and the cards above it", got.seen >= 3 && got.over.length === 0, JSON.stringify(got));
+      if (process.env.SHOTS) await page.locator('#drawer [data-arf-card="What it has been doing"]').screenshot({ path: process.env.SHOTS + "/refine-address-" + label + ".png" });
+    });
+    ok(label + ": no page errors", errors.length === 0, errors.join(" | "));
+  }
+}
+
 console.log("\nthe floating button after an update made while the page stays open");
 {
   // An update made while the page stays open can take the stylesheet away, or

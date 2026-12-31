@@ -7425,7 +7425,8 @@ export function setup(ctx: Ctx, overrides?: any) {
     "background:color-mix(in srgb,var(--lumiverse-success,#22c55e) 12%,transparent)}" +
     // A glyph, so the kind of notice does not depend on color.
     ".arf-sign{flex:none;font-weight:700;line-height:1.45}" +
-    ".arf-saidbad{overflow-wrap:anywhere}" +
+    // An error can hold a web address, which has no space to wrap at.
+    ".arf-said,.arf-saidbad,.arf-warn>span,.arf-bad>span,.arf-good>span,.arf-card>.arf-note{overflow-wrap:anywhere}" +
     ".arf-saidbad::before{content:\"!\";flex:none;font-weight:700;color:var(--lumiverse-danger,#ef4444)}" +
     ".arf-warn .arf-sign{color:var(--lumiverse-warning,#f59e0b)}" +
     ".arf-bad .arf-sign{color:var(--lumiverse-danger,#ef4444)}" +

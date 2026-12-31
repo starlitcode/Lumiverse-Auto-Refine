@@ -19,6 +19,7 @@ _2026-12-31_
 ### Fixed
 
 - **Some dialogue was never refined.** This was a quotation on a line of its own with a tag in square brackets on both sides, such as a line colored with `[color=#aabbcc]` or `[[copper:low]]`. The whole line was hidden as a tracker. Now only the tags are hidden.
+- **A long web address in an error ran off the side of the Log.** Now it wraps inside the box, and so does one in a warning.
 
 ---
 
