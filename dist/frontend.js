@@ -2593,7 +2593,7 @@ const joinField = (on) => ({
     type: "bool",
     needs: { key: on },
     under: true,
-    hint: "Off by default. On, when everything between two pieces of dialogue is taken out, they become one. It can join two people's lines if nothing shows who is talking. " +
+    hint: "Off by default. On, when everything between two pieces of dialogue is taken out, they become one. Two paragraphs join only when both have the same color. It can join two people's lines if nothing shows who is talking. " +
         (on === "swapOn" ? "Cut filler" : "Word swaps") +
         " uses the same setting.",
 });

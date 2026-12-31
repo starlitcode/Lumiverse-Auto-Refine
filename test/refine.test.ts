@@ -10734,9 +10734,17 @@ describe("dialogue is joined when what was between it is taken out", () => {
     ["asterisks", `*"Cold out?"* She rubbed her hands. *"The pond froze."*`, `*"Cold out? The pond froze."*`],
     ["color codes in brackets", `[color=#AABBCC]"Cold out?"[/color] She rubbed her hands. [color=#AABBCC]"The pond froze."[/color]`, `[color=#AABBCC]"Cold out? The pond froze."[/color]`],
     ["dots on both sides", `"I thought..." She rubbed her hands. "...that you left."`, `"I thought... that you left."`],
+    ["a paragraph between two of one color", `${A}"Cold out?"${Z}\n\nShe rubbed her hands.\n\n${A}"The pond froze."${Z}\n\nThe wind rose.`, `${A}"Cold out? The pond froze."${Z}\n\nThe wind rose.`],
+    ["the end of one paragraph", `${A}"Cold out,"${Z} Bram said. ${A}"The *whole* pond froze."${Z} He rubbed his hands.\n\n${A}"Bring the jug."${Z}`, `${A}"Cold out,"${Z} Bram said. ${A}"The *whole* pond froze. Bring the jug."${Z}`],
+    ["the start of the next", `${A}"Cold out?"${Z}\n\nShe rubbed her hands. ${A}"The pond froze."${Z}`, `${A}"Cold out? The pond froze."${Z}`],
+    ["both", `${A}"Cold out?"${Z} She rubbed her hands.\n\nShe rubbed them twice. ${A}"The pond froze."${Z}\n\n${B}"Very."${Z}`, `${A}"Cold out? The pond froze."${Z}\n\n${B}"Very."${Z}`],
+    ["the color inside the marks", `"${A}Cold out?${Z}"\n\nShe rubbed her hands.\n\n"${A}The pond froze.${Z}"`, null],
+    ["two paragraphs in color codes", `[color=#AABBCC]"Cold out?"[/color]\n\nShe rubbed her hands.\n\n[color=#AABBCC]"The pond froze."[/color]`, `[color=#AABBCC]"Cold out? The pond froze."[/color]`],
+    ["two paragraphs in a span", `<span style="color:#AABBCC">"Cold out?"</span>\n\nShe rubbed her hands.\n\n<span style="color:#AABBCC">"The pond froze."</span>`, `<span style="color:#AABBCC">"Cold out? The pond froze."</span>`],
     ["the same name after", `"Cold out?" Bram rubbed his hands. "The pond froze," said Bram.`, `"Cold out? The pond froze," said Bram.`],
-  ])("joined: %s", (_n, text, want) => {
-    expect(cut(text, "rubbed")).toBe(want);
+  ] as Array<[string, string, string | null]>)("joined: %s", (_n, text, want) => {
+    if (want) expect(cut(text, "rubbed")).toBe(want);
+    else expect(cut(text, "rubbed").split("\n").length).toBe(1);
   });
   test.each([
     ["two colors", `${A}"Cold out?"${Z} She rubbed her hands. ${B}"The pond froze."${Z}`, `${A}"Cold out?"${Z} ${B}"The pond froze."${Z}`],
@@ -10744,7 +10752,15 @@ describe("dialogue is joined when what was between it is taken out", () => {
     ["another name after", `"Cold out?" Bram rubbed his hands. "The pond froze," said Orla.\n\nShe looked at Bram.`, `"Cold out?" "The pond froze," said Orla.\n\nShe looked at Bram.`],
     ["one name before and another after", `Bram waved. "Cold out?" She rubbed her hands. "You are late," said Orla.`, `Bram waved. "Cold out?" "You are late," said Orla.`],
     ["he before and she between", `He set the jug down. "Cold out?" She rubbed her hands. "The pond froze."`, `He set the jug down. "Cold out?" "The pond froze."`],
-    ["two lines", `"Cold out?"\n\nShe rubbed her hands.\n\n"The pond froze."`, `"Cold out?"\n\n"The pond froze."`],
+    ["two paragraphs with no color", `"Cold out?"\n\nShe rubbed her hands.\n\n"The pond froze."`, `"Cold out?"\n\n"The pond froze."`],
+    ["two paragraphs in italics", `*"Cold out?"*\n\nShe rubbed her hands.\n\n*"The pond froze."*`, `*"Cold out?"*\n\n*"The pond froze."*`],
+    ["two paragraphs in bold", `<b>"Cold out?"</b>\n\nShe rubbed her hands.\n\n<b>"The pond froze."</b>`, `<b>"Cold out?"</b>\n\n<b>"The pond froze."</b>`],
+    ["two paragraphs in two colors", `${A}"Cold out?"${Z}\n\nShe rubbed her hands.\n\n${B}"The pond froze."${Z}`, `${A}"Cold out?"${Z}\n\n${B}"The pond froze."${Z}`],
+    ["two paragraphs with nothing taken out", `${A}"Cold out?"${Z}\n\n${A}"The pond froze."${Z}\n\nShe rubbed her hands.\n\nThe wind rose.`, `${A}"Cold out?"${Z}\n\n${A}"The pond froze."${Z}\n\nThe wind rose.`],
+    ["a paragraph still between", `${A}"Cold out?"${Z} She rubbed her hands.\n\nThe wind rose.\n\n${A}"The pond froze."${Z}`, `${A}"Cold out?"${Z}\n\nThe wind rose.\n\n${A}"The pond froze."${Z}`],
+    ["a scene break still between", `${A}"Cold out?"${Z} She rubbed her hands.\n\n---\n\n${A}"The pond froze."${Z}`, `${A}"Cold out?"${Z}\n\n---\n\n${A}"The pond froze."${Z}`],
+    ["a scene break of asterisks", `${A}"Cold out?"${Z} She rubbed her hands.\n\n***\n\n${A}"The pond froze."${Z}`, `${A}"Cold out?"${Z}\n\n***\n\n${A}"The pond froze."${Z}`],
+    ["one color for two people", `Bram waved. ${A}"Cold out?"${Z}\n\nShe rubbed her hands.\n\n${A}"You are late,"${Z} said Orla.`, `Bram waved. ${A}"Cold out?"${Z}\n\n${A}"You are late,"${Z} said Orla.`],
     ["side by side already", `"Cold out?" "Very." She rubbed her hands.`, `"Cold out?" "Very."`],
   ])("left apart: %s", (_n, text, want) => {
     expect(cut(text, "rubbed")).toBe(want);
@@ -10754,6 +10770,13 @@ describe("dialogue is joined when what was between it is taken out", () => {
     [`"If the pond froze," she said, "bring the jug."`, `"If the pond froze, bring the jug."`],
     [`${A}"Cold out?"${Z} she said. ${A}"Bring the jug."${Z}`, `${A}"Cold out? Bring the jug."${Z}`],
   ])("a speech tag taken out of %s", (text, want) => {
+    expect(cut(text, "she said", "words")).toBe(want);
+  });
+  test.each([
+    [`${A}"The pond froze,"${Z} she said.\n\n${A}"Bring the jug."${Z}`, `${A}"The pond froze. Bring the jug."${Z}`],
+    [`${A}"The pond froze,"${Z} she said.\n\n---\n\n${A}"Bring the jug."${Z}`, `${A}"The pond froze."${Z}\n\n---\n\n${A}"Bring the jug."${Z}`],
+    [`"The pond froze," she said.\n\n"Bring the jug."`, `"The pond froze."\n\n"Bring the jug."`],
+  ])("a speech tag taken out at the end of a paragraph: %s", (text, want) => {
     expect(cut(text, "she said", "words")).toBe(want);
   });
   test("two titles stay two when the word between them goes", () => {

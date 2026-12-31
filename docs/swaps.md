@@ -161,9 +161,16 @@ A tag that only wraps the sentence from outside does not count as in it. This is
 
 Tags or asterisks around both, such as the `<font>` tags that color dialogue, are joined as well.
 
+Two paragraphs are joined too, when both quotations have the same color. This needs a cut that took everything between them. It can be a paragraph of its own, the end of the first paragraph or the start of the second. The two then read as one paragraph:
+
+| Before | Taken out | On |
+| --- | --- | --- |
+| `<font color="#aabbcc">"Cold out?"</font>`<br>`She rubbed her hands. <font color="#aabbcc">"The pond froze."</font>` | She rubbed her hands. | `<font color="#aabbcc">"Cold out? The pond froze."</font>` |
+
 With it on, they still stay as two quotations when:
 
-- something is still between them, or they are on two lines
+- something is still between them, such as other words or a scene break
+- they are in two paragraphs and have no color, since a new paragraph often means that someone else is talking
 - their tags differ, such as two colors
 - a reply does not use two or more dialogue colors, and the names, or "he" and "she", around the quotations differ. This is taken to be two people talking.
 - only a word was between them and nothing there or in the first one ends it, such as "and" between two titles

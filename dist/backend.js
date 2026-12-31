@@ -7375,14 +7375,22 @@ function firstNames(narration) {
 }
 // The span to replace so that the quotations on both sides of from and to read
 // as one, or null. gone is what the cut took, or null when only marks are left
-// there.
+// there. Two paragraphs are joined only when both quotations have one color.
+const COLOR_TAG = /^(?:<|&lt;|\[)[a-z][\s\S]*\bcolor\b|^\[color\b/i;
 function joinedTalk(text, from, to, gone, parts) {
-    const lineStart = text.lastIndexOf('\n', from - 1) + 1;
-    let lineEnd = text.indexOf('\n', to);
+    let a0 = from;
+    let b0 = to;
+    while (/\s/.test(text[a0 - 1] || ''))
+        a0--;
+    while (/\s/.test(text[b0] || ''))
+        b0++;
+    const across = text.slice(a0, b0).indexOf('\n') >= 0;
+    const lineStart = text.lastIndexOf('\n', a0 - 1) + 1;
+    let lineEnd = text.indexOf('\n', b0);
     if (lineEnd < 0)
         lineEnd = text.length;
-    const left = marksFrom(text, from, -1, CLOSE_MARK, parts);
-    const right = marksFrom(text, to, 1, OPEN_MARK, parts);
+    const left = marksFrom(text, a0, -1, CLOSE_MARK, parts);
+    const right = marksFrom(text, b0, 1, OPEN_MARK, parts);
     const shut = left.at - 1;
     const open = right.at;
     if (shut <= lineStart || open >= lineEnd || left.items.length !== right.items.length)
@@ -7397,7 +7405,7 @@ function joinedTalk(text, from, to, gone, parts) {
     let last = open + 1;
     while (last < lineEnd && QUOTE_PAIRS[kind].indexOf(text[last]) < 0)
         last++;
-    if (first < lineStart || last >= lineEnd || (kind === '"' && text.slice(lineStart, lineEnd).split('"').length % 2 === 0))
+    if (first < lineStart || last >= lineEnd || (kind === '"' && text.slice(lineStart, lineEnd).split('\n').some((line) => line.split('"').length % 2 === 0)))
         return null;
     // The same tags around both, and the same tag just inside both.
     const n = left.items.length;
@@ -7410,7 +7418,10 @@ function joinedTalk(text, from, to, gone, parts) {
         return null;
     // With two or more dialogue colors in the reply, one color is one speaker.
     // Otherwise the names and he or she around the quotations have to agree.
-    const tagged = right.items.concat(marksFrom(text, open + 1, 1, OPEN_MARK, parts).items).some((t) => t[0] !== '*' && t[0] !== '_');
+    const marks = right.items.concat(marksFrom(text, open + 1, 1, OPEN_MARK, parts).items);
+    if (across && !marks.some((t) => COLOR_TAG.test(t)))
+        return null;
+    const tagged = marks.some((t) => t[0] !== '*' && t[0] !== '_');
     const colors = new Set();
     for (const m of text.matchAll(/\uE000([\uE100-\uF8FF])\uE001["\u201c\u201e\u00ab\u00bb\u300c\u300e]|["\u201c\u201e\u00ab\u00bb\u300c\u300e]\uE000([\uE100-\uF8FF])\uE001/g)) {
         const part = parts[(m[1] || m[2]).charCodeAt(0) - 0xe100];
@@ -7475,7 +7486,7 @@ function widenJoined(text, cuts, words, parts) {
         let j = i;
         const plain = (c) => !words(c) && !c.keep;
         if (plain(sorted[i]))
-            while (j + 1 < sorted.length && plain(sorted[j + 1]) && sorted[j + 1].start >= sorted[j].end && !/[^ \t\u00a0]/.test(text.slice(sorted[j].end, sorted[j + 1].start)))
+            while (j + 1 < sorted.length && plain(sorted[j + 1]) && sorted[j + 1].start >= sorted[j].end && !/\S/.test(text.slice(sorted[j].end, sorted[j + 1].start)))
                 j++;
         const hit = plain(sorted[i]) ? joinedTalk(text, sorted[i].start, sorted[j].end, text.slice(sorted[i].start, sorted[j].end), parts) : null;
         // Two joins cannot share a mark.
@@ -7497,11 +7508,13 @@ function joinGone(text, parts) {
     for (let at = out.search(/[\uE002\uE003]/); at >= 0 && at < out.length;) {
         let from = at;
         let to = at + 1;
-        while (from > 0 && GONE_GAP.test(out[from - 1]))
+        while (from > 0 && (GONE_GAP.test(out[from - 1]) || out[from - 1] === '\n'))
             from--;
-        while (to < out.length && GONE_GAP.test(out[to]))
+        while (to < out.length && (GONE_GAP.test(out[to]) || out[to] === '\n'))
             to++;
-        const hit = joinedTalk(out, from, to, null, parts);
+        // Marks on a line where nothing was taken out, such as "---", stay.
+        const own = out.slice(from, to).split('\n').some((line) => /\S/.test(line) && !/[\uE002\uE003]/.test(line));
+        const hit = own ? null : joinedTalk(out, from, to, null, parts);
         if (hit)
             out = out.slice(0, hit.start) + hit.keep + out.slice(hit.end);
         const next = hit ? hit.start + hit.keep.length : to;

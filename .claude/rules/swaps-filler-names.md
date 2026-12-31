@@ -39,6 +39,8 @@ paths:
   both Word swaps and Cut filler. It joins them only when they read as one
   speaker (`joinedTalk`). Two people's lines are never joined on purpose, so a
   doubt that can be seen in the text leaves them apart.
+- Two paragraphs are joined only when both quotations have the same color tag.
+  With no color, a new paragraph is taken as another speaker.
 - Cut filler asks the Decision connection in `judgeConnection`, the same one
   two models use, with one `noul` question for each sentence in one call.
   **Which Decision connection** shows on the Model tab while two models are
