@@ -12616,11 +12616,14 @@ console.log("\nnothing is thrown away on one tap");
         (window.__toasts || []).some((t) => /press delete again/i.test((t && t.text) || String(t)))),
       await page.evaluate(() => window.__toasts));
 
+    // The notification that asks is up for 8 seconds, so the button waits as
+    // long.
+    await page.waitForTimeout(6000);
     await page.evaluate(() =>
       document.querySelector('#drawer [data-arf-block] [aria-label^="Delete"]').click());
     await page.waitForTimeout(400);
     await settle(page);
-    ok("and the second press does", (await blocks(page)) === had - 1, { had: had });
+    ok("and the second press does, 6 seconds later", (await blocks(page)) === had - 1, { had: had });
   });
 
   // Where the page scrolls the panel, the question is asked in the panel: the

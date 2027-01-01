@@ -1,6 +1,6 @@
 // Auto Refine frontend: one drawer tab, where every change saves at once. It
 // collects settings, hands them to the backend and shows what came back.
-const VERSION = "1.92.0";
+const VERSION = "1.92.1";
 // Page event Auto Retry raises when it adds a reroll. Spelled the same in both.
 const REROLL_EVENT = "auto-retry:reroll-added";
 // Page events Auto Retry raises when it sets or calls off a retry. Spelled the
@@ -3104,6 +3104,19 @@ const HOLD_MS = 500;
 // How long a short confirmation such as Saved. stays. Same in Auto Retry and
 // Auto Foley.
 const BRIEF_SAID_MS = 4000;
+// How long words stay on screen: 2 seconds to notice them, then a pace most
+// people can read at, and never under least. The backend times notifications
+// the same way, and so do Auto Retry and Auto Foley.
+function timeToRead(words, least) {
+    return Math.max(least, 2000 + words.length * 70);
+}
+// The least time Lumiverse shows each kind of notification.
+const NOTE_LEAST_MS = { success: 4000, info: 5000, warning: 6000, error: 8000 };
+// How long a button waits for its second press: as long as the notification
+// that asks for it, and a moment more for it to come up and fade.
+function armMs(words, kind) {
+    return timeToRead(words, NOTE_LEAST_MS[kind]) + 500;
+}
 // A line newer than this stays, so the press that set it does not remove it.
 const SAID_HOLD_MS = 300;
 // Shorter than the hold: the CSS transition starts a frame or more after the
@@ -3800,7 +3813,7 @@ export function setup(ctx, overrides) {
             one.timer = setTimeout(() => {
                 if (saidLines.get(slot) === one)
                     dropLine(slot);
-            }, BRIEF_SAID_MS);
+            }, timeToRead(text, BRIEF_SAID_MS));
         saidLines.set(slot, one);
         return text;
     }
@@ -11415,7 +11428,6 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return !!(answer && answer.confirmed);
     }
-    const ARM_MS = 4000;
     const armedFor = new Map();
     disposers.push(() => {
         armedFor.forEach((t) => {
@@ -11457,7 +11469,7 @@ export function setup(ctx, overrides) {
             return;
         }
         toast(armSays, true, ASK_NOTE[spec.variant]);
-        armedFor.set(key, setTimeout(() => armedFor.delete(key), ARM_MS));
+        armedFor.set(key, setTimeout(() => armedFor.delete(key), armMs(armSays, ASK_NOTE[spec.variant])));
     }
     function showPop(one, quiet) {
         showCard({
@@ -17374,7 +17386,7 @@ export function setup(ctx, overrides) {
                     resetArmed = false;
                     resetSaid = null;
                     paint();
-                }, ARM_MS);
+                }, timeToRead(resetSaid, BRIEF_SAID_MS));
                 return;
             }
             yes = true;
@@ -21692,6 +21704,8 @@ export function setup(ctx, overrides) {
 // Lets a check compare the defaults with the fields; a setting missing from one
 // never loads.
 export const __testing = {
+    timeToRead,
+    armMs,
     boxLayer,
     LOG_KINDS,
     splitSelectorList,
