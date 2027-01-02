@@ -2435,11 +2435,12 @@ console.log("\nwhat it compares with the reply before it");
         await settle(page);
         await settle(page);
       };
-      // With no host dialog, the first press asks for a second one.
+      await page.evaluate(() => { window.__confirmSay = false; });
       await press();
-      ok("the first press asks for a second, and changes nothing yet", (await box()) !== BUILT, await box());
+      ok("it asks first, and no changes nothing", (await box()) !== BUILT && (await page.evaluate(() => window.__confirms.length)) === 1, await box());
+      await page.evaluate(() => { window.__confirmSay = true; });
       await press();
-      ok("pressing it again puts the built-in comparison checks back", (await box()) === BUILT, await box());
+      ok("yes puts the built-in comparison checks back", (await box()) === BUILT, await box());
       await press();
       const line = await page.evaluate(() => (document.querySelector('#drawer [data-arf-jevbefore="said"]') || {}).textContent || "");
       ok("and pressed again, it says they are already the built-in ones", /already the built-in checks/.test(line), line);
