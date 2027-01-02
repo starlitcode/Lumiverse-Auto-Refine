@@ -149,7 +149,7 @@ const COMPOSER_HTML = readFileSync(join(root, "test", "input-area.html"), "utf8"
   .replace(/^<!--[\s\S]*?-->\s*/, "")
   .trim();
 
-async function inTab(browser, { css = "", viewport, touch = false, saved = null, presets = null, setups = null, storage = null, noMenu = false, noConfirm = false, moved = null } = {}, fn) {
+async function inTab(browser, { css = "", viewport, touch = false, saved = null, presets = null, setups = null, storage = null, noMenu = false, askStay = false, moved = null } = {}, fn) {
   const page = await browser.newPage(
     viewport ? { viewport, hasTouch: touch, isMobile: touch } : {},
   );
@@ -220,9 +220,35 @@ async function inTab(browser, { css = "", viewport, touch = false, saved = null,
   // of the notice brings its own rows, put in before the panel starts.
   if (moved) await page.evaluate((rows) => { window.__moved.push(...rows); }, moved);
   if (noMenu) await page.evaluate(() => { window.__noMenu = true; });
-  // A Lumiverse with no confirm dialog of its own, which is what the armed
-  // fallback is for.
-  if (noConfirm) await page.evaluate(() => { window.__noConfirm = true; });
+  // Answers a question as it opens, as __confirmSay says, and notes what it
+  // asked in __confirms. askStay leaves it open, and so does one about a whole
+  // chat, which __sayYes answers. The clock is moved on for the press, since a
+  // press in the first 300 ms is taken as the end of a double tap.
+  await page.evaluate((stay) => {
+    window.__askStay = stay;
+    window.__sayYes = (yes = true) => {
+      const box = [...document.querySelectorAll("[data-arf-ask]")].pop();
+      const b = box.querySelectorAll("button");
+      const real = Date.now;
+      Date.now = () => real() + 400;
+      try { b[yes === !box.hasAttribute("data-arf-really") ? 1 : 0].click(); } finally { Date.now = real; }
+    };
+    new MutationObserver((list) => {
+      for (const rec of list) for (const n of rec.addedNodes) {
+        const box = n.querySelector && n.querySelector("[data-arf-ask]:not([data-arf-really])");
+        if (!box) continue;
+        const b = [...box.querySelectorAll("button")].map((x) => x.textContent);
+        (window.__confirms = window.__confirms || []).push({
+          title: box.querySelector(".arf-asktitle").textContent,
+          message: box.querySelector(".arf-askwords").textContent,
+          variant: box.getAttribute("data-arf-ask"),
+          confirmLabel: b[1],
+          cancelLabel: b[0],
+        });
+        if (!window.__askStay && b[1] !== "Go through the chat") window.__sayYes(window.__confirmSay !== false);
+      }
+    }).observe(document.body, { childList: true });
+  }, askStay);
 
   await page.evaluate(() => {
     window.__sent = [];
@@ -253,32 +279,11 @@ async function inTab(browser, { css = "", viewport, touch = false, saved = null,
         // The host's own modal. It is a second thing on the screen, and a check
         // that wants to know whether two ever show at once has to be able to
         // see it.
-        // The host's own confirm dialog. Recorded so a check can read what it
-        // was asked, and answered with whatever the check set beforehand.
-        ...(window.__noConfirm
-          ? {}
-          : {
-              showConfirm: (spec) => {
-                (window.__confirms = window.__confirms || []).push(spec);
-                if (!window.__confirmLocks)
-                  return Promise.resolve({ confirmed: window.__confirmSay !== false });
-                // A host modal as one really behaves: it stops the page behind
-                // it scrolling while it is up, which is done by stopping the
-                // page scrolling at all, and lets go when it closes. The lock
-                // sets the scroll to zero and letting go does not put it
-                // back.
-                const html = document.documentElement;
-                html.style.overflow = "hidden";
-                document.body.style.overflow = "hidden";
-                return new Promise((r) =>
-                  setTimeout(() => {
-                    html.style.overflow = "";
-                    document.body.style.overflow = "";
-                    r({ confirmed: window.__confirmSay !== false });
-                  }, 120),
-                );
-              },
-            }),
+        // Nothing may ask through Lumiverse any more, so a use of it is counted.
+        showConfirm: () => {
+          window.__hostAsked = (window.__hostAsked || 0) + 1;
+          return Promise.resolve({ confirmed: true });
+        },
         showModal: (spec) => {
           window.__modalSpec = spec || null;
           // Laid out as Lumiverse lays its pop-up out: a shade over the page,
@@ -1571,7 +1576,7 @@ console.log("\na run through the chat is not called stopped while the backend wo
       await settle(page);
       await page.evaluate(() => document.querySelector("#drawer [data-arf-sweep]").click());
       await settle(page);
-      await page.evaluate(() => document.querySelector("[data-arf-sweep-yes]").click());
+      await page.evaluate(() => window.__sayYes());
       await settle(page);
       await page.evaluate(() => {
         window.__toasts = [];
@@ -1603,7 +1608,7 @@ console.log("\na run through the chat is not called stopped while the backend wo
       await settle(page);
       await page.evaluate(() => document.querySelector("#drawer [data-arf-sweep]").click());
       await settle(page);
-      await page.evaluate(() => document.querySelector("[data-arf-sweep-yes]").click());
+      await page.evaluate(() => window.__sayYes());
       await settle(page);
       await page.evaluate(() => {
         window.__toasts = [];
@@ -3548,11 +3553,9 @@ console.log("\nstarting again");
 {
   await inTab(
     browser,
-    { saved: { contextMessages: 9, timeoutSecs: 45 }, noConfirm: true },
+    { saved: { contextMessages: 9, timeoutSecs: 45 }, askStay: true },
     async (page) => {
     await goTab(page, "Setup");
-    // A host with no confirm dialog, which is the path that asks in the panel
-    // instead. One press arms it, the second does it.
     await page.evaluate(() => {
       document.querySelector('#drawer [data-arf-reset]').click();
     });
@@ -3561,12 +3564,8 @@ console.log("\nstarting again");
       () => JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1")).contextMessages,
     );
     ok("one press does not throw anything away", still === 9, String(still));
-    const asks = await page.evaluate(() => document.querySelector("#drawer .arf-body").textContent);
-    ok("it asks first", /Press it again/.test(asks));
-
-    await page.evaluate(() => {
-      document.querySelector('#drawer [data-arf-reset]').click();
-    });
+    await page.waitForTimeout(350);
+    await page.click('[data-arf-ask] button:has-text("Reset")');
     await page.waitForTimeout(500);
     // Every part is picked, so a pop-up asks once more.
     await page.click('[data-arf-really] button:has-text("Delete everything")');
@@ -3577,7 +3576,7 @@ console.log("\nstarting again");
     // Read from CONFIG rather than written out here, so a default that moves in
     // a release does not leave this checking a number nothing uses any more.
     ok(
-      "the second press and Delete everything put the defaults back",
+      "Reset and Delete everything put the defaults back",
       after.contextMessages === STOCK_DEFAULTS.contextMessages &&
         after.timeoutSecs === STOCK_DEFAULTS.timeoutSecs,
       JSON.stringify({ after: after, want: STOCK_DEFAULTS }),
@@ -3594,34 +3593,28 @@ for (const size of [
   const ALL = "";
   const LESS = "chats";
   for (const [what, off, say, press, done] of [
-    // what, parts, answers to Lumiverse's dialog, press in the pop-up, resets
-    ["every part, Delete everything", ALL, [true], "Delete everything", 1],
-    ["every part, Keep my stuff", ALL, [true], "Keep my stuff", 0],
-    ["every part, Escape", ALL, [true], "Escape", 0],
-    ["every part, a tap outside", ALL, [true], "outside", 0],
-    ["every part, No the first time", ALL, [false], "", 0],
-    ["all parts but one", LESS, [true], "", 1],
-    ["no dialog, every part", ALL, null, "Delete everything", 1],
-    ["no dialog, all parts but one", LESS, null, "", 1],
+    // what, parts, the first answer, press in the second pop-up, resets
+    ["every part, Delete everything", ALL, true, "Delete everything", 1],
+    ["every part, Keep my stuff", ALL, true, "Keep my stuff", 0],
+    ["every part, Escape", ALL, true, "Escape", 0],
+    ["every part, a tap outside", ALL, true, "outside", 0],
+    ["every part, No the first time", ALL, false, "", 0],
+    ["all parts but one", LESS, true, "", 1],
   ]) {
     const where = size.name + ", " + what + ": ";
     const saved = { contextMessages: 9 };
     // The drawer scrolls, not the page, as in Lumiverse.
     const css = "html,body{height:100%;margin:0;overflow:hidden}#drawer{height:100%;overflow:auto}";
     if (off) saved.resetParts = { [off]: false };
-    const errors = await inTab(browser, { css, viewport: size.viewport, touch: size.touch, saved, noConfirm: !say }, async (page) => {
+    const errors = await inTab(browser, { css, viewport: size.viewport, touch: size.touch, saved }, async (page) => {
       await goTab(page, "Setup");
       const left = () => page.evaluate(() => JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1")).contextMessages);
       const go = () => page.evaluate(() => document.querySelector("#drawer [data-arf-reset]").click());
-      await page.evaluate((yes) => { window.__confirms = []; window.__confirmSay = yes; }, !say || say[0]);
+      await page.evaluate((yes) => { window.__confirms = []; window.__confirmSay = yes; }, say);
       await go();
-      await page.waitForTimeout(300);
-      if (!say) {
-        ok(where + "one press resets nothing", (await left()) === 9);
-        await go();
-        await page.waitForTimeout(300);
-      }
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(500);
+      const first = await page.evaluate(() => ({ kinds: window.__confirms.map((c) => c.variant).join(), host: window.__hostAsked || 0 }));
+      ok(where + "the first question is the extension's own", first.kinds === "danger" && !first.host, JSON.stringify(first));
       const seen = await page.evaluate((mark) => {
         const box = document.querySelector("[" + mark + "]");
         if (!box) return null;
@@ -3653,12 +3646,10 @@ for (const size of [
     ok(where + "no page errors", errors.length === 0, errors.join(" | "));
   }
   // The press that lands as it opens is the end of a double tap.
-  await inTab(browser, { viewport: size.viewport, touch: size.touch, saved: { contextMessages: 9 }, noConfirm: true }, async (page) => {
+  await inTab(browser, { viewport: size.viewport, touch: size.touch, saved: { contextMessages: 9 } }, async (page) => {
     await goTab(page, "Setup");
     const quick = await page.evaluate(async () => {
       const press = () => document.querySelector("#drawer [data-arf-reset]").click();
-      press();
-      await new Promise((r) => setTimeout(r, 300));
       press();
       for (let i = 0; i < 40 && !document.querySelector("[data-arf-really]"); i++) await new Promise((r) => setTimeout(r, 5));
       const b = document.querySelector("[data-arf-really] button");
@@ -5144,9 +5135,9 @@ console.log("\nasking for a refine from the button's menu");
     await settle(page);
     ok(
       "picking every reply asks first, the same as the panel's button",
-      await page.evaluate(() => !!document.querySelector("[data-arf-sweep-yes]") && !window.__sent.some((m) => m.type === "refine_all")),
+      await page.evaluate(() => !!document.querySelector("[data-arf-ask]") && !window.__sent.some((m) => m.type === "refine_all")),
     );
-    await page.evaluate(() => document.querySelector("[data-arf-sweep-yes]").click());
+    await page.evaluate(() => window.__sayYes());
     await settle(page);
     ok(
       "and once you say yes, asks the backend for exactly that",
@@ -7178,7 +7169,7 @@ console.log("\nthe Stop button stays put through a run through the chat");
           await page.evaluate((w) => { document.getElementById("drawer").style.width = w + "px"; }, w);
           await page.evaluate(() => document.querySelector("#drawer [data-arf-sweep]").click());
           await settle(page);
-          await page.evaluate(() => document.querySelector("[data-arf-sweep-yes]").click());
+          await page.evaluate(() => window.__sayYes());
           await settle(page);
           const tops = [];
           for (const [at, saved, skipped] of [[1, 0, 0], [9, 7, 1], [10, 8, 1], [11, 9, 1], [99, 90, 8], [112, 100, 11]]) {
@@ -9100,8 +9091,7 @@ console.log("\nthe run through the chat");
     await page.evaluate(() => document.querySelector("[data-arf-sweep]").click());
     await settle(page);
     await page.evaluate(() => {
-      const yes = document.querySelector("[data-arf-sweep-yes]");
-      if (yes) yes.click();
+      if (document.querySelector("[data-arf-ask]")) window.__sayYes();
     });
     await settle(page);
     ok("pressing it and saying yes starts the run", await page.evaluate(() => window.__sent.some((x) => x.type === "refine_all")));
@@ -12674,8 +12664,7 @@ console.log("\nlists with headings on them");
 
 console.log("\nnothing is thrown away on one tap");
 {
-  // Deleting a block or preset asks in the host's dialog, here with the drawer
-  // scrolling itself; the page-scroll layout is checked at the end.
+  // Here the drawer scrolls itself; a page that scrolls is checked at the end.
   const BOXED = "#drawer{height:100vh;overflow-y:auto;box-sizing:border-box}";
   const asked = (page) => page.evaluate(() => window.__confirms || []);
   const blocks = (page) =>
@@ -12691,7 +12680,7 @@ console.log("\nnothing is thrown away on one tap");
     await settle(page);
     const said = await asked(page);
     ok("deleting a block asks first", said.length === 1, said);
-    ok("in the host's own dialog, named for what it is doing",
+    ok("named for what it is doing",
       said[0] && /delete/i.test(said[0].title) && said[0].variant === "danger", said[0]);
     ok("and says which block, since there are several",
       said[0] && said[0].message.length > 20, said[0] && said[0].message);
@@ -12752,33 +12741,7 @@ console.log("\nnothing is thrown away on one tap");
     ok("saying yes removes it", !(await mine()));
   });
 
-  // A host with no dialog of its own is not a reason to delete on one tap. The
-  // button arms itself and says so, and the second press does it.
-  await inTab(browser, { css: BOXED, noConfirm: true }, async (page) => {
-    await goTab(page, "Prompt");
-    const had = await blocks(page);
-    await page.evaluate(() =>
-      document.querySelector('#drawer [data-arf-block] [aria-label^="Delete"]').click());
-    await settle(page);
-    ok("with no dialog to put up, one press deletes nothing",
-      (await blocks(page)) === had, { had: had });
-    ok("and it says what a second press would do",
-      await page.evaluate(() =>
-        (window.__toasts || []).some((t) => /press delete again/i.test((t && t.text) || String(t)))),
-      await page.evaluate(() => window.__toasts));
-
-    // The notification that asks is up for 8 seconds, so the button waits as
-    // long.
-    await page.waitForTimeout(6000);
-    await page.evaluate(() =>
-      document.querySelector('#drawer [data-arf-block] [aria-label^="Delete"]').click());
-    await page.waitForTimeout(400);
-    await settle(page);
-    ok("and the second press does, 6 seconds later", (await blocks(page)) === had - 1, { had: had });
-  });
-
-  // Where the page scrolls the panel, the question is asked in the panel: the
-  // host's dialog locks page scroll, which jumps the reader to the top.
+  // Where the page scrolls the panel, asking leaves the reader where they were.
   await inTab(
     browser,
     // The page as a host lays it out for a full-height drawer: the document is
@@ -12795,7 +12758,6 @@ console.log("\nnothing is thrown away on one tap");
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const before = page$.scrollTop;
       window.__confirms = [];
-      window.__confirmLocks = true;
       window.__confirmSay = true;
       document.querySelector('#drawer [data-arf-block] [aria-label^="Delete"]').click();
       await new Promise((r) => setTimeout(r, 60));
@@ -12806,6 +12768,7 @@ console.log("\nnothing is thrown away on one tap");
         during: Math.round(during),
         after: Math.round(page$.scrollTop),
         confirms: (window.__confirms || []).length,
+        host: window.__hostAsked || 0,
         gone: document.querySelectorAll("#drawer [data-arf-block]").length,
       };
     });
@@ -12820,8 +12783,8 @@ console.log("\nnothing is thrown away on one tap");
       JSON.stringify(where),
     );
     ok(
-      "and it asked in the panel rather than in a dialog",
-      where.confirms === 0,
+      "and it asked once, in a pop-up of its own",
+      where.confirms === 1 && !where.host,
       JSON.stringify(where),
     );
   },
@@ -21795,26 +21758,21 @@ for (const [label, viewport, touch, zoom] of [
     ok(label + ": nothing runs off the side", !look.sideways && !look.over.length, JSON.stringify(look));
     if (touch) ok(label + ": every control is at least 32 pixels high", look.small.length === 0, JSON.stringify(look.small));
     // Delete asks first. No keeps it; yes takes it away.
-    // Asked in Lumiverse's dialog, or in the panel by pressing again when
-    // the page scrolls. Either way one press alone deletes nothing.
     await page.evaluate(() => {
       window.__confirms = [];
-      window.__toasts = [];
       window.__confirmSay = false;
     });
     await page.evaluate(() => document.querySelector("#drawer [data-arf-swap-delete]").click());
     await settle(page);
     const kept = await page.evaluate(() => ({
       asked: window.__confirms.length,
-      again: (window.__toasts || []).some((t) => /Press Delete again/.test(t)),
       rows: document.querySelectorAll("#drawer [data-arf-swap]").length,
     }));
-    ok(label + ": Delete asks first, and one press keeps the swap", (kept.asked === 1 || kept.again) && kept.rows === 1, JSON.stringify(kept));
+    ok(label + ": Delete asks first, and one press keeps the swap", kept.asked === 1 && kept.rows === 1, JSON.stringify(kept));
     await page.evaluate(() => {
       window.__confirmSay = true;
     });
     await page.evaluate(() => document.querySelector("#drawer [data-arf-swap-delete]").click());
-    if (!kept.again) await page.waitForTimeout(50);
     await page.waitForTimeout(700);
     const gone = await page.evaluate(() => ({
       rows: document.querySelectorAll("#drawer [data-arf-swap]").length,
@@ -22512,10 +22470,7 @@ console.log("\nanything taken off the panel leaves smoothly");
       name: "a word swap deleted",
       saved: { enabled: true, swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }, { find: "Elara", put: "Brindle", same: true }] },
       tab: "Guardrails",
-      // Asked first: in Lumiverse's dialog, or by pressing again when the page
-      // scrolls. The first press is made here, so the recorded one deletes.
       set: async (page) => page.evaluate(() => { window.__confirmSay = true; }),
-      arm: true,
       sel: "#drawer [data-arf-swap]",
       press: "#drawer [data-arf-swap] [data-arf-swap-delete]",
     },
@@ -22524,7 +22479,6 @@ console.log("\nanything taken off the panel leaves smoothly");
       saved: { enabled: true },
       tab: "Prompt",
       set: async (page) => page.evaluate(() => { window.__confirmSay = true; }),
-      arm: true,
       sel: "#drawer [data-arf-block]",
       press: '#drawer [data-arf-block] button.arf-danger[aria-label^="Delete"]',
     },
@@ -22547,11 +22501,6 @@ console.log("\nanything taken off the panel leaves smoothly");
         await settle(page);
         await page.evaluate((sel) => { const n = document.querySelector(sel); if (n) n.scrollIntoView({ block: "start" }); }, k.sel);
         await settle(page);
-        if (k.arm) {
-          await page.evaluate((press) => document.querySelector(press).click(), k.press);
-          await page.waitForTimeout(500);
-          await settle(page);
-        }
         let out;
         if (k.after) {
           // The press asks the backend, and the row leaves when it answers.
@@ -22726,29 +22675,59 @@ console.log("\nanything added on the panel arrives smoothly");
 }
 
 // The question is drawn by what it is: danger for one that deletes or loses
-// something. In Lumiverse's dialog it is the variant; asked on the button
-// instead, the notification is the matching color.
-console.log("\na delete is asked as danger");
-for (const [label, viewport] of [["a short page, in Lumiverse's dialog", { width: 1280, height: 3000 }], ["a page that scrolls, on the button", { width: 390, height: 700 }]]) {
-  await inTab(browser, { viewport, saved: { enabled: true, swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }] } }, async (page, errors) => {
-    await goTab(page, "Guardrails");
-    await settle(page);
-    const out = await page.evaluate(async () => {
-      window.__confirms = [];
-      window.__confirmSay = false;
-      const before = window.__sent.length;
-      document.querySelector("#drawer [data-arf-swap-delete]").click();
-      await new Promise((r) => setTimeout(r, 200));
-      return {
-        variants: (window.__confirms || []).map((c) => c.variant),
-        kinds: window.__sent.slice(before).filter((m) => m.type === "notify").map((m) => m.kind),
-      };
+// something. It looks the same on every page and never goes through Lumiverse.
+console.log("\na question is a pop-up of our own");
+for (const [label, css] of [["dark", ""], ["light", JSON.parse(readFileSync(join(root, "test", "lumiverse-themes.json"), "utf8")).light], ["a page that scrolls", "html,body{height:100%}#drawer{height:auto;overflow:visible}"]])
+  for (const [size, viewport, touch] of [["phone", { width: 390, height: 700 }, true], ["laptop", { width: 1280, height: 860 }, false]]) {
+    const long = "saltmarshlanternkeeper".repeat(6);
+    await inTab(browser, { css, viewport, touch, askStay: true, saved: { enabled: true, swapOn: true, swaps: [{ find: long, put: "shiver", same: true }] } }, async (page, errors) => {
+      await goTab(page, "Guardrails");
+      await settle(page);
+      await page.evaluate(() => document.querySelector("#drawer [data-arf-swap-head]").click());
+      await page.waitForTimeout(500);
+      const where = label + ", " + size + ": ";
+      const swaps = () => page.evaluate(() => document.querySelectorAll("#drawer [data-arf-swap]").length);
+      const up = () => page.evaluate(() => !!document.querySelector(".arf-over:not(.arf-leaving) [data-arf-ask]"));
+      const press = () => page.evaluate(() => {
+        const b = document.querySelector("#drawer [data-arf-swap-delete]");
+        b.focus();
+        b.click();
+      });
+      await press();
+      await page.waitForTimeout(500);
+      const seen = await page.evaluate(() => {
+        const box = document.querySelector("[data-arf-ask]");
+        const r = box.getBoundingClientRect();
+        const b = [...box.querySelectorAll("button")];
+        return { labels: b.map((x) => x.textContent).join(), kind: box.getAttribute("data-arf-ask"), onNo: document.activeElement === b[0], tall: Math.min(...b.map((x) => x.getBoundingClientRect().height)), fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && box.scrollWidth <= box.clientWidth + 1, host: window.__hostAsked || 0 };
+      });
+      ok(where + "deleting asks as danger, in our own pop-up, Cancel in focus", seen.labels === "Cancel,Delete" && seen.kind === "danger" && seen.onNo && !seen.host, JSON.stringify(seen));
+      ok(where + "a very long word stays inside it, and its buttons are large enough", seen.fits && seen.tall >= (touch ? 32 : 24), JSON.stringify(seen));
+      await page.evaluate(() => { window.__through = 0; document.addEventListener("keydown", () => window.__through++); });
+      await page.keyboard.press("Tab");
+      const one = await page.evaluate(() => document.activeElement.textContent);
+      await page.keyboard.press("Tab");
+      const two = await page.evaluate(() => document.activeElement.textContent);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+      const after = await page.evaluate(() => ({ through: window.__through, back: document.activeElement.hasAttribute("data-arf-swap-delete") }));
+      ok(where + "Tab stays in it, and the page behind gets no key", one === "Delete" && two === "Cancel" && after.through === 0, JSON.stringify([one, two, after]));
+      ok(where + "Escape keeps the swap, and the focus goes back to the button", !(await up()) && (await swaps()) === 1 && after.back, JSON.stringify(after));
+      await press();
+      await page.waitForTimeout(300);
+      await page.mouse.click(3, 3);
+      await page.waitForTimeout(400);
+      ok(where + "a tap outside keeps the swap", !(await up()) && (await swaps()) === 1);
+      await press();
+      await page.evaluate(() => [...document.querySelectorAll("[data-arf-ask] button")].pop().click());
+      await page.waitForTimeout(400);
+      ok(where + "a double tap does not answer it", (await up()) && (await swaps()) === 1);
+      await page.click('[data-arf-ask] button:has-text("Delete")');
+      await page.waitForTimeout(800);
+      ok(where + "Delete deletes, and the pop-up is gone", (await swaps()) === 0 && !(await page.evaluate(() => document.querySelector(".arf-over"))));
+      ok(where + "no errors", errors.length === 0, errors.join(" | "));
     });
-    const asked = out.variants.length ? out.variants[0] === "danger" : out.kinds[0] === "error";
-    ok(label + ": deleting a swap is asked as danger", asked, JSON.stringify(out));
-    ok(label + ": no errors", errors.length === 0, errors.join(" | "));
-  });
-}
+  }
 
 // The box for an instruction that goes with one refine started by hand. It
 // is a fold under the refine buttons. Opening it never focuses the box on a

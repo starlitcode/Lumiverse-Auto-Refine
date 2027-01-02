@@ -3110,13 +3110,6 @@ const BRIEF_SAID_MS = 4000;
 function timeToRead(words, least) {
     return Math.max(least, 2000 + words.length * 70);
 }
-// The least time Lumiverse shows each kind of notification.
-const NOTE_LEAST_MS = { success: 4000, info: 5000, warning: 6000, error: 8000 };
-// How long a button waits for its second press: as long as the notification
-// that asks for it, and a moment more for it to come up and fade.
-function armMs(words, kind) {
-    return timeToRead(words, NOTE_LEAST_MS[kind]) + 500;
-}
 // A line newer than this stays, so the press that set it does not remove it.
 const SAID_HOLD_MS = 300;
 // Shorter than the hold: the CSS transition starts a frame or more after the
@@ -7311,9 +7304,13 @@ export function setup(ctx, overrides) {
         "box-shadow:var(--lumiverse-shadow-xl,0 20px 60px rgba(0,0,0,.5))}" +
         "textarea.arf-bigta{flex:1;min-height:0;resize:none}" +
         ".arf-bigbox.arf-askbox{width:min(420px,96vw);height:auto;max-height:calc(100vh - 32px);overflow-y:auto;" +
-        "border-color:var(--lumiverse-danger,#ef4444);border-left-width:3px}" +
-        ".arf-askbox .arf-asktitle{font-size:14px;font-weight:600;color:var(--lumiverse-danger,#ef4444)}" +
-        ".arf-askbox .arf-askwords{font-size:13px;line-height:1.5;color:var(--lumiverse-text,rgba(255,255,255,.9))}" +
+        "border-color:var(--lumiverse-primary,#9370db);border-left-width:3px}" +
+        ".arf-askbox[data-arf-ask=danger]{border-color:var(--lumiverse-danger,#ef4444)}" +
+        ".arf-askbox[data-arf-ask=warning]{border-color:var(--lumiverse-warning,#f59e0b)}" +
+        ".arf-askbox .arf-asktitle{font-size:14px;font-weight:600;color:var(--lumiverse-text,rgba(255,255,255,.9));overflow-wrap:anywhere}" +
+        ".arf-askbox[data-arf-ask=danger] .arf-asktitle{color:var(--lumiverse-danger,#ef4444)}" +
+        ".arf-askbox[data-arf-ask=warning] .arf-asktitle{color:var(--lumiverse-warning,#f59e0b)}" +
+        ".arf-askbox .arf-askwords{font-size:13px;line-height:1.5;color:var(--lumiverse-text,rgba(255,255,255,.9));overflow-wrap:anywhere}" +
         ".arf-bigdiff{flex:1;min-height:0;overflow-y:auto}" +
         ".arf-bigdiff .arf-scroll{max-height:none;overflow:visible}" +
         // No focus or hover mark on the full-screen editor. The hover rule for
@@ -11383,71 +11380,87 @@ export function setup(ctx, overrides) {
             finish();
         }
     }
-    // Destructive actions ask first in the host's dialog; without one, the button
-    // arms itself per button and lapses.
-    // hostConfirm returns true or false, or null with no dialog. A dialog locks
-    // page scroll and resets it to zero, so where the page itself scrolls
-    // (phones) the question is asked in the panel. pageScrolls tests that
-    // directly.
-    function pageScrolls() {
-        try {
-            const page = document.scrollingElement || document.documentElement;
-            return !!page && page.scrollHeight > page.clientHeight + 4;
-        }
-        catch (_) {
-            return false;
-        }
-    }
-    const ASK_NOTE = { danger: "error", warning: "warning", default: "info" };
-    async function askHost(spec) {
-        if (!(ctx && ctx.ui && typeof ctx.ui.showConfirm === "function"))
-            return null;
-        // Where the dialog would lose the reader's scroll, ask in the panel.
-        if (pageScrolls())
-            return null;
-        const held = scrollers(tab && tab.root);
-        let answer;
-        try {
-            answer = await ctx.ui.showConfirm({
-                title: spec.title,
-                message: spec.message,
-                variant: spec.variant,
-                confirmLabel: spec.confirmLabel,
-            });
-        }
-        catch (_) {
-            return null;
-        }
-        // Restore scroll now and over two frames, since the dialog's scroll lock
-        // can outlast its answer. They stop once the panel is rebuilt, which
-        // computes its own position.
-        const before = paints;
-        putBack(held);
-        try {
-            requestAnimationFrame(() => {
-                if (paints !== before)
-                    return;
-                putBack(held);
-                requestAnimationFrame(() => {
-                    if (paints !== before)
-                        return;
-                    putBack(held);
-                });
-            });
-        }
-        catch (_) { }
-        return !!(answer && answer.confirmed);
-    }
-    const armedFor = new Map();
+    let closeQuestion = null;
     disposers.push(() => {
-        armedFor.forEach((t) => {
+        if (closeQuestion)
+            closeQuestion();
+    });
+    function askBox(q) {
+        return new Promise((resolve) => {
+            if (closeQuestion)
+                closeQuestion();
+            const from = document.activeElement;
+            const over = el("div", "arf-over");
+            const box = el("div", "arf-bigbox arf-askbox arf");
+            box.setAttribute("role", "alertdialog");
+            box.setAttribute("aria-modal", "true");
+            box.setAttribute("aria-label", q.title);
+            box.setAttribute("data-arf-glass", "");
+            box.setAttribute("data-arf-ask", q.variant);
+            if (q.keep)
+                box.setAttribute("data-arf-really", "");
+            box.appendChild(el("div", "arf-asktitle", q.title));
+            const words = el("div", "arf-askwords", q.message);
+            words.id = newId();
+            box.setAttribute("aria-describedby", words.id);
+            box.appendChild(words);
+            const opened = Date.now();
+            const answer = (said) => {
+                // The second tap of a double tap must not answer it.
+                if (said && Date.now() - opened < 300)
+                    return;
+                window.removeEventListener("keydown", onKey, true);
+                closeQuestion = null;
+                leave(over);
+                // On a touch screen, focus in a text box would open the keyboard.
+                const types = !!from && /^(TEXTAREA|INPUT)$/.test(from.tagName) && matchMedia("(pointer: coarse)").matches;
+                if (from && from !== document.body && from.isConnected && !types)
+                    from.focus({ preventScroll: true });
+                resolve(said);
+            };
+            const danger = q.variant === "danger";
+            const yes = button(q.confirmLabel, !danger);
+            if (danger)
+                yes.className += " arf-danger";
+            yes.addEventListener("click", () => answer(true));
+            const no = button(q.cancelLabel || "Cancel", !!q.keep);
+            no.addEventListener("click", () => answer(false));
+            const pair = q.keep ? [yes, no] : [no, yes];
+            // On the window, so Lumiverse's pop-up behind it gets no key.
+            const onKey = (e) => {
+                e.stopImmediatePropagation();
+                if (e.key === "Escape") {
+                    e.preventDefault();
+                    answer(false);
+                }
+                else if (e.key === "Tab") {
+                    e.preventDefault();
+                    pair[document.activeElement === pair[0] ? 1 : 0].focus();
+                }
+                else if (e.repeat || !box.contains(document.activeElement)) {
+                    e.preventDefault();
+                }
+            };
+            const row = el("div", "arf-row");
+            row.style.justifyContent = "flex-end";
+            pair.forEach((b) => row.appendChild(b));
+            box.appendChild(row);
+            over.appendChild(box);
+            over.addEventListener("click", (e) => {
+                if (e && e.target === over)
+                    answer(false);
+            });
+            window.addEventListener("keydown", onKey, true);
+            document.body.appendChild(over);
+            setScheme(box);
             try {
-                clearTimeout(t);
+                requestAnimationFrame(() => sweepReadable(box));
             }
             catch (_) { }
+            closeQuestion = () => answer(false);
+            (q.variant === "default" ? yes : no).focus({ preventScroll: true });
         });
-        armedFor.clear();
-    });
+    }
     // The press is already answered, so catch and report throws.
     function doConfirmed(go) {
         try {
@@ -11458,28 +11471,15 @@ export function setup(ctx, overrides) {
             toast("That did not work. The Log says why.", true, "warning");
         }
     }
-    async function askFirst(key, spec, armSays, go) {
+    async function askFirst(spec, go) {
         const root = tab && tab.root;
         const pressed = globalThis.event && globalThis.event.target;
         const from = root && pressed && root.contains(pressed) ? markOf(root, markedAt(root, pressed)) : null;
-        const said = await askHost(spec);
-        if (said !== null) {
-            if (!said)
-                return;
-            askedFrom = from;
-            doConfirmed(go);
-            askedFrom = null;
+        if (!(await askBox(spec)))
             return;
-        }
-        const waiting = armedFor.get(key);
-        if (waiting) {
-            clearTimeout(waiting);
-            armedFor.delete(key);
-            doConfirmed(go);
-            return;
-        }
-        toast(armSays, true, ASK_NOTE[spec.variant]);
-        armedFor.set(key, setTimeout(() => armedFor.delete(key), armMs(armSays, ASK_NOTE[spec.variant])));
+        askedFrom = from;
+        doConfirmed(go);
+        askedFrom = null;
     }
     function showPop(one, quiet) {
         showCard({
@@ -12655,12 +12655,12 @@ export function setup(ctx, overrides) {
         if (locked)
             lockForBuiltIn(drop);
         drop.addEventListener("click", () => {
-            askFirst("block:" + b.id, {
+            askFirst({
                 title: "Delete block",
                 message: "Delete " + blockLabel(b) + " from this prompt? There is no undo, and what it says goes with it.",
                 confirmLabel: "Delete",
                 variant: "danger",
-            }, "Press Delete again to remove this block.", () => {
+            }, () => {
                 // Close the space over a few frames, or a reader at the end of the
                 // list is jumped up by the block's height at once.
                 foldAway(wrap, () => {
@@ -13289,12 +13289,12 @@ export function setup(ctx, overrides) {
             const one = chosen();
             if (!one)
                 return;
-            askFirst("setup:" + one.name, {
+            askFirst({
                 title: "Delete setup",
                 message: "Delete the setup " + one.name + "? There is no undo.",
                 confirmLabel: "Delete",
                 variant: "danger",
-            }, "Press Delete again to remove " + one.name + ".", () => {
+            }, () => {
                 setups = setups.filter((x) => x !== one);
                 saveSetups();
                 setupPick = "";
@@ -13413,12 +13413,12 @@ export function setup(ctx, overrides) {
                 alreadyBuiltIn(said, (what === "checks" ? "These are already " : "This is already ") + these + ". Nothing changed.");
                 return;
             }
-            askFirst(tag, {
+            askFirst({
                 title: "Use " + these,
                 message: "Replace what is in " + label + " with " + these + "? What you wrote there is not kept.",
                 confirmLabel: "Replace",
                 variant: "danger",
-            }, "Press Use " + these + " again to replace yours.", () => {
+            }, () => {
                 cfg[key] = list;
                 persist(true);
                 paint();
@@ -13974,12 +13974,12 @@ export function setup(ctx, overrides) {
             };
             drop.setAttribute("aria-label", "Delete " + named());
             drop.addEventListener("click", () => {
-                askFirst("swap:" + swaps().indexOf(one), {
+                askFirst({
                     title: "Delete swap",
                     message: "Delete " + named() + "? There is no undo.",
                     confirmLabel: "Delete",
                     variant: "danger",
-                }, "Press Delete again to remove this swap.", () => {
+                }, () => {
                     foldAway(box, () => {
                         cfg.swaps = swaps().filter((x) => x !== one);
                         swapsOpen.delete(one);
@@ -15230,13 +15230,13 @@ export function setup(ctx, overrides) {
         setTimeout(() => closeAnswered({ requestId: id, ok: false }), 3000);
     }
     // Asks first, like other resets.
-    function askBuiltInList(key, label, go) {
-        askFirst(key, {
+    function askBuiltInList(label, go) {
+        askFirst({
             title: "Use the built-in list",
             message: "Replace what is in " + label + " with the built-in list? What you wrote there is not kept.",
             confirmLabel: "Replace",
             variant: "danger",
-        }, "Press Use the built-in list again to replace yours.", go);
+        }, go);
     }
     function sayPicked(key, said) {
         if (!pickSaid || pickSaid.key !== key)
@@ -15300,7 +15300,7 @@ export function setup(ctx, overrides) {
                 alreadyBuiltIn(said, "This is already the built-in list. Nothing changed.");
                 return;
             }
-            askBuiltInList("resetswipe", SWIPE_LABEL, () => {
+            askBuiltInList(SWIPE_LABEL, () => {
                 cfg.swipeSelector = SWIPE_PICKS.join(", ");
                 persist(true);
                 paint();
@@ -15427,7 +15427,7 @@ export function setup(ctx, overrides) {
                 alreadyBuiltIn(said, "This is already the built-in list. Nothing changed.");
                 return;
             }
-            askBuiltInList("resetinput", INPUT_LABEL, () => {
+            askBuiltInList(INPUT_LABEL, () => {
                 cfg.inputSelector = INPUT_PICKS.join(", ");
                 persist(true);
                 paint();
@@ -17296,14 +17296,14 @@ export function setup(ctx, overrides) {
             const p = chosen();
             if (!p || isBuiltIn(p.name))
                 return;
-            askFirst("preset:" + p.name, {
+            askFirst({
                 title: "Delete preset",
                 message: "Delete the preset " + p.name + "? It holds a whole prompt, and there is no undo. " +
                     pickedOn(p.name).map((l) => builtInFor(l).name).join(" and ") +
                     (pickedOn(p.name).length > 1 ? " are" : " is") + " loaded in its place.",
                 confirmLabel: "Delete",
                 variant: "danger",
-            }, "Press Delete again to remove " + p.name + ".", () => {
+            }, () => {
                 presets = presets.filter((x) => x !== p);
                 savePresets();
                 leavePreset(p.name);
@@ -17357,9 +17357,8 @@ export function setup(ctx, overrides) {
         row.appendChild(go);
         wrap.appendChild(row);
         if (resetSaid) {
-            const said = resetArmed ? bad(resetSaid) : note(resetSaid);
-            if (!resetArmed)
-                said.setAttribute("data-arf-said", "reset");
+            const said = note(resetSaid);
+            said.setAttribute("data-arf-said", "reset");
             wrap.appendChild(said);
         }
         wrap.appendChild(fold("What to put back", (body) => {
@@ -17368,46 +17367,8 @@ export function setup(ctx, overrides) {
         }));
     }
     let resetSaid = null;
-    // Asked second, and only with every part picked. Not Lumiverse's own dialog,
-    // which takes Escape, its X and a tap outside as its left button, where
-    // Delete everything stands.
-    const REALLY_SAYS = "Everything goes: your settings, your prompt, your saved presets and your model setups. Without a file you exported, I cannot bring it back, and neither can the person who made Auto Refine, since they cannot see your data. Not even if you ask nicely. I can refine a lot of things, but not this decision.";
-    function askReally() {
-        return new Promise((resolve) => {
-            if (closeBig)
-                closeBig();
-            const over = el("div", "arf-over");
-            const box = el("div", "arf-bigbox arf-askbox arf");
-            box.setAttribute("role", "alertdialog");
-            box.setAttribute("aria-modal", "true");
-            box.setAttribute("aria-label", "Okay, but really?");
-            box.setAttribute("data-arf-glass", "");
-            box.setAttribute("data-arf-really", "");
-            box.appendChild(el("div", "arf-asktitle", "Okay, but really?"));
-            box.appendChild(el("div", "arf-askwords", REALLY_SAYS));
-            const opened = Date.now();
-            const answer = (yes) => {
-                // A double tap on the first question must not answer this one too.
-                if (yes && Date.now() - opened < 300)
-                    return;
-                shut();
-                resolve(yes);
-            };
-            const drop = button("Delete everything", false);
-            drop.className += " arf-danger";
-            drop.addEventListener("click", () => answer(true));
-            const keep = button("Keep my stuff", true);
-            keep.addEventListener("click", () => answer(false));
-            const row = el("div", "arf-row");
-            row.style.justifyContent = "flex-end";
-            row.appendChild(drop);
-            row.appendChild(keep);
-            box.appendChild(row);
-            over.appendChild(box);
-            const shut = showOver(over, box, () => answer(false));
-            keep.focus({ preventScroll: true });
-        });
-    }
+    const REALLY_SAYS = "Everything goes: your settings, your prompt, your saved presets and your model setups. Without a file you exported, I cannot bring it back, and neither can the person who made Auto Refine, since they cannot see your data. I cut words all day, and even I think this is a lot to cut.";
+    const askReally = () => askBox({ title: "Okay, but really?", message: REALLY_SAYS, confirmLabel: "Delete everything", cancelLabel: "Keep my stuff", variant: "danger", keep: true });
     async function resetAll() {
         const chosen = transferParts().filter((p) => partOn("resetParts", p.id));
         if (!chosen.length)
@@ -17419,30 +17380,7 @@ export function setup(ctx, overrides) {
         const message = "This puts back the defaults for: " +
             names +
             ". There is no undo, and your prompt is not recoverable unless you exported it.";
-        const said = await askHost({ title: title, message: message, confirmLabel: "Reset", variant: "danger" });
-        const asked = said !== null;
-        let yes = said === true;
-        if (!asked) {
-            // With no confirm dialog, ask in the panel with the shared press-again
-            // window.
-            if (!resetArmed) {
-                resetArmed = true;
-                sayLine("reset", null);
-                resetSaid =
-                    "Press it again to confirm. Everything goes back to its default and there is no undo.";
-                paint();
-                setTimeout(() => {
-                    if (!resetArmed)
-                        return;
-                    resetArmed = false;
-                    resetSaid = null;
-                    paint();
-                }, timeToRead(resetSaid, BRIEF_SAID_MS));
-                return;
-            }
-            yes = true;
-        }
-        resetArmed = false;
+        let yes = await askBox({ title: title, message: message, confirmLabel: "Reset", variant: "danger" });
         if (yes && everything)
             yes = await askReally();
         if (!yes)
@@ -17474,7 +17412,6 @@ export function setup(ctx, overrides) {
         log("setup", "reset " + chosen.length + " part" + (chosen.length === 1 ? "" : "s"), true);
         paint();
     }
-    let resetArmed = false;
     // ---- the sound ----
     // A synthesized two-note blip, so the repository holds no audio file. A file
     // or link replaces it.
@@ -21441,8 +21378,7 @@ export function setup(ctx, overrides) {
         }
     }
     catch (_) { }
-    // Confirms a sweep before anything is written. Without a host modal the
-    // browser's confirm is used, and with neither the sweep does not run.
+    // Confirms a sweep before anything is written.
     function confirmSweep(mine = false) {
         const many = mine
             ? "This rewrites every message of yours in this chat, one model call each, with the prompt for your messages."
@@ -21452,39 +21388,16 @@ export function setup(ctx, overrides) {
             : cfg.refineGreeting
                 ? "The greeting is refined too, as Refine the greeting is on. Your own messages are left alone, and each rewrite can be put back from the Log."
                 : "The greeting and your own messages are left alone, and each rewrite can be put back from the Log.";
-        try {
-            if (ctx.ui && typeof ctx.ui.showModal === "function") {
-                const modal = ctx.ui.showModal({ title: mine ? "Refine all your messages here?" : "Refine every reply here?" });
-                const root = modal.root;
-                root.innerHTML = "";
-                root.className = "arf";
-                root.appendChild(el("div", "arf-well", many + " " + back));
-                const bar = el("div", "arf-row");
-                const yes = button("Go through the chat", true);
-                yes.setAttribute("data-arf-sweep-yes", "1");
-                const no = button("Not now", false);
-                const shut = easeModal(modal);
-                yes.addEventListener("click", () => {
-                    shut();
-                    startSweep(mine);
-                });
-                no.addEventListener("click", shut);
-                bar.appendChild(yes);
-                bar.appendChild(no);
-                root.appendChild(bar);
-                return;
-            }
-        }
-        catch (_) { }
-        try {
-            if (typeof globalThis.confirm === "function") {
-                if (globalThis.confirm(many + "\n\n" + back))
-                    startSweep(mine);
-                return;
-            }
-        }
-        catch (_) { }
-        toast("Auto Refine could not show a question to ask you first, so Refine every reply here did not start.", true, "warning");
+        void askBox({
+            title: mine ? "Refine all your messages here?" : "Refine every reply here?",
+            message: many + " " + back,
+            confirmLabel: "Go through the chat",
+            cancelLabel: "Not now",
+            variant: "default",
+        }).then((yes) => {
+            if (yes)
+                startSweep(mine);
+        });
     }
     // Refine with an instruction: a box for one refine of the latest reply,
     // opened from the Extras menu and the floating button's menu. It shares its
@@ -21774,7 +21687,6 @@ export function setup(ctx, overrides) {
 // never loads.
 export const __testing = {
     timeToRead,
-    armMs,
     boxLayer,
     LOG_KINDS,
     splitSelectorList,

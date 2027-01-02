@@ -8,11 +8,15 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ## 1.94.0
 
-_2027-01-01_
+_2027-01-02_
 
 ### Added
 
 - **A second question before everything is deleted.** **Reset everything**, on the Setup tab, asks twice when every part is picked. It says that only a file you exported can bring your data back, since I cannot see it. **Keep my stuff** changes nothing. Resetting only some parts asks once, as before. See [Starting again](docs/prompt.md#starting-again).
+
+### Changed
+
+- **Questions come in a pop-up of Auto Refine's own**, in place of Lumiverse's. It follows your theme, and a fast double tap does not answer it. **Cancel**, Escape and a tap outside change nothing. Where the page itself scrolls, deleting asks there too, in place of a second press of the button. **Refine every reply here** asks in it too.
 
 ---
 

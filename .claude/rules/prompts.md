@@ -68,6 +68,6 @@ paths:
   the picker always names the prompt on screen. Auto Foley does the same with
   the Director's prompt. Blocks start open, and stay folded only once the
   reader folds them.
-- A question in Lumiverse's own window takes the focus from the panel, so
+- A question's pop-up takes the focus from the panel, so
   `askFirst` remembers the button it came from (`askedFrom`), and the redraw
   after a yes holds the screen at that button.
