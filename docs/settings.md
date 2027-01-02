@@ -58,7 +58,7 @@ The buttons are in two groups. **What to refine**, on the Setup tab, can hide on
 **Replies:**
 
 - **Refine the latest reply** refines one reply now. While it runs, the buttons change to **Stop this refine**.
-- **Refine every reply here** goes through the chat you are in, oldest first, one model call each. It asks before it starts.
+- **Refine every reply here** goes through the chat you are in, oldest first, one model call each. It asks before it starts. It saves each rewrite without asking, even with **Ask before saving a refine** or another **Ask before** switch on. Only the last five rewrites in a chat can be put back, unless **Add the refine as a swipe instead of writing over the reply** is on, which keeps the originals.
 - **Refine the part I selected** shows while part of a reply is selected.
 - **Swaps, filler and names on the latest reply** shows while [Word swaps](swaps.md), [Cut filler](filler.md) or [Fresh names](names.md) is on. It makes them on the latest reply with no refine. Its name lists only the ones that are on, so with only Word swaps on it is **Word swaps on the latest reply**. See [By hand](swaps.md#by-hand).
 - **Refine every new reply automatically** is the automatic pass. It is off by default.

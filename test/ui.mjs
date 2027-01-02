@@ -22724,20 +22724,127 @@ for (const [label, css] of [["dark", ""], ["light", JSON.parse(readFileSync(join
       ok(where + "Tab stays in it, and the page behind gets no key", one === "Delete" && two === "Cancel" && after.through === 0, JSON.stringify([one, two, after]));
       ok(where + "Escape keeps the swap, and the focus goes back to the button", !(await up()) && (await swaps()) === 1 && after.back, JSON.stringify(after));
       await press();
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(450);
       await page.mouse.click(3, 3);
       await page.waitForTimeout(400);
       ok(where + "a tap outside keeps the swap", !(await up()) && (await swaps()) === 1);
       await press();
-      await page.evaluate(() => [...document.querySelectorAll("[data-arf-ask] button")].pop().click());
+      await page.evaluate(() => { const box = document.querySelector(".arf-over:not(.arf-leaving) [data-arf-ask]"); for (const b of [...box.querySelectorAll("button"), box.parentElement]) b.click(); });
       await page.waitForTimeout(400);
-      ok(where + "a double tap does not answer it", (await up()) && (await swaps()) === 1);
+      ok(where + "a double tap does not answer it, on a button or outside", (await up()) && (await swaps()) === 1);
       await page.click('[data-arf-ask] button:has-text("Delete")');
       await page.waitForTimeout(800);
       ok(where + "Delete deletes, and the pop-up is gone", (await swaps()) === 0 && !(await page.evaluate(() => document.querySelector(".arf-over"))));
       ok(where + "no errors", errors.length === 0, errors.join(" | "));
     });
   }
+
+// What a question is about can change while it is open: the list can come down
+// from the account again, or another chat can open.
+console.log("\na question left open");
+{
+  const P = (name) => ({ name, at: 1, settings: { blocks: [{ id: "a", name: "A", on: true, role: "user", text: "{{message}} " + name }] } });
+  const S = (name) => ({ name, at: 1, settings: { timeoutSecs: 50 } });
+  const from = (page, kind, list) => page.evaluate(([kind, list]) => {
+    const id = window.__sent.filter((m) => m.type === "load_" + kind).pop().requestId;
+    window.__fromBackend({ type: "loaded_" + kind, requestId: id, [kind]: list, failed: false, who: "" });
+  }, [kind, list]);
+  const stored = (page, kind) => page.evaluate((kind) => JSON.parse(localStorage.getItem("lv-auto-refine:" + kind + ":v1") || "null"), kind);
+  const away = (page) => page.evaluate(() => {
+    const real = Date.now;
+    let add = 0;
+    let seen = "hidden";
+    Date.now = () => real() + add;
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => seen });
+    document.dispatchEvent(new Event("visibilitychange"));
+    add = 31000;
+    seen = "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const yes = async (page) => {
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.__sayYes());
+    await page.waitForTimeout(700);
+  };
+
+  await inTab(browser, { askStay: true, presets: [P("Mine"), P("Other")], saved: { presetPick: "Mine", blocks: P("Mine").settings.blocks } }, async (page) => {
+    await goTab(page, "Prompt");
+    await from(page, "presets", [P("Mine"), P("Other")]);
+    await settle(page);
+    await page.evaluate(() => document.querySelector('#drawer [data-arf-preset="delete"]').click());
+    await page.waitForTimeout(400);
+    await away(page);
+    await from(page, "presets", [P("Mine"), P("Other")]);
+    await yes(page);
+    const left = (await stored(page, "presets")).map((p) => p.name).join();
+    ok("a preset read again from the account while the question is open is still deleted", left === "Other", left);
+    // Deleted on another device.
+    await away(page);
+    await from(page, "presets", []);
+    await page.waitForTimeout(300);
+    const now = await page.evaluate(() => window.__sent.filter((m) => m.type === "save_presets").pop().presets.map((p) => p.name).join());
+    ok("the last preset, deleted on another device, does not come back", (await stored(page, "presets")).length === 0 && now === "Other", now);
+  });
+  await inTab(browser, { setups: [S("Mine")] }, async (page) => {
+    await from(page, "setups", [S("Mine")]);
+    await away(page);
+    await from(page, "setups", []);
+    await page.waitForTimeout(300);
+    const sent = await page.evaluate(() => window.__sent.filter((m) => m.type === "save_setups").length);
+    ok("nor does the last model setup", (await stored(page, "setups")).length === 0 && sent === 0, sent);
+  });
+  await inTab(browser, { presets: [P("Mine")] }, async (page) => {
+    await from(page, "presets", null);
+    await page.waitForTimeout(300);
+    const sent = await page.evaluate(() => window.__sent.filter((m) => m.type === "save_presets").length);
+    ok("an account that never had any gets this browser's presets", sent === 1, sent);
+  });
+  const two = [{ find: "aaa", put: "b" }, { find: "ccc", put: "d" }];
+  await inTab(browser, { askStay: true, saved: { swapOn: true, swaps: two } }, async (page) => {
+    await goTab(page, "Guardrails");
+    await page.evaluate(() => document.querySelector("#drawer [data-arf-swap-head]").click());
+    await page.waitForTimeout(500);
+    await page.evaluate(() => document.querySelector("#drawer [data-arf-swap-delete]").click());
+    await from(page, "settings", { swapOn: true, swaps: two });
+    await yes(page);
+    const left = (await stored(page, "settings")).swaps.map((s) => s.find).join();
+    ok("a swap read again meanwhile is still deleted", left === "ccc", left);
+  });
+  await inTab(browser, { askStay: true, saved: { confirmBeforeSave: true } }, async (page) => {
+    const open = (chatId) => page.evaluate((chatId) => {
+      const id = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
+      window.__fromBackend({ type: "active_chat", requestId: id, chatId, character: "Wren", hasCharacter: true, resolved: true, found: true });
+    }, chatId);
+    const go = () => page.evaluate(() => document.querySelector("[data-arf-sweep]").click());
+    const swept = () => page.evaluate(() => window.__sent.filter((m) => m.type === "refine_all").map((m) => m.chatId).join());
+    await open("c1");
+    await settle(page);
+    await go();
+    await page.waitForTimeout(400);
+    const words = await page.evaluate(() => document.querySelector("[data-arf-ask] .arf-askwords").textContent);
+    ok("refining a whole chat says how many can be put back, and that it does not ask for each", /Only the last 5 in a chat can be put back/.test(words) && /saved without asking you first/.test(words), words);
+    await page.evaluate(() => { for (const n of ["CHAT_SWITCHED", "CHAT_CHANGED"]) for (const f of window.__handlers[n] || []) f({ chatId: "c2" }); });
+    await yes(page);
+    ok("a yes after another chat opened refines neither", (await swept()) === "", await swept());
+    await go();
+    await yes(page);
+    ok("asked again, it refines the chat that is open", (await swept()) === "c2", await swept());
+  });
+  const bell = "https://example.com/bell.mp3";
+  await inTab(browser, { askStay: true, saved: { soundOn: true, soundUrl: bell } }, async (page) => {
+    await goTab(page, "Setup");
+    const press = () => page.evaluate(() => [...document.querySelectorAll("#drawer button")].find((b) => b.textContent === "Back to the built-in").click());
+    const url = async () => (await stored(page, "settings")).soundUrl;
+    await press();
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.__sayYes(false));
+    await page.waitForTimeout(400);
+    ok("Cancel keeps your own sound", (await url()) === bell, await url());
+    await press();
+    await yes(page);
+    ok("and a yes goes back to the built-in one", (await url()) === "", await url());
+  });
+}
 
 // The box for an instruction that goes with one refine started by hand. It
 // is a fold under the refine buttons. Opening it never focuses the box on a

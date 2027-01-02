@@ -18,6 +18,18 @@ _2027-01-02_
 
 - **Two buttons that replaced your own work in one press now ask first.** **Back to the default** on the Prompt tab asks when the prompt has changes no preset holds, and **Back to the built-in** asks before it takes out your sound.
 - **Questions come in a pop-up of Auto Refine's own**, in place of Lumiverse's. It follows your theme, and a fast double tap does not answer it. **Cancel**, Escape and a tap outside change nothing. Where the page itself scrolls, deleting asks there too, in place of a second press of the button. **Refine every reply here** asks in it too.
+- **Refine every reply here saves each rewrite without asking**, even with **Ask before saving a refine** or another **Ask before** switch on. Before, it paid for every rewrite and only the last one could be accepted. The question before it starts says so, and how many can be put back.
+
+### Fixed
+
+- **A stand-in such as `[[AR7]]` could be saved into a reply.** This was when the model made one up, or wrote a real one twice. Now extra ones are taken out.
+- **A reply with such a stand-in on its first or last line could not be refined.** Now it can.
+- **The question before refining a whole chat said that every rewrite could be put back.** Only the last five in a chat can, and now it says that.
+- **A refine that could not be saved also lost the earlier version you could put back.** Now that one stays.
+- **Your newest refine could not be put back after a restart**, when **Keep them through an update** held a full list. Now the oldest one goes instead.
+- **The last preset or model setup came back after you deleted it on another device.** Now it stays deleted.
+- **Deleting a preset, setup or swap could say it was deleted and leave it there**, when your settings were read again while the question was open.
+- **A whole-chat refine could start in the wrong chat**, when another chat was opened while it asked. Now it does not start.
 
 ---
 

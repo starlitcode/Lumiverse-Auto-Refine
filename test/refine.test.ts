@@ -157,6 +157,7 @@ function host(
   let turn = 0;
 
   let chatBroken = false;
+  let writeBroken = false;
   let storageBroken = false;
   // Only the account's store fails, as when one save to it does not go
   // through.
@@ -465,6 +466,7 @@ function host(
         return msgs.map((m) => ({ ...m }));
       },
       updateMessage: async (_chatId: string, id: string, patch: any) => {
+        if (writeBroken) throw new Error("the disk is full");
         const m = msgs.find((x) => x.id === id);
         if (!m) return;
         Object.assign(m, patch);
@@ -626,6 +628,9 @@ function host(
     // Makes the host fail the way a host that went away does.
     breakChat: () => {
       chatBroken = true;
+    },
+    breakWrites: (on = true) => {
+      writeBroken = on;
     },
   };
 }
@@ -13415,5 +13420,94 @@ describe("what is left where words were taken out", () => {
     expect(await swap("One line.\n\nBarely above a whisper.\n\nNext line.", barely)).toBe("One line.\n\nNext line.");
     expect(await swap("- barely above a whisper\n- the rain", barely)).toBe("- the rain");
     expect(await swap('"Barely above a whisper is enough," he said.', barely)).toBe('"Is enough," he said.');
+  });
+});
+
+describe("a refine that meets something unlikely", () => {
+  const PLAIN = "She stepped through and, suddenly, the cold just hit her.";
+  const MADE = "She stepped through and the cold hit her.";
+  const one = (content: string) => [{ id: "m0", role: "assistant", content: "Hi there you." }, { id: "m1", role: "user", content: "go" }, { id: "m2", role: "assistant", content }] as Msg[];
+  const five = () => {
+    const out: any[] = [{ id: "m0", role: "assistant", content: "Hi there you." }];
+    for (let i = 1; i < 6; i++) out.push({ id: "u" + i, role: "user", content: "go" }, { id: "r" + i, role: "assistant", content: PLAIN });
+    return out as Msg[];
+  };
+  const press = (h: any, requestId = "a") => h.front({ type: "refine_now", requestId, chatId: "c1", messageId: "m2" });
+  const undo = (h: any) => h.front({ type: "undo_refine", requestId: "u", chatId: "c1", messageId: "m2" });
+
+  test("a stand-in the model made up or wrote twice is not saved", async () => {
+    const red = (t: string) => `<font color="red">${t}</font>`;
+    for (const [said, kept] of [
+      ["[[AR1]]" + MADE + "[[AR2]]\n[[AR7]]", red(MADE)],
+      ["[[AR1]]She stepped through [[AR1]]and the cold hit her.[[AR2]]", red(MADE)],
+      ["[[AR1]]She stepped through [[AR9]] and the cold hit her.[[AR2]]", red(MADE)],
+      ["[[AR1]]" + MADE + "[[AR2]]", red(MADE)],
+    ]) {
+      const h = await armed([said], {}, one(red(PLAIN)));
+      await press(h);
+      expect(h.body("m2")).toBe(kept);
+    }
+  });
+
+  test("a reply that already holds the words of a stand-in can be refined", async () => {
+    for (const c of ["[[AR3]]\n\n" + PLAIN, PLAIN + "\n[[AR2]]"]) {
+      const h = await armed([MADE], {}, one(c));
+      await press(h);
+      expect([h.asked.length, h.body("m2").includes(MADE)]).toEqual([1, true]);
+    }
+  });
+
+  test("a save that fails keeps what an earlier refine can put back", async () => {
+    const h = await armed([MADE, "She went through and cold air hit her."], { refineAgain: true }, one(PLAIN));
+    await press(h);
+    expect(h.body("m2")).toBe(MADE);
+    h.breakWrites();
+    await press(h, "b");
+    h.breakWrites(false);
+    await undo(h);
+    expect(h.body("m2")).toBe(PLAIN);
+  });
+
+  test("the newest refine can be put back after a restart with a full list kept", async () => {
+    const list = Array.from({ length: 30 }, (_, i) => ({ text: "old " + i, at: 1000 + i, user: "u1", chatId: "cx", messageId: "x" + i, after: "new " + i }));
+    const h = host(one(PLAIN), [MADE], { perUser: { "u1:putback.json": list } } as any);
+    await h.front({ type: "set_settings", settings: { ...RULES, keepPutBack: true }, keep: true });
+    await h.ended({ chatId: "c1", messageId: "m2", generationId: "g1" });
+    await wait(80);
+    expect(h.body("m2")).toBe(MADE);
+    expect(h.perUser["u1:putback.json"].some((x: any) => x.messageId === "m2")).toBe(true);
+    await undo(h);
+    expect(h.body("m2")).toBe(PLAIN);
+  });
+
+  for (const ask of ["confirmBeforeSave", "swapAsk"])
+    test("a whole chat is refined with no question for each reply, with " + ask + " on", async () => {
+      const h = await armed([MADE], { [ask]: true, swapOn: true, swaps: [{ find: "cold", put: "chill" }] }, five());
+      await h.front({ type: "refine_all", requestId: "a", chatId: "c1" });
+      expect(h.sent.filter((m: any) => m.type === "confirm_refine").length).toBe(0);
+      expect(h.sent.find((m: any) => m.type === "refine_all_done")).toMatchObject({ saved: 5, skipped: 0 });
+      // One reply on its own still asks.
+      const o = await armed([MADE], { [ask]: true, swapOn: true, swaps: [{ find: "cold", put: "chill" }] }, one(PLAIN));
+      await press(o);
+      expect([o.sent.filter((m: any) => m.type === "confirm_refine").length, o.body("m2")]).toEqual([1, PLAIN]);
+    });
+
+  test("Stop ends every run through a chat, and a new one is not stopped by it", async () => {
+    const h = await armed([MADE], {}, five(), { slowMs: 20 } as any);
+    const a = h.front({ type: "refine_all", requestId: "a", chatId: "c1" });
+    const b = h.front({ type: "refine_all", requestId: "b", chatId: "c1" });
+    await h.front({ type: "cancel_refine", requestId: "s" });
+    await Promise.all([a, b]);
+    const done = (id: string) => h.sent.find((m: any) => m.type === "refine_all_done" && m.requestId === id);
+    expect([done("a").stopped, done("b").stopped]).toEqual([true, true]);
+    await h.front({ type: "refine_all", requestId: "c", chatId: "c1" });
+    expect(done("c").stopped).toBe(false);
+  });
+
+  test("over 500 words taken out of one reply leave nothing behind", async () => {
+    const box = vm.createContext({ spindle: new Proxy(function () {}, { get: (_t, k): any => (k === Symbol.toPrimitive ? () => "" : () => undefined) }), console, setTimeout, clearTimeout });
+    vm.runInContext(SRC, box);
+    const out = box.swapWords("a* b ".repeat(600), box.swapRulesFrom([{ find: "*" }]), () => "", 100).text;
+    expect(/[\uE000-\uF8FF]/.test(out)).toBe(false);
   });
 });

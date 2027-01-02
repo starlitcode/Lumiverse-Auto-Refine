@@ -177,6 +177,8 @@ function keep(k, v) {
         if (one.user === v.user)
             mine.push(at);
     });
+    // By time, since the account's older copies can be read in after a new one.
+    mine.sort((a, b) => before.get(a).at - before.get(b).at);
     for (let i = 0; i < mine.length - BEFORE_MAX; i++)
         before.delete(mine[i]);
 }
@@ -1578,7 +1580,7 @@ function shieldReply(text) {
         const at = (part.join('\n').match(TOKEN_ANY) || []).map((t) => Number(t.slice(4, -2)));
         if (at.some((n) => n <= (all.blocks || 0)))
             return true;
-        return at.length > 0 && part.join('').indexOf('<') < 0 && at.every((n) => all.parts[n - 1].replace(EMPTY_ELEMENT, '') === '');
+        return at.length > 0 && part.join('').indexOf('<') < 0 && at.every((n) => !!all.parts[n - 1] && all.parts[n - 1].replace(EMPTY_ELEMENT, '') === '');
     };
     if (!to || !hasBlock(lines.slice(0, from)))
         from = 0;
@@ -1629,6 +1631,24 @@ function leftLost(text, from, left, parts) {
         lost += Math.max(0, count(from, piece) - count(text, piece));
     }
     return lost;
+}
+// Takes out tokens the model made up or wrote twice, which would be saved into
+// the reply or bring a hidden piece back twice. sent is the text it was given.
+function dropStray(text, sent) {
+    const room = new Map();
+    for (const t of sent.match(TOKEN_ANY) || [])
+        room.set(t, (room.get(t) || 0) + 1);
+    let stray = false;
+    const out = text.replace(TOKEN_ANY, (t) => {
+        const n = room.get(t) || 0;
+        if (n) {
+            room.set(t, n - 1);
+            return t;
+        }
+        stray = true;
+        return '\uE000';
+    });
+    return stray ? out.replace(/^[ \t]*(?:\uE000[ \t]*)+(?:\n|$)/gm, '').replace(/[ \t]\uE000(?=[\s.,;:!?]|$)|\uE000/g, '').trimEnd() : text;
 }
 // Restores the hidden text and lists the tokens that did not come back.
 function unshield(text, parts) {
@@ -5366,10 +5386,8 @@ function dropRun(userId, controller) {
     if (!set.size)
         running.delete(k);
 }
-// Accounts that asked a whole-chat sweep to stop. Read between messages, so
-// nothing is half written.
-const stopAll = new Set();
 // Stops pressed, per account, so work still waiting its turn is dropped too.
+// A whole chat reads it between messages, so nothing is half written.
 const stopsBy = new Map();
 const WHY_STOPPED_WAITING = 'stopped before it started';
 // Returns how many were stopped.
@@ -5888,9 +5906,12 @@ pick,
 // Only refines started by hand carry one.
 asked, 
 // Runs once, in place of the Prompt tab and the passes.
-preset) {
+preset, 
+// Saved with no question, as the panel said before a whole chat was refined.
+noAsk) {
     const run = {
         stopped: false,
+        noAsk: noAsk,
         abort() {
             run.stopped = true;
         },
@@ -6536,7 +6557,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
             notes: notes,
             why: 'Auto Retry decided to ' + retryWord(chatId) + ' this reply while the rewrite was being written, so it was not saved',
         };
-    const back = unshield(armed.start + verdict.text + armed.end, armed.parts);
+    const back = unshield(armed.start + dropStray(verdict.text, armed.text) + armed.end, armed.parts);
     const dropped = back.lost.length + leftLost(back.text, target, armed.left, armed.parts);
     if (dropped)
         return {
@@ -6557,7 +6578,7 @@ async function refineRun(run, chatId, messageId, userId, byHand, pick, asked, pr
         : { text: back.text, swapped: [], picks: {}, cuts: 0, words: 0, names: 0 };
     if (run.stopped)
         return { ok: false, stood: true, notes: notes, why: 'stopped before the rewrite was saved' };
-    const askFirst = confirmBeforeSave || cutsAsk(sw);
+    const askFirst = !run.noAsk && (confirmBeforeSave || cutsAsk(sw));
     const whole = (pickAt
         ? split.head + split.body.slice(0, pickAt.start) + sw.text + split.body.slice(pickAt.end)
         : split.head + sw.text) + split.tail;
@@ -6798,7 +6819,7 @@ const DASH_START = /^(?:[\u2014\u2013]|--)[ \t\u00a0]*/;
 // started a sentence.
 function tidyGone(text) {
     let out = text;
-    for (let guard = 0; guard < 500; guard++) {
+    for (let left = (text.match(/[\uE002\uE003]/g) || []).length; left > 0; left--) {
         const m = /[ \t\u00a0]*([\uE002\uE003])[ \t\u00a0]*/.exec(out);
         if (!m)
             break;
@@ -9136,8 +9157,8 @@ const HELD_PICKS_MAX = 50;
 const heldWrites = new Map();
 // Word swaps on a whole message body, as their own write. Each reason nothing
 // was written is reported, for the button.
-async function swapMessage(chatId, messageId, userId, only) {
-    const run = { stopped: false, abort: () => (run.stopped = true) };
+async function swapMessage(chatId, messageId, userId, only, noAsk) {
+    const run = { stopped: false, noAsk: noAsk, abort: () => (run.stopped = true) };
     holdRun(userId, run);
     try {
         return await swapRun(run, chatId, messageId, userId, only);
@@ -9200,7 +9221,7 @@ async function swapRun(run, chatId, messageId, userId, only) {
     const next = split.head + sw.text + split.tail;
     if (next === original)
         return nothing;
-    if (cutsAsk(sw)) {
+    if (!run.noAsk && cutsAsk(sw)) {
         const k = key(chatId, m.id);
         heldPicks.delete(k);
         if (Object.keys(sw.picks).length)
@@ -9230,7 +9251,7 @@ async function swapRun(run, chatId, messageId, userId, only) {
 }
 // A refine that wrote nothing still leaves the swaps to do, unless it awaits a
 // yes or the reply is being replaced, stopped or already refined.
-async function swapAfter(done, chatId, messageId, userId, byHand) {
+async function swapAfter(done, chatId, messageId, userId, byHand, noAsk) {
     if (!cutsWithRefine(byHand))
         return;
     if (done.ok || done.stood || done.why === WHY_WAITING_YES)
@@ -9240,7 +9261,7 @@ async function swapAfter(done, chatId, messageId, userId, byHand) {
     if (replacing(chatId, messageId) || retryPending(chatId))
         return;
     try {
-        await swapMessage(chatId, messageId, userId);
+        await swapMessage(chatId, messageId, userId, undefined, noAsk);
     }
     catch (e) {
         const why = 'your word swaps could not be made: ' + ((e && e.message) || String(e));
@@ -9360,6 +9381,7 @@ kind,
 // passes it, since the screen can show another swipe.
 onSwipe, swapped, counts) {
     const k = key(chatId, m.id);
+    let undoWas = null;
     const aimed = typeof onSwipe === 'number' && onSwipe >= 0;
     // A snip is never added as a swipe: the next snip must find its text on
     // screen.
@@ -9409,11 +9431,13 @@ onSwipe, swapped, counts) {
             cuts: counts ? counts.cuts : 0,
             names: counts ? counts.names : 0,
         };
+        undoWas = { kept: before.get(k) };
         const { from, stacks } = keepBefore(k, chatId, m.id, original, next, userId, kind, addedAt, made, idx);
         const keptNow = before.get(k);
         const what = (keptNow && keptNow.after === next && keptNow.what) || made;
         tellLanding(userId, chatId, m.id, m.content, patch.content);
         await spindle.chat.updateMessage(chatId, m.id, patch);
+        undoWas = null;
         // A swap on an already refined reply keeps the refined mark on the new
         // text. On any other text, the mark is out of date.
         if (kind !== 'swap' || (stacks && refined.has(String(m.id))) || refined.get(String(m.id)) === markOf(original))
@@ -9442,6 +9466,15 @@ onSwipe, swapped, counts) {
         return { ok: true, why: '' };
     }
     catch (e) {
+        // Nothing was written, so what an earlier refine can put back stays.
+        if (undoWas && keepOriginal) {
+            if (undoWas.kept)
+                before.set(k, undoWas.kept);
+            else
+                before.delete(k);
+            if (keepPutBack)
+                savePutBack(userId);
+        }
         return { ok: false, why: 'the message could not be saved: ' + ((e && e.message) || 'no reason given') };
     }
 }
@@ -10752,8 +10785,9 @@ async function onPanel(payload, userId, stopped) {
         // rate limits, and in order a stop lands between messages.
         if (payload.type === 'refine_all') {
             replyTo(userId, { type: 'refine_ack', requestId: payload.requestId });
-            const who = String(userId == null ? '' : userId);
-            stopAll.delete(who);
+            const who = keyOf(userId);
+            const stops = stopsBy.get(who) || 0;
+            const stopped = () => (stopsBy.get(who) || 0) !== stops;
             let msgs = [];
             try {
                 msgs = await spindle.chat.getMessages(payload.chatId);
@@ -10782,7 +10816,7 @@ async function onPanel(payload, userId, stopped) {
             const why = [];
             for (let i = 0; i < todo.length; i++) {
                 // Checked between messages, so no rewrite is left half written.
-                if (stopAll.has(who))
+                if (stopped())
                     break;
                 replyTo(userId, {
                     type: 'refine_all_progress',
@@ -10793,8 +10827,8 @@ async function onPanel(payload, userId, stopped) {
                     saved: saved,
                     skipped: skipped,
                 });
-                const done = await refineMessage(payload.chatId, todo[i].id, userId, true);
-                await swapAfter(done, payload.chatId, todo[i].id, userId, true);
+                const done = await refineMessage(payload.chatId, todo[i].id, userId, true, undefined, undefined, undefined, true);
+                await swapAfter(done, payload.chatId, todo[i].id, userId, true, true);
                 if (done.ok)
                     saved++;
                 else {
@@ -10804,21 +10838,19 @@ async function onPanel(payload, userId, stopped) {
                         why.push(done.why);
                 }
             }
-            const wasStopped = stopAll.delete(who);
             replyTo(userId, {
                 type: 'refine_all_done',
                 requestId: payload.requestId,
                 chatId: payload.chatId,
                 saved: saved,
                 skipped: skipped,
-                stopped: wasStopped,
+                stopped: stopped(),
                 why: why.join('; '),
             });
             return;
         }
         if (payload.type === 'cancel_refine') {
-            // Mark before aborting, or the run moves on to the next message.
-            stopAll.add(String(userId == null ? '' : userId));
+            // Counted before aborting, or the run moves on to the next message.
             stopsBy.set(keyOf(userId), (stopsBy.get(keyOf(userId)) || 0) + 1);
             const n = stopRuns(userId);
             replyTo(userId, { type: 'refine_stopped', requestId: payload.requestId, stopped: n });
@@ -11524,9 +11556,6 @@ async function onPanel(payload, userId, stopped) {
                                 : payload && payload.type === 'refine_all'
                                     ? 'refine_all_done'
                                     : 'refine_result';
-            // Clear the panel's progress counter after a failed run.
-            if (kind === 'refine_all_done')
-                stopAll.delete(String(userId == null ? '' : userId));
             replyTo(userId, {
                 type: kind,
                 requestId: payload && payload.requestId,

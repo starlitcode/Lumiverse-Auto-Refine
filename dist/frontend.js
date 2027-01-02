@@ -8944,8 +8944,8 @@ export function setup(ctx, overrides) {
         catch (_) { }
         return null;
     }
-    // The button a confirm came from. Lumiverse's window takes focus, and the
-    // panel can be rebuilt meanwhile.
+    // The button a question came from, as the panel can be rebuilt while it is
+    // open.
     let askedFrom = null;
     const markedAt = (root, node) => {
         while (node && node !== root && !anchorSel(node))
@@ -9682,7 +9682,7 @@ export function setup(ctx, overrides) {
             const halt = button("Stop", false);
             halt.setAttribute("data-arf-sweep-stop", "1");
             halt.title = "Ends the run after the reply it is on, so nothing is left half written.";
-            halt.addEventListener("click", () => stopRefine());
+            halt.addEventListener("click", () => cancelRefine());
             row.appendChild(halt);
             wrap.appendChild(row);
             return wrap;
@@ -11406,9 +11406,6 @@ export function setup(ctx, overrides) {
             box.appendChild(words);
             const opened = Date.now();
             const answer = (said) => {
-                // The second tap of a double tap must not answer it.
-                if (said && Date.now() - opened < 300)
-                    return;
                 window.removeEventListener("keydown", onKey, true);
                 closeQuestion = null;
                 leave(over);
@@ -11418,13 +11415,18 @@ export function setup(ctx, overrides) {
                     from.focus({ preventScroll: true });
                 resolve(said);
             };
+            // The second tap of a double tap must not answer it, yes or no.
+            const tap = (said) => {
+                if (Date.now() - opened >= 300)
+                    answer(said);
+            };
             const danger = q.variant === "danger";
             const yes = button(q.confirmLabel, !danger);
             if (danger)
                 yes.className += " arf-danger";
-            yes.addEventListener("click", () => answer(true));
+            yes.addEventListener("click", () => tap(true));
             const no = button(q.cancelLabel || "Cancel", !!q.keep);
-            no.addEventListener("click", () => answer(false));
+            no.addEventListener("click", () => tap(false));
             const pair = q.keep ? [yes, no] : [no, yes];
             // On the window, so Lumiverse's pop-up behind it gets no key.
             const onKey = (e) => {
@@ -11448,7 +11450,7 @@ export function setup(ctx, overrides) {
             over.appendChild(box);
             over.addEventListener("click", (e) => {
                 if (e && e.target === over)
-                    answer(false);
+                    tap(false);
             });
             window.addEventListener("keydown", onKey, true);
             document.body.appendChild(over);
@@ -13306,7 +13308,7 @@ export function setup(ctx, overrides) {
                 confirmLabel: "Delete",
                 variant: "danger",
             }, () => {
-                setups = setups.filter((x) => x !== one);
+                setups = setups.filter((x) => x.name !== one.name);
                 saveSetups();
                 setupPick = "";
                 setupName = "";
@@ -13992,7 +13994,12 @@ export function setup(ctx, overrides) {
                     variant: "danger",
                 }, () => {
                     foldAway(box, () => {
-                        cfg.swaps = swaps().filter((x) => x !== one);
+                        // The list can be read from the account again while the question
+                        // is open, which makes each swap a new copy.
+                        const list = swaps();
+                        const mark = (x) => JSON.stringify(cleanSwaps([x]));
+                        const at = list.indexOf(one) >= 0 ? list.indexOf(one) : list.findIndex((x) => mark(x) === mark(one));
+                        cfg.swaps = list.filter((_, i) => i !== at);
                         swapsOpen.delete(one);
                         box.remove();
                         persist(true);
@@ -16719,13 +16726,15 @@ export function setup(ctx, overrides) {
             catch (_) { }
             paint();
         }
+        const synced = mine && !!seenOnAccount["model setups"];
         if (mine && oursIsNewer("model setups", Array.isArray(msg.setups) ? msg.setups : null)) {
             saveSetups();
             log("setup", "a change made here had not reached your account, so it was sent up", true);
             return;
         }
         const clean = Array.isArray(msg.setups) ? cleanSetups(msg.setups) : [];
-        if (clean.length) {
+        // As for presets above.
+        if (clean.length || (Array.isArray(msg.setups) && synced && setups.length)) {
             setups = clean;
             try {
                 if (typeof localStorage !== "undefined")
@@ -16733,7 +16742,7 @@ export function setup(ctx, overrides) {
             }
             catch (_) { }
             passesMoved();
-            log("setup", "brought " + clean.length + (clean.length === 1 ? " model setup" : " model setups") + " down from your account", true);
+            log("setup", "brought " + (clean.length || "no") + (clean.length === 1 ? " model setup" : " model setups") + " down from your account", true);
             paint();
         }
         else if (setups.length) {
@@ -16842,6 +16851,7 @@ export function setup(ctx, overrides) {
             paint();
         }
         const list = Array.isArray(msg.presets) ? msg.presets : null;
+        const synced = mine && !!seenOnAccount["presets"];
         if (mine && oursIsNewer("presets", list)) {
             savePresets();
             log("setup", "a change made here had not reached your account, so it was sent up", true);
@@ -16857,7 +16867,9 @@ export function setup(ctx, overrides) {
                 setup: typeof x.setup === "string" ? x.setup : undefined,
             }))
             : [];
-        if (clean.length) {
+        // An empty list means the last one was deleted on another device, but only
+        // where this browser's list had reached the account before.
+        if (clean.length || (list && synced && presets.length)) {
             presets = clean;
             passesMoved();
             try {
@@ -16865,7 +16877,7 @@ export function setup(ctx, overrides) {
                     localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
             }
             catch (_) { }
-            log("setup", "brought " + clean.length + (clean.length === 1 ? " preset" : " presets") + " down from your account", true);
+            log("setup", "brought " + (clean.length || "no") + (clean.length === 1 ? " preset" : " presets") + " down from your account", true);
             paint();
         }
         else if (presets.length) {
@@ -17320,7 +17332,9 @@ export function setup(ctx, overrides) {
                 confirmLabel: "Delete",
                 variant: "danger",
             }, () => {
-                presets = presets.filter((x) => x !== p);
+                // By name, since the list can come down from the account again while
+                // the question is open.
+                presets = presets.filter((x) => x.name !== p.name);
                 savePresets();
                 leavePreset(p.name);
                 presetUndo = null;
@@ -19416,7 +19430,6 @@ export function setup(ctx, overrides) {
         send({ type: "cancel_refine", requestId: newId() });
         log("refine", "asked it to stop");
     }
-    const stopRefine = cancelRefine;
     // ---- every reply in the chat ----
     // The running sweep, or null. Held here because the card is rebuilt on every
     // repaint.
@@ -19443,7 +19456,7 @@ export function setup(ctx, overrides) {
         // call per reply.
         confirmSweep(mine);
     }
-    function startSweep(mine = false) {
+    function startSweep(mine, chatId) {
         sweep = { at: 0, of: 0, saved: 0, skipped: 0 };
         sweepMine = mine;
         sweepAsk = newId();
@@ -19451,7 +19464,7 @@ export function setup(ctx, overrides) {
         // answers nothing.
         armAck();
         log("refine", mine ? "going through your messages in this chat" : "going through every reply in this chat");
-        send({ type: "refine_all", requestId: sweepAsk, chatId: lastChatId, mine: mine });
+        send({ type: "refine_all", requestId: sweepAsk, chatId: chatId, mine: mine });
         paint();
     }
     // ---- refining part of a reply ----
@@ -21318,8 +21331,7 @@ export function setup(ctx, overrides) {
                         log("answer", msg.kind === "swap" ? swapWhat(msg) + " are waiting for you" : "a refine is waiting for you", true);
                         ping();
                         paintNow();
-                        // Also a modal where the host can draw one; the card stays until
-                        // either is answered.
+                        // The card stays until it or the pop-up is answered.
                         askToSave(msg);
                         return;
                     }
@@ -21399,20 +21411,33 @@ export function setup(ctx, overrides) {
         const many = mine
             ? "This rewrites every message of yours in this chat, one model call each, with the prompt for your messages."
             : "This rewrites every reply in this chat, one model call each.";
-        const back = mine
-            ? "The replies and the greeting are left alone, and each rewrite can be put back from the Log."
+        const rest = mine
+            ? "The replies and the greeting are left alone."
             : cfg.refineGreeting
-                ? "The greeting is refined too, as Refine the greeting is on. Your own messages are left alone, and each rewrite can be put back from the Log."
-                : "The greeting and your own messages are left alone, and each rewrite can be put back from the Log.";
+                ? "The greeting is refined too, as Refine the greeting is on. Your own messages are left alone."
+                : "The greeting and your own messages are left alone.";
+        const back = cfg.asSwipe && !mine
+            ? " Each original stays in the chat, one swipe back."
+            : cfg.keepOriginal
+                ? " Only the last " + UNDO_PER_CHAT + " in a chat can be put back."
+                : " None of them can be put back, as Keep what a refine replaced is off.";
+        const asks = cfg.confirmBeforeSave || (cfg.swapOn && cfg.swapAsk) || (cfg.fillerOn && cfg.fillerAsk) || (cfg.namesOn && cfg.namesAsk);
+        const chatId = lastChatId;
         void askBox({
             title: mine ? "Refine all your messages here?" : "Refine every reply here?",
-            message: many + " " + back,
+            message: many + " " + rest + back + (asks ? " Each one is saved without asking you first, even with your Ask before switches on." : ""),
             confirmLabel: "Go through the chat",
             cancelLabel: "Not now",
             variant: "default",
         }).then((yes) => {
-            if (yes)
-                startSweep(mine);
+            if (!yes)
+                return;
+            if (String(lastChatId) !== String(chatId))
+                toast("Another chat was opened, so nothing was refined.", true, "warning");
+            else if (busy || sweep)
+                toast("A refine is already running, so the chat was not gone through.", true, "warning");
+            else
+                startSweep(mine, chatId);
         });
     }
     // Refine with an instruction: a box for one refine of the latest reply,
