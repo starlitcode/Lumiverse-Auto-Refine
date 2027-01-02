@@ -7328,6 +7328,10 @@ export function setup(ctx: Ctx, overrides?: any) {
     "var(--lumiverse-bg-elevated,rgba(35,30,48,.9)));" +
     "box-shadow:var(--lumiverse-shadow-xl,0 20px 60px rgba(0,0,0,.5))}" +
     "textarea.arf-bigta{flex:1;min-height:0;resize:none}" +
+    ".arf-bigbox.arf-askbox{width:min(420px,96vw);height:auto;max-height:calc(100vh - 32px);overflow-y:auto;" +
+    "border-color:var(--lumiverse-danger,#ef4444);border-left-width:3px}" +
+    ".arf-askbox .arf-asktitle{font-size:14px;font-weight:600;color:var(--lumiverse-danger,#ef4444)}" +
+    ".arf-askbox .arf-askwords{font-size:13px;line-height:1.5;color:var(--lumiverse-text,rgba(255,255,255,.9))}" +
     ".arf-bigdiff{flex:1;min-height:0;overflow-y:auto}" +
     ".arf-bigdiff .arf-scroll{max-height:none;overflow:visible}" +
     // No focus or hover mark on the full-screen editor. The hover rule for
@@ -11295,7 +11299,6 @@ export function setup(ctx: Ctx, overrides?: any) {
     message: string;
     confirmLabel: string;
     variant: AskKind;
-    cancelLabel?: string;
   }): Promise<boolean | null> {
     if (!(ctx && ctx.ui && typeof ctx.ui.showConfirm === "function")) return null;
     // Where the dialog would lose the reader's scroll, ask in the panel.
@@ -11308,7 +11311,6 @@ export function setup(ctx: Ctx, overrides?: any) {
         message: spec.message,
         variant: spec.variant,
         confirmLabel: spec.confirmLabel,
-        ...(spec.cancelLabel ? { cancelLabel: spec.cancelLabel } : {}),
       });
     } catch (_) {
       return null;
@@ -17724,10 +17726,45 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   let resetSaid: string | null = null;
 
-  // Asked second, and only with every part picked.
-  const REALLY_TITLE = "Okay, but really?";
+  // Asked second, and only with every part picked. Not Lumiverse's own dialog,
+  // which takes Escape, its X and a tap outside as its left button, where
+  // Delete everything stands.
   const REALLY_SAYS =
     "Everything goes: your settings, your prompt, your saved presets and your model setups. Without a file you exported, I cannot bring it back, and neither can the person who made Auto Refine, since they cannot see your data. Not even if you ask nicely. I can refine a lot of things, but not this decision.";
+  function askReally(): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (closeBig) closeBig();
+      const over = el("div", "arf-over");
+      const box = el("div", "arf-bigbox arf-askbox arf");
+      box.setAttribute("role", "alertdialog");
+      box.setAttribute("aria-modal", "true");
+      box.setAttribute("aria-label", "Okay, but really?");
+      box.setAttribute("data-arf-glass", "");
+      box.setAttribute("data-arf-really", "");
+      box.appendChild(el("div", "arf-asktitle", "Okay, but really?"));
+      box.appendChild(el("div", "arf-askwords", REALLY_SAYS));
+      const opened = Date.now();
+      const answer = (yes: boolean) => {
+        // A double tap on the first question must not answer this one too.
+        if (yes && Date.now() - opened < 300) return;
+        shut();
+        resolve(yes);
+      };
+      const drop = button("Delete everything", false);
+      drop.className += " arf-danger";
+      drop.addEventListener("click", () => answer(true));
+      const keep = button("Keep my stuff", true);
+      keep.addEventListener("click", () => answer(false));
+      const row = el("div", "arf-row");
+      row.style.justifyContent = "flex-end";
+      row.appendChild(drop);
+      row.appendChild(keep);
+      box.appendChild(row);
+      over.appendChild(box);
+      const shut = showOver(over, box, () => answer(false));
+      keep.focus({ preventScroll: true });
+    });
+  }
 
   async function resetAll() {
     const chosen = transferParts().filter((p) => partOn("resetParts", p.id));
@@ -17743,28 +17780,18 @@ export function setup(ctx: Ctx, overrides?: any) {
     const said = await askHost({ title: title, message: message, confirmLabel: "Reset", variant: "danger" });
     const asked = said !== null;
     let yes = said === true;
-    if (yes && everything) {
-      // A double tap on Reset must not answer this one too.
-      await new Promise((r) => setTimeout(r, 300));
-      yes = (await askHost({ title: REALLY_TITLE, message: REALLY_SAYS, confirmLabel: "Delete everything", cancelLabel: "Keep my stuff", variant: "danger" })) === true;
-    }
     if (!asked) {
       // With no confirm dialog, ask in the panel with the shared press-again
-      // window, and once more for everything.
-      // A fast extra tap must not answer the second question.
-      if (resetArmed === 2 && Date.now() - resetAskedAt < 300) return;
-      if (resetArmed < (everything ? 2 : 1)) {
-        const step = ++resetArmed;
-        resetAskedAt = Date.now();
+      // window.
+      if (!resetArmed) {
+        resetArmed = true;
         sayLine("reset", null);
         resetSaid =
-          step === 1
-            ? "Press it again to confirm. Everything goes back to its default and there is no undo."
-            : REALLY_TITLE + " " + REALLY_SAYS + " Press it one last time to delete everything.";
+          "Press it again to confirm. Everything goes back to its default and there is no undo.";
         paint();
         setTimeout(() => {
-          if (resetArmed !== step) return;
-          resetArmed = 0;
+          if (!resetArmed) return;
+          resetArmed = false;
           resetSaid = null;
           paint();
         }, timeToRead(resetSaid, BRIEF_SAID_MS));
@@ -17772,7 +17799,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       yes = true;
     }
-    resetArmed = 0;
+    resetArmed = false;
+    if (yes && everything) yes = await askReally();
     if (!yes) return;
     // Never the open tab.
     for (const k of keysFor("resetParts")) cfg[k] = (CONFIG as any)[k];
@@ -17800,9 +17828,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     log("setup", "reset " + chosen.length + " part" + (chosen.length === 1 ? "" : "s"), true);
     paint();
   }
-  // How many times the button has been pressed with no confirm dialog to ask.
-  let resetArmed = 0;
-  let resetAskedAt = 0;
+  let resetArmed = false;
 
   // ---- the sound ----
   // A synthesized two-note blip, so the repository holds no audio file. A file

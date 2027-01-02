@@ -3564,23 +3564,12 @@ console.log("\nstarting again");
     const asks = await page.evaluate(() => document.querySelector("#drawer .arf-body").textContent);
     ok("it asks first", /Press it again/.test(asks));
 
-    // Every part is picked, so it asks once more, and a fast extra tap does
-    // not answer it.
-    await page.evaluate(() => {
-      document.querySelector('#drawer [data-arf-reset]').click();
-      document.querySelector('#drawer [data-arf-reset]').click();
-    });
-    await page.waitForTimeout(350);
-    await settle(page);
-    const second = await page.evaluate(() => ({
-      kept: JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1")).contextMessages,
-      said: document.querySelector("#drawer .arf-body").textContent,
-    }));
-    ok("with every part picked, the second press asks once more", second.kept === 9 && /Okay, but really\?.*I cannot bring it back, and neither can/.test(second.said), String(second.kept));
-
     await page.evaluate(() => {
       document.querySelector('#drawer [data-arf-reset]').click();
     });
+    await page.waitForTimeout(500);
+    // Every part is picked, so a pop-up asks once more.
+    await page.click('[data-arf-really] button:has-text("Delete everything")');
     await settle(page);
     const after = await page.evaluate(() =>
       JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1")),
@@ -3588,7 +3577,7 @@ console.log("\nstarting again");
     // Read from CONFIG rather than written out here, so a default that moves in
     // a release does not leave this checking a number nothing uses any more.
     ok(
-      "the third press puts the defaults back",
+      "the second press and Delete everything put the defaults back",
       after.contextMessages === STOCK_DEFAULTS.contextMessages &&
         after.timeoutSecs === STOCK_DEFAULTS.timeoutSecs,
       JSON.stringify({ after: after, want: STOCK_DEFAULTS }),
@@ -3602,34 +3591,83 @@ for (const size of [
   { name: "phone", viewport: { width: 412, height: 860 }, touch: true },
   { name: "laptop", viewport: { width: 1280, height: 860 }, touch: false },
 ]) {
-  for (const [what, off, say, asked, reset] of [
-    ["every part, Yes twice", "", [true, true], 2, true],
-    ["every part, No the second time", "", [true, false], 2, false],
-    ["every part, No the first time", "", [false], 1, false],
-    ["all parts but one", "chats", [true], 1, true],
+  const ALL = "";
+  const LESS = "chats";
+  for (const [what, off, say, press, done] of [
+    // what, parts, answers to Lumiverse's dialog, press in the pop-up, resets
+    ["every part, Delete everything", ALL, [true], "Delete everything", 1],
+    ["every part, Keep my stuff", ALL, [true], "Keep my stuff", 0],
+    ["every part, Escape", ALL, [true], "Escape", 0],
+    ["every part, a tap outside", ALL, [true], "outside", 0],
+    ["every part, No the first time", ALL, [false], "", 0],
+    ["all parts but one", LESS, [true], "", 1],
+    ["no dialog, every part", ALL, null, "Delete everything", 1],
+    ["no dialog, all parts but one", LESS, null, "", 1],
   ]) {
+    const where = size.name + ", " + what + ": ";
     const saved = { contextMessages: 9 };
     // The drawer scrolls, not the page, as in Lumiverse.
     const css = "html,body{height:100%;margin:0;overflow:hidden}#drawer{height:100%;overflow:auto}";
     if (off) saved.resetParts = { [off]: false };
-    const errors = await inTab(browser, { css, viewport: size.viewport, touch: size.touch, saved }, async (page) => {
+    const errors = await inTab(browser, { css, viewport: size.viewport, touch: size.touch, saved, noConfirm: !say }, async (page) => {
       await goTab(page, "Setup");
-      const out = await page.evaluate(async (say) => {
-        const specs = (window.__confirms = []);
-        Object.defineProperty(window, "__confirmSay", { configurable: true, get: () => say.shift() });
-        const label = document.querySelector("#drawer [data-arf-reset]").textContent;
-        document.querySelector("#drawer [data-arf-reset]").click();
-        await new Promise((r) => setTimeout(r, 900));
-        return { specs, label, left: JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1")).contextMessages };
-      }, say);
-      const where = size.name + ", " + what + ": ";
-      ok(where + "it asks " + asked + " and " + (reset ? "resets" : "keeps everything"), out.specs.length === asked && (out.left !== 9) === reset, JSON.stringify([out.label, out.specs.length, out.left]));
-      const two = out.specs[1];
-      if (asked === 2)
-        ok(where + "the second says it cannot be brought back, with plain buttons", !!two && two.title === "Okay, but really?" && /I cannot bring it back, and neither can/.test(two.message) && two.confirmLabel === "Delete everything" && two.cancelLabel === "Keep my stuff" && two.variant === "danger", JSON.stringify(two));
+      const left = () => page.evaluate(() => JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1")).contextMessages);
+      const go = () => page.evaluate(() => document.querySelector("#drawer [data-arf-reset]").click());
+      await page.evaluate((yes) => { window.__confirms = []; window.__confirmSay = yes; }, !say || say[0]);
+      await go();
+      await page.waitForTimeout(300);
+      if (!say) {
+        ok(where + "one press resets nothing", (await left()) === 9);
+        await go();
+        await page.waitForTimeout(300);
+      }
+      await page.waitForTimeout(200);
+      const seen = await page.evaluate((mark) => {
+        const box = document.querySelector("[" + mark + "]");
+        if (!box) return null;
+        const r = box.getBoundingClientRect();
+        const b = [...box.querySelectorAll("button")];
+        return {
+          text: box.textContent,
+          labels: b.map((x) => x.textContent.trim()),
+          onKeep: document.activeElement === b[1],
+          right: b[1].getBoundingClientRect().left >= b[0].getBoundingClientRect().right,
+          tall: Math.min(...b.map((x) => x.getBoundingClientRect().height)),
+          fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1,
+        };
+      }, "data-arf-really");
+      ok(where + "the second question " + (press ? "comes up" : "does not come up"), !!seen === !!press);
+      if (press && seen) {
+        ok(where + "nothing is reset while it asks", (await left()) === 9);
+        ok(where + "it says it cannot be brought back, with plain buttons", /Okay, but really\?/.test(seen.text) && /I cannot bring it back, and neither can/.test(seen.text) && seen.labels.join() === "Delete everything,Keep my stuff", JSON.stringify(seen));
+        ok(where + "Keep my stuff is on the right and has the focus", seen.right && seen.onKeep, JSON.stringify(seen));
+        ok(where + "it fits, and its buttons are large enough", seen.fits && seen.tall >= (size.touch ? 32 : 24), JSON.stringify(seen));
+        if (press === "Escape") await page.keyboard.press("Escape");
+        else if (press === "outside") await page.mouse.click(3, 3);
+        else await page.click('[data-arf-really] button:has-text("' + press + '")');
+        await page.waitForTimeout(500);
+        ok(where + "it closes", !(await page.evaluate(() => !!document.querySelector("[data-arf-really]"))));
+      }
+      ok(where + (done ? "it resets" : "everything is kept"), ((await left()) !== 9) === !!done, String(await left()));
     });
-    ok(size.name + ", " + what + ": no page errors", errors.length === 0, errors.join(" | "));
+    ok(where + "no page errors", errors.length === 0, errors.join(" | "));
   }
+  // The press that lands as it opens is the end of a double tap.
+  await inTab(browser, { viewport: size.viewport, touch: size.touch, saved: { contextMessages: 9 }, noConfirm: true }, async (page) => {
+    await goTab(page, "Setup");
+    const quick = await page.evaluate(async () => {
+      const press = () => document.querySelector("#drawer [data-arf-reset]").click();
+      press();
+      await new Promise((r) => setTimeout(r, 300));
+      press();
+      for (let i = 0; i < 40 && !document.querySelector("[data-arf-really]"); i++) await new Promise((r) => setTimeout(r, 5));
+      const b = document.querySelector("[data-arf-really] button");
+      if (b) b.click();
+      await new Promise((r) => setTimeout(r, 250));
+      return { tried: !!b, open: !!document.querySelector("[data-arf-really]"), left: JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1")).contextMessages };
+    });
+    ok(size.name + ": a double tap does not answer the second question", quick.tried && quick.open && quick.left === 9, JSON.stringify(quick));
+  });
 }
 
 console.log("\nanother extension's input box is never written into");
