@@ -16,6 +16,7 @@ _2027-01-02_
 
 ### Changed
 
+- **Two buttons that replaced your own work in one press now ask first.** **Back to the default** on the Prompt tab asks when the prompt has changes no preset holds, and **Back to the built-in** asks before it takes out your sound.
 - **Questions come in a pop-up of Auto Refine's own**, in place of Lumiverse's. It follows your theme, and a fast double tap does not answer it. **Cancel**, Escape and a tap outside change nothing. Where the page itself scrolls, deleting asks there too, in place of a second press of the button. **Refine every reply here** asks in it too.
 
 ---

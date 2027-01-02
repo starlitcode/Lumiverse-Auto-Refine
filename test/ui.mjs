@@ -1166,8 +1166,12 @@ console.log("\nthe prompt layout editor");
       const reset = Array.from(document.querySelectorAll("#drawer button")).find((b) =>
         /^Back to the default$/.test(b.textContent.trim()),
       );
+      window.__confirms = [];
       reset.click();
     });
+    await settle(page);
+    const asks = await page.evaluate(() => window.__confirms.map((c) => c.title + c.variant).join());
+    ok("going back to the default asks first, with changes no preset holds", asks === "Back to the defaultdanger", asks);
     const back = await names();
     ok("and going back to the default restores it", back.join("|") === before.join("|"));
 
@@ -6852,15 +6856,18 @@ console.log("\na pop-up fades in and out");
   // in and out, and slides it 4 pixels. Closed by Lumiverse itself, a copy
   // that cannot be pressed fades out in its place, and nothing is left.
   for (const still of [false, true]) {
-    await inTab(browser, { viewport: { width: 390, height: 800 }, touch: true, saved: { enabled: true, reduceMotion: still } }, async (page) => {
+    await inTab(browser, { viewport: { width: 390, height: 800 }, touch: true, saved: { enabled: true, reduceMotion: still, widgetOn: true } }, async (page) => {
       const got = await page.evaluate(async (still) => {
         window.__lvModal = true;
         for (const f of window.__handlers.CHAT_CHANGED || []) f({ chatId: "c1" });
         await new Promise((r) => setTimeout(r, 100));
         const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
         const openIt = async () => {
-          const b = [...document.querySelectorAll("#drawer button")].find((x) => x.textContent.trim() === "Refine every reply here");
-          b.click();
+          window.__lv = null;
+          window.__menuPick = "instruction";
+          document.querySelector("#float .arf-float").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+          // The menu answers a moment later.
+          for (let i = 0; i < 50 && !window.__lv; i++) await Promise.resolve();
           await frame();
           return { frame: parseFloat(getComputedStyle(window.__lv.frame).opacity), dim: alpha(window.__lv.shade) };
         };
@@ -6876,9 +6883,9 @@ console.log("\na pop-up fades in and out");
         out.settledDim = alpha(window.__lv.shade);
         out.shadeOpacity = parseFloat(getComputedStyle(window.__lv.shade).opacity);
         out.slid = getComputedStyle(window.__lv.frame).transform;
-        // Not now, from inside: it fades before it goes.
+        // Cancel, from inside: it fades before it goes.
         const shade = window.__lv.shade;
-        [...shade.querySelectorAll("button")].find((x) => x.textContent.trim() === "Not now").click();
+        [...shade.querySelectorAll("button")].find((x) => x.textContent.trim() === "Cancel").click();
         // Part way through the fade, which is 180 ms.
         await new Promise((r) => setTimeout(r, 80));
         out.leavingThere = shade.isConnected;
@@ -6903,11 +6910,11 @@ console.log("\na pop-up fades in and out");
         ok("it starts see-through, and its shade starts faint", got.first < 0.9 && got.firstDim < got.settledDim, s);
         ok("the shade fades its color, and is never faded as one layer", got.shadeOpacity === 1, s);
         ok("and is fully shown once it has faded in, with its slide done", got.settled === 1 && (got.slid === "none" || got.slid === "matrix(1, 0, 0, 1, 0, 0)"), s);
-        ok("Not now fades it out before it goes", got.leavingThere && got.leaving < 1 && got.leavingDim < got.settledDim && got.leftGone, s);
+        ok("Cancel fades it out before it goes", got.leavingThere && got.leaving < 1 && got.leavingDim < got.settledDim && got.leftGone, s);
         ok("closed by Lumiverse, a copy that cannot be pressed fades out", got.ghost && !got.ghostMarked, s);
       } else {
         ok("with reduce motion on, it shows at once", got.first === 1 && got.firstDim === got.settledDim, s);
-        ok("with reduce motion on, Not now closes it at once", !got.leavingThere && !got.ghost, s);
+        ok("with reduce motion on, Cancel closes it at once", !got.leavingThere && !got.ghost, s);
       }
       ok((still ? "reduce motion: " : "") + "nothing is left on the page", got.after === 0, s);
     });
@@ -20393,8 +20400,10 @@ console.log("\nthe name and setup boxes follow the preset that is picked");
       await settle(page);
       await choose("Harbor words");
       await settle(page);
+      await page.evaluate(() => { window.__confirms = []; });
       await press(page, "Back to the default");
       await page.waitForTimeout(700);
+      ok(label + ": Back to the default asks nothing on a saved preset, which can be picked again", (await page.evaluate(() => window.__confirms.length)) === 0);
       const back = await look(page);
       ok(label + ": Back to the default empties the name and the setup", back.pick === "A judge" && back.name === "" && back.setup === "", JSON.stringify(back));
       await choose("Harbor words");

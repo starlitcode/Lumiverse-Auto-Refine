@@ -12283,7 +12283,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     });
     const reset = button("Back to the default", false);
     reset.className += " arf-danger";
-    reset.addEventListener("click", () => {
+    const putBack = () => {
       const yours = editingYours();
       const want = (yours ? YOURS_DEFAULT : DEFAULT_BLOCKS).map((b) => ({ ...b }));
       // Name the picker from the blocks being set, so the lock matches. Before
@@ -12295,6 +12295,19 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       setBlocks(want);
       log("setup", "put the prompt back to the default", true);
+    };
+    reset.addEventListener("click", () => {
+      // A built-in or a saved preset can be picked again, so nothing is lost.
+      if (promptNamed(promptShape(blockList()), editingYours() ? "userBlocks" : "blocks")) return putBack();
+      askFirst(
+        {
+          title: "Back to the default",
+          message: "Replace this prompt with the built-in one? It has changes that are not saved in a preset, and there is no undo.",
+          confirmLabel: "Replace",
+          variant: "danger",
+        },
+        putBack,
+      );
     });
     acts.appendChild(add);
     acts.appendChild(reset);
@@ -15171,12 +15184,22 @@ export function setup(ctx: Ctx, overrides?: any) {
       row.appendChild(tryIt);
       if (hasSound()) {
         const drop = button("Back to the built-in", false);
-        drop.addEventListener("click", () => {
-          cfg.soundUrl = "";
-          persist(true);
-          soundSaid = sayLine("sound", "Back to the built-in blip.", true, () => (soundSaid = null));
-          paint();
-        });
+        drop.addEventListener("click", () =>
+          askFirst(
+            {
+              title: "Back to the built-in",
+              message: "Use the built-in blip in place of your sound? Your file or link is not kept.",
+              confirmLabel: "Use the built-in",
+              variant: "danger",
+            },
+            () => {
+              cfg.soundUrl = "";
+              persist(true);
+              soundSaid = sayLine("sound", "Back to the built-in blip.", true, () => (soundSaid = null));
+              paint();
+            },
+          ),
+        );
         row.appendChild(drop);
       }
       row.appendChild(picker);
