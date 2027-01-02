@@ -19,8 +19,11 @@ _2027-01-02_
 - **Two buttons that replaced your own work in one press now ask first.** **Back to the default** on the Prompt tab asks when the prompt has changes no preset holds, and **Back to the built-in** asks before it takes out your sound.
 - **Questions come in a pop-up of Auto Refine's own**, in place of Lumiverse's. It follows your theme, and a fast double tap does not answer it. **Cancel**, Escape and a tap outside change nothing. Where the page itself scrolls, deleting asks there too, in place of a second press of the button. **Refine every reply here** asks in it too.
 - **Refine every reply here saves each rewrite without asking**, even with **Ask before saving a refine** or another **Ask before** switch on. Before, it paid for every rewrite and only the last one could be accepted. The question before it starts says so, and how many can be put back.
+- **What you change on another device shows up at once** in every tab that is awake, and the tab and folds open on this screen stay as they are. Before, a change on a computer could undo one just made on a phone.
 
 ### Fixed
+
+- **Opening a chat or going home on another device could make the panel here say that no chat was open.** Now the panel goes by this page's own address.
 
 - **A stand-in such as `[[AR7]]` could be saved into a reply.** This was when the model made one up, or wrote a real one twice. Now extra ones are taken out.
 - **A reply with such a stand-in on its first or last line could not be refined.** Now it can.

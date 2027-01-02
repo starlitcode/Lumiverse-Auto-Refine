@@ -11535,6 +11535,88 @@ console.log("\nthe chats switched off, counted and turned back on");
   });
 }
 
+console.log("\nanother device saves while this one is open");
+{
+  await inTab(browser, {}, async (page) => {
+    const answer = (settings) => page.evaluate((settings) => {
+      const id = window.__sent.filter((m) => m.type === "load_settings").pop().requestId;
+      window.__fromBackend({ type: "loaded_settings", requestId: id, settings, failed: false, who: "" });
+    }, settings);
+    const asks = () => page.evaluate(() => ["settings", "presets", "setups", "state"].map((k) => window.__sent.filter((m) => m.type === "load_" + k).length));
+    const last = () => page.evaluate(() => window.__sent.filter((m) => m.type === "set_settings" && !m.keep).pop());
+    await answer({ timeoutSecs: 50, contextMessages: 4, tab: "prompt" });
+    await settle(page);
+    await goTab(page, "Setup");
+    await page.waitForTimeout(600);
+    const mine = await last();
+    const before = await asks();
+    await page.evaluate((saveId) => window.__fromBackend({ type: "account_saved", what: "settings", saveId }), mine.saveId);
+    ok("its own save does not make it read the account again", JSON.stringify(await asks()) === JSON.stringify(before));
+    await page.evaluate(() => { for (const what of ["settings", "presets", "model setups", "chats switched off"]) window.__fromBackend({ type: "account_saved", what, saveId: "saved-on-a-phone-" + what }); });
+    const after = await asks();
+    ok("a save from another device is read at once, each kind on its own", after.every((n, i) => n === before[i] + 1), JSON.stringify({ before, after }));
+    await answer({ timeoutSecs: 50, contextMessages: 9, tab: "log" });
+    await settle(page);
+    const open = await page.evaluate(() => document.querySelector('#drawer .arf-tab[aria-selected="true"]').textContent.trim());
+    ok("and the tab open here stays open", open === "Setup", open);
+    await goTab(page, "Model");
+    await page.waitForTimeout(600);
+    const sent = (await last()).settings;
+    ok("the next change here keeps what the other device saved", sent.contextMessages === 9 && sent.tab === "model", JSON.stringify([sent.contextMessages, sent.tab]));
+  });
+}
+
+console.log("\nanother device opens another chat");
+{
+  // Lumiverse sends these to every tab of the account. The address says which
+  // chat this tab shows.
+  await inTab(browser, {}, async (page) => {
+    await goTab(page, "Setup");
+    await page.evaluate(() => history.pushState({}, "", "/chat/abcdef123456"));
+    const answer = (id, found = true) => page.evaluate(([id, found]) => {
+      const req = window.__sent.filter((m) => m.type === "active_chat").pop().requestId;
+      window.__fromBackend({ type: "active_chat", requestId: req, chatId: id, character: found ? (id === "abcdef123456" ? "Wren" : "Odile") : null, hasCharacter: found, resolved: true, found });
+    }, [id, found]);
+    const hear = (name, p) => page.evaluate(([name, p]) => (window.__handlers[name] || []).forEach((f) => f(p)), [name, p]);
+    const asks = () => page.evaluate(() => window.__sent.filter((m) => m.type === "active_chat").length);
+    const where = () => page.evaluate(() => {
+      const t = document.querySelector("#drawer").textContent;
+      return { wren: t.indexOf("This chat, with Wren") >= 0, none: t.indexOf("No chat") >= 0 };
+    });
+    await hear("CHAT_SWITCHED", { chatId: "abcdef123456" });
+    await page.waitForTimeout(100);
+    await answer("abcdef123456");
+    await page.waitForTimeout(900);
+    ok("in the chat to start with", (await where()).wren);
+    for (const [what, name, p] of [
+      ["opens another chat", "CHAT_SWITCHED", { chatId: "zzzzzz999999" }],
+      ["goes to the home screen", "CHAT_SWITCHED", { chatId: null }],
+      ["gets a reply in another chat", "GENERATION_ENDED", { chatId: "zzzzzz999999", messageId: "m9", content: "The tide turned." }],
+    ]) {
+      const before = await asks();
+      await hear(name, p);
+      await page.waitForTimeout(150);
+      const now = await where();
+      ok("another device " + what + ", and this tab stays in its chat", now.wren && !now.none && (await asks()) === before, JSON.stringify(now));
+      await hear("CHAT_SWITCHED", { chatId: "abcdef123456" });
+      await page.waitForTimeout(100);
+      await answer("abcdef123456");
+      await page.waitForTimeout(100);
+    }
+    // This tab really moving is still followed.
+    await page.evaluate(() => history.pushState({}, "", "/chat/zzzzzz999999"));
+    await hear("CHAT_SWITCHED", { chatId: "zzzzzz999999" });
+    await page.waitForTimeout(100);
+    await answer("zzzzzz999999");
+    await page.waitForTimeout(100);
+    ok("opening another chat in this tab is still followed", await page.evaluate(() => document.querySelector("#drawer").textContent.indexOf("This chat, with Odile") >= 0));
+    await page.evaluate(() => history.pushState({}, "", "/"));
+    await hear("CHAT_SWITCHED", { chatId: null });
+    await page.waitForTimeout(150);
+    ok("and so is going to the home screen in this tab", (await where()).none);
+  });
+}
+
 console.log("\na chat's settings saved");
 {
   // Lumiverse sends CHAT_CHANGED with the chat in p.chat whenever a chat's

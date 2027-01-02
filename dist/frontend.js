@@ -4904,7 +4904,10 @@ export function setup(ctx, overrides) {
     }
     // A change waiting on the account. An empty id means held while unread; the
     // load decides.
+    const mySaves = new Set();
     function sentUp(what, id, value) {
+        if (id)
+            mySaves.add(id);
         const w = waitingOn[what];
         waitingOn[what] = { id: id, base: w ? w.base : seenOnAccount[what] || "", sent: id ? copyMark(value) : "" };
         keepUnsent();
@@ -4915,6 +4918,19 @@ export function setup(ctx, overrides) {
     }
     function savedUp(msg) {
         const what = String(msg && msg.what || "");
+        // Every tab hears this. One from another tab or device means this copy is
+        // old, and the next save here would write it over theirs.
+        if (msg && msg.saveId && !mySaves.has(msg.saveId)) {
+            if (what === "settings" && !saveTimer)
+                loadFromAccount();
+            else if (what === "presets")
+                loadPresetsFromAccount();
+            else if (what === "model setups")
+                loadSetupsFromAccount();
+            else if (what === "chats switched off")
+                loadStateFromAccount();
+            return;
+        }
         const w = waitingOn[what];
         if (!w || !w.id || w.id !== msg.saveId)
             return;
@@ -5041,6 +5057,7 @@ export function setup(ctx, overrides) {
         send({ type: "load_settings", requestId: accountAsk });
         waitForAnswer("settings", () => !!accountAsk, loadFromAccount);
     }
+    let tookSettings = false;
     // An empty account copy means this browser's goes up.
     function tookAccountSettings(msg) {
         if (!msg || msg.requestId !== accountAsk)
@@ -5072,7 +5089,11 @@ export function setup(ctx, overrides) {
             return;
         }
         if (s && typeof s === "object" && Object.keys(s).length) {
-            Object.assign(cfg, coerceSaved(carryOldNames(s)));
+            // Which tab and folds are open belongs to this screen once the panel is in
+            // use.
+            const view = tookSettings && !notOurs ? { tab: cfg.tab, blocksShut: cfg.blocksShut } : null;
+            tookSettings = true;
+            Object.assign(cfg, coerceSaved(carryOldNames(s)), view);
             // Apply page-level colors and marks now; nothing is saved here.
             stillEyes();
             try {
@@ -5441,7 +5462,12 @@ export function setup(ctx, overrides) {
     // True when the address names chats but not this one, such as an event from a
     // left chat, another tab or device.
     function elsewhere(id) {
-        return id != null && urlSlot != null && idInUrl() == null && !urlHolds(id);
+        return id != null && ((urlSlot != null && idInUrl() == null && !urlHolds(id)) || notThisTab(id));
+    }
+    // Lumiverse tells every tab and device when one of them switches chats. This
+    // tab has not moved while its address still names its chat.
+    function notThisTab(id) {
+        return lastChatId != null && String(id == null ? "" : id) !== String(lastChatId) && urlHolds(lastChatId);
     }
     // Checks the slot, then the whole address, in case a build moved its ids.
     function addressHas(id) {
@@ -20294,8 +20320,11 @@ export function setup(ctx, overrides) {
                 }
                 // A null chatId means you left the chat; no other event reports it
                 // directly.
-                if (p.chatId === null)
+                if (p.chatId === null) {
+                    if (notThisTab(null))
+                        return;
                     leftTheChat();
+                }
                 else if (p.chatId) {
                     if (elsewhere(p.chatId))
                         return;
@@ -20306,7 +20335,7 @@ export function setup(ctx, overrides) {
                 paint();
             }),
             ctx.events.on("CHAT_SWITCHED", (p) => {
-                if (!p || typeof p.chatId === "undefined")
+                if (!p || typeof p.chatId === "undefined" || notThisTab(p.chatId))
                     return;
                 if (!p.chatId)
                     leftTheChat();
