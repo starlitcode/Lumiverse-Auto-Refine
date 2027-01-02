@@ -975,6 +975,7 @@ Every value in a file is checked before it is used. A hand-edited or damaged fil
 
 - **What to put back** chooses which parts from the same list as import and export. So you can reset your prompt and keep your connection, or reset everything including your presets.
 - The button says what it is about to do, and asks first. It cannot be undone.
+- With every part switched on, it asks a second time. **Keep my stuff** changes nothing.
 - The tab you are on stays open.
 
 ---

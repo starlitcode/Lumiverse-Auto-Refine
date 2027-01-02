@@ -3564,6 +3564,20 @@ console.log("\nstarting again");
     const asks = await page.evaluate(() => document.querySelector("#drawer .arf-body").textContent);
     ok("it asks first", /Press it again/.test(asks));
 
+    // Every part is picked, so it asks once more, and a fast extra tap does
+    // not answer it.
+    await page.evaluate(() => {
+      document.querySelector('#drawer [data-arf-reset]').click();
+      document.querySelector('#drawer [data-arf-reset]').click();
+    });
+    await page.waitForTimeout(350);
+    await settle(page);
+    const second = await page.evaluate(() => ({
+      kept: JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1")).contextMessages,
+      said: document.querySelector("#drawer .arf-body").textContent,
+    }));
+    ok("with every part picked, the second press asks once more", second.kept === 9 && /Okay, but really\?.*I cannot bring it back, and neither can/.test(second.said), String(second.kept));
+
     await page.evaluate(() => {
       document.querySelector('#drawer [data-arf-reset]').click();
     });
@@ -3574,13 +3588,48 @@ console.log("\nstarting again");
     // Read from CONFIG rather than written out here, so a default that moves in
     // a release does not leave this checking a number nothing uses any more.
     ok(
-      "the second press puts the defaults back",
+      "the third press puts the defaults back",
       after.contextMessages === STOCK_DEFAULTS.contextMessages &&
         after.timeoutSecs === STOCK_DEFAULTS.timeoutSecs,
       JSON.stringify({ after: after, want: STOCK_DEFAULTS }),
     );
     },
   );
+}
+
+console.log("\nreset everything asks twice");
+for (const size of [
+  { name: "phone", viewport: { width: 412, height: 860 }, touch: true },
+  { name: "laptop", viewport: { width: 1280, height: 860 }, touch: false },
+]) {
+  for (const [what, off, say, asked, reset] of [
+    ["every part, Yes twice", "", [true, true], 2, true],
+    ["every part, No the second time", "", [true, false], 2, false],
+    ["every part, No the first time", "", [false], 1, false],
+    ["all parts but one", "chats", [true], 1, true],
+  ]) {
+    const saved = { contextMessages: 9 };
+    // The drawer scrolls, not the page, as in Lumiverse.
+    const css = "html,body{height:100%;margin:0;overflow:hidden}#drawer{height:100%;overflow:auto}";
+    if (off) saved.resetParts = { [off]: false };
+    const errors = await inTab(browser, { css, viewport: size.viewport, touch: size.touch, saved }, async (page) => {
+      await goTab(page, "Setup");
+      const out = await page.evaluate(async (say) => {
+        const specs = (window.__confirms = []);
+        Object.defineProperty(window, "__confirmSay", { configurable: true, get: () => say.shift() });
+        const label = document.querySelector("#drawer [data-arf-reset]").textContent;
+        document.querySelector("#drawer [data-arf-reset]").click();
+        await new Promise((r) => setTimeout(r, 900));
+        return { specs, label, left: JSON.parse(localStorage.getItem("lv-auto-refine:settings:v1")).contextMessages };
+      }, say);
+      const where = size.name + ", " + what + ": ";
+      ok(where + "it asks " + asked + " and " + (reset ? "resets" : "keeps everything"), out.specs.length === asked && (out.left !== 9) === reset, JSON.stringify([out.label, out.specs.length, out.left]));
+      const two = out.specs[1];
+      if (asked === 2)
+        ok(where + "the second says it cannot be brought back, with plain buttons", !!two && two.title === "Okay, but really?" && /I cannot bring it back, and neither can/.test(two.message) && two.confirmLabel === "Delete everything" && two.cancelLabel === "Keep my stuff" && two.variant === "danger", JSON.stringify(two));
+    });
+    ok(size.name + ", " + what + ": no page errors", errors.length === 0, errors.join(" | "));
+  }
 }
 
 console.log("\nanother extension's input box is never written into");

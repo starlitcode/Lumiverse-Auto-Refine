@@ -348,6 +348,12 @@ No. A name you write is yours. See [When it runs](names.md#when-it-runs).
 
 ## Privacy and problems
 
+**I deleted everything by accident. Can you get it back?**
+
+No. Your data is kept by the Lumiverse you use, and none of it reaches me, so I have no copy to send you. If you exported a file before, import it on the **Setup** tab. Exporting one now and then is the only backup this extension makes. That is why deleting everything asks twice. See [Starting again](prompt.md#starting-again).
+
+**Something is missing and I did not delete it.** That is a bug, so please tell me. Say what is gone, what you pressed last and which version you have. See [Help and feedback](../README.md#help-and-feedback).
+
 **What does it send, and where?**
 
 With one model, only the refine call. It goes through Lumiverse to the provider on your connection. The extension has no networking of its own. See [What leaves your machine](privacy.md#what-leaves-your-machine).

@@ -8,7 +8,7 @@ interface Ctx {
   onBackendMessage?: (fn: (msg: any) => void) => () => void;
 }
 
-const VERSION = "1.93.0";
+const VERSION = "1.94.0";
 // Page event Auto Retry raises when it adds a reroll. Spelled the same in both.
 const REROLL_EVENT = "auto-retry:reroll-added";
 // Page events Auto Retry raises when it sets or calls off a retry. Spelled the
@@ -11295,6 +11295,7 @@ export function setup(ctx: Ctx, overrides?: any) {
     message: string;
     confirmLabel: string;
     variant: AskKind;
+    cancelLabel?: string;
   }): Promise<boolean | null> {
     if (!(ctx && ctx.ui && typeof ctx.ui.showConfirm === "function")) return null;
     // Where the dialog would lose the reader's scroll, ask in the panel.
@@ -11307,6 +11308,7 @@ export function setup(ctx: Ctx, overrides?: any) {
         message: spec.message,
         variant: spec.variant,
         confirmLabel: spec.confirmLabel,
+        ...(spec.cancelLabel ? { cancelLabel: spec.cancelLabel } : {}),
       });
     } catch (_) {
       return null;
@@ -17722,12 +17724,18 @@ export function setup(ctx: Ctx, overrides?: any) {
 
   let resetSaid: string | null = null;
 
+  // Asked second, and only with every part picked.
+  const REALLY_TITLE = "Okay, but really?";
+  const REALLY_SAYS =
+    "Everything goes: your settings, your prompt, your saved presets and your model setups. Without a file you exported, I cannot bring it back, and neither can the person who made Auto Refine, since they cannot see your data. Not even if you ask nicely. I can refine a lot of things, but not this decision.";
+
   async function resetAll() {
     const chosen = transferParts().filter((p) => partOn("resetParts", p.id));
     if (!chosen.length) return;
     // Confirmed, since this discards work.
     const names = chosen.map((p) => p.label.toLowerCase()).join(", ");
-    const title = "Reset " + (chosen.length === transferParts().length ? "everything" : "these?");
+    const everything = chosen.length === transferParts().length;
+    const title = "Reset " + (everything ? "everything" : "these?");
     const message =
       "This puts back the defaults for: " +
       names +
@@ -17735,18 +17743,28 @@ export function setup(ctx: Ctx, overrides?: any) {
     const said = await askHost({ title: title, message: message, confirmLabel: "Reset", variant: "danger" });
     const asked = said !== null;
     let yes = said === true;
+    if (yes && everything) {
+      // A double tap on Reset must not answer this one too.
+      await new Promise((r) => setTimeout(r, 300));
+      yes = (await askHost({ title: REALLY_TITLE, message: REALLY_SAYS, confirmLabel: "Delete everything", cancelLabel: "Keep my stuff", variant: "danger" })) === true;
+    }
     if (!asked) {
       // With no confirm dialog, ask in the panel with the shared press-again
-      // window.
-      if (!resetArmed) {
-        resetArmed = true;
+      // window, and once more for everything.
+      // A fast extra tap must not answer the second question.
+      if (resetArmed === 2 && Date.now() - resetAskedAt < 300) return;
+      if (resetArmed < (everything ? 2 : 1)) {
+        const step = ++resetArmed;
+        resetAskedAt = Date.now();
         sayLine("reset", null);
         resetSaid =
-          "Press it again to confirm. Everything goes back to its default and there is no undo.";
+          step === 1
+            ? "Press it again to confirm. Everything goes back to its default and there is no undo."
+            : REALLY_TITLE + " " + REALLY_SAYS + " Press it one last time to delete everything.";
         paint();
         setTimeout(() => {
-          if (!resetArmed) return;
-          resetArmed = false;
+          if (resetArmed !== step) return;
+          resetArmed = 0;
           resetSaid = null;
           paint();
         }, timeToRead(resetSaid, BRIEF_SAID_MS));
@@ -17754,11 +17772,8 @@ export function setup(ctx: Ctx, overrides?: any) {
       }
       yes = true;
     }
-    if (!yes) {
-      resetArmed = false;
-      return;
-    }
-    resetArmed = false;
+    resetArmed = 0;
+    if (!yes) return;
     // Never the open tab.
     for (const k of keysFor("resetParts")) cfg[k] = (CONFIG as any)[k];
     if (partOn("resetParts", PART_PRESETS)) {
@@ -17785,7 +17800,9 @@ export function setup(ctx: Ctx, overrides?: any) {
     log("setup", "reset " + chosen.length + " part" + (chosen.length === 1 ? "" : "s"), true);
     paint();
   }
-  let resetArmed = false;
+  // How many times the button has been pressed with no confirm dialog to ask.
+  let resetArmed = 0;
+  let resetAskedAt = 0;
 
   // ---- the sound ----
   // A synthesized two-note blip, so the repository holds no audio file. A file
