@@ -311,7 +311,8 @@ Word swaps and [Cut filler](filler.md) can be made on a message with no refine.
 - A swap shows on the Auto Refine tab with what changed, and **Put it back** undoes it, the same as a refine. It needs **Keep what a refine replaced**, which is on by default.
 - A swap made in the same write as a refine is undone with the refine.
 - A swap on a reply that was refined earlier keeps the text from before the refine. One **Put it back** undoes both.
-- A swap made on its own does not bring up a card or a notification, since a list of swaps can change most replies. The Log says what was swapped.
+- A swap made on its own on a new reply does not bring up a card or a notification, since a list of swaps can change most replies. The Log says what was swapped.
+- A swap you run yourself sends a notification when **Lumiverse notification when a refine finishes** is on, on the **Setup** tab.
 - A reply that [Cut filler](filler.md) cut does bring up the before and after card, since a filler cut can take out a whole sentence.
 - A swap is never added as a swipe, even with **Add the refine as a swipe instead of writing over the reply** on.
 

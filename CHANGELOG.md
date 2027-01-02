@@ -6,9 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org). A new major version m
 
 ---
 
-## 1.92.1
+## 1.93.0
 
 _2027-01-01_
+
+### Added
+
+- **A notification when you run Word swaps or Fresh names yourself.** With **Lumiverse notification when a refine finishes** on, pressing **Word swaps on the latest reply** or **Fresh names on the latest reply** now says what changed, such as "Words swapped in a reply." The same goes for the floating button's menu. Ones that run by themselves on a new reply still send none, unless Cut filler cut something. See [When a refine finishes](docs/setup.md#when-a-refine-finishes).
 
 ### Fixed
 

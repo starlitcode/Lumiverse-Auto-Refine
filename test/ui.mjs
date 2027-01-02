@@ -3026,6 +3026,69 @@ console.log("\nthe notification for a finished refine is a switch, off by defaul
   }
 }
 
+console.log("\nword swaps and new names run by hand send a notification");
+{
+  for (const [label, viewport, touch] of [["phone", { width: 390, height: 844 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
+    for (const on of [true, false]) {
+      await inTab(browser, { viewport, touch, saved: { enabled: true, toast: on, refineSide: "both", swapOn: true, swaps: [{ find: "damp", put: "wet", same: true }], fillerOn: true, namesOn: true } }, async (page) => {
+        await goTab(page, "Guardrails");
+        await settle(page);
+        const out = await page.evaluate(async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          history.pushState({}, "", "/chat/c1");
+          for (const f of window.__handlers.CHAT_CHANGED || []) f({ chatId: "c1" });
+          await wait(400);
+          const made = { swaps: [1, 0, 0], filler: [0, 1, 0], names: [0, 0, 1], "swaps-mine": [1, 0, 0] };
+          const wrote = (key) => {
+            const [words, cuts, names] = made[key];
+            const did = { kind: "swap", mine: /-mine$/.test(key), words, cuts, names };
+            window.__fromBackend({ type: "refined", chatId: "c1", messageId: "m2", kind: "swap", before: "The oar was damp.", after: "The oar was wet.", swapped: ["a"], what: did, did });
+          };
+          const press = async (key) => {
+            window.__sent.length = 0;
+            const b = document.querySelector('#drawer [data-arf-btn="alone-' + key + '"]');
+            b.click();
+            await wait(80);
+            const sent = window.__sent.filter((m) => m && m.type === "swap_now")[0];
+            if (!sent) throw new Error("nothing sent for " + key + ", button title: " + b.title + ", toasts: " + (window.__toasts || []).join("|"));
+            return sent;
+          };
+          const heard = async (fn) => {
+            window.__toasts = [];
+            await fn();
+            await wait(150);
+            return window.__toasts.slice();
+          };
+          const got = {};
+          for (const key of Object.keys(made)) {
+            got[key] = await heard(async () => {
+              const sent = await press(key);
+              wrote(key);
+              window.__fromBackend({ type: "swap_result", requestId: sent.requestId, chatId: "c1", messageId: "m2", ok: true, only: sent.only });
+            });
+            got[key + " by itself"] = await heard(async () => wrote(key));
+          }
+          // With a yes asked for first, it is said once the yes is saved.
+          const ask = async () => {
+            const sent = await press("swaps");
+            window.__fromBackend({ type: "confirm_refine", chatId: "c1", messageId: "m2", kind: "swap", before: "The oar was damp.", after: "The oar was wet.", swapped: ["a"], words: 1, cuts: 0, names: 0 });
+            window.__fromBackend({ type: "swap_result", requestId: sent.requestId, chatId: "c1", messageId: "m2", ok: false, waiting: true, only: "swaps" });
+          };
+          got.waiting = await heard(ask);
+          got["after the yes"] = await heard(async () => wrote("swaps"));
+          got["the one after that"] = await heard(async () => wrote("swaps"));
+          return got;
+        });
+        const want = on
+          ? { swaps: "Words swapped in a reply.", filler: "Filler cut from a reply.", names: "New names in a reply.", "swaps-mine": "Words swapped in your message.", "filler by itself": "Filler cut from a reply.", "after the yes": "Words swapped in a reply." }
+          : {};
+        for (const key of Object.keys(out))
+          ok(label + ", switch " + (on ? "on" : "off") + ": " + key + (want[key] ? " sends one" : " sends none"), out[key].join("|") === (want[key] || ""), JSON.stringify(out[key]));
+      });
+    }
+  }
+}
+
 console.log("\na refine you start is logged once");
 {
   // A refine asked for by hand is answered twice: once as the save, once as the
@@ -10456,7 +10519,8 @@ console.log("\nswaps by hand");
 {
   // Word swaps, Cut filler and Fresh names on a message by hand, with no refine: a button
   // in each group while either is on, and the same in the floating button's
-  // menu. Nothing to change says so, and a write that went through does not.
+  // menu. Nothing to change says so, and a write that went through does not while
+  // notifications are off.
   for (const [label, viewport, touch] of [["phone", { width: 390, height: 900 }, true], ["laptop", { width: 1280, height: 900 }, false]]) {
     await inTab(browser, { viewport, touch, saved: { widgetOn: true, enabled: true, refineSide: "both", swapOn: true, swaps: [{ find: "jolt", put: "shiver", same: true }] } }, async (page) => {
       const out = await page.evaluate(async () => {

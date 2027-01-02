@@ -38,6 +38,7 @@ The **Setup** tab chooses what Auto Refine works on, how you are told when a ref
 - **Read them side by side** or **Read them together** switches every before-and-after on screen between two columns and one text with the changes colored. The next card opens the way you left it. On a narrow screen, the columns stack.
 - **Lumiverse notification when a refine finishes** is off by default.
   - It sends a short Lumiverse notification when a refine or Cut filler finishes, and one when a run through the whole chat ends.
+  - Word swaps and Fresh names send one when you run them yourself, from their own buttons or the floating button's menu. On a new reply they run by themselves and send none, since they change most replies.
   - It says the same as the card's title, and names the other parts that ran, such as **Reply refined with word swaps and Cut filler.**
   - It does not change **Show the before and after on screen**. Turn on both to get the card and the notification, or turn off the card to get only the notification.
   - With both on, the card can cover the notification. That depends on **Toast position** in Lumiverse's own settings under **Notifications**.

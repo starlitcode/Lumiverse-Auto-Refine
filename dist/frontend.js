@@ -1,6 +1,6 @@
 // Auto Refine frontend: one drawer tab, where every change saves at once. It
 // collects settings, hands them to the backend and shows what came back.
-const VERSION = "1.92.1";
+const VERSION = "1.93.0";
 // Page event Auto Retry raises when it adds a reroll. Spelled the same in both.
 const REROLL_EVENT = "auto-retry:reroll-added";
 // Page events Auto Retry raises when it sets or calls off a retry. Spelled the
@@ -2881,7 +2881,7 @@ const LIMIT_FIELDS = [
         key: "toast",
         label: "Lumiverse notification when a refine finishes",
         type: "bool",
-        hint: "Off by default. A short Lumiverse notification each time a refine or Cut filler finishes.",
+        hint: "Off by default. A short Lumiverse notification each time a refine or Cut filler finishes, or a word swap or new name you run by hand.",
     },
 ];
 for (const f of [...SHIELD_FIELDS, ...GUARD_FIELDS, ...WIDGET_FIELDS, ...JUDGE_FIELDS, ...COST_FIELDS, ...LIMIT_FIELDS])
@@ -7559,6 +7559,11 @@ export function setup(ctx, overrides) {
     // The request that carried it: the box is emptied once that refine is saved
     // or waiting for a yes, and kept if it failed.
     let instructionAsk = "";
+    // The swap by hand now running, the word or name write heard since it
+    // started, and the message whose swap by hand waits for a yes.
+    let handSwap = "";
+    let handWrote = null;
+    let handYes = "";
     function instructionFor(requestId) {
         const t = instruction.trim();
         instructionAsk = t ? requestId : "";
@@ -10025,6 +10030,7 @@ export function setup(ctx, overrides) {
         }
         else {
             log("answer", pendingIsSwap(one) ? "turned " + swapWhat(one) + " down" : "turned a refine down");
+            handYes = "";
             toast("Left as it was.", true);
         }
         paint();
@@ -20107,7 +20113,9 @@ export function setup(ctx, overrides) {
         }
         markBusy(true);
         paint();
-        send({ type: "swap_now", requestId: newId(), chatId: lastChatId, messageId: messageId, mine: mine, only: only });
+        handSwap = newId();
+        handWrote = null;
+        send({ type: "swap_now", requestId: handSwap, chatId: lastChatId, messageId: messageId, mine: mine, only: only });
     }
     // A guardrail card's buttons that run its one cut by hand on the latest reply
     // or your latest message.
@@ -20848,10 +20856,16 @@ export function setup(ctx, overrides) {
                         setBadge(String(undoHere().length || 1));
                         if (wasSwap) {
                             log("refine", wroteLog(did, whose) + ": " + (swapSaid || "nothing"), true);
-                            // A filler cut is announced like a refine; word swaps alone are
-                            // not.
-                            if (did.cuts && !sweep)
+                            // A filler cut is announced like a refine. Words and names alone
+                            // come with most replies, so only those run by hand are.
+                            const key = String(msg.chatId) + ":" + String(msg.messageId);
+                            const wasYes = handYes === key;
+                            if (wasYes)
+                                handYes = "";
+                            if ((did.cuts && !sweep) || wasYes)
                                 toast(wroteSays(did));
+                            else if (handSwap)
+                                handWrote = { key: key, did: did };
                         }
                         else if (wasSnip) {
                             const gone = String(msg.before || "").length - String(msg.after || "").length;
@@ -21074,6 +21088,15 @@ export function setup(ctx, overrides) {
                         // A write shows in the chat and a filler cut brings up its card, so
                         // only other endings are said.
                         const one = CUT_NAMES[msg.only] || "";
+                        if (handSwap && msg.requestId === handSwap) {
+                            const key = String(msg.chatId) + ":" + String(msg.messageId);
+                            if (msg.ok && handWrote && handWrote.key === key)
+                                toast(wroteSays(handWrote.did));
+                            if (msg.waiting)
+                                handYes = key;
+                            handSwap = "";
+                            handWrote = null;
+                        }
                         if (msg.ok)
                             log("refine", one ? one + " ran on request" : "made word swaps and Cut filler on request", true);
                         else if (msg.waiting)
@@ -21275,6 +21298,7 @@ export function setup(ctx, overrides) {
                     }
                     if (msg.type === "confirm_refine") {
                         markBusy(false);
+                        handYes = "";
                         // The working goes to the Log now, whichever way the question is
                         // answered.
                         keepNotes({ chatId: msg.chatId, messageId: msg.messageId, ok: true });
